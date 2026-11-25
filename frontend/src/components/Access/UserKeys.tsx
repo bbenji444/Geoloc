@@ -14,7 +14,7 @@ import { useId, useState } from 'react';
 import { useAccessKeys, useIssueKey, useRevokeKey } from '../../hooks/useAccess';
 import { type AccessKey, type AccessUser, keyStatus } from '../../services/access';
 import { ConfirmDelete } from '../ConfirmDelete';
-import { formatMexicoCity } from '../Explore/format';
+import { formatMexicoCity } from '../../ui/dates';
 import { HudButton } from '../ui/HudButton';
 import { type ChipTone, HudChip } from '../ui/HudChip';
 import { HudSelect } from '../ui/HudSelect';

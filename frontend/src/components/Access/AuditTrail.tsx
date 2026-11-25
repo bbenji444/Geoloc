@@ -16,7 +16,7 @@ import { type CSSProperties, useId, useState } from 'react';
 
 import { useAuditTrail } from '../../hooks/useAccess';
 import type { AccessUser, AuditEvent, AuditGroup } from '../../services/access';
-import { formatMexicoCity } from '../Explore/format';
+import { formatMexicoCity } from '../../ui/dates';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';

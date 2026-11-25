@@ -32,7 +32,7 @@ import { usePasswordLogin } from '../../hooks/useAppConfig';
 import { useMe } from '../../hooks/useAuth';
 import type { AccessUser } from '../../services/access';
 import { Modal } from '../Deliveries/Modal';
-import { formatMexicoCity } from '../Explore/format';
+import { formatMexicoCity } from '../../ui/dates';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';

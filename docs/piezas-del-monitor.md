@@ -141,16 +141,16 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/assets/fonts/roboto-300.woff2` | `299f10a52fe1` | `299f10a52fe1` | idéntico | |
 | `frontend/src/assets/fonts/roboto-400.woff2` | `425c0713a817` | `425c0713a817` | idéntico | |
 | `frontend/src/assets/fonts/roboto-500.woff2` | `5bcc3aa180e7` | `5bcc3aa180e7` | idéntico | |
-| `frontend/src/components/Access/AccessPage.tsx` | `6468bcd368ea` | `6468bcd368ea` | idéntico | |
+| `frontend/src/components/Access/AccessPage.tsx` | `6468bcd368ea` | `6468bcd368ea` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts` |
 | `frontend/src/components/Access/ApiKeyRow.test.tsx` | `2701ddf137ff` | `2701ddf137ff` | idéntico | |
 | `frontend/src/components/Access/ApiKeyRow.tsx` | `500e54ec2986` | `500e54ec2986` | idéntico | |
-| `frontend/src/components/Access/AuditTrail.tsx` | `d4bb47554f04` | `d4bb47554f04` | idéntico | |
+| `frontend/src/components/Access/AuditTrail.tsx` | `d4bb47554f04` | `d4bb47554f04` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts` |
 | `frontend/src/components/Access/LoginSettings.tsx` | `2949408d9b2c` | `2949408d9b2c` | idéntico | |
 | `frontend/src/components/Access/NewKeyNotice.tsx` | `2e625e8ea026` | `2e625e8ea026` | idéntico | |
 | `frontend/src/components/Access/SecurityActions.tsx` | `bdd22e1a31bf` | `bdd22e1a31bf` | idéntico | |
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `8e9d9ae9c054` | `8e9d9ae9c054` | idéntico | |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
-| `frontend/src/components/Access/UserKeys.tsx` | `2eaafb51d725` | `2eaafb51d725` | idéntico | |
+| `frontend/src/components/Access/UserKeys.tsx` | `2eaafb51d725` | `2eaafb51d725` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts` |
 | `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | |
 | `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico | |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
@@ -194,7 +194,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/config/api.ts` | `e2cbc4c9cbbf` | `e2cbc4c9cbbf` | idéntico | |
 | `frontend/src/hooks/useAccess.ts` | `c34127516fca` | `c34127516fca` | idéntico | |
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
-| `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | |
+| `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió) |
 | `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | |
 | `frontend/src/map/attribution.test.ts` | `1757de78b1b7` | `1757de78b1b7` | idéntico | |
 | `frontend/src/map/attribution.ts` | `27ca8ae9d38c` | `27ca8ae9d38c` | idéntico | |
@@ -221,11 +221,11 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/map/style.ts` | `868e1402d35e` | `868e1402d35e` | idéntico | |
 | `frontend/src/map/workers.test.ts` | `4cb740c03154` | `4cb740c03154` | idéntico | |
 | `frontend/src/map/workers.ts` | `0f56c95aa9f9` | `0f56c95aa9f9` | idéntico | |
-| `frontend/src/services/access.test.ts` | `f53f5cb9de41` | `5142959add46` | IP sustituidas | |
+| `frontend/src/services/access.test.ts` | `f53f5cb9de41` | `5142959add46` | IP sustituidas | F0, commit 5: la persona de prueba tiene la sección `localizar` |
 | `frontend/src/services/access.ts` | `976e459377b5` | `976e459377b5` | idéntico | |
 | `frontend/src/services/appConfig.test.ts` | `062531846f8d` | `3e65c030eccb` | IP sustituidas | |
 | `frontend/src/services/appConfig.ts` | `5a7d557d7eab` | `a52ef88a85ff` | IP sustituidas | |
-| `frontend/src/services/auth.ts` | `281692a8f15f` | `281692a8f15f` | idéntico | |
+| `frontend/src/services/auth.ts` | `281692a8f15f` | `281692a8f15f` | idéntico | F0, commit 5: secciones `localizar` y `accesos` |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
 | `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico | |
 | `frontend/src/store/camera.ts` | `6e6f6e77d795` | `6e6f6e77d795` | idéntico | |
@@ -246,7 +246,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/tsconfig.app.json` | `543b7b96f860` | `543b7b96f860` | idéntico | |
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
-| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081) |
+| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081); commit 5: puerto de nginx con valor por omisión (regla de ESLint) |
 | `nginx/README.md` | `c6756af9d646` | `c6756af9d646` | idéntico | F0, commit 2: reescrito para el nginx propio |
 | `nginx/encabezados-seguridad.conf` | `f25e1e302fe2` | `f25e1e302fe2` | idéntico | F0, commit 2: renombrado a .template (se genera con los demás); sin otros cambios de reglas |
 | `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada |

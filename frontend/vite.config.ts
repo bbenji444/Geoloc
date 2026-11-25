@@ -20,13 +20,16 @@ const DEV_SERVER_PORT = 5174;
 // Valores de .env.example, por si todavía no existe .env (por ejemplo, en pruebas).
 const DEFAULT_API_PORT = '8001';
 const DEFAULT_NGINX_LISTEN = '127.0.0.1:8081';
+const DEFAULT_NGINX_PORT = '8081';
 
 export default defineConfig(({ mode }) => {
   // '' = todas las variables, no solo las VITE_*: solo se leen aquí, en Node;
   // ninguna llega al código del navegador.
   const env = loadEnv(mode, '..', '');
   const apiPort = env.API_PORT || DEFAULT_API_PORT;
-  const nginxPort = (env.NGINX_LISTEN || DEFAULT_NGINX_LISTEN).split(' ')[0].split(':').pop();
+  // NGINX_LISTEN puede ser «127.0.0.1:8081», «8081» o llevar opciones después.
+  const nginxPort =
+    (env.NGINX_LISTEN || DEFAULT_NGINX_LISTEN).split(' ')[0].split(':').pop() ?? DEFAULT_NGINX_PORT;
   return {
     // Rutas relativas en el build: la pantalla funciona igual en la raíz
     // (acceso directo) que detrás del gateway de Oráculo, que no reescribe las

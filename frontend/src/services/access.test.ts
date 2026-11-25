@@ -184,7 +184,7 @@ describe('código opcional y llave de API (ADR-0047)', () => {
       username: 'benji',
       display_name: 'Benji',
       role: 'superuser',
-      sections: ['explorar'],
+      sections: ['localizar'],
       auth_mode: 'keys',
     };
     vi.stubGlobal('fetch', reply({ ticket: '', next: 'done', me }));

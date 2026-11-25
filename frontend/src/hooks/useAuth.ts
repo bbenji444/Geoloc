@@ -11,22 +11,19 @@ import { useEffect } from 'react';
 
 import { type Me, changePassword, getMe, logout } from '../services/auth';
 import { ApiError, isSessionHeld, SESSION_EXPIRED_EVENT } from '../services/http';
-import { useExplorerStore } from '../store/explorer';
 
 const ME_KEY = ['auth', 'me'] as const;
 
 /**
  * Cambia de persona (o a nadie) y borra todo lo demás de la caché.
  *
- * Primero se cambia `me` (la pantalla deja de mostrar el monitor) y después se
+ * Primero se cambia `me` (la pantalla deja de mostrar el módulo) y después se
  * borra lo demás; `me` no se borra, solo se reemplaza, para que la pantalla
  * que lo observa se entere.
  */
 function switchPerson(client: QueryClient, me: Me | null): void {
   client.setQueryData(ME_KEY, me);
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] });
-  // La búsqueda abierta en el globo era de la persona anterior.
-  useExplorerStore.setState(useExplorerStore.getInitialState(), true);
 }
 
 async function meOrNull(signal?: AbortSignal): Promise<Me | null> {

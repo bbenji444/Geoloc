@@ -1,0 +1,638 @@
+# Especificación — `localizador` (nombre provisional)
+
+- **Estado:** 0.2, aprobada por Benji el 25/11/2026 para empezar la F0. Las preguntas de la sección 15 siguen abiertas.
+- **Fecha:** 25/11/2026.
+- **Proyecto hermano:** Monitor de Noticias (`../monitor-noticias`), del que se copian el globo, la estética y el acceso.
+
+Este documento dice **qué** construimos. **Cómo** trabajamos está en `CLAUDE.md`.
+
+---
+
+## 1. Visión
+
+Un analista de Oráculo tiene un identificador y necesita saber **dónde está** lo que ese identificador representa. Hoy esa respuesta existe en un servicio REST interno, pero llega como texto: un par de coordenadas y unos códigos que hay que copiar a otro mapa.
+
+El módulo convierte esa respuesta en algo que se ve:
+
+1. el analista escribe el identificador en un buscador;
+2. el backend consulta el servicio interno;
+3. el globo vuela al punto y lo marca;
+4. una tarjeta muestra todos los datos.
+
+Todo esto dentro de Oráculo, con el mismo aspecto que el Monitor de Noticias.
+
+**Qué lo hace valioso:**
+
+- **No hay que salir de Oráculo** ni copiar coordenadas a otro mapa.
+- **Se ve igual que el resto del sistema.** Quien ya usa el monitor no necesita aprender nada nuevo.
+- **Cada consulta queda auditada:** quién consultó qué y cuándo.
+- **Varias consultas en una sesión** se pueden comparar y revisitar sin volver a escribirlas.
+
+**Lo que no es:** no es un buscador de noticias, no guarda un catálogo propio de ubicaciones y no consulta el servicio por su cuenta. Solo consulta cuando el analista lo pide.
+
+---
+
+## 2. Glosario
+
+| Término | Significado |
+|---|---|
+| **Servicio interno** | El servicio REST que ya existe (lo administra el jefe de Benji) y que responde con la ubicación de un identificador. |
+| **Fuente** | Cada uno de los dos endpoints del servicio interno. Ambos tienen el mismo contrato; se distinguen como fuente A y fuente B (nombres provisionales, ver sección 15). |
+| **Identificador** (`query`) | Lo que escribe el analista. Ejemplo: `REF-1001`. |
+| **Consulta** (*lookup*) | Una petición del analista: un identificador contra una fuente, con su resultado. |
+| **Ubicación** (*location*) | La respuesta normalizada del adaptador (sección 7.2): etiqueta, códigos y coordenadas. |
+| **Adaptador** | La pieza del backend que habla con una fuente y traduce su respuesta cruda a una ubicación. |
+| **Tarjeta** | El bloque del panel izquierdo que muestra una ubicación. |
+| **Historial de sesión** | Las consultas recientes de la pestaña abierta. Se borra al cerrarla. |
+| **Pieza copiada** | Archivo traído del monitor sin cambios (ADR-0001). |
+
+---
+
+## 3. Historias de uso
+
+> **VERIFICAR con Benji:** estas historias están armadas con lo que se sabe hoy. Hace falta confirmar qué representa en la realidad un identificador y qué hace el analista con la respuesta.
+
+**H1 — Ubicar un identificador.**
+Ana entra a Oráculo y abre el módulo desde el hub. Ve el mismo globo del monitor girando despacio, la barra de secciones a la izquierda y, junto a ella, un panel flotante con un buscador.
+
+1. Escribe `REF-1001` y presiona Enter.
+2. El botón cambia a «Consultando…» y el globo deja de girar.
+3. En uno o dos segundos el globo vuela a la Ciudad de México y aparece un marcador cian con su pulso.
+4. En el panel aparece la tarjeta: «Nodo Principal A3522», el identificador, el `id` 24449030, la zona 595, la región 334-20, las coordenadas 19.4234, −99.1252 y el enlace «Abrir en Google Maps».
+
+**H2 — Comparar varias consultas.**
+Ana consulta tres identificadores seguidos. Cada uno queda en «Consultas recientes» con su etiqueta y su hora.
+
+- Al tocar uno, el globo vuela a ese punto y la tarjeta cambia, **sin volver a consultar** el servicio.
+- Los tres marcadores siguen en el globo. El de la consulta elegida resalta.
+
+**H3 — El identificador no existe.**
+Ana escribe mal un identificador. La tarjeta dice «No se encontró ese identificador en la fuente A» y el globo no se mueve. La consulta fallida también queda en la bitácora.
+
+**H4 — Sin coordenadas.**
+La fuente conoce el identificador pero no trae ubicación. La tarjeta muestra los datos que sí llegaron con la nota «Sin coordenadas». No se pinta marcador ni se vuela a ningún lado.
+
+**H5 — La fuente no responde.**
+El servicio interno está caído. Después de los reintentos, la tarjeta dice «La fuente A no respondió. Intenta de nuevo en unos minutos.», con un botón «Reintentar». La pantalla no se congela.
+
+**H6 — Auditoría.**
+El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bitácora quién consultó qué identificador, contra qué fuente, cuándo y con qué resultado.
+
+---
+
+## 4. Alcance
+
+**Entra en la versión 1:**
+
+- Buscador de un identificador con elección de fuente.
+- Consulta bajo demanda, con estado de carga y manejo de errores (H3, H4 y H5).
+- Tarjeta de detalle con todos los campos de la ubicación.
+- Vuelo del globo al punto y marcador animado.
+- Historial de la sesión: alternar entre consultas recientes sin volver a consultar.
+- Filtros sobre el historial de la sesión (sección 9.4).
+- Acceso por llave y gateway de Oráculo, igual que el monitor.
+- Bitácora de auditoría de cada consulta.
+- Despliegue en una VM de Proxmox con systemd.
+
+**No entra (por ahora):**
+
+- Consultas en lote (varios identificadores de una vez).
+- Historial persistente entre sesiones para el analista. La bitácora sí persiste, pero solo la ve el superusuario.
+- Reportes PDF o exportación.
+- Capas geográficas de INEGI (estados, municipios). Si hace falta mostrar en qué municipio cae el punto, se decide después con un ADR.
+- Consultar el servicio de forma automática o programada.
+- Cualquier cambio al Monitor de Noticias.
+
+---
+
+## 5. Arquitectura
+
+### 5.1 Vista general
+
+```
+┌────────────────────────── Navegador ──────────────────────────┐
+│  React + TypeScript + MapLibre GL (globo copiado del monitor)  │
+│  Barra de secciones · Panel flotante (buscador, tarjetas,     │
+│  filtros, historial) · Globo con marcadores                   │
+└───────────────┬──────────────────────────────┬────────────────┘
+                │ /api/v1 (JSON)               │ /tiles/*.pmtiles (HTTP Range)
+┌───────────────▼──────────────┐   ┌───────────▼────────────────┐
+│ nginx (frontend, tiles,      │   │ PMTiles: mapa base y       │
+│ proxy a la API, gateway)     │   │ texturas NASA (del monitor)│
+└───────────────┬──────────────┘   └────────────────────────────┘
+┌───────────────▼──────────────┐   ┌────────────────────────────┐
+│ API FastAPI                  │──▶│ Servicio interno           │
+│ caso de uso «ubicar»         │GET│  · fuente A                │
+│ adaptadores de fuentes       │   │  · fuente B                │
+└───────┬───────────────┬──────┘   └────────────────────────────┘
+┌───────▼──────────┐ ┌──▼──────────────────────────┐
+│ PostgreSQL 16    │ │ Redis                        │
+│ usuarios, llaves,│ │ freno de intentos fallidos   │
+│ bitácora         │ │ de llave (igual que el       │
+└──────────────────┘ │ monitor)                     │
+                     └──────────────────────────────┘
+```
+
+**Diferencias con el monitor:**
+
+- **No hay worker de Celery.** Una consulta es un solo GET de segundos y se responde en la misma petición. En el monitor, una búsqueda tarda decenas de segundos; aquí no.
+- **No hay IA, ni geocodificación, ni PostGIS.** Las coordenadas llegan hechas.
+- **Redis se queda** porque el freno de intentos fallidos de llave que se copia del monitor guarda ahí sus contadores (ADR-0125 del monitor).
+
+### 5.2 Capas del backend (hexagonal, igual que el monitor)
+
+| Capa | Responsabilidad | Puede depender de |
+|---|---|---|
+| `domain/` | `LookupQuery`, `Location`, `SourceName`, reglas de validación del identificador y de coordenadas, excepciones de dominio. Sin frameworks. | Nada |
+| `application/` | Caso de uso `LocateUseCase` y los puertos (`LocationSourcePort`, `AuditTrailPort`). El acceso y la bitácora se copian del monitor. | `domain` |
+| `adapters/` | `adapters/sources/` (cliente HTTP de cada fuente y su traductor), repositorios SQLAlchemy y el freno de intentos en Redis. | `application`, `domain` |
+| `api/` | Routers FastAPI, esquemas de entrada y salida y autenticación por llave. | `application` |
+
+**Puerto principal:**
+
+```python
+class LocationSourcePort(Protocol):
+    """Una fuente del servicio interno, vista desde la aplicación."""
+
+    name: SourceName
+
+    async def locate(self, query: LookupQuery) -> Location | None: ...
+```
+
+Como las dos fuentes comparten contrato, se usa **una sola clase de adaptador** que se instancia dos veces, cada una con su URL base y sus credenciales del `.env`. Si algún día una fuente cambia de formato, se le escribe su propio adaptador sin tocar el caso de uso.
+
+### 5.3 Estructura del repositorio
+
+```
+localizador/
+├── CLAUDE.md
+├── README.md                  arranque desde cero
+├── CHANGELOG.md
+├── Makefile
+├── .env.example
+├── docs/
+│   ├── ESPECIFICACION.md      este documento
+│   ├── piezas-del-monitor.md  inventario de lo copiado (ADR-0001)
+│   ├── api.md
+│   └── adr/
+├── backend/
+│   ├── app/
+│   │   ├── domain/
+│   │   ├── application/{ports,use_cases}/
+│   │   ├── adapters/{sources,persistence,security}/
+│   │   ├── api/v1/
+│   │   └── core/              config.py, logging.py
+│   ├── alembic/
+│   └── tests/fixtures/sources/
+├── frontend/
+│   └── src/
+│       ├── map/               globo copiado + capa de marcadores nueva
+│       ├── components/
+│       │   ├── ui/            Hud* copiados
+│       │   ├── Space/         fondo espacial copiado
+│       │   ├── Auth/ Access/  acceso copiado
+│       │   └── Lookup/        panel, buscador, tarjeta, historial (nuevo)
+│       ├── services/ hooks/ store/ config/ styles/ ui/
+├── nginx/
+├── geodata/                   mapa base y texturas (los mismos del monitor)
+└── scripts/
+```
+
+### 5.4 Stack y justificación
+
+Es el mismo stack del monitor, **menos** lo que este módulo no usa. Cualquier cambio a esta tabla requiere un ADR.
+
+| Pieza | Elección | Por qué |
+|---|---|---|
+| API | FastAPI + Pydantic v2 | Igual que el monitor. Asíncrono para esperar al servicio interno sin bloquear y con OpenAPI automático. |
+| ORM y migraciones | SQLAlchemy 2 + Alembic + psycopg 3 | Igual que el monitor. Lo usan los usuarios, las llaves y la bitácora. |
+| Base de datos | PostgreSQL 16 (sin PostGIS) | No se hacen consultas espaciales. En la VM vive en el PostgreSQL general de Oráculo, con su propia base, igual que el monitor. |
+| Caché y contadores | Redis | Lo necesita el freno de intentos de llave copiado del monitor. |
+| HTTP externo | httpx2 (async) + tenacity | Igual que el monitor (su ADR-0010): timeouts, reintentos con backoff y pruebas con `MockTransport`. |
+| Frontend | React 18 + TypeScript + Vite | Igual que el monitor, mismas versiones exactas. |
+| Globo y mapa | MapLibre GL JS v6 (proyección `globe`) | La pieza que se recicla. |
+| Tierra y espacio | Texturas NASA en PMTiles + fondo de estrellas con three.js | Las mismas del monitor. |
+| Teselas | PMTiles autoalojados (mapa base Protomaps) | Igual que el monitor; sin servidores de mapas externos. |
+| Estado UI | Zustand + TanStack Query | Igual que el monitor. |
+| Estilos | Tailwind CSS + `hud.css` y `mando.css` copiados | Homologación visual. |
+
+**No se incluye:** Celery, PostGIS, trafilatura, LLM, Jinja2 y WeasyPrint.
+
+**Versiones:** se copian exactas de `../monitor-noticias/frontend/package.json` y `backend/pyproject.toml` en la F0. No se actualiza nada por separado: si el monitor sube una versión, se evalúa aquí con su propio commit.
+
+---
+
+## 6. Modelo de datos (PostgreSQL)
+
+Todas las tablas tienen `created_at` y `updated_at` (`timestamptz`, UTC).
+
+**Tablas copiadas del monitor:** usuarios, llaves de API (solo su huella HMAC, ADR-0120 del monitor), y su bitácora de accesos. Se copian sus migraciones y se recorta lo que dependa de noticias (conceptos, envíos). El detalle va en `docs/piezas-del-monitor.md`.
+
+**`lookups`** — bitácora de consultas (nueva)
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | bigserial PK | |
+| `user_id` | FK → usuarios | índice |
+| `source` | text | `a` o `b`; índice |
+| `query` | text | El identificador tal como lo escribió el analista |
+| `status` | enum(`found`, `found_without_coordinates`, `not_found`, `invalid`, `source_error`) | índice |
+| `result` | jsonb, nulo | La ubicación normalizada que se mostró (**decisión pendiente**, sección 15) |
+| `duration_ms` | integer | Cuánto tardó la fuente |
+| `via_gateway` | boolean | Si se entró por Oráculo |
+| `client_ip` | inet | La IP real del analista (detrás del gateway, de `X-Forwarded-For`) |
+| `created_at` | timestamptz | índice (para la paginación por cursor de la bitácora) |
+
+No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fuente de verdad es el servicio interno.
+
+---
+
+## 7. Contrato con el servicio interno
+
+### 7.1 Lo que se sabe
+
+- Es REST y se consulta con **GET**.
+- Hay **dos fuentes** (endpoints) con el mismo contrato.
+- La URL base y las credenciales de cada una van en el `.env` del backend.
+
+```
+# .env.example (borrador)
+SOURCE_A_BASE_URL=          # URL base de la fuente A del servicio interno
+SOURCE_A_TOKEN=             # credencial de la fuente A (VERIFICAR: tipo de autenticación)
+SOURCE_B_BASE_URL=          # URL base de la fuente B
+SOURCE_B_TOKEN=             # credencial de la fuente B
+SOURCE_TIMEOUT_SECONDS=10   # VERIFICAR: medir el tiempo real de respuesta
+SOURCE_MAX_RETRIES=2        # reintentos solo ante timeout o 5xx, nunca ante 4xx
+```
+
+### 7.2 Lo que entrega el adaptador (contrato normalizado)
+
+Es lo único que conoce el resto del sistema. El frontend lo recibe así:
+
+```json
+{
+  "id": "24449030",
+  "query": "REF-1001",
+  "label": "Nodo Principal A3522",
+  "zoneCode": "595",
+  "regionCode": "334-20",
+  "lat": 19.4234,
+  "lng": -99.1252,
+  "externalUrl": "https://www.google.com/maps?q=19.4234,-99.1252"
+}
+```
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `id` | string | Identificador interno que devuelve la fuente. Se guarda como **texto** aunque parezca número, para no perder ceros a la izquierda. |
+| `query` | string | El identificador que se consultó, tal como lo escribió el analista (sin espacios al inicio ni al final). |
+| `label` | string | Nombre para mostrar. |
+| `zoneCode` | string | Código de zona, texto. |
+| `regionCode` | string | Código de región, texto (lleva guion: `334-20`). |
+| `lat` | number \| null | WGS84, entre −90 y 90. `null` si la fuente no la trae (H4). |
+| `lng` | number \| null | WGS84, entre −180 y 180. `null` si la fuente no la trae. |
+| `externalUrl` | string \| null | Enlace para abrir el punto fuera de Oráculo. |
+
+**Reglas del adaptador:**
+
+- **Coordenadas.** Si llegan vacías, como texto que no es número o fuera de rango, se convierten en `null` y la consulta queda como `found_without_coordinates`. **Nunca** se convierte un vacío en `0,0`.
+- **`externalUrl`.** Si la fuente no lo trae, el backend lo arma con las coordenadas. Solo se aceptan URLs `https://`, y la pantalla las abre en otra pestaña con `rel="noopener noreferrer"`.
+- **Respuesta en la API.** Se agrega `source` («a» o «b») y `lookupId` (el `id` de la bitácora) para que el frontend sepa de dónde vino cada tarjeta.
+
+### 7.3 Lo que falta saber (bloquea la F3)
+
+> **VERIFICAR:** todo lo de esta lista se confirma con una respuesta real y anonimizada antes de escribir el adaptador.
+
+1. **Ruta y parámetro** del GET. ¿`/<algo>?q=REF-1001`, `/<algo>/REF-1001`…?
+2. **Formato crudo.** ¿Ya viene con estos nombres de campo o el adaptador tiene que traducir? ¿Las coordenadas llegan como número o como texto?
+3. **Autenticación.** ¿Token Bearer, encabezado propio, usuario y contraseña, o lista de IP?
+4. **«No encontrado».** ¿Es un 404, un 200 con cuerpo vacío o un 200 con un campo de error?
+5. **¿Puede devolver varios resultados** para un mismo identificador? El contrato de arriba asume uno.
+6. **Formato válido del identificador.** ¿`REF-` y dígitos? Sirve para validar antes de gastar una consulta.
+7. **Tiempo de respuesta típico** y si hay un límite de consultas por minuto.
+8. **Red:** ¿se llega por ZeroTier, por la red de la oficina o por las dos? Esto importa para la VM.
+
+---
+
+## 8. API REST (`/api/v1`)
+
+| Método y ruta | Qué hace |
+|---|---|
+| `GET /health` | Salud: base, Redis y alcance de cada fuente (sin consultar un identificador). Responde `auth_mode`, igual que el monitor. |
+| `GET /app-config` | Configuración de la pantalla: fuentes activas, `via_gateway` y URL de regreso a Oráculo. |
+| `GET /auth/me` | Quién soy (copiado del monitor). |
+| `POST /lookups` | Consulta. Cuerpo: `{"query": "REF-1001", "source": "a"}`. Responde la ubicación (sección 7.2) con `source` y `lookupId`. |
+| `GET /lookups/audit?after=<id>&limit=<n>` | Bitácora de consultas, solo superusuario, paginada por cursor. |
+| `/access/*` | Usuarios y llaves (copiado del monitor). |
+
+**¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
+
+**Errores** (mismo formato que el monitor):
+
+| Caso | Código | `error` |
+|---|---|---|
+| Identificador vacío o con formato inválido | 422 | `invalid_query` |
+| La fuente no lo conoce | 404 | `not_found` |
+| La fuente no respondió o respondió 5xx | 502 | `source_unavailable` |
+| La fuente rechazó nuestras credenciales | 502 | `source_auth_failed` (el analista ve «Problema de configuración, avisa al administrador») |
+| Sin llave o llave inválida | 401 | `auth_required` |
+
+---
+
+## 9. Frontend
+
+### 9.1 Layout
+
+```
+┌───┬────────────────────────────────────────────────────────────┐
+│ ▣ │ ┌──────────────────┐                                       │
+│ ▣ │ │ Panel flotante   │                                       │
+│ ▣ │ │ ───────────────  │                                       │
+│   │ │ Fuente  [A | B]  │              GLOBO                    │
+│ H │ │ [REF-1001  ][⏎]  │                                       │
+│ u │ │ ───────────────  │                ◉ marcador             │
+│ d │ │ Tarjeta          │                                       │
+│ D │ │ ───────────────  │                                       │
+│ o │ │ Filtros          │                                       │
+│ c │ │ Consultas        │                                       │
+│ k │ │ recientes        │                                       │
+│   │ └──────────────────┘                                       │
+│ ⏻ │                                                            │
+└───┴────────────────────────────────────────────────────────────┘
+```
+
+- **Barra de secciones (izquierda):** el `HudDock` del monitor, intacto: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Por ahora, secciones «Localizar» y «Accesos» (esta última solo para superusuario).
+- **Panel flotante:** pegado a la barra y hecho con `HudPanel`, con la estética oscura y los acentos cian de `hud.css` / `mando.css`. En pantallas angostas se pliega igual que los paneles del monitor.
+- **Globo:** ocupa el resto de la pantalla, con el fondo espacial y la rotación lenta del monitor.
+
+### 9.2 Panel: buscador
+
+- **Fuente:** `HudSegmented` con «Fuente A · Fuente B». Los nombres reales se definen en la sección 15.
+- **Identificador:** campo de texto y botón `HudButton` «Localizar». Enter también consulta.
+- **Mientras consulta:**
+  - el botón dice «Consultando…» y no se puede presionar dos veces;
+  - el globo deja de girar.
+- **Errores:** debajo del campo, con los textos de la sección 8 y «Reintentar» cuando aplique.
+
+### 9.3 Panel: tarjeta de detalle
+
+| Renglón | Contenido |
+|---|---|
+| Título | `label` |
+| Identificador | `query`, con botón de copiar (`copyText` del monitor) |
+| ID | `id` |
+| Zona | `zoneCode` |
+| Región | `regionCode` |
+| Coordenadas | `lat`, `lng` con 4 decimales y botón de copiar; «Sin coordenadas» si son nulas |
+| Fuente y hora | Fuente A o B, y la hora en `America/Mexico_City` |
+| Enlace | «Abrir en Google Maps» → `externalUrl`, en otra pestaña |
+
+Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la del monitor.
+
+### 9.4 Panel: historial de sesión y filtros
+
+- **Consultas recientes:** lista de las consultas de la pestaña, la más reciente arriba, con etiqueta, identificador, fuente y hora. Usa el mismo patrón que «consultas recientes» de la consola del monitor (`Mando/mission.ts`).
+  - Al tocar una, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**.
+  - Un botón «Volver a consultar» la pide de nuevo a la fuente.
+- **Filtros** (sobre el historial, no sobre el servicio). **VERIFICAR con Benji** cuáles quiere; la propuesta es:
+  - por fuente;
+  - por resultado (con ubicación, sin coordenadas, no encontrado, error);
+  - por texto, sobre la etiqueta o el identificador.
+- **Límite:** se guardan las últimas 50 consultas de la pestaña. Es una propuesta: caben de sobra en memoria y siguen siendo legibles en una lista.
+- **Solo memoria:** al recargar o cerrar la pestaña se pierde, a propósito (sección 8 de `CLAUDE.md`).
+
+### 9.5 Globo
+
+- **Vuelo:** `map/flight.ts` del monitor (el mismo vuelo que lleva el globo a una noticia), con el encuadre de `map/framing.ts`.
+- **Marcador:**
+  - capa nueva de MapLibre en `map/markers.ts`, punto cian con pulso;
+  - la animación sigue el estilo de las de `map/motion.ts`;
+  - los marcadores de todo el historial quedan visibles y el de la consulta activa resalta;
+  - al tocar un marcador se abre su tarjeta.
+- **Sin coordenadas:** no hay vuelo ni marcador.
+- **Rotación:** `map/spin.ts`. Gira en reposo y se detiene al consultar o al tocar el globo, igual que en el monitor.
+- **Radar (opcional):** la cúpula de `map/radar/` podría usarse como animación de «Consultando…» sobre el último punto. Se decide en la F4 viéndolo.
+
+---
+
+## 10. Integración con Oráculo
+
+Igual que el monitor (`../monitor-noticias/docs/gateway-oraculo.md`):
+
+- **Hub:** módulo externo en el hub, con su slug (pendiente), entrada `/m/<slug>/` y `href` a la raíz de nginx de la VM.
+- **Llaves:** cada persona tiene una llave `orc_live_…` que genera el módulo en «Accesos» y que Oráculo guarda y reenvía como `Authorization: Bearer`. Sin entrada con contraseña.
+- **Encabezados:** `X-Oraculo-User`, `X-Oraculo-User-Id` y `X-Oraculo-Module` llegan para la bitácora; quién es la persona lo dice solo la llave.
+- **nginx:** confía solo en las IP del gateway (`ORACULO_GATEWAY_IPS`) y en la VM se usa `GATEWAY_ONLY=si`.
+- **Rutas relativas:** la misma compilación sirve en la raíz y detrás del gateway.
+- **Tiempo de espera:** las consultas tardan segundos, así que basta el de 60 s de `/api`. No hacen falta las rutas largas de 240 s del monitor.
+- **Entrega:** al final, un `docs/gateway-oraculo.md` propio para el programador del core, con el mismo formato que el del monitor.
+
+---
+
+## 11. Seguridad y auditoría
+
+- **Credenciales:** las del servicio interno solo en el `.env` del backend. Nunca llegan al navegador ni a la bitácora.
+- **Bitácora:** cada consulta queda en `lookups`, incluidas las fallidas. Solo el superusuario la lee.
+- **El identificador** viaja en el cuerpo, no en la URL (sección 8), y no aparece en los logs de texto (solo `lookup_id`).
+- **Freno de consultas:** límite por persona, por ejemplo 30 por minuto, para que un error del frontend o un uso indebido no sature el servicio interno. **VERIFICAR** el número con el límite real del servicio.
+- **Enlace externo:** solo `https://`, abierto en otra pestaña con `noopener noreferrer`.
+- **CSP:** se copia la del monitor (`nginx/encabezados-seguridad.conf`). Como Google Maps se abre en otra pestaña, no hace falta agregarle excepciones.
+
+---
+
+## 12. Piezas que se copian del monitor
+
+El inventario vivo es `docs/piezas-del-monitor.md`, con la lista exacta de archivos y sus huellas. La primera copia salió del commit `a745797` del monitor (ADR-0001). Esta tabla es el resumen.
+
+| Pieza | Origen en el monitor | Cambios esperados |
+|---|---|---|
+| Globo y movimiento | `frontend/src/map/` (`setup`, `style`, `spin`, `flight`, `framing`, `motion`, `space`, `workers`, `attribution`) | Ninguno. **No** se copian `newsLayers` ni `muro/` |
+| Radar | `frontend/src/map/radar/` | Ninguno (opcional, F4) |
+| Fondo espacial | `frontend/src/components/Space/`, `src/ui/constellation.ts` | Ninguno |
+| Kit de interfaz | `frontend/src/components/ui/` (`Hud*`, `Icon`, `SectionHeading`, `DecodeText`, `CountUp`…) | Ninguno |
+| Utilidades | `src/ui/` (`motion`, `copyText`, `select`) | Ninguno |
+| Estilos, fuentes y marca | `src/styles/`, `src/assets/fonts`, `src/assets/brand`, `public/globo.svg` | Solo quitar reglas que nombren piezas de noticias, en un commit aparte |
+| Configuración de rutas | `src/config/api.ts` (`BASE_URL`, `pageBase()`) | Ninguno |
+| Acceso (pantalla) | `components/Auth/`, `components/Access/`, `hooks/useAuth`, `useAccess`, `useAppConfig`, `services/http`, `auth`, `access`, `appConfig` | Quitar las referencias a búsquedas y envíos |
+| Acceso (backend) | `domain/access.py`, `credentials.py`, `audit_trail.py`, `api/v1/auth.py`, `access.py`, `app_config.py`, `health.py`, `adapters/persistence/access_*`, `audit_trail_repository.py`, `adapters/security/` | Recortar lo que dependa de noticias |
+| nginx | `nginx/*.conf*` | Quitar las rutas largas de 240 s y el *mount* `/noticias/` |
+| Infraestructura | `Makefile`, `scripts/` de arranque, `make instalar-servicio`, `make crear-llave` | Sin Celery ni geodatos de INEGI |
+| Geodatos | Mapa base y texturas NASA (`make geo-basemap`, `make geo-earth`) | Se copian los archivos generados, no se regeneran |
+| Herramientas | `eslint`, `prettier`, `tsconfig`, `ruff`, `mypy`, `pre-commit` | Ninguno |
+
+---
+
+## 13. Fases
+
+Cada fase cierra con su tag `v0.<N>.0`, su resumen de cierre y la aprobación de Benji.
+
+### F0 — Cimientos y copia de piezas
+
+Benji pidió el 25/11/2026 que la copia de piezas entre en la F0.
+
+**Procesos propios.** El `make down` del monitor apaga los servicios del sistema (`service postgresql|redis-server|nginx stop`). Por eso el módulo **no usa esos servicios**: levanta sus propios procesos, con el usuario de Benji y sin `sudo`.
+
+| Servicio | Puerto | Cómo |
+|---|---|---|
+| PostgreSQL 16 | 5433 | Directorio de datos propio (`~/.local/share/localizador/pg`, con `initdb` y `pg_ctl`). Como no se registra en `/etc/postgresql`, `service postgresql stop` no lo toca |
+| Redis | 6380 | `redis-server` propio con su archivo de configuración. Además, prefijo `localizador:` en sus llaves |
+| API | 8001 | uvicorn, con su entorno en `~/.venvs/localizador` |
+| nginx | 8081 | Proceso maestro propio (`nginx -p … -c …`) |
+| Vite (desarrollo) | 5174 | |
+
+El monitor usa 5432, 6379, 8000, 8080 y 5173.
+
+**Tareas**
+- **Verificar entorno:** WSL, Python 3.12, Node, PostgreSQL, Redis, nginx y espacio. Si algo no funciona, **detenerse y reportar**.
+- **Copiar las piezas** del monitor sin cambios, en un solo commit, con el inventario `docs/piezas-del-monitor.md` (ADR-0001).
+- **Infraestructura:**
+  - `Makefile` (`bootstrap`, `up`, `down`, `status`, `logs`, `test`, `lint`, `format`, `migrate`, `db-shell`, `geo-copiar`);
+  - scripts de los procesos propios;
+  - nginx;
+  - `.env.example` y `.gitignore`;
+  - `pyproject.toml` y `package.json` con las versiones exactas del monitor.
+- **Base propia:** migración Alembic 0001 con las tablas de acceso y la bitácora `lookups`.
+- **Recorte:** quitar de las piezas copiadas lo que es de noticias para que compilen. Pantalla mínima: barra de secciones, globo y panel vacío.
+- **Diagnóstico:** `/health` de la base y de Redis.
+- **Documentación:** README con arranque desde cero.
+
+**Criterios de aceptación**
+- `make up` levanta todo **sin afectar al monitor**: los dos responden a la vez en la PC de Benji.
+- Un `make down` en cualquiera de los dos proyectos no apaga al otro.
+- `/health` responde OK.
+- `make test` y `make lint` pasan.
+- `git status` del monitor queda igual que antes de la fase.
+
+### F1 — La pantalla del monitor, vacía
+
+**Tareas**
+- Terminar de armar la pantalla con las piezas ya copiadas:
+  - `HudDock` con «Localizar»;
+  - globo con el mapa base y las texturas;
+  - fondo espacial;
+  - panel flotante vacío.
+- Ajustar la homologación visual comparando con el monitor.
+
+**Criterios de aceptación**
+- Puestas lado a lado, la pantalla se ve **igual** que la del monitor: misma barra, mismos colores, mismo globo y mismo giro. Benji lo revisa con capturas de las dos.
+- Las pruebas copiadas pasan.
+
+### F2 — Acceso y gateway
+
+**Tareas**
+- Copiar usuarios, llaves, «Accesos», el freno de intentos y la configuración de gateway en nginx.
+- Migraciones Alembic de las tablas de acceso.
+- Comando `make crear-llave`.
+
+**Criterios de aceptación**
+- Sin llave → «Acceso denegado».
+- Con llave válida en el encabezado → entra.
+- Con `X-Oraculo-Module` → «Tu acceso lo da Oráculo».
+- Pruebas copiadas y nuevas pasan.
+
+### F3 — Adaptador de las fuentes
+
+**Requisito:** las respuestas a la sección 7.3, con una respuesta real anonimizada de cada fuente.
+
+**Tareas**
+- Dominio:
+  - `LookupQuery` y `Location`;
+  - validación del identificador y de las coordenadas;
+  - excepciones de dominio.
+- Adaptador:
+  - `LocationSourcePort`;
+  - el adaptador HTTP, que se instancia una vez por fuente;
+  - fixtures grabados y anonimizados.
+- Caso de uso, tabla `lookups` y `POST /lookups`.
+- Freno de consultas por persona.
+- Comando `make probar-fuente ARGS="--fuente a --id REF-1001"`. Es **una** consulta real y pide confirmar antes de hacerla.
+
+**Criterios de aceptación**
+- Las pruebas cubren encontrado, sin coordenadas, no encontrado, inválido, timeout, 5xx y credenciales rechazadas, todo sin red.
+- Una consulta real a cada fuente, con la aprobación de Benji, muestra la respuesta cruda y la normalizada lado a lado.
+- Cada consulta queda en `lookups`.
+
+### F4 — Panel de consulta y globo
+
+**Tareas**
+- Buscador con fuente, estados de carga y de error.
+- Tarjeta de detalle.
+- Vuelo y capa de marcadores.
+- Historial de sesión con filtros.
+- Prueba de humo del flujo H1 y H2.
+
+**Criterios de aceptación**
+- Benji recorre de punta a punta, en el navegador, las historias H1 a H5 con datos de las fuentes.
+- La bitácora de H6 se ve en «Accesos».
+
+### F5 — VM e integración con Oráculo
+
+**Tareas**
+- VM de Proxmox, servicio de systemd y base en el PostgreSQL general de Oráculo.
+- `GATEWAY_ONLY=si`.
+- `docs/gateway-oraculo.md` para el core.
+- Alta en el hub y llaves de las personas.
+
+**Criterios de aceptación**
+- Desde el hub de Oráculo, un analista con llave abre el módulo y completa H1.
+- Abrir la IP de la VM directo responde 403.
+- Al reiniciar la VM, el módulo arranca solo.
+
+---
+
+## 14. ADRs iniciales
+
+| ADR | Título | Estado |
+|---|---|---|
+| [0001](adr/0001-copiar-piezas-del-monitor.md) | Copiar las piezas visuales y de acceso del monitor en lugar de un paquete compartido | Aceptado |
+
+**Decisiones heredadas del monitor, sin ADR propio aquí:**
+
+- arquitectura hexagonal e idioma (su 0001);
+- entorno sin Docker en WSL (su 0006);
+- MapLibre v6 (su 0007);
+- httpx2 (su 0010);
+- Tierra realista y fondo espacial (su 0017);
+- acceso con llave (sus 0042, 0047, 0120, 0121 y 0124);
+- gateway (sus 0119 y 0123);
+- freno de intentos (su 0125).
+
+Si alguna se aparta, se escribe un ADR aquí.
+
+---
+
+## 15. Riesgos y preguntas abiertas
+
+**Preguntas para Benji:**
+
+1. **Nombre del módulo** y su slug en Oráculo. `localizador` es provisional.
+2. **Nombres de las dos fuentes** como los verá el analista. ¿Se elige una, o conviene una opción «Ambas» que consulte las dos a la vez y muestre dos tarjetas?
+   - **Recomendación:** empezar con «se elige una», que es más simple y gasta la mitad de consultas, y agregar «Ambas» si se pide.
+3. **¿Qué guarda la bitácora del resultado?**
+   - **Recomendación:** guardar la ubicación normalizada completa (`result` jsonb). Así se puede responder «qué vio esta persona», no solo «qué buscó».
+   - Si los datos son sensibles, la alternativa es guardar solo el estado y el `id`.
+4. **Nombres de campo en el JSON.** El contrato acordado usa *camelCase* (`zoneCode`), y la API del monitor usa *snake_case* (`display_name`).
+   - **Recomendación:** respetar el *camelCase* acordado, porque es el contrato que ya se dio, con un alias de Pydantic, y anotarlo en `docs/api.md`.
+   - Si se prefiere homologar con el monitor, este es el momento de cambiarlo.
+5. **Filtros:** confirmar los de la sección 9.4.
+6. **¿Quién puede consultar?** ¿Cualquier persona con llave o solo ciertos roles? El monitor tiene `user` y `superuser`.
+7. **Todo lo de la sección 7.3** (formato crudo, autenticación, red).
+
+**Riesgos:**
+
+| Riesgo | Mitigación |
+|---|---|
+| Las piezas copiadas se desalinean del monitor con el tiempo | Inventario con commit de origen; revisión al cerrar cada fase del monitor (ADR-0001) |
+| El servicio interno cambia su formato sin aviso | Todo el formato crudo vive en el adaptador; fixtures grabados detectan el cambio en las pruebas |
+| Los dos proyectos chocan en la PC de desarrollo | Puertos y base propios desde la F0 |
+| Datos sensibles en logs o fixtures | Identificador en el cuerpo, logs solo con `lookup_id` y fixtures anonimizados |
+| La VM nueva no alcanza el servicio interno por red | Confirmar la ruta de red (pregunta 7.3.8) antes de la F5 |
+
+---
+
+## 16. Historial del documento
+
+| Versión | Fecha | Cambio |
+|---|---|---|
+| 0.1 | 25/11/2026 | Borrador inicial con el contrato normalizado, el layout y la decisión de copiar piezas del monitor. |
+| 0.2 | 25/11/2026 | ADR-0001 aceptado (copiar de `a745797`, `Origen:` en commits e inventario). La copia y los procesos propios pasan a la F0. |

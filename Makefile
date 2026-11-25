@@ -61,7 +61,8 @@ migrate: ## Aplica las migraciones de Alembic a la base de desarrollo
 
 test: test-backend test-frontend ## Pruebas de backend y frontend
 
-test-backend: ## Pruebas del backend (unitarias + integración) con cobertura
+test-backend: ## Pruebas del backend (unitarias + integración) con cobertura; antes migra la base de pruebas
+	$(UV_RUN) env ALEMBIC_TARGET=test alembic upgrade head
 	$(UV_RUN) pytest --cov=app.domain --cov=app.application --cov-fail-under=$(COVERAGE_MIN)
 
 test-frontend: ## Pruebas del frontend (Vitest)

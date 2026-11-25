@@ -49,31 +49,31 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/__init__.py` | `f68205b24703` | `f68205b24703` | idéntico | |
 | `backend/app/adapters/__init__.py` | `39ba3c8efd93` | `39ba3c8efd93` | idéntico | |
 | `backend/app/adapters/cache/__init__.py` | `407690fd82cc` | `407690fd82cc` | idéntico | |
-| `backend/app/adapters/cache/redis_sessions.py` | `c6c084fe3df4` | `c6c084fe3df4` | idéntico | |
+| `backend/app/adapters/cache/redis_sessions.py` | `c6c084fe3df4` | `c6c084fe3df4` | idéntico | F0, commit 4: prefijo de llaves `localizador:` en vez de `monitor:` (sesiones, ingresos y freno de intentos) |
 | `backend/app/adapters/health/__init__.py` | `d8f6324246da` | `d8f6324246da` | idéntico | |
 | `backend/app/adapters/health/app_probe.py` | `58c43f7be32e` | `58c43f7be32e` | idéntico | |
 | `backend/app/adapters/health/postgres_probe.py` | `0cacae6651b0` | `0cacae6651b0` | idéntico | F0, commit 2: no exige PostGIS, pg_trgm ni unaccent (el módulo no los usa) |
 | `backend/app/adapters/health/redis_probe.py` | `3c1a6c56d77b` | `3c1a6c56d77b` | idéntico | |
 | `backend/app/adapters/persistence/__init__.py` | `4eb92521f9db` | `4eb92521f9db` | idéntico | |
-| `backend/app/adapters/persistence/access_repository.py` | `c9238f9a3efd` | `c9238f9a3efd` | idéntico | |
+| `backend/app/adapters/persistence/access_repository.py` | `c9238f9a3efd` | `c9238f9a3efd` | idéntico | F0, commit 4: al borrar a una persona ya no apaga envíos programados (el módulo no tiene `delivery_schedules`) |
 | `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | idéntico | |
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
 | `backend/app/adapters/security/__init__.py` | `a6b7e6ec8741` | `a6b7e6ec8741` | idéntico | |
 | `backend/app/adapters/security/qr.py` | `7d3539bbc4a2` | `7d3539bbc4a2` | idéntico | |
 | `backend/app/adapters/security/secret_box.py` | `e5f7d28a7ebc` | `e5f7d28a7ebc` | idéntico | |
 | `backend/app/api/__init__.py` | `9bd0e19a0a05` | `9bd0e19a0a05` | idéntico | |
-| `backend/app/api/auth.py` | `af795f749f06` | `af795f749f06` | idéntico | |
+| `backend/app/api/auth.py` | `af795f749f06` | `af795f749f06` | idéntico | F0, commit 4: sin `superuser_for_changes` (solo servía a conceptos y subdivisiones) |
 | `backend/app/api/errors.py` | `cbb1a504c8d0` | `cbb1a504c8d0` | idéntico | |
 | `backend/app/api/v1/access.py` | `bdb1c3946d78` | `bdb1c3946d78` | idéntico | |
 | `backend/app/api/v1/app_config.py` | `cc630c3a96bc` | `0cbbeb66aca0` | IP sustituidas | |
-| `backend/app/api/v1/auth.py` | `7aed524de4e7` | `7aed524de4e7` | idéntico | |
+| `backend/app/api/v1/auth.py` | `7aed524de4e7` | `7aed524de4e7` | idéntico | F0, commit 4: secciones `localizar` para todos y `accesos` para el superusuario |
 | `backend/app/api/v1/health.py` | `de677159ba21` | `de677159ba21` | idéntico | |
 | `backend/app/api/v1/schemas/__init__.py` | `f8f76729cc8f` | `f8f76729cc8f` | idéntico | |
 | `backend/app/api/v1/schemas/health.py` | `32d5ac65dc70` | `32d5ac65dc70` | idéntico | |
 | `backend/app/application/__init__.py` | `71d1a8acaf5a` | `71d1a8acaf5a` | idéntico | |
-| `backend/app/application/audit.py` | `9b68c2ee233a` | `9b68c2ee233a` | idéntico | |
+| `backend/app/application/audit.py` | `9b68c2ee233a` | `9b68c2ee233a` | idéntico | F0, commit 4: sin las acciones ni la foto de conceptos, búsquedas, reportes y horarios |
 | `backend/app/application/ports/__init__.py` | `15c1b499d4cb` | `15c1b499d4cb` | idéntico | |
-| `backend/app/application/ports/access.py` | `278b2f466d7e` | `278b2f466d7e` | idéntico | |
+| `backend/app/application/ports/access.py` | `278b2f466d7e` | `278b2f466d7e` | idéntico | F0, commit 4: docstring de `delete_user` sin envíos programados |
 | `backend/app/application/ports/audit_trail.py` | `79082f75adee` | `79082f75adee` | idéntico | |
 | `backend/app/application/ports/health.py` | `c152affa2c7f` | `c152affa2c7f` | idéntico | |
 | `backend/app/application/use_cases/__init__.py` | `0d86e5217f89` | `0d86e5217f89` | idéntico | |
@@ -95,10 +95,10 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/tests/integration/__init__.py` | `28f19ad18d96` | `28f19ad18d96` | idéntico | |
 | `backend/tests/integration/conftest.py` | `f9f99f157001` | `f9f99f157001` | idéntico | |
 | `backend/tests/integration/test_audit_trail_repository.py` | `faa169fce1b8` | `337569b914b0` | IP sustituidas | |
-| `backend/tests/integration/test_health_integration.py` | `4410a916fe4e` | `4410a916fe4e` | idéntico | |
+| `backend/tests/integration/test_health_integration.py` | `4410a916fe4e` | `4410a916fe4e` | idéntico | F0, commit 4: sin las pruebas del worker y de `unaccent` (no se copiaron) |
 | `backend/tests/unit/__init__.py` | `e80175665877` | `e80175665877` | idéntico | |
 | `backend/tests/unit/api/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
-| `backend/tests/unit/api/test_auth_endpoints.py` | `1ae03788ab92` | `1ae03788ab92` | idéntico | |
+| `backend/tests/unit/api/test_auth_endpoints.py` | `1ae03788ab92` | `1ae03788ab92` | idéntico | F0, commit 4: secciones del módulo; lo prohibido al usuario normal son las rutas de `/access` |
 | `backend/tests/unit/api/test_health_endpoint.py` | `51b828a80111` | `51b828a80111` | idéntico | |
 | `backend/tests/unit/application/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/application/test_access_use_case.py` | `04349fb7be69` | `8f9379deb5ce` | IP sustituidas | |
@@ -112,7 +112,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/tests/unit/domain/test_audit_trail.py` | `a32f147e26c1` | `a32f147e26c1` | idéntico | |
 | `backend/tests/unit/domain/test_credentials.py` | `7b310ca8cbac` | `7b310ca8cbac` | idéntico | |
 | `backend/tests/unit/fake_access.py` | `bf3141cea540` | `bf3141cea540` | idéntico | |
-| `backend/tests/unit/test_adapters_health.py` | `5d5a4906fb9f` | `5d5a4906fb9f` | idéntico | |
+| `backend/tests/unit/test_adapters_health.py` | `5d5a4906fb9f` | `5d5a4906fb9f` | idéntico | F0, commit 4: sin las pruebas del revisor de Celery (no se copió) |
 | `backend/tests/unit/test_security_adapters.py` | `45295772f26c` | `45295772f26c` | idéntico | |
 | `backend/uv.lock` | `cc7255362303` | `cc7255362303` | idéntico | F0, commit 2: regenerado con uv lock: solo quita los paquetes que ya no se piden (ninguna versión cambió) |
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |

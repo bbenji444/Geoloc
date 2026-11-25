@@ -218,17 +218,15 @@ def test_un_usuario_normal_no_abre_lo_del_superusuario(
     me = client.get(ME).json()
 
     assert me["role"] == "user"
-    # «Envíos» sí (sus correos, ADR-0045); cuentas, reglas y horario no.
-    assert me["sections"] == ["explorar", "casos", "conceptos", "historial", "envios"]
-    for path in (USERS, "/api/v1/deliveries/accounts", "/api/v1/deliveries/rules"):
+    # Localiza, pero no abre «Accesos»: ni personas, ni bitácora, ni ajustes.
+    assert me["sections"] == ["localizar"]
+    for path in (USERS, AUDIT, "/api/v1/access/settings"):
         assert client.get(path).status_code == 403, path
-    put_schedule = client.put("/api/v1/schedule", json={"times": ["07:00"]}, headers=SAME_ORIGIN)
-    assert put_schedule.status_code == 403
-    concept = client.post(
-        "/api/v1/concepts", json={"name": "X", "keywords": ["x"]}, headers=SAME_ORIGIN
+    put_settings = client.put(
+        "/api/v1/access/settings", json={"totp_required": True}, headers=SAME_ORIGIN
     )
-    assert concept.status_code == 403
-    assert "superusuario" in concept.json()["error"]["message"]
+    assert put_settings.status_code == 403
+    assert "superusuario" in put_settings.json()["error"]["message"]
 
 
 def test_restablecer_contrasena_saca_al_instante(
@@ -321,6 +319,7 @@ def test_en_modo_dev_se_entra_sin_contrasena_como_superusuario() -> None:
     me = client.get(ME).json()
 
     assert (me["username"], me["role"], me["auth_mode"]) == ("benji", "superuser", "dev")
+    assert me["sections"] == ["localizar", "accesos"]
     assert client.post(LOGIN, json={"username": "x", "password": "y"}).status_code == 409
 
 

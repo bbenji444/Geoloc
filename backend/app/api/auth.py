@@ -261,23 +261,5 @@ def require_superuser_user(request: Request) -> AuthUser:
     return user
 
 
-def superuser_for_changes(request: Request) -> None:
-    """Dependencia de routers donde todos leen pero solo el superusuario cambia.
-
-    Etapa 1 (ADR-0042): conceptos y subdivisiones son compartidos; editarlos
-    cambiaría lo que ven todos. En la etapa 2 cada persona tendrá los suyos.
-
-    Raises:
-        ForbiddenError: Si un usuario normal intenta crear, editar o borrar.
-    """
-    # «Probar concepto» es POST pero no cambia nada: lo pueden usar todos.
-    if request.method not in _SAFE_METHODS and not request.url.path.endswith("/preview"):
-        user = get_current_user(request)
-        if not user.is_superuser:
-            raise ForbiddenError(
-                "Por ahora solo un superusuario puede cambiar conceptos y subdivisiones."
-            )
-
-
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
 SuperUser = Annotated[AuthUser, Depends(require_superuser_user)]

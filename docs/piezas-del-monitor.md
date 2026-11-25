@@ -40,9 +40,9 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 |---|---|---|---|---|
 | `.editorconfig` | `58788ae2561a` | `58788ae2561a` | idéntico | |
 | `.gitattributes` | `a447828ca80a` | `a447828ca80a` | idéntico | |
-| `.gitignore` | `7715fff10cec` | `7715fff10cec` | idéntico | |
+| `.gitignore` | `7715fff10cec` | `7715fff10cec` | idéntico | F0, commit 2: geodata/ completo, secretos sueltos y respuestas crudas de las fuentes; sin rutas de reportes de noticias |
 | `.pre-commit-config.yaml` | `4eb4d0eb9f57` | `4eb4d0eb9f57` | idéntico | |
-| `Makefile` | `b9c6fcc5da9f` | `b9c6fcc5da9f` | idéntico | |
+| `Makefile` | `b9c6fcc5da9f` | `b9c6fcc5da9f` | idéntico | F0, commit 2: sin Celery, geodatos de INEGI ni comandos de noticias; agrega geo-copiar y verificar-copia |
 | `backend/alembic.ini` | `f202f0afde74` | `f202f0afde74` | idéntico | |
 | `backend/alembic/env.py` | `caec4568c342` | `caec4568c342` | idéntico | |
 | `backend/alembic/script.py.mako` | `d1e3a8f77af5` | `d1e3a8f77af5` | idéntico | |
@@ -52,7 +52,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/adapters/cache/redis_sessions.py` | `c6c084fe3df4` | `c6c084fe3df4` | idéntico | |
 | `backend/app/adapters/health/__init__.py` | `d8f6324246da` | `d8f6324246da` | idéntico | |
 | `backend/app/adapters/health/app_probe.py` | `58c43f7be32e` | `58c43f7be32e` | idéntico | |
-| `backend/app/adapters/health/postgres_probe.py` | `0cacae6651b0` | `0cacae6651b0` | idéntico | |
+| `backend/app/adapters/health/postgres_probe.py` | `0cacae6651b0` | `0cacae6651b0` | idéntico | F0, commit 2: no exige PostGIS, pg_trgm ni unaccent (el módulo no los usa) |
 | `backend/app/adapters/health/redis_probe.py` | `3c1a6c56d77b` | `3c1a6c56d77b` | idéntico | |
 | `backend/app/adapters/persistence/__init__.py` | `4eb92521f9db` | `4eb92521f9db` | idéntico | |
 | `backend/app/adapters/persistence/access_repository.py` | `c9238f9a3efd` | `c9238f9a3efd` | idéntico | |
@@ -89,7 +89,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/domain/credentials.py` | `8cb43edcff49` | `8cb43edcff49` | idéntico | |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
-| `backend/pyproject.toml` | `5a376239b3ac` | `5a376239b3ac` | idéntico | |
+| `backend/pyproject.toml` | `5a376239b3ac` | `5a376239b3ac` | idéntico | F0, commit 2: nombre propio; sin Celery, IA, extracción, PDF ni RSS |
 | `backend/tests/__init__.py` | `01115a388431` | `01115a388431` | idéntico | |
 | `backend/tests/conftest.py` | `f54ef4b17ffe` | `f54ef4b17ffe` | idéntico | |
 | `backend/tests/integration/__init__.py` | `28f19ad18d96` | `28f19ad18d96` | idéntico | |
@@ -114,13 +114,13 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/tests/unit/fake_access.py` | `bf3141cea540` | `bf3141cea540` | idéntico | |
 | `backend/tests/unit/test_adapters_health.py` | `5d5a4906fb9f` | `5d5a4906fb9f` | idéntico | |
 | `backend/tests/unit/test_security_adapters.py` | `45295772f26c` | `45295772f26c` | idéntico | |
-| `backend/uv.lock` | `cc7255362303` | `cc7255362303` | idéntico | |
+| `backend/uv.lock` | `cc7255362303` | `cc7255362303` | idéntico | F0, commit 2: regenerado con uv lock: solo quita los paquetes que ya no se piden (ninguna versión cambió) |
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
 | `frontend/.prettierrc.json` | `733f4d43cd40` | `733f4d43cd40` | idéntico | |
 | `frontend/eslint.config.js` | `a80213dc4a8d` | `a80213dc4a8d` | idéntico | |
-| `frontend/index.html` | `4db2eef94065` | `4db2eef94065` | idéntico | |
-| `frontend/package-lock.json` | `fc9e07091340` | `fc9e07091340` | idéntico | |
-| `frontend/package.json` | `a9067c5af842` | `a9067c5af842` | idéntico | |
+| `frontend/index.html` | `4db2eef94065` | `4db2eef94065` | idéntico | F0, commit 2: título del módulo |
+| `frontend/package-lock.json` | `fc9e07091340` | `fc9e07091340` | idéntico | F0, commit 2: nombre del módulo (las versiones no cambian) |
+| `frontend/package.json` | `a9067c5af842` | `a9067c5af842` | idéntico | F0, commit 2: nombre y descripción del módulo |
 | `frontend/public/globo.svg` | `e72e507ac918` | `e72e507ac918` | idéntico | |
 | `frontend/src/assets/brand/README.md` | `3a928252a27a` | `3a928252a27a` | idéntico | |
 | `frontend/src/assets/brand/oraculo-icon.svg` | `2a412dba3c1f` | `2a412dba3c1f` | idéntico | |
@@ -245,12 +245,12 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/tsconfig.app.json` | `543b7b96f860` | `543b7b96f860` | idéntico | |
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
-| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | |
-| `nginx/README.md` | `c6756af9d646` | `c6756af9d646` | idéntico | |
-| `nginx/encabezados-seguridad.conf` | `f25e1e302fe2` | `f25e1e302fe2` | idéntico | |
-| `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | |
-| `nginx/proxy-api.conf` | `cf29541cdbaa` | `cf29541cdbaa` | idéntico | |
-| `scripts/dev/base_datos.sh` | `a02cf77898a0` | `a02cf77898a0` | idéntico | |
-| `scripts/dev/comun.sh` | `620e75d161d9` | `620e75d161d9` | idéntico | |
-| `scripts/dev/instalar_wsl.sh` | `c6ccbcd42181` | `c6ccbcd42181` | idéntico | |
-| `scripts/dev/servicios.sh` | `df071f61eb15` | `df071f61eb15` | idéntico | |
+| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081) |
+| `nginx/README.md` | `c6756af9d646` | `c6756af9d646` | idéntico | F0, commit 2: reescrito para el nginx propio |
+| `nginx/encabezados-seguridad.conf` | `f25e1e302fe2` | `f25e1e302fe2` | idéntico | F0, commit 2: renombrado a .template (se genera con los demás); sin otros cambios de reglas |
+| `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada |
+| `nginx/proxy-api.conf` | `cf29541cdbaa` | `cf29541cdbaa` | idéntico | F0, commit 2: renombrado a proxy-api.conf.template; el puerto de la API sale del .env |
+| `scripts/dev/base_datos.sh` | `a02cf77898a0` | `a02cf77898a0` | idéntico | F0, commit 2: sin la excepción de PostGIS en el respaldo |
+| `scripts/dev/comun.sh` | `620e75d161d9` | `620e75d161d9` | idéntico | F0, commit 2: carpetas y PostgreSQL propios (dueño postgres si se corre como root); genera los secretos vacíos de .env |
+| `scripts/dev/instalar_wsl.sh` | `c6ccbcd42181` | `c6ccbcd42181` | idéntico | F0, commit 2: reescrito: sin PostGIS, geodatos ni reportes; directorio de datos propio con initdb |
+| `scripts/dev/servicios.sh` | `df071f61eb15` | `df071f61eb15` | idéntico | F0, commit 2: reescrito: procesos propios (pg_ctl, redis-server, nginx), sin worker ni reloj |

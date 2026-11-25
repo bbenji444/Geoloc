@@ -1,4 +1,5 @@
-# Encabezados de seguridad (especificación, sección 16).
+# Encabezados de seguridad (especificación, sección 11). `make up` lo copia
+# tal cual junto a las demás configuraciones generadas (no tiene marcas).
 #
 # Se incluyen en el server y en cada location que use add_header, porque en
 # nginx un add_header dentro de un location anula los heredados del server.

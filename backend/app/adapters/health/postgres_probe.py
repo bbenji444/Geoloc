@@ -1,8 +1,12 @@
-"""Revisor de salud de PostgreSQL + PostGIS.
+"""Revisor de salud de PostgreSQL.
 
 Comprueba que la base responde y que están instaladas las extensiones que el
-sistema necesita (PostGIS, pg_trgm y unaccent, ver ADR-0002). Reporta las
-versiones de PostgreSQL y PostGIS.
+sistema necesita. Reporta la versión de PostgreSQL y la de cada extensión.
+
+Viene del monitor de noticias, que exige PostGIS, pg_trgm y unaccent (su
+ADR-0002). Este módulo no hace consultas espaciales ni búsqueda difusa
+(especificación, sección 5.4), así que hoy no exige ninguna; la revisión se
+conserva para la fase que llegue a necesitar una.
 
 No hace: no crea extensiones (eso lo hace ``make bootstrap`` como
 superusuario) ni revisa el esquema de tablas.
@@ -14,8 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.domain.health import ComponentHealth
 
-# Extensiones obligatorias (especificación, sección 5.4).
-REQUIRED_EXTENSIONS = ("postgis", "pg_trgm", "unaccent")
+# Extensiones obligatorias (especificación, sección 5.4): ninguna por ahora.
+REQUIRED_EXTENSIONS: tuple[str, ...] = ()
 
 
 class PostgresHealthProbe:

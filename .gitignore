@@ -26,12 +26,8 @@ frontend/coverage/
 # Respaldos de la base de datos (`make db-dump`): pesados y con datos.
 backups/
 
-# Reportes en PDF que arman las corridas automáticas (F12.8): datos, no código.
-data/reportes/
-
-# Geodatos pesados: se descargan y generan con `make geo-load`.
-geodata/raw/
-geodata/output/
+# Geodatos pesados: `make geo-copiar` los trae del monitor.
+geodata/
 
 # Editores y sistema operativo
 .vscode/*
@@ -41,6 +37,18 @@ geodata/output/
 Thumbs.db
 desktop.ini
 .DS_Store
-# Compilaciones temporales de la actualización automática en la VM (scripts/servidor/actualizar.sh).
-frontend/dist.nuevo/
-frontend/dist.viejo/
+
+# Secretos sueltos: llaves, certificados y llaves de API guardadas en archivo
+# (`make crear-llave --archivo`). Solo viven en la máquina que los usa.
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+secrets/
+llaves/
+*.llave
+
+# Respuestas reales de las fuentes, antes de anonimizarlas (CLAUDE.md §7):
+# solo las anonimizadas de tests/fixtures/sources/ van a git.
+backend/tests/fixtures/sources/raw/

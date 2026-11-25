@@ -1,8 +1,8 @@
 {
-  "name": "monitor-noticias-frontend",
+  "name": "localizador-frontend",
   "private": true,
   "version": "0.0.0",
-  "description": "Interfaz del monitor de noticias geolocalizadas (globo 3D, búsqueda y resultados).",
+  "description": "Interfaz del módulo localizador de Oráculo (globo 3D, consulta y tarjetas).",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

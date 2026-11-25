@@ -1,29 +1,31 @@
 # nginx/
 
-Configuración de nginx, el servidor web que une todo en un solo punto de entrada: <http://localhost:8080>.
+Configuración del nginx propio del módulo, el punto de entrada único: <http://localhost:8081>.
+
+A diferencia del monitor de noticias, este nginx **no es el del sistema**. `make up` arranca su propio proceso con el usuario de Linux, para que el `make down` del monitor (que apaga `service nginx`) no lo afecte. Las configuraciones se generan en cada arranque en `~/.local/state/localizador/nginx/`.
 
 | Ruta | Qué sirve |
 |---|---|
 | `/` | El frontend compilado (`frontend/dist`). |
-| `/api/` | Reenvía a la API (uvicorn en `127.0.0.1:8000`). |
-| `/tiles/` | Los PMTiles de `geodata/output/`, con soporte de peticiones Range ([ADR-0004](../docs/adr/0004-maplibre-globo-y-pmtiles.md)). |
+| `/api/` | Reenvía a la API (uvicorn en `127.0.0.1:API_PORT`, 8001 en desarrollo). |
+| `/tiles/` | Los PMTiles de `geodata/output/`, con soporte de peticiones Range. |
 
-| Archivo | Qué es |
+| Plantilla | Qué es |
 |---|---|
-| `monitor-noticias.conf.template` | El sitio. `make up` reemplaza `__PROJECT_ROOT__` por la ruta real (y las demás marcas, ver abajo) y lo instala en `/etc/nginx/sites-available/`. |
-| `proxy-api.conf` | Cómo se reenvía cada petición a la API: Host, IP real y encabezados `X-Oraculo-*`. Lo incluyen los bloques de `/api`. |
-| `encabezados-seguridad.conf` | Encabezados de seguridad, incluidos en cada bloque que los necesita. |
-| `encabezados-reporte.conf` | Los de la vista del reporte en pantalla (`/api/v1/searches/{id}/report/view`): sin la política de contenido ni `X-Frame-Options`, que pone la API para dejarla incrustar solo en el monitor ([ADR-0111](../docs/adr/0111-reporte-en-pantalla.md)). |
+| `nginx.conf.template` | La configuración principal: PID, logs y temporales en carpetas propias. |
+| `localizador.conf.template` | El sitio. Viene del monitor (docs/piezas-del-monitor.md), sin el *mount* `/noticias/` ni las rutas largas de 240 s. |
+| `proxy-api.conf.template` | Cómo se reenvía cada petición a la API: Host, IP real y encabezados `X-Oraculo-*`. |
+| `encabezados-seguridad.conf.template` | Encabezados de seguridad, incluidos en cada bloque que los necesita. |
+
+`make up` reemplaza las marcas `__PROJECT_ROOT__`, `__CONF_DIR__`, `__RUN_DIR__`, `__API_PORT__`, `__LISTEN__`, `__SENDFILE__` y `__GATEWAY_*__`.
 
 ## Detrás del gateway de Oráculo
 
-Oráculo abre el monitor en `/noticias/` (mount nativo, [ADR-0122](../docs/adr/0122-mount-nativo-noticias.md)): nginx atiende `/noticias/…` igual que `/…`. Oráculo le reenvía cada petición ([ADR-0119](../docs/adr/0119-gateway-oraculo.md), [docs/gateway-oraculo.md](../docs/gateway-oraculo.md)). Dos variables del `.env` lo controlan:
+Igual que en el monitor (sus ADR-0119 y 0123). Dos variables del `.env` lo controlan:
 
 | Variable | Qué hace |
 |---|---|
 | `ORACULO_GATEWAY_IPS` | IP del proxy de Oráculo (separadas por espacio). Solo a ellas se les cree la IP real del analista (`X-Forwarded-For`) y los encabezados `X-Oraculo-*`; a cualquier otro se le borran. |
 | `GATEWAY_ONLY` | `si`: solo entran el gateway y la propia máquina; los demás reciben 403. `no` (por defecto): sigue el acceso directo. |
 
-Las rutas que esperan a la IA o a un proveedor (reporte, vista del reporte, sugerencias de términos y envíos de prueba o reintento) tienen 240 s; el resto de `/api`, 60 s.
-
-Para revisar la configuración instalada: `wsl sudo nginx -t`.
+Para revisar la configuración generada: `make up` corre `nginx -t` antes de arrancar y se detiene si hay errores.

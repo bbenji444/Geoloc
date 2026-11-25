@@ -5,10 +5,10 @@
 # Uso directo: bash scripts/dev/base_datos.sh {shell|dump}
 #
 # Se conecta con el usuario de la aplicación (el de .env), igual que lo haría
-# DBeaver o pgAdmin desde Windows. Ver docs/base-de-datos.md.
+# DBeaver o pgAdmin desde Windows (puerto POSTGRES_PORT, 5433 en desarrollo).
 #
 # Qué NO hace: no restaura respaldos sobre la base de desarrollo (eso borra
-# datos y se hace a mano, siguiendo docs/base-de-datos.md).
+# datos y se hace a mano).
 
 set -euo pipefail
 
@@ -32,14 +32,9 @@ cmd_dump() {
   file="${BACKUP_DIR}/${POSTGRES_DB}_${stamp}.dump"
   paso "Respaldando ${POSTGRES_DB} (formato personalizado de pg_dump, comprimido)"
   # Formato -Fc: comprimido y restaurable por partes con pg_restore. Incluye
-  # tablas, índices, el esquema de Alembic y los datos geográficos.
-  # spatial_ref_sys es la tabla interna de PostGIS: el servidor destino ya la
-  # trae al instalar PostGIS, y copiarla daba errores de permisos al
-  # restaurar. --no-comments: los únicos comentarios son los de las
-  # extensiones, y el usuario de la aplicación no puede recrearlos en el
-  # destino. Medido: 4 errores al restaurar sin estas opciones, 0 con ellas.
-  PGPASSWORD="${POSTGRES_PASSWORD}" pg_dump -Fc --no-owner --no-comments \
-    --exclude-table-data=spatial_ref_sys \
+  # tablas, índices y el esquema de Alembic. --no-owner: en el servidor
+  # general de Oráculo el dueño será otro usuario (F5).
+  PGPASSWORD="${POSTGRES_PASSWORD}" pg_dump -Fc --no-owner \
     -h "${POSTGRES_HOST}" -p "${POSTGRES_PORT}" -U "${POSTGRES_USER}" \
     -d "${POSTGRES_DB}" -f "${file}"
   ok "Archivo: ${file} ($(du -h "${file}" | cut -f1))"

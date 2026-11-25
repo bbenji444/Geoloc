@@ -472,11 +472,11 @@ Cada fase cierra con su tag `v0.<N>.0`, su resumen de cierre y la aprobación de
 
 Benji pidió el 25/11/2026 que la copia de piezas entre en la F0.
 
-**Procesos propios.** El `make down` del monitor apaga los servicios del sistema (`service postgresql|redis-server|nginx stop`). Por eso el módulo **no usa esos servicios**: levanta sus propios procesos, con el usuario de Benji y sin `sudo`.
+**Procesos propios.** El `make down` del monitor apaga los servicios del sistema (`service postgresql|redis-server|nginx stop`). Por eso el módulo **no usa esos servicios**: levanta sus propios procesos, sin `sudo`. En la WSL de Benji el usuario es root: PostgreSQL corre como el usuario `postgres` de Linux (`initdb` no acepta root).
 
 | Servicio | Puerto | Cómo |
 |---|---|---|
-| PostgreSQL 16 | 5433 | Directorio de datos propio (`~/.local/share/localizador/pg`, con `initdb` y `pg_ctl`). Como no se registra en `/etc/postgresql`, `service postgresql stop` no lo toca |
+| PostgreSQL 16 | 5433 | Directorio de datos propio (`/var/lib/localizador/pg` si se corre como root; si no, `~/.local/share/localizador/pg`; con `initdb` y `pg_ctl`). Como no se registra en `/etc/postgresql`, `service postgresql stop` no lo toca |
 | Redis | 6380 | `redis-server` propio con su archivo de configuración. Además, prefijo `localizador:` en sus llaves |
 | API | 8001 | uvicorn, con su entorno en `~/.venvs/localizador` |
 | nginx | 8081 | Proceso maestro propio (`nginx -p … -c …`) |

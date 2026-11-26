@@ -1,6 +1,6 @@
-"""Backend del monitor de noticias geolocalizadas (API FastAPI y worker Celery).
+"""Backend del localizador de Oráculo (API FastAPI).
 
-La organización sigue la arquitectura hexagonal de ADR-0001: ``domain`` y
-``application`` forman el núcleo; ``adapters``, ``api`` y ``worker`` lo
+La organización sigue la arquitectura hexagonal del monitor de noticias: ``domain`` y
+``application`` forman el núcleo; ``adapters`` y ``api`` lo
 conectan con el mundo exterior.
 """

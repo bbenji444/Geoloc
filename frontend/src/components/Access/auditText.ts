@@ -74,12 +74,11 @@ const GROUP_OF_PREFIX: Record<string, Exclude<AuditGroup, 'all'>> = {
   category: 'concepts',
 };
 
-// Quienes no son personas: comandos, la carga inicial, el monitor.
+// Quienes no son personas: comandos, la carga inicial, el modo desarrollo.
 const NOT_PEOPLE: Record<string, string> = {
   consola: 'La consola del servidor',
   semilla: 'La carga inicial',
   anonimo: 'Alguien sin cuenta',
-  'monitor-automatico': 'El monitor automático',
   desarrollo: 'Modo desarrollo',
 };
 

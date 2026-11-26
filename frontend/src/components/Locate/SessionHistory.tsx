@@ -10,6 +10,7 @@
 import { focusResult } from '../../hooks/useLookup';
 import { hasCoordinates } from '../../services/lookups';
 import { useSessionStore } from '../../store/session';
+import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { PANEL_TITLE } from '../Explore/ui';
 
@@ -36,11 +37,11 @@ export function SessionHistory() {
                 }}
                 className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs text-slate-200 hover:bg-sky-300/10 aria-[current=true]:bg-sky-300/15"
               >
-                <span className="truncate">{item.label ?? item.query}</span>
+                <span className="truncate">{item.label ?? formatPhone(item.query)}</span>
                 <span
                   className={`shrink-0 text-[10.5px] ${hasCoordinates(item) ? 'text-cyan-300' : 'text-amber-200'}`}
                 >
-                  {hasCoordinates(item) ? item.query : TEXTS.noCoordinates}
+                  {hasCoordinates(item) ? formatPhone(item.query) : TEXTS.noCoordinates}
                 </span>
               </button>
             </li>

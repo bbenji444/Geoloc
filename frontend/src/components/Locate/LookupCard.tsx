@@ -15,6 +15,7 @@ import {
   safeExternalUrl,
 } from '../../services/lookups';
 import { formatCoordinates } from '../../ui/coordinates';
+import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
 import { Icon } from '../ui/Icon';
 
@@ -37,9 +38,11 @@ export function LookupCard({ result }: { result: LookupResult }) {
 
   return (
     <article aria-label="Resultado" className="mt-4 border-t border-sky-300/15 pt-3">
-      <h3 className="text-sm font-semibold text-slate-50">{result.label ?? result.query}</h3>
+      <h3 className="text-sm font-semibold text-slate-50">
+        {result.label ?? formatPhone(result.query)}
+      </h3>
       <dl className="mt-2 divide-y divide-sky-300/10 text-xs">
-        <Field label={FIELD_LABELS.query} value={result.query} />
+        <Field label={FIELD_LABELS.query} value={formatPhone(result.query)} />
         <Field label={FIELD_LABELS.source} value={sourceName(result)} />
         <Field label={FIELD_LABELS.label} value={result.label} />
         <Field label={FIELD_LABELS.recordCode} value={result.recordCode} />

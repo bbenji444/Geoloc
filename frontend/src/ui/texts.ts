@@ -4,16 +4,17 @@
  * («Buscando…», «Buscar») se reutilizan tal cual en cada componente.
  */
 export const TEXTS = {
-  sourceLabel: 'Fuente',
-  queryLabel: 'Identificador',
-  queryPlaceholder: 'Identificador, ej. REF-1001',
+  sourceLabel: 'Compañía',
+  queryLabel: 'Número',
+  queryPlaceholder: 'Número a 10 dígitos',
+  invalidPhone: 'Escribe los 10 dígitos del número (sin lada de país o con +52).',
   submit: 'Buscar',
   submitting: 'Buscando…',
   help: 'Cada consulta queda en la bitácora.',
   noResults: 'Sin resultados',
-  noResultsDetail: 'La fuente no conoce ese identificador.',
+  noResultsDetail: 'La compañía no devolvió datos de ese número.',
   noCoordinates: 'Sin coordenadas',
-  noCoordinatesDetail: 'La fuente lo conoce, pero no trae su ubicación: el globo no se mueve.',
+  noCoordinatesDetail: 'La compañía respondió, pero sin ubicación: el globo no se mueve.',
   coordinates: 'Coordenadas',
   openExternal: 'Abrir en otra pestaña',
   historyTitle: 'Consultas de esta sesión',
@@ -23,8 +24,8 @@ export const TEXTS = {
 /** Nombre de cada campo de la tarjeta. */
 export const FIELD_LABELS = {
   label: 'Nombre',
-  query: 'Identificador',
-  source: 'Fuente',
+  query: 'Número',
+  source: 'Compañía',
   recordCode: 'Código de registro',
   sectorCode: 'Código de sector',
   carrierCode: 'Código de proveedor',

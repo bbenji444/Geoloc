@@ -17,7 +17,7 @@ import { LocatePanel } from './LocatePanel';
 const FOUND: LookupResult = {
   lookupId: 1,
   status: 'found',
-  query: 'REF-1001',
+  query: '5550000001',
   source: 'fuente_a',
   label: 'Nodo Principal A3522',
   recordCode: '024449030',
@@ -32,7 +32,7 @@ const WITHOUT_POINT: LookupResult = {
   ...FOUND,
   lookupId: 2,
   status: 'found_without_coordinates',
-  query: 'REF-1002',
+  query: '5550000002',
   label: 'Nodo Norte B0101',
   lat: null,
   lng: null,
@@ -43,7 +43,7 @@ const NOT_FOUND: LookupResult = {
   ...WITHOUT_POINT,
   lookupId: 3,
   status: 'not_found',
-  query: 'REF-9999',
+  query: '5550009999',
   label: null,
   recordCode: null,
   sectorCode: null,
@@ -99,10 +99,17 @@ describe('panel de «Localizar»', () => {
     const fetchMock = serve(FOUND);
     renderPanel();
 
-    ask('  REF-1001 ');
+    ask(' +52 (555) 000-0001 ');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
-    for (const text of ['Nodo Principal A3522', '024449030', '595', '334-20', 'Fuente A']) {
+    for (const text of [
+      'Nodo Principal A3522',
+      '55 5000 0001',
+      '024449030',
+      '595',
+      '334-20',
+      'Telcel',
+    ]) {
       expect(within(card).getAllByText(text).length).toBeGreaterThan(0);
     }
     expect(within(card).getByText('19.42340, -99.12520')).toBeTruthy();
@@ -118,7 +125,7 @@ describe('panel de «Localizar»', () => {
     });
     expect(useGlobeStore.getState().spinning).toBe(false);
     const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as unknown;
-    expect(body).toEqual({ source: 'fuente_a', query: 'REF-1001' });
+    expect(body).toEqual({ source: 'fuente_a', query: '5550000001' });
   });
 
   it('sin coordenadas: «Sin coordenadas», sin enlace y el globo no se mueve', async () => {
@@ -127,7 +134,7 @@ describe('panel de «Localizar»', () => {
     serve(WITHOUT_POINT);
     renderPanel();
 
-    ask('REF-1002');
+    ask('5550000002');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
     expect(within(card).getByText('Sin coordenadas')).toBeTruthy();
@@ -142,7 +149,7 @@ describe('panel de «Localizar»', () => {
     serve(NOT_FOUND);
     renderPanel();
 
-    ask('REF-9999');
+    ask('5550009999');
 
     expect(await screen.findByText('Sin resultados')).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'Resultado' })).toBeNull();
@@ -154,7 +161,7 @@ describe('panel de «Localizar»', () => {
     serve({ status: 503, code: 'source_unavailable', message: 'La fuente no respondió.' });
     renderPanel();
 
-    ask('REF-FALLA');
+    ask('5550000099');
 
     expect((await screen.findByRole('alert')).textContent).toBe('La fuente no respondió.');
   });
@@ -163,9 +170,9 @@ describe('panel de «Localizar»', () => {
     serve(FOUND, WITHOUT_POINT);
     renderPanel();
 
-    ask('REF-1001');
+    ask('5550000001');
     await screen.findByRole('article', { name: 'Resultado' });
-    ask('REF-1002');
+    ask('5550000002');
     await waitFor(() => {
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
@@ -201,7 +208,7 @@ describe('panel de «Localizar»', () => {
     );
     renderPanel();
 
-    ask('REF-1001');
+    ask('5550000001');
 
     const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Buscando…' });
     expect(button.disabled).toBe(true);
@@ -218,5 +225,31 @@ describe('panel de «Localizar»', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '   ' } });
 
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buscar' }).disabled).toBe(true);
+  });
+
+  it('un número incompleto no se puede buscar y lo avisa', () => {
+    const fetchMock = serve();
+    renderPanel();
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '55 1234' } });
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buscar' }).disabled).toBe(true);
+    expect(screen.getByText(/10 dígitos/)).toBeTruthy();
+    fireEvent.submit(screen.getByRole('search'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('se elige Altán y la consulta va a su fuente', async () => {
+    const fetchMock = serve({ ...FOUND, source: 'fuente_b' });
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Compañía' }));
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Altán' }));
+    ask('5560000001');
+
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+    expect(within(card).getByText('Altán')).toBeTruthy();
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as unknown;
+    expect(body).toEqual({ source: 'fuente_b', query: '5560000001' });
   });
 });

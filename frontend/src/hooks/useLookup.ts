@@ -17,6 +17,7 @@ import {
   postLookup,
 } from '../services/lookups';
 import { useGlobeStore } from '../store/globe';
+import { formatPhone } from '../ui/phone';
 import { useSessionStore } from '../store/session';
 
 /** Lleva un resultado al globo: vuela si tiene punto; si no, quita el marcador sin mover la cámara. */
@@ -28,7 +29,7 @@ export function focusResult(result: LookupResult): void {
   useGlobeStore.getState().setTarget({
     lng: result.lng,
     lat: result.lat,
-    label: result.label ?? result.query,
+    label: result.label ?? formatPhone(result.query),
   });
 }
 

@@ -18,10 +18,14 @@ export type LookupSource = 'fuente_a' | 'fuente_b';
 
 export type LookupStatus = 'found' | 'found_without_coordinates' | 'not_found';
 
-/** Las fuentes, en el orden del selector. */
+/**
+ * Las compañías que se pueden consultar, en el orden del selector. Cada una
+ * es una fuente del backend: `fuente_a` = Telcel, `fuente_b` = Altán
+ * (Benji, 26/11/2026).
+ */
 export const LOOKUP_SOURCES: readonly { value: LookupSource; label: string }[] = [
-  { value: 'fuente_a', label: 'Fuente A' },
-  { value: 'fuente_b', label: 'Fuente B' },
+  { value: 'fuente_a', label: 'Telcel' },
+  { value: 'fuente_b', label: 'Altán' },
 ];
 
 /** Resultado normalizado de una consulta. */

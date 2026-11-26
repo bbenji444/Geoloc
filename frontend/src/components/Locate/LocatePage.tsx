@@ -8,20 +8,21 @@
  * - abajo a la derecha, «Ver de día» / «Ver de noche»;
  * - el globo vuelve a girar tras 5 minutos sin tocar nada (`useIdleSpin`).
  *
- * El panel ya tiene sus tres lugares: la consulta, el resultado y el historial
- * de la sesión. Se llenan en la F4, cuando se conecte la API.
+ * El panel (`LocatePanel`) tiene la consulta, la tarjeta del resultado
+ * elegido y el historial de la sesión.
  *
- * No hace: no pide datos a la API.
+ * No hace: no pide datos a la API por su cuenta (`useLookup`).
  */
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from '../../map/framing';
 import { useGlobeStore } from '../../store/globe';
 import { useIdleSpin } from '../Explore/useIdleSpin';
 import { GraphicsBoundary, GlobeUnavailable } from '../Explore/GraphicsBoundary';
-import { GLASS, PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
+import { SMALL_BUTTON } from '../Explore/ui';
 import { EarthToggle } from '../GeoExplorer/EarthToggle';
 import { Icon } from '../ui/Icon';
 import { LocateGlobe } from './LocateGlobe';
+import { LocatePanel } from './LocatePanel';
 
 // Ancho del panel (sm:w-[24rem]): lo que se corre el globo. El mismo del monitor.
 const COLUMN_WIDTH_PX = 384;
@@ -79,34 +80,5 @@ export function LocatePage({ active }: LocatePageProps) {
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * El panel de la consulta. Sus tres lugares quedan listos para la F4: el
- * formulario con el identificador, la tarjeta del resultado y el historial de
- * la sesión.
- */
-function LocatePanel({ onHide }: { onHide: () => void }) {
-  return (
-    <section className={`${GLASS} pointer-events-auto shrink-0 p-4`}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className={PANEL_TITLE}>Localizar</h2>
-        <button
-          type="button"
-          onClick={onHide}
-          title="Ocultar el panel (el globo se queda)"
-          className={`${SMALL_BUTTON} px-2 py-0.5 text-[11px]`}
-        >
-          Ocultar ‹
-        </button>
-      </div>
-      {/* F4: formulario con el identificador y la fuente (H1). */}
-      <p className="mt-3 text-sm text-slate-300">
-        Escribe un identificador para ubicarlo en el globo.
-      </p>
-      {/* F4: tarjeta del resultado (H2) e historial de la sesión (H4). */}
-      <p className="mt-2 text-xs text-slate-400">La consulta se conecta en la siguiente fase.</p>
-    </section>
   );
 }

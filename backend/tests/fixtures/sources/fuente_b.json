@@ -1,0 +1,20 @@
+{
+  "REF-2001": {
+    "label": "Nodo Occidente D4410",
+    "recordCode": "0007781",
+    "sectorCode": "333",
+    "carrierCode": "334-30",
+    "lat": "20.6767",
+    "lng": "-103.3475",
+    "externalUrl": null
+  },
+  "REF-2002": {
+    "label": "Nodo Golfo E2020",
+    "recordCode": "55120",
+    "sectorCode": "229",
+    "carrierCode": "334-70",
+    "lat": null,
+    "lng": null,
+    "externalUrl": null
+  }
+}

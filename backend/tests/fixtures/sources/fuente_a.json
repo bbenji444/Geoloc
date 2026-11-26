@@ -1,0 +1,30 @@
+{
+  "REF-1001": {
+    "label": "Nodo Principal A3522",
+    "recordCode": "024449030",
+    "sectorCode": "595",
+    "carrierCode": "334-20",
+    "lat": 19.4234,
+    "lng": -99.1252,
+    "externalUrl": "https://www.google.com/maps?q=19.4234,-99.1252"
+  },
+  "REF-1002": {
+    "label": "Nodo Norte B0101",
+    "recordCode": "000180221",
+    "sectorCode": "811",
+    "carrierCode": "334-50",
+    "lat": "",
+    "lng": "",
+    "externalUrl": null
+  },
+  "REF-1003": {
+    "label": "Nodo Sur C7700",
+    "recordCode": "31007",
+    "sectorCode": "999",
+    "carrierCode": "334-90",
+    "lat": 0,
+    "lng": 0,
+    "externalUrl": null
+  },
+  "REF-FALLA": "unavailable"
+}

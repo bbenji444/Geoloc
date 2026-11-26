@@ -50,6 +50,16 @@ _DEFAULT_LOGIN_WINDOW_MINUTES = 15
 _DEFAULT_SESSION_RECHECK_SECONDS = 300
 _MIN_PEPPER_CHARS = 32
 
+# Fuentes del servicio interno (especificación, sección 7.1). VERIFICAR: los
+# 10 s y 2 reintentos son un borrador hasta medir el servicio real.
+_DEFAULT_SOURCE_TIMEOUT_SECONDS = 10.0
+_DEFAULT_SOURCE_MAX_RETRIES = 2
+# Respuestas grabadas y anonimizadas (CLAUDE.md §7).
+_DEFAULT_SOURCE_FIXTURE_DIR = _REPO_ROOT / "backend" / "tests" / "fixtures" / "sources"
+# Tope de consultas por persona y minuto (F4). Un analista que revisa a mano
+# no llega a 30 por minuto; más que eso es un script o un error en bucle.
+_DEFAULT_LOOKUP_MAX_PER_MINUTE = 30
+
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
 APP_VERSION = "0.0.0"
@@ -105,6 +115,21 @@ class Settings(BaseSettings):
     dev_user: str = Field(default=_DEFAULT_DEV_USER, min_length=1)
     # A dónde regresa «Salir» y el logo de Oráculo. Solo en .env (es una IP interna).
     oraculo_url: str | None = None
+
+    # --- Fuentes del servicio interno (especificación, sección 7) ---
+    # fixture: respuestas grabadas; el adaptador HTTP llega cuando se confirme
+    # el contrato real (sección 7.3).
+    source_mode: Literal["fixture"] = "fixture"
+    source_fixture_dir: Path = _DEFAULT_SOURCE_FIXTURE_DIR
+    source_a_base_url: str | None = None
+    source_a_token: SecretStr | None = None
+    source_b_base_url: str | None = None
+    source_b_token: SecretStr | None = None
+    source_timeout_seconds: float = Field(default=_DEFAULT_SOURCE_TIMEOUT_SECONDS, gt=0)
+    source_max_retries: int = Field(default=_DEFAULT_SOURCE_MAX_RETRIES, ge=0)
+
+    # --- Consultas ---
+    lookup_max_per_minute: int = Field(default=_DEFAULT_LOOKUP_MAX_PER_MINUTE, ge=1)
 
     @model_validator(mode="after")
     def _pepper_for_keys(self) -> Self:

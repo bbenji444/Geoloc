@@ -18,6 +18,7 @@ No hace: no toca las demás columnas ni las políticas.
 
 from collections.abc import Sequence
 
+import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0002"
@@ -39,7 +40,11 @@ def _check(values: Sequence[str]) -> str:
 def _rename_rows(mapping: dict[str, str]) -> None:
     op.execute("ALTER TABLE lookups NO FORCE ROW LEVEL SECURITY")
     for old, new in mapping.items():
-        op.execute(f"UPDATE lookups SET source = '{new}' WHERE source = '{old}'")
+        op.execute(
+            sa.text("UPDATE lookups SET source = :new WHERE source = :old").bindparams(
+                new=new, old=old
+            )
+        )
     op.execute("ALTER TABLE lookups FORCE ROW LEVEL SECURITY")
 
 

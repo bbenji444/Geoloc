@@ -4,7 +4,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** F0, cimientos y copia de piezas (`docs/ESPECIFICACION.md`, sección 13).
+**Fase activa:** F1, la pantalla del monitor, vacía (`docs/ESPECIFICACION.md`, sección 13). F0 terminada el 26/11/2026.
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 ---

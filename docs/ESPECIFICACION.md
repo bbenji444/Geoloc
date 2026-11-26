@@ -1,6 +1,6 @@
 # Especificación — `localizador` (nombre provisional)
 
-- **Estado:** 0.3, aprobada por Benji el 25/11/2026 para empezar la F0. Las preguntas de la sección 15 siguen abiertas.
+- **Estado:** 0.4, aprobada por Benji el 25/11/2026 para empezar la F0. Las preguntas de la sección 15 siguen abiertas.
 - **Fecha:** 25/11/2026.
 - **Proyecto hermano:** Monitor de Noticias (`../monitor-noticias`), del que se copian el globo, la estética y el acceso.
 
@@ -406,8 +406,9 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 ### 9.5 Globo
 
 - **Vuelo:** `map/flight.ts` del monitor (el mismo vuelo que lleva el globo a una noticia), con el encuadre de `map/framing.ts`.
+- **Punto de conexión (desde la F1):** el resultado entra al globo como `target` (`lng`, `lat`, `label`) en `store/globe.ts`. El globo vuela a esa ubicación y la marca con `map/targetLayer.ts`. La F4 solo convierte el `lat`/`lng` normalizado en un `target`.
 - **Marcador:**
-  - capa nueva de MapLibre en `map/markers.ts`, punto cian con pulso;
+  - capa de MapLibre en `map/targetLayer.ts` (F1: un punto cian con halo; F4: pulso e historial);
   - la animación sigue el estilo de las de `map/motion.ts`;
   - los marcadores de todo el historial quedan visibles y el de la consulta activa resalta;
   - al tocar un marcador se abre su tarjeta.
@@ -639,3 +640,4 @@ Si alguna se aparta, se escribe un ADR aquí.
 | 0.1 | 25/11/2026 | Borrador inicial con el contrato normalizado, el layout y la decisión de copiar piezas del monitor. |
 | 0.2 | 25/11/2026 | ADR-0001 aceptado (copiar de `a745797`, `Origen:` en commits e inventario). La copia y los procesos propios pasan a la F0. |
 | 0.3 | 25/11/2026 | Sección 6: esquema real de la migración `0001` (tablas copiadas, seguridad por filas, `lookups` de solo inserción; las bitácoras solo llevan `created_at`). |
+| 0.4 | 26/11/2026 | Sección 9.5: el punto de conexión del globo (`target` en `store/globe.ts`, `map/targetLayer.ts`). |

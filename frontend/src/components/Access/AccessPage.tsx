@@ -161,7 +161,7 @@ export function AccessPage() {
         <SectionHeading
           kicker="Solo superusuarios"
           title="Accesos"
-          description="Quién puede entrar al monitor, la llave de API de cada persona para conectarla con el resto de Oráculo y la bitácora de lo que pasa."
+          description="Quién puede entrar al localizador, la llave de API de cada persona para conectarla con el resto de Oráculo y la bitácora de lo que pasa."
           actions={
             view === 'personas' && (
               <HudButton

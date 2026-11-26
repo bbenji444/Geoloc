@@ -166,8 +166,8 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |
 | `frontend/src/components/Explore/ui.ts` | `edf71feb5cce` | `edf71feb5cce` | idéntico | |
-| `frontend/src/components/Explore/useIdleSpin.test.ts` | `6250f2a60500` | `6250f2a60500` | idéntico | |
-| `frontend/src/components/Explore/useIdleSpin.ts` | `7aff9dc61c30` | `7aff9dc61c30` | idéntico | |
+| `frontend/src/components/Explore/useIdleSpin.test.ts` | `6250f2a60500` | `6250f2a60500` | idéntico |  F1: store del globo y prueba de la consulta nueva |
+| `frontend/src/components/Explore/useIdleSpin.ts` | `7aff9dc61c30` | `7aff9dc61c30` | idéntico |  F1: usa el store del globo; «consulta nueva» = sin ubicación elegida |
 | `frontend/src/components/GeoExplorer/EarthToggle.tsx` | `181a2de10e69` | `181a2de10e69` | idéntico | |
 | `frontend/src/components/Space/Constellation.tsx` | `35cf15f3a3bd` | `35cf15f3a3bd` | idéntico | |
 | `frontend/src/components/Space/SpaceBackground.tsx` | `349e4d97de84` | `349e4d97de84` | idéntico | |
@@ -197,7 +197,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/config/api.ts` | `e2cbc4c9cbbf` | `e2cbc4c9cbbf` | idéntico | |
 | `frontend/src/hooks/useAccess.ts` | `c34127516fca` | `c34127516fca` | idéntico | |
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
-| `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió) |
+| `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió); F1: al cambiar de persona quita la ubicación del globo |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
 | `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | |

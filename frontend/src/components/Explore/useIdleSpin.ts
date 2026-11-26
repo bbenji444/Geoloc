@@ -6,31 +6,30 @@
  *
  * - Cualquier movimiento del mouse, toque, rueda o tecla reinicia la cuenta.
  * - Si el giro lo prendió la ausencia, al volver se detiene, salvo en una
- *   consulta nueva (sin búsqueda ni región), donde el globo ya gira.
+ *   consulta nueva (sin ubicación elegida), donde el globo ya gira.
  * - Con «Menos movimiento» del sistema no hace nada.
  *
  * No hace: no mueve la cámara; solo prende o apaga `spinning` en el store.
  */
 import { useEffect } from 'react';
 
-import { useExplorerStore } from '../../store/explorer';
+import { useGlobeStore } from '../../store/globe';
 
 /** 5 minutos sin tocar nada (Benji, 11/11/2026). */
 export const IDLE_SPIN_MS = 5 * 60 * 1000;
 // Señales de que alguien está frente a la pantalla.
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'] as const;
 
-/** Si el globo debería girar solo por estar en una consulta nueva. */
+/** Si el globo debería girar solo por estar en una consulta nueva (sin ubicación elegida). */
 function composingNewQuery(): boolean {
-  const { searchId, regionId } = useExplorerStore.getState();
-  return searchId === null && regionId === null;
+  return useGlobeStore.getState().target === null;
 }
 
 /**
- * Prende el giro tras {@link IDLE_SPIN_MS} sin actividad, mientras Explorar
+ * Prende el giro tras {@link IDLE_SPIN_MS} sin actividad, mientras «Localizar»
  * está a la vista.
  *
- * @param active Si Explorar está a la vista.
+ * @param active Si «Localizar» está a la vista.
  */
 export function useIdleSpin(active: boolean): void {
   useEffect(() => {
@@ -40,7 +39,7 @@ export function useIdleSpin(active: boolean): void {
     const arm = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        const store = useExplorerStore.getState();
+        const store = useGlobeStore.getState();
         if (store.motion === 'off' || store.spinning) return;
         spunByIdle = true;
         store.setSpinning(true);
@@ -49,7 +48,7 @@ export function useIdleSpin(active: boolean): void {
     const onActivity = () => {
       if (spunByIdle) {
         spunByIdle = false;
-        if (!composingNewQuery()) useExplorerStore.getState().setSpinning(false);
+        if (!composingNewQuery()) useGlobeStore.getState().setSpinning(false);
       }
       arm();
     };

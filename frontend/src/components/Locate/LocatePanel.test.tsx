@@ -122,6 +122,8 @@ describe('panel de «Localizar»', () => {
   });
 
   it('sin coordenadas: «Sin coordenadas», sin enlace y el globo no se mueve', async () => {
+    // Una consulta anterior dejó un punto: no debe parecer de esta.
+    useGlobeStore.setState({ target: { lng: -99.1, lat: 19.4, label: 'Anterior' } });
     serve(WITHOUT_POINT);
     renderPanel();
 
@@ -131,6 +133,7 @@ describe('panel de «Localizar»', () => {
     expect(within(card).getByText('Sin coordenadas')).toBeTruthy();
     expect(within(card).queryByText(/0\.00000/)).toBeNull();
     expect(within(card).queryByRole('link')).toBeNull();
+    // Sin marcador y sin vuelo (la cámara solo se mueve con un target).
     expect(useGlobeStore.getState().target).toBeNull();
     expect(useGlobeStore.getState().spinning).toBe(true);
   });
@@ -168,10 +171,10 @@ describe('panel de «Localizar»', () => {
     });
 
     const history = screen.getByRole('region', { name: 'Consultas de esta sesión' });
-    // La de sin coordenadas no mueve el globo: se queda en el primer punto.
-    expect(useGlobeStore.getState().target?.label).toBe('Nodo Principal A3522');
-    useGlobeStore.setState({ target: null });
+    // La de sin coordenadas quita el punto anterior sin volar a ningún lado.
+    expect(useGlobeStore.getState().target).toBeNull();
 
+    fireEvent.click(within(history).getByRole('button', { name: /Nodo Principal A3522/ }));
     fireEvent.click(within(history).getByRole('button', { name: /Nodo Norte B0101/ }));
     expect(useGlobeStore.getState().target).toBeNull();
     expect(within(screen.getByRole('article')).getByText('Sin coordenadas')).toBeTruthy();

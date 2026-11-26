@@ -2,7 +2,8 @@
  * Historial de la sesión (historia H4): las consultas de esta pestaña.
  *
  * Al tocar una, la tarjeta la muestra y, si tiene coordenadas, el globo
- * vuelve a ella. Sin coordenadas el globo se queda donde está.
+ * vuelve a ella. Sin coordenadas la cámara se queda donde está y se quita el
+ * marcador.
  *
  * No hace: no guarda nada fuera de la memoria (`store/session.ts`).
  */

@@ -3,7 +3,9 @@
  *
  * Al terminar bien, el resultado entra al historial de la sesión (y queda en
  * la tarjeta) y, **solo si trae coordenadas**, el globo vuela al punto. Sin
- * coordenadas no se toca el globo: ni vuelo ni marcador (Benji, 26/11/2026).
+ * coordenadas la cámara se queda donde está y no se pinta marcador (Benji,
+ * 26/11/2026); el de la consulta anterior se quita para que no parezca de
+ * esta.
  * «Sin resultados» no entra al historial: no hay nada que volver a ver.
  */
 import { useMutation } from '@tanstack/react-query';
@@ -17,9 +19,12 @@ import {
 import { useGlobeStore } from '../store/globe';
 import { useSessionStore } from '../store/session';
 
-/** Lleva un resultado al globo: vuela si tiene punto; si no, no lo mueve. */
+/** Lleva un resultado al globo: vuela si tiene punto; si no, quita el marcador sin mover la cámara. */
 export function focusResult(result: LookupResult): void {
-  if (!hasCoordinates(result)) return;
+  if (!hasCoordinates(result)) {
+    useGlobeStore.getState().setTarget(null);
+    return;
+  }
   useGlobeStore.getState().setTarget({
     lng: result.lng,
     lat: result.lat,

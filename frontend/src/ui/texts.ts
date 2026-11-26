@@ -6,7 +6,7 @@
 export const TEXTS = {
   sourceLabel: 'Fuente',
   queryLabel: 'Identificador',
-  queryPlaceholder: 'Escribe el identificador, por ejemplo REF-1001',
+  queryPlaceholder: 'Identificador, ej. REF-1001',
   submit: 'Buscar',
   submitting: 'Buscando…',
   help: 'Cada consulta queda en la bitácora.',

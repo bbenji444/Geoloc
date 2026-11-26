@@ -5,7 +5,7 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 ## Copia inicial (F0, 25/11/2026)
 
 - **Origen:** `monitor-noticias@a745797` (rama `feat/f12-gateway-oraculo`), extraído con `git archive`. Ni la rama ni los archivos del monitor cambiaron.
-- **Archivos:** 220. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts` y su prueba (F1). Cada uno conserva la ruta que tenía en el monitor.
+- **Archivos:** 222. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1). Cada uno conserva la ruta que tenía en el monitor.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `a745797` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
 
 ### Sustitución de IP internas
@@ -198,6 +198,8 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/hooks/useAccess.ts` | `c34127516fca` | `c34127516fca` | idéntico | |
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
 | `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió) |
+| `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
+| `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
 | `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | |
 | `frontend/src/map/attribution.test.ts` | `1757de78b1b7` | `1757de78b1b7` | idéntico | |
 | `frontend/src/map/attribution.ts` | `27ca8ae9d38c` | `27ca8ae9d38c` | idéntico | |

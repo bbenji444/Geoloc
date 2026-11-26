@@ -12,12 +12,14 @@ from app.api.v1.access import router as access_router
 from app.api.v1.app_config import router as app_config_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
+from app.api.v1.lookups import router as lookups_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(app_config_router)
 api_router.include_router(auth_router)
 api_router.include_router(access_router)
+api_router.include_router(lookups_router)
 
 # Etiquetas de OpenAPI, en el orden en que se muestran en /api/v1/docs.
 OPENAPI_TAGS = [
@@ -27,6 +29,13 @@ OPENAPI_TAGS = [
         "description": (
             "Entrar con una llave orc_live_… (cookie de sesión) o mandarla en "
             "Authorization: Bearer; personas y llaves, solo superusuarios (ADR-0042 del monitor)."
+        ),
+    },
+    {
+        "name": "consultas",
+        "description": (
+            "Ubicar un identificador en una fuente del servicio interno. El identificador "
+            "va en el cuerpo, nunca en la URL; cada consulta queda en la bitácora."
         ),
     },
 ]

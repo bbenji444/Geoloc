@@ -4,7 +4,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** F1, la pantalla del monitor, vacía (`docs/ESPECIFICACION.md`, sección 13). F0 terminada el 26/11/2026.
+**Fase activa:** F4, el panel de consulta con la fuente de prueba (`docs/ESPECIFICACION.md`, sección 13). F0 y F1 terminadas el 26/11/2026; el adaptador HTTP real espera el contrato del servicio (sección 7.3).
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 ---

@@ -1,6 +1,6 @@
 # Especificación — `localizador` (nombre provisional)
 
-- **Estado:** 0.4, aprobada por Benji el 25/11/2026 para empezar la F0. Las preguntas de la sección 15 siguen abiertas.
+- **Estado:** 0.5. La 0.4 la aprobó Benji el 25/11/2026 para empezar la F0; la 0.5 (26/11/2026) fija el contrato normalizado de la F4 (secciones 7.2, 8 y 9.3). Las demás preguntas de la sección 15 siguen abiertas.
 - **Fecha:** 25/11/2026.
 - **Proyecto hermano:** Monitor de Noticias (`../monitor-noticias`), del que se copian el globo, la estética y el acceso.
 
@@ -273,11 +273,12 @@ Es lo único que conoce el resto del sistema. El frontend lo recibe así:
 
 ```json
 {
-  "id": "24449030",
   "query": "REF-1001",
+  "source": "fuente_a",
   "label": "Nodo Principal A3522",
-  "zoneCode": "595",
-  "regionCode": "334-20",
+  "recordCode": "024449030",
+  "sectorCode": "595",
+  "carrierCode": "334-20",
   "lat": 19.4234,
   "lng": -99.1252,
   "externalUrl": "https://www.google.com/maps?q=19.4234,-99.1252"
@@ -286,20 +287,23 @@ Es lo único que conoce el resto del sistema. El frontend lo recibe así:
 
 | Campo | Tipo | Regla |
 |---|---|---|
-| `id` | string | Identificador interno que devuelve la fuente. Se guarda como **texto** aunque parezca número, para no perder ceros a la izquierda. |
-| `query` | string | El identificador que se consultó, tal como lo escribió el analista (sin espacios al inicio ni al final). |
-| `label` | string | Nombre para mostrar. |
-| `zoneCode` | string | Código de zona, texto. |
-| `regionCode` | string | Código de región, texto (lleva guion: `334-20`). |
-| `lat` | number \| null | WGS84, entre −90 y 90. `null` si la fuente no la trae (H4). |
-| `lng` | number \| null | WGS84, entre −180 y 180. `null` si la fuente no la trae. |
-| `externalUrl` | string \| null | Enlace para abrir el punto fuera de Oráculo. |
+| `query` | string | El identificador que se consultó, sin espacios al inicio ni al final. |
+| `source` | string | `fuente_a` o `fuente_b`. |
+| `label` | string \| null | Nombre para mostrar. |
+| `recordCode` | string \| null | Identificador interno que devuelve la fuente. Se guarda como **texto** aunque parezca número, para no perder ceros a la izquierda. |
+| `sectorCode` | string \| null | Código de sector, texto. |
+| `carrierCode` | string \| null | Código de proveedor, texto (puede llevar guion: `334-20`). |
+| `lat` | number \| null | WGS84, entre −90 y 90. `null` si no hay coordenadas válidas (H4). |
+| `lng` | number \| null | WGS84, entre −180 y 180. Siempre a la par de `lat`. |
+| `externalUrl` | string \| null | Enlace `https://` para abrir el punto fuera de Oráculo. |
+
+Los nombres (`recordCode`, `sectorCode`, `carrierCode`) los fijó la F4 el 26/11/2026 en lugar de `id`, `zoneCode` y `regionCode`. Los nombres **crudos** del servicio siguen sin confirmarse (sección 7.3) y solo los conoce su adaptador.
 
 **Reglas del adaptador:**
 
-- **Coordenadas.** Si llegan vacías, como texto que no es número o fuera de rango, se convierten en `null` y la consulta queda como `found_without_coordinates`. **Nunca** se convierte un vacío en `0,0`.
+- **Coordenadas.** Si llegan vacías, como texto que no es número, fuera de rango, a medias (solo una de las dos) o exactamente `0, 0`, las dos se convierten en `null` y la consulta queda como `found_without_coordinates`. **Nunca** se convierte un vacío en `0,0` (Benji, 26/11/2026: `0, 0` cuenta como «Sin coordenadas»).
 - **`externalUrl`.** Si la fuente no lo trae, el backend lo arma con las coordenadas. Solo se aceptan URLs `https://`, y la pantalla las abre en otra pestaña con `rel="noopener noreferrer"`.
-- **Respuesta en la API.** Se agrega `source` («a» o «b») y `lookupId` (el `id` de la bitácora) para que el frontend sepa de dónde vino cada tarjeta.
+- **Respuesta en la API.** Se agregan `lookupId` (el `id` de la bitácora) y `status` (`found`, `found_without_coordinates` o `not_found`). Si la fuente no conoce el identificador, responde 200 con `status: "not_found"` y los demás campos en `null`.
 
 ### 7.3 Lo que falta saber (bloquea la F3)
 
@@ -323,7 +327,7 @@ Es lo único que conoce el resto del sistema. El frontend lo recibe así:
 | `GET /health` | Salud: base, Redis y alcance de cada fuente (sin consultar un identificador). Responde `auth_mode`, igual que el monitor. |
 | `GET /app-config` | Configuración de la pantalla: fuentes activas, `via_gateway` y URL de regreso a Oráculo. |
 | `GET /auth/me` | Quién soy (copiado del monitor). |
-| `POST /lookups` | Consulta. Cuerpo: `{"query": "REF-1001", "source": "a"}`. Responde la ubicación (sección 7.2) con `source` y `lookupId`. |
+| `POST /lookups` | Consulta. Cuerpo: `{"query": "REF-1001", "source": "fuente_a"}`. Responde la ubicación (sección 7.2) con `lookupId` y `status`. Fuente caída: 503; más de `LOOKUP_MAX_PER_MINUTE` consultas por minuto: 429. |
 | `GET /lookups/audit?after=<id>&limit=<n>` | Bitácora de consultas, solo superusuario, paginada por cursor. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
@@ -382,10 +386,10 @@ Es lo único que conoce el resto del sistema. El frontend lo recibe así:
 |---|---|
 | Título | `label` |
 | Identificador | `query`, con botón de copiar (`copyText` del monitor) |
-| ID | `id` |
-| Zona | `zoneCode` |
-| Región | `regionCode` |
-| Coordenadas | `lat`, `lng` con 4 decimales y botón de copiar; «Sin coordenadas» si son nulas |
+| Código de registro | `recordCode` |
+| Código de sector | `sectorCode` |
+| Código de proveedor | `carrierCode` |
+| Coordenadas | `lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas |
 | Fuente y hora | Fuente A o B, y la hora en `America/Mexico_City` |
 | Enlace | «Abrir en Google Maps» → `externalUrl`, en otra pestaña |
 
@@ -614,7 +618,7 @@ Si alguna se aparta, se escribe un ADR aquí.
 3. **¿Qué guarda la bitácora del resultado?**
    - **Recomendación:** guardar la ubicación normalizada completa (`result` jsonb). Así se puede responder «qué vio esta persona», no solo «qué buscó».
    - Si los datos son sensibles, la alternativa es guardar solo el estado y el `id`.
-4. **Nombres de campo en el JSON.** El contrato acordado usa *camelCase* (`zoneCode`), y la API del monitor usa *snake_case* (`display_name`).
+4. **Nombres de campo en el JSON.** *Resuelta en la F4 (26/11/2026): camelCase con alias de Pydantic.* El contrato acordado usa *camelCase* (`sectorCode`), y la API del monitor usa *snake_case* (`display_name`).
    - **Recomendación:** respetar el *camelCase* acordado, porque es el contrato que ya se dio, con un alias de Pydantic, y anotarlo en `docs/api.md`.
    - Si se prefiere homologar con el monitor, este es el momento de cambiarlo.
 5. **Filtros:** confirmar los de la sección 9.4.

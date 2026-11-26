@@ -1,0 +1,127 @@
+"""Migraciones de Alembic aplicadas sobre la base de pruebas."""
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import Connection, create_engine, text
+
+from app.core.config import Settings
+
+pytestmark = pytest.mark.integration
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def alembic_config(monkeypatch: pytest.MonkeyPatch) -> Config:
+    monkeypatch.setenv("ALEMBIC_TARGET", "test")
+    return Config(str(BACKEND_DIR / "alembic.ini"))
+
+
+@pytest.fixture
+def conn(settings: Settings) -> Iterator[Connection]:
+    engine = create_engine(settings.database_url(test=True))
+    with engine.connect() as connection:
+        yield connection
+        connection.rollback()
+    engine.dispose()
+
+
+def _as_user(conn: Connection) -> None:
+    # Lo mismo que hace access_scope.py en cada transacción de la API.
+    conn.execute(text("SELECT set_config('app.role', 'user', true)"))
+    conn.execute(text("SELECT set_config('app.username', 'ana', true)"))
+
+
+def _benji_id(conn: Connection) -> int:
+    return int(conn.execute(text("SELECT id FROM users WHERE username = 'benji'")).scalar_one())
+
+
+def test_migraciones_suben_bajan_y_vuelven_a_subir_en_la_base_de_pruebas(
+    alembic_config: Config, settings: Settings
+) -> None:
+    head = ScriptDirectory.from_config(alembic_config).get_current_head()
+
+    command.upgrade(alembic_config, "head")
+    command.downgrade(alembic_config, "base")
+    command.upgrade(alembic_config, "head")
+
+    engine = create_engine(settings.database_url(test=True))
+    with engine.connect() as connection:
+        version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+    engine.dispose()
+    assert version == head
+
+
+def test_la_migracion_siembra_al_superusuario_y_los_ajustes(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+
+    role = conn.execute(text("SELECT role FROM users WHERE username = 'benji'")).scalar_one()
+    totp = conn.execute(text("SELECT totp_required FROM auth_settings")).scalar_one()
+
+    assert role == "superuser"
+    assert totp is False
+
+
+def test_un_usuario_normal_registra_consultas_pero_no_las_lee_ni_las_cambia(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    user_id = _benji_id(conn)
+    _as_user(conn)
+
+    conn.execute(
+        text(
+            "INSERT INTO lookups (user_id, source, query, status, duration_ms, via_gateway) "
+            "VALUES (:u, 'a', 'REF-1001', 'not_found', 12, false)"
+        ),
+        {"u": user_id},
+    )
+    visibles = conn.execute(text("SELECT count(*) FROM lookups")).scalar_one()
+    cambiadas = conn.execute(text("UPDATE lookups SET status = 'invalid'")).rowcount
+    borradas = conn.execute(text("DELETE FROM lookups")).rowcount
+
+    assert visibles == 0
+    assert cambiadas == 0
+    assert borradas == 0
+
+
+def test_ni_el_superusuario_puede_cambiar_o_borrar_una_consulta(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    user_id = _benji_id(conn)
+    conn.execute(
+        text(
+            "INSERT INTO lookups (user_id, source, query, status, duration_ms, via_gateway) "
+            "VALUES (:u, 'b', 'REF-1002', 'found', 30, true)"
+        ),
+        {"u": user_id},
+    )
+
+    visibles = conn.execute(text("SELECT count(*) FROM lookups")).scalar_one()
+    cambiadas = conn.execute(text("UPDATE lookups SET status = 'invalid'")).rowcount
+    borradas = conn.execute(text("DELETE FROM lookups")).rowcount
+
+    assert visibles >= 1
+    assert cambiadas == 0
+    assert borradas == 0
+
+
+def test_un_usuario_normal_no_ve_personas_ni_llaves(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    _as_user(conn)
+
+    personas = conn.execute(text("SELECT count(*) FROM users")).scalar_one()
+    llaves = conn.execute(text("SELECT count(*) FROM access_keys")).scalar_one()
+
+    assert personas == 0
+    assert llaves == 0

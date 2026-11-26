@@ -1,6 +1,6 @@
 # Especificación — `localizador` (nombre provisional)
 
-- **Estado:** 0.2, aprobada por Benji el 25/11/2026 para empezar la F0. Las preguntas de la sección 15 siguen abiertas.
+- **Estado:** 0.3, aprobada por Benji el 25/11/2026 para empezar la F0. Las preguntas de la sección 15 siguen abiertas.
 - **Fecha:** 25/11/2026.
 - **Proyecto hermano:** Monitor de Noticias (`../monitor-noticias`), del que se copian el globo, la estética y el acceso.
 
@@ -224,9 +224,9 @@ Es el mismo stack del monitor, **menos** lo que este módulo no usa. Cualquier c
 
 ## 6. Modelo de datos (PostgreSQL)
 
-Todas las tablas tienen `created_at` y `updated_at` (`timestamptz`, UTC).
+Las fechas son `timestamptz` (UTC). Las tablas copiadas conservan las columnas de fecha del monitor (por ejemplo, `auth_settings.updated_at`); las bitácoras (`audit_log` y `lookups`) solo `created_at`, porque una fila no cambia después de escribirse.
 
-**Tablas copiadas del monitor:** usuarios, llaves de API (solo su huella HMAC, ADR-0120 del monitor), y su bitácora de accesos. Se copian sus migraciones y se recorta lo que dependa de noticias (conceptos, envíos). El detalle va en `docs/piezas-del-monitor.md`.
+**Tablas copiadas del monitor:** `users`, `access_keys` (solo la huella HMAC de cada llave, ADR-0120 del monitor), `auth_settings` y `audit_log` (bitácora de accesos). No se copian sus 44 migraciones: la migración `0001` las crea de una vez en el estado actual del monitor (tomado de su base con `pg_dump --schema-only`), con su seguridad por filas (`app_privileged()`, `app_username()`) y el superusuario `benji`. Lo que depende de noticias (conceptos, envíos) no se crea.
 
 **`lookups`** — bitácora de consultas (nueva)
 
@@ -236,12 +236,14 @@ Todas las tablas tienen `created_at` y `updated_at` (`timestamptz`, UTC).
 | `user_id` | FK → usuarios | índice |
 | `source` | text | `a` o `b`; índice |
 | `query` | text | El identificador tal como lo escribió el analista |
-| `status` | enum(`found`, `found_without_coordinates`, `not_found`, `invalid`, `source_error`) | índice |
+| `status` | text con CHECK (`found`, `found_without_coordinates`, `not_found`, `invalid`, `source_error`) | índice |
 | `result` | jsonb, nulo | La ubicación normalizada que se mostró (**decisión pendiente**, sección 15) |
 | `duration_ms` | integer | Cuánto tardó la fuente |
 | `via_gateway` | boolean | Si se entró por Oráculo |
 | `client_ip` | inet | La IP real del analista (detrás del gateway, de `X-Forwarded-For`) |
 | `created_at` | timestamptz | índice (para la paginación por cursor de la bitácora) |
+
+Seguridad por filas de `lookups` (forzada también para el dueño de la tabla): cualquiera que haya entrado **inserta**; solo el superusuario y el sistema **leen**; nadie actualiza ni borra (no hay política para eso). Restricciones: `source` y `status` limitados a los valores de la tabla, `query` no vacío y `duration_ms` ≥ 0. Índices: (`user_id`, `id`), (`source`, `id`), (`status`, `id`) y `created_at`.
 
 No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fuente de verdad es el servicio interno.
 
@@ -470,11 +472,11 @@ Cada fase cierra con su tag `v0.<N>.0`, su resumen de cierre y la aprobación de
 
 Benji pidió el 25/11/2026 que la copia de piezas entre en la F0.
 
-**Procesos propios.** El `make down` del monitor apaga los servicios del sistema (`service postgresql|redis-server|nginx stop`). Por eso el módulo **no usa esos servicios**: levanta sus propios procesos, con el usuario de Benji y sin `sudo`.
+**Procesos propios.** El `make down` del monitor apaga los servicios del sistema (`service postgresql|redis-server|nginx stop`). Por eso el módulo **no usa esos servicios**: levanta sus propios procesos, sin `sudo`. En la WSL de Benji el usuario es root: PostgreSQL corre como el usuario `postgres` de Linux (`initdb` no acepta root).
 
 | Servicio | Puerto | Cómo |
 |---|---|---|
-| PostgreSQL 16 | 5433 | Directorio de datos propio (`~/.local/share/localizador/pg`, con `initdb` y `pg_ctl`). Como no se registra en `/etc/postgresql`, `service postgresql stop` no lo toca |
+| PostgreSQL 16 | 5433 | Directorio de datos propio (`/var/lib/localizador/pg` si se corre como root; si no, `~/.local/share/localizador/pg`; con `initdb` y `pg_ctl`). Como no se registra en `/etc/postgresql`, `service postgresql stop` no lo toca |
 | Redis | 6380 | `redis-server` propio con su archivo de configuración. Además, prefijo `localizador:` en sus llaves |
 | API | 8001 | uvicorn, con su entorno en `~/.venvs/localizador` |
 | nginx | 8081 | Proceso maestro propio (`nginx -p … -c …`) |
@@ -636,3 +638,4 @@ Si alguna se aparta, se escribe un ADR aquí.
 |---|---|---|
 | 0.1 | 25/11/2026 | Borrador inicial con el contrato normalizado, el layout y la decisión de copiar piezas del monitor. |
 | 0.2 | 25/11/2026 | ADR-0001 aceptado (copiar de `a745797`, `Origen:` en commits e inventario). La copia y los procesos propios pasan a la F0. |
+| 0.3 | 25/11/2026 | Sección 6: esquema real de la migración `0001` (tablas copiadas, seguridad por filas, `lookups` de solo inserción; las bitácoras solo llevan `created_at`). |

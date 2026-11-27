@@ -1,14 +1,18 @@
-/** La consulta: el identificador en el cuerpo y la forma de la respuesta. */
+/** La consulta: el número en el cuerpo, los turnos y la forma de la respuesta. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  cancelLookup,
   coverageOf,
+  fetchJobs,
   hasCoordinates,
   type LookupResult,
+  parseJob,
   parseLookup,
-  postLookup,
   REFERENCE_RADIUS_M,
   safeExternalUrl,
+  sourceName,
+  startLookup,
 } from './lookups';
 
 const FOUND: LookupResult = {
@@ -69,26 +73,104 @@ describe('coverageOf', () => {
   });
 });
 
-describe('postLookup', () => {
+const JOB_ID = 'a'.repeat(32);
+const RUNNING = {
+  jobId: JOB_ID,
+  state: 'running',
+  query: 'REF-1001',
+  source: null,
+  elapsedMs: 1200,
+  result: null,
+  error: null,
+};
+
+describe('parseJob', () => {
+  it('acepta un turno en curso, uno terminado y uno fallido', () => {
+    expect(parseJob(RUNNING).state).toBe('running');
+    expect(parseJob({ ...RUNNING, state: 'done', result: FOUND }).result).toEqual(FOUND);
+    const failed = parseJob({
+      ...RUNNING,
+      state: 'failed',
+      error: { code: 'source_unavailable', message: 'No respondió.' },
+    });
+    expect(failed.error).toEqual({ code: 'source_unavailable', message: 'No respondió.' });
+  });
+
+  it('en automático la compañía llega en null, y el resultado sin datos también', () => {
+    const job = parseJob({
+      ...RUNNING,
+      state: 'done',
+      result: { ...FOUND, status: 'not_found', source: null, lat: null, lng: null },
+    });
+
+    expect(job.source).toBeNull();
+    expect(job.result?.source).toBeNull();
+    expect(sourceName(null)).toBe('Automático');
+  });
+
+  it.each([
+    { ...RUNNING, state: 'raro' },
+    { ...RUNNING, jobId: 7 },
+    { ...RUNNING, elapsedMs: '1200' },
+    { ...RUNNING, error: { code: 'x' } },
+    { ...RUNNING, result: { lookupId: 1 } },
+    null,
+  ])('rechaza un turno que no cuadra (%#)', (body) => {
+    expect(() => parseJob(body)).toThrow('formato');
+  });
+});
+
+describe('turnos', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('manda el identificador en el cuerpo, nunca en la URL', async () => {
+  function answer(body: unknown) {
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() =>
       Promise.resolve(
-        new Response(JSON.stringify(FOUND), { headers: { 'Content-Type': 'application/json' } }),
+        new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
       ),
     );
     vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
 
-    await postLookup({ source: 'fuente_a', query: 'REF-1001' });
+  it('pedir manda el número en el cuerpo, nunca en la URL', async () => {
+    const fetchMock = answer(RUNNING);
+
+    const job = await startLookup({ source: null, query: 'REF-1001' });
 
     const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(job.jobId).toBe(JOB_ID);
     expect(url).toMatch(/api\/v1\/lookups$/);
     expect(url).not.toContain('REF-1001');
     expect(init?.method).toBe('POST');
-    expect(JSON.parse(init?.body as string)).toEqual({ source: 'fuente_a', query: 'REF-1001' });
+    expect(JSON.parse(init?.body as string)).toEqual({ source: null, query: 'REF-1001' });
+  });
+
+  it('preguntar por varios turnos va en una sola petición, solo con los turnos', async () => {
+    const other = 'b'.repeat(32);
+    const fetchMock = answer([RUNNING, { ...RUNNING, jobId: other }]);
+
+    const jobs = await fetchJobs([JOB_ID, other]);
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(jobs).toHaveLength(2);
+    expect(url).toMatch(new RegExp(`api/v1/lookups\\?ids=${JOB_ID}%2C${other}$`));
+    expect(url).not.toContain('REF-1001');
+    expect(init?.method ?? 'GET').toBe('GET');
+  });
+
+  it('cancelar usa DELETE con el turno', async () => {
+    const fetchMock = answer({ ...RUNNING, state: 'cancelled' });
+
+    const job = await cancelLookup(JOB_ID);
+
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(job.state).toBe('cancelled');
+    expect(url).toMatch(new RegExp(`api/v1/lookups/${JOB_ID}$`));
+    expect(init?.method).toBe('DELETE');
   });
 });
 

@@ -10,7 +10,7 @@
  * `rel="noopener noreferrer"` y solo si es `https://` (especificación, 7.2).
  * «Copiar ficha» deja los datos en texto para pegarlos en un informe.
  *
- * No hace: no mueve el globo (lo hace `useLookup` al llegar el resultado).
+ * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
 import { useState } from 'react';
 

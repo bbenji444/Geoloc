@@ -320,8 +320,11 @@ Confirmado con Benji el 26/11/2026 (`backend/app/adapters/sources/http_source.py
 - **Ruta y parámetros.** Un GET por consulta al mismo servidor interno, por `http`. Telcel: `token` y `number`. Altán: `token`, `numero_a_marcar` (siempre el mismo) y `numero_objetivo`. La ruta, el token y el número a marcar van solo en `.env` (`SOURCE_A_*`, `SOURCE_B_*`).
 - **Formato crudo.** El de la sección 7.2; todo llega como texto. Altán no trae `IMEI`.
 - **Autenticación.** El `token` va en la URL. Por eso httpx2 queda en WARNING y los errores no encadenan la excepción original: esa URL nunca llega a un log.
-- **Tiempo de respuesta.** Hasta unos 4 minutos en los casos más lentos. La API espera 280 s (`SOURCE_TIMEOUT_SECONDS`), nginx 295 s en `/api/v1/lookups` y el gateway de Oráculo corta a los 300 s. Un tiempo agotado no se repite (la de Altán hace una llamada); solo se reintenta si no se pudo conectar.
-- **Varias a la vez.** Hasta 10 consultas simultáneas por compañía (`SOURCE_MAX_CONCURRENCY`). La pantalla no se bloquea: cada consulta tiene su cronómetro (sección 9.2).
+- **Tiempo de respuesta.** Hasta unos 4 minutos en los casos más lentos. La API espera hasta 300 s por compañía (`SOURCE_TIMEOUT_SECONDS`). Un tiempo agotado no se repite (la de Altán hace una llamada); solo se reintenta si no se pudo conectar.
+- **Consultas en segundo plano (turnos).** Para no tener una conexión abierta 4 minutos (el navegador solo abre unas 6 por servidor y el gateway de Oráculo corta a los 300 s), cada consulta es un turno: `POST /lookups` responde al momento con su turno, la pantalla pregunta cada 2 s cómo van todos sus turnos con **una sola** petición y puede cancelar cualquiera (sección 8). Los turnos viven en la memoria del proceso de la API (`LookupJobs`), media hora después de terminar; si la API se reinicia, los que estaban en curso se pierden y la pantalla lo avisa. **VERIFICAR antes de producción:** la API corre con un solo proceso de uvicorn; con varios, cada uno tendría sus propios turnos.
+- **Automático** (Benji, 27/11/2026: muchas veces no se sabe la compañía). Sin compañía elegida, se pregunta a Telcel y a Altán a la vez; la primera que trae ubicación gana y la otra se cancela. Si ninguna la trae, es `not_found` sin compañía; si las dos fallan, el error de la primera. **VERIFICAR con Benji:** la consulta de Altán (`volte_replay`) hace una llamada; en automático, todo número se manda también a Altán.
+- **Cancelar.** Cancela la tarea de la consulta; cada pregunta en curso queda en la bitácora como `cancelled`.
+- **Varias a la vez.** Hasta 10 consultas simultáneas por compañía (`SOURCE_MAX_CONCURRENCY`) y 50 turnos en curso por persona. La pantalla no se bloquea: cada consulta tiene su cronómetro (sección 9.2).
 
 Lo que sigue sin confirmarse:
 
@@ -340,11 +343,13 @@ Lo que sigue sin confirmarse:
 | `GET /health` | Salud: base, Redis y alcance de cada fuente (sin consultar un identificador). Responde `auth_mode`, igual que el monitor. |
 | `GET /app-config` | Configuración de la pantalla: fuentes activas, `via_gateway` y URL de regreso a Oráculo. |
 | `GET /auth/me` | Quién soy (copiado del monitor). |
-| `POST /lookups` | Consulta. Cuerpo: `{"query": "REF-1001", "source": "fuente_a"}`. Responde la ubicación (sección 7.2) con `lookupId` y `status`. Fuente caída: 503; más de `LOOKUP_MAX_PER_MINUTE` consultas por minuto: 429. |
+| `POST /lookups` | Pide una consulta. Cuerpo: `{"query": "5550000001", "source": "fuente_a"}`; `source: null` = automático (las dos compañías). Responde **202** al momento con el turno (`jobId`, `state`, `query`, `source`, `elapsedMs`, `result`, `error`). Número inválido: 422; más de `LOOKUP_MAX_PER_MINUTE` por minuto o más de 50 en curso: 429. |
+| `GET /lookups?ids=<turno>,<turno>` | Cómo van hasta 100 turnos propios a la vez (los de otra persona o los olvidados no vienen). `state`: `running`, `done` (con `result`, la ubicación de la sección 7.2 con `lookupId` y `status`), `failed` (con `error`) o `cancelled`. |
+| `DELETE /lookups/{jobId}` | Cancela un turno propio en curso. Si no existe o es de otra persona: 404. |
 | `GET /lookups/audit?after=<id>&limit=<n>` | Bitácora de consultas, solo superusuario, paginada por cursor. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
-**¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
+**¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. En la URL solo viaja el turno: 32 caracteres al azar que no dicen nada del número. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
 
 **Errores** (mismo formato que el monitor):
 
@@ -386,22 +391,26 @@ Lo que sigue sin confirmarse:
 
 ### 9.2 Panel: buscador
 
-- **Compañía:** `HudSelect` con «Telcel · Altán».
-- **Número:** campo de 10 dígitos (acepta espacios, guiones y +52) y botón «Buscar». Enter también consulta.
-- **Varias a la vez** (Benji, 26/11/2026: una consulta tarda hasta unos 4 minutos):
-  - al buscar, el número pasa a «Consultas en curso» con su compañía y un cronómetro, y el campo se vacía para el siguiente;
-  - no se puede repetir el mismo número con la misma compañía mientras se espera;
-  - al responder con datos sale de la lista y pasa a la tarjeta («Respondió en 3:42») y al historial.
-- **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó, hasta que la persona lo quita:
+- **Compañía:** `HudSelect` con «Automático (Telcel y Altán)» (la de inicio), «Telcel» y «Altán».
+- **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números». Enter busca; Shift+Enter agrega un renglón.
+- **Varias a la vez** (Benji, 26 y 27/11/2026: una consulta tarda hasta unos 4 minutos):
+  - al buscar, los números pasan a «Consultas en curso» con su compañía (o «Automático») y un cronómetro, y el campo se vacía para agregar más mientras tanto;
+  - los que ya se están consultando con la misma compañía se saltan;
+  - cada una tiene su botón para cancelarla y, con dos o más, «Cancelar todas»;
+  - al responder con datos sale de la lista y pasa a la tabla de resultados (sección 9.4) y a la tarjeta («Respondió en 3:42»).
+- **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó, hasta que la persona lo quita (con dos o más, «Quitar avisos»):
   - «Fuera de alcance. La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.»;
-  - «Error en la consulta.» con el mensaje de la API.
-- Si la sesión se vacía mientras se espera (cambia la persona), la respuesta se descarta.
+  - en automático: «Fuera de alcance. Ni Telcel ni Altán proporcionaron la ubicación de este número. Puede ser de otra compañía (AT&T, Movistar…), o el equipo puede estar apagado o sin señal.»;
+  - «Error en la consulta.» con el mensaje de la API;
+  - si el servidor ya no conoce el turno (se reinició): «Se perdió el seguimiento de esta consulta…».
+- Si el servidor no acepta la consulta (por ejemplo, el tope por minuto), el mensaje sale debajo del formulario.
+- Si la sesión se vacía mientras se espera (cambia la persona), las respuestas se descartan y los turnos que se estaban pidiendo no se anotan.
 
 ### 9.3 Panel: tarjeta de detalle
 
 | Renglón | Contenido |
 |---|---|
-| Título | `query` como número (`55 5000 0001`) y, debajo, la compañía |
+| Título | `query` como número (`55 5000 0001`) y, debajo, la compañía que respondió y cuánto tardó |
 | **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía) |
 | **Red** | Compañía, `mcc-mnc` (`334-20`), `lac` y `cellId` |
 | **Dispositivo** | `deviceModel` e `imei` |
@@ -409,11 +418,14 @@ Lo que sigue sin confirmarse:
 
 Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la del monitor.
 
-### 9.4 Panel: historial de sesión y filtros
+### 9.4 Panel: resultados de la sesión y filtros
 
-- **Consultas recientes:** lista de las consultas de la pestaña, la más reciente arriba, con etiqueta, identificador, fuente y hora. Usa el mismo patrón que «consultas recientes» de la consola del monitor (`Mando/mission.ts`).
-  - Al tocar una, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**.
-  - Un botón «Volver a consultar» la pide de nuevo a la fuente.
+- **Resultados de esta sesión:** tabla con las consultas de la pestaña que respondieron con datos, la más reciente arriba. Columnas: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), número, compañía que respondió, «En el globo» o «Sin coordenadas», y tiempo.
+  - Al tocar un renglón, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
+  - «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe.
+  - Al terminar una tanda (ya no queda nada en curso), la tarjeta muestra el último resultado con punto.
+  - Pendiente: un botón «Volver a consultar» que la pida de nuevo a la fuente.
+  - **Siguiente etapa** (Benji, 27/11/2026): historial de búsquedas por persona, guardado en el servidor.
 - **Filtros** (sobre el historial, no sobre el servicio). **VERIFICAR con Benji** cuáles quiere; la propuesta es:
   - por fuente;
   - por resultado (con ubicación, sin coordenadas, no encontrado, error);
@@ -424,16 +436,18 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 ### 9.5 Globo
 
 - **Vuelo:** `map/flight.ts` del monitor (el mismo vuelo que lleva el globo a una noticia), con el encuadre de `map/framing.ts`.
-- **Punto de conexión (desde la F1):** el resultado entra al globo como `target` (`lng`, `lat`, `label`, `radiusM`, `radiusIsReference`) en `store/globe.ts`. El globo vuela a esa ubicación y la dibuja con `map/targetLayer.ts`.
-- **Antena y zona (F4):** un punto cian en la antena y, alrededor, un círculo semitransparente con el radio de cobertura, medido en metros sobre la Tierra: el dispositivo está dentro, no en el punto. Borde continuo si el radio es de la compañía; punteado si es el de referencia (1 km). El zoom se ajusta para que quepa toda la zona junto al panel.
-- **Marcador:**
-  - capa de MapLibre en `map/targetLayer.ts` (F1: un punto cian con halo; F4: pulso e historial);
-  - la animación sigue el estilo de las de `map/motion.ts`;
-  - los marcadores de todo el historial quedan visibles y el de la consulta activa resalta;
-  - al tocar un marcador se abre su tarjeta.
+- **A dónde va la cámara** (`store/globe.ts`): `target` (`lng`, `lat`, `label`, `radiusM`, `radiusIsReference`) para volar a una antena, o `frameRequest` (varios `[lng, lat]`) para encuadrar varias.
+- **Antenas y zonas (F4, `map/targetLayer.ts`):** todos los resultados de la sesión con coordenadas quedan en el globo:
+  - un punto en la antena con el número de orden adentro y, alrededor, un círculo semitransparente con el radio de cobertura, medido en metros sobre la Tierra: el dispositivo está dentro, no en el punto. Borde continuo si el radio es de la compañía; punteado si es el de referencia (1 km);
+  - el color dice la compañía: cian de Oráculo para Telcel, violeta para Altán;
+  - varios números en la misma antena son un solo punto con todos sus números («1·4»);
+  - el resultado de la tarjeta, o el que está bajo el ratón en la tabla, se ve más fuerte y va encima;
+  - cada resultado que llega enciende un destello: dos ondas que se abren desde la antena (no con «Menos movimiento»).
+- **Mientras se busca:** la cúpula de radar del monitor (`map/radar/dome.ts`, sin cambios) cubre México y la cámara se para frente a ella, algo inclinada; una columna de luz por cada resultado de la tanda. Al terminar se quita.
+- **Al terminar una tanda:** con un solo punto, el globo vuela a él y el zoom deja ver toda la zona junto al panel; con varios, la cámara los encuadra todos.
 - **Sin coordenadas:** no hay vuelo ni marcador.
 - **Rotación:** `map/spin.ts`. Gira en reposo y se detiene al consultar o al tocar el globo, igual que en el monitor.
-- **Radar (opcional):** la cúpula de `map/radar/` podría usarse como animación de «Consultando…» sobre el último punto. Se decide en la F4 viéndolo.
+- Pendiente: tocar un punto en el globo para abrir su tarjeta.
 
 ---
 
@@ -446,7 +460,7 @@ Igual que el monitor (`../monitor-noticias/docs/gateway-oraculo.md`):
 - **Encabezados:** `X-Oraculo-User`, `X-Oraculo-User-Id` y `X-Oraculo-Module` llegan para la bitácora; quién es la persona lo dice solo la llave.
 - **nginx:** confía solo en las IP del gateway (`ORACULO_GATEWAY_IPS`) y en la VM se usa `GATEWAY_ONLY=si`.
 - **Rutas relativas:** la misma compilación sirve en la raíz y detrás del gateway.
-- **Tiempo de espera:** las consultas tardan segundos, así que basta el de 60 s de `/api`. No hacen falta las rutas largas de 240 s del monitor.
+- **Tiempo de espera:** las consultas tardan hasta unos 4 minutos, pero son turnos (sección 7.3): cada petición responde al momento, así que basta el de 60 s de `/api`. No hacen falta las rutas largas de 240 s del monitor.
 - **Entrega:** al final, un `docs/gateway-oraculo.md` propio para el programador del core, con el mismo formato que el del monitor.
 
 ---

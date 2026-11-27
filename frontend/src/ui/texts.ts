@@ -5,12 +5,19 @@
  */
 export const TEXTS = {
   sourceLabel: 'Compañía',
-  queryLabel: 'Número',
-  queryPlaceholder: 'Número a 10 dígitos',
+  queryLabel: 'Números',
+  queryPlaceholder: 'Uno o varios números a 10 dígitos (uno por renglón, o separados por coma)',
   invalidPhone: 'Escribe los 10 dígitos del número (sin lada de país o con +52).',
   submit: 'Buscar',
-  help: 'Puedes lanzar varias consultas a la vez. Cada una queda en la bitácora.',
+  help: 'Puedes pegar una lista y seguir agregando mientras se consulta. Cada consulta queda en la bitácora.',
   alreadyRunning: 'Ese número ya se está consultando con esta compañía.',
+  autoHint: 'Pregunta a Telcel y a Altán a la vez; se queda con la que tenga la ubicación.',
+  validCount: 'válidos',
+  invalidCount: 'no son números a 10 dígitos',
+  runningCount: 'ya en curso',
+  cancel: 'Cancelar',
+  cancelAll: 'Cancelar todas',
+  dismissAll: 'Quitar avisos',
   runningTitle: 'Consultas en curso',
   running: 'Consultando…',
   outOfRange: 'Fuera de alcance',
@@ -18,14 +25,26 @@ export const TEXTS = {
     'La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.',
   lookupError: 'Error en la consulta',
   lookupFailed: 'No fue posible completar la consulta. Intenta de nuevo más tarde.',
+  outOfRangeAuto:
+    'Ni Telcel ni Altán proporcionaron la ubicación de este número. Puede ser de otra compañía (AT&T, Movistar…), o el equipo puede estar apagado o sin señal.',
+  lookupLost:
+    'Se perdió el seguimiento de esta consulta (el servidor se reinició). Quedó en la bitácora; vuelve a lanzarla.',
   elapsed: 'Tiempo',
   answeredIn: 'Respondió en',
   dismiss: 'Quitar aviso',
   noCoordinates: 'Sin coordenadas',
   noCoordinatesDetail: 'La compañía respondió, pero sin ubicación: el globo no se mueve.',
   openExternal: 'Abrir en Google Maps',
-  historyTitle: 'Consultas de esta sesión',
-  historyEmpty: 'Aquí aparecen tus consultas. Se borran al cerrar la pestaña.',
+  historyTitle: 'Resultados de esta sesión',
+  historyEmpty:
+    'Aquí aparecen tus resultados, numerados como sus puntos en el globo. Se borran al cerrar la pestaña.',
+  copyResults: 'Copiar resultados',
+  colSeq: 'N.º',
+  colPhone: 'Número',
+  colSource: 'Compañía',
+  colPoint: 'Ubicación',
+  colElapsed: 'Tiempo',
+  located: 'En el globo',
   groupLocation: 'Ubicación de la antena',
   groupNetwork: 'Red',
   groupDevice: 'Dispositivo',
@@ -48,3 +67,8 @@ export const FIELD_LABELS = {
   deviceModel: 'Modelo',
   imei: 'IMEI',
 } as const;
+
+/** El texto del botón: «Buscar», o «Buscar 3 números» con una lista. */
+export function submitLabel(count: number): string {
+  return count > 1 ? `${TEXTS.submit} ${String(count)} números` : TEXTS.submit;
+}

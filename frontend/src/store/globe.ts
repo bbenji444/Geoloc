@@ -4,8 +4,10 @@
  *
  * Toma del store de Explorar del monitor (`store/explorer.ts`) solo lo del
  * globo: día/noche, la animación (siempre lenta; «Menos movimiento» del
- * sistema la apaga) y si gira. Agrega `target`, la ubicación que el globo
- * debe mostrar: el punto donde se conecta el resultado de la consulta (F4).
+ * sistema la apaga) y si gira. Agrega a dónde debe ir la cámara: `target`,
+ * la antena de un resultado (vuela a ella), o `frameRequest`, varias antenas
+ * a la vez (las encuadra todas). Los puntos que se dibujan salen del
+ * historial de la sesión (`store/session.ts`).
  *
  * Día/noche y el panel abierto o cerrado se recuerdan en el navegador (si el
  * navegador no deja guardar, simplemente no se recuerdan).
@@ -31,19 +33,28 @@ export interface GlobeTarget {
   radiusIsReference: boolean;
 }
 
+/** Una petición de encuadrar varios puntos (`[lng, lat]`). */
+export interface FrameRequest {
+  points: [number, number][];
+}
+
 export interface GlobeState {
   earth: EarthMode;
   motion: MotionPreset;
   spinning: boolean;
   /** Si el panel de la izquierda está abierto. */
   panelOpen: boolean;
-  /** La ubicación elegida, o `null` en una consulta nueva (el globo gira). */
+  /** La antena a la que vuela la cámara, o `null`. */
   target: GlobeTarget | null;
+  /** Las antenas que la cámara encuadra juntas, o `null`. */
+  frameRequest: FrameRequest | null;
   setEarth: (earth: EarthMode) => void;
   setSpinning: (spinning: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   /** Elige una ubicación (el globo deja de girar y vuela a ella) o la quita. */
   setTarget: (target: GlobeTarget | null) => void;
+  /** Encuadra varios puntos (el globo deja de girar). */
+  frame: (points: [number, number][]) => void;
 }
 
 // Si el navegador no deja usar localStorage (modo privado estricto, cookies
@@ -81,6 +92,7 @@ export const useGlobeStore = create<GlobeState>()(
       spinning: !prefersReducedMotion(),
       panelOpen: true,
       target: null,
+      frameRequest: null,
       setEarth: (earth) => {
         set({ earth });
       },
@@ -92,6 +104,10 @@ export const useGlobeStore = create<GlobeState>()(
       },
       setTarget: (target) => {
         set(target ? { target, spinning: false } : { target });
+      },
+      frame: (points) => {
+        // Siempre un objeto nuevo: pedir el mismo encuadre otra vez también mueve la cámara.
+        set({ frameRequest: { points }, target: null, spinning: false });
       },
     }),
     {

@@ -9,9 +9,9 @@
  * - el globo vuelve a girar tras 5 minutos sin tocar nada (`useIdleSpin`).
  *
  * El panel (`LocatePanel`) tiene la consulta, la tarjeta del resultado
- * elegido y el historial de la sesión.
+ * elegido y la tabla de resultados de la sesión.
  *
- * No hace: no pide datos a la API por su cuenta (`useLookup`).
+ * No hace: no pide datos a la API por su cuenta (`useLookups`).
  */
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from '../../map/framing';

@@ -1,8 +1,9 @@
 /**
- * Cómo se leen los campos de un resultado: el radio, la red y la ficha en
- * texto que se copia para un informe.
+ * Cómo se leen los campos de un resultado: el radio, la red, y la ficha y la
+ * tabla de resultados en texto que se copian para un informe.
  *
- * Lo usan la tarjeta (`components/Locate/LookupCard.tsx`) y sus pruebas.
+ * Lo usan la tarjeta (`components/Locate/LookupCard.tsx`), la tabla de
+ * resultados (`SessionHistory.tsx`) y sus pruebas.
  *
  * No hace: no revisa la respuesta (`services/lookups.ts`) ni pinta nada.
  */
@@ -95,4 +96,33 @@ export function summaryText(result: LookupResult): string {
   const link = safeExternalUrl(result.externalUrl);
   if (link) lines.push(link);
   return lines.join('\n');
+}
+
+/**
+ * Los resultados como tabla de texto (separada por tabuladores, con
+ * encabezado), en el orden de sus números, para pegarla en una hoja de
+ * cálculo o en un informe.
+ */
+export function resultsTable(results: readonly LookupResult[]): string {
+  const ordered = [...results].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+  const [first] = ordered;
+  if (!first) return '';
+  const header = [
+    TEXTS.colSeq,
+    FIELD_LABELS.query,
+    ...cardGroups(first).flatMap((group) => group.fields.map(([label]) => label)),
+    TEXTS.openExternal,
+  ];
+  const rows = ordered.map((result) => [
+    String(result.seq ?? ''),
+    formatPhone(result.query),
+    ...cardGroups(result).flatMap((group) =>
+      group.fields.map(
+        ([label, value]) =>
+          value ?? (label === FIELD_LABELS.coordinates ? TEXTS.noCoordinates : '—'),
+      ),
+    ),
+    safeExternalUrl(result.externalUrl) ?? '—',
+  ]);
+  return [header, ...rows].map((row) => row.join('\t')).join('\n');
 }

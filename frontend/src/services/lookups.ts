@@ -1,11 +1,15 @@
 /**
- * Consultas (`POST /api/v1/lookups`): ubicar un identificador en una fuente.
+ * Consultas (`/api/v1/lookups`): ubicar un número en Telcel, Altán o las dos.
  *
- * El identificador va en el **cuerpo** de la petición, nunca en la URL, para
- * que no quede en los logs de nginx ni del gateway, ni en el historial del
- * navegador (especificación, sección 8).
+ * Una consulta tarda hasta unos 4 minutos, así que funciona como un turno:
+ * `startLookup` la pide y recibe su turno al momento, `fetchJobs` pregunta
+ * cómo van varios turnos y `cancelLookup` cancela uno.
  *
- * La respuesta es el formato normalizado (especificación, sección 7.2). Si la
+ * El número va en el **cuerpo** de la petición, nunca en la URL, para que no
+ * quede en los logs de nginx ni del gateway, ni en el historial del navegador
+ * (especificación, sección 8). En la URL solo va el turno, que es al azar.
+ *
+ * El resultado es el formato normalizado (especificación, sección 7.2). Si la
  * fuente no trae coordenadas válidas, `lat` y `lng` llegan en `null` (nunca
  * 0, 0); aquí se revisa que lleguen las dos o ninguna. Las coordenadas son
  * las de la **antena**: el dispositivo está dentro de su radio.
@@ -29,8 +33,21 @@ export const LOOKUP_SOURCES: readonly { value: LookupSource; label: string }[] =
   { value: 'fuente_b', label: 'Altán' },
 ];
 
-/** El nombre de la compañía (`fuente_a` → «Telcel»). */
-export function sourceName(source: LookupSource): string {
+/** Cómo se elige la compañía: una de las dos, o `auto` (las dos a la vez). */
+export type LookupMode = LookupSource | 'auto';
+
+/**
+ * Las opciones del selector. «Automático» va primero: muchas veces no se
+ * sabe la compañía y el servidor pregunta a las dos (Benji, 27/11/2026).
+ */
+export const LOOKUP_MODES: readonly { value: LookupMode; label: string }[] = [
+  { value: 'auto', label: 'Automático (Telcel y Altán)' },
+  ...LOOKUP_SOURCES,
+];
+
+/** El nombre de la compañía (`fuente_a` → «Telcel»; `null` → «Automático»). */
+export function sourceName(source: LookupSource | null): string {
+  if (source === null) return 'Automático';
   return LOOKUP_SOURCES.find((option) => option.value === source)?.label ?? source;
 }
 
@@ -39,7 +56,8 @@ export interface LookupResult {
   lookupId: number;
   status: LookupStatus;
   query: string;
-  source: LookupSource;
+  /** La compañía que respondió; `null` si en automático ninguna lo tenía. */
+  source: LookupSource | null;
   /** Identificador de la celda (antena). */
   cellId: string | null;
   /** Código de área de la celda. */
@@ -59,14 +77,37 @@ export interface LookupResult {
   externalUrl: string | null;
   /**
    * Cuánto tardó la consulta, medido en la pantalla (no viene de la API):
-   * lo agrega `useLookup` al recibirla.
+   * lo agrega `useLookups` al recibirla.
    */
   elapsedMs?: number;
+  /**
+   * Número de orden en la sesión (1, 2, 3…), el que lleva su punto en el
+   * globo. Lo pone el historial (`store/session.ts`).
+   */
+  seq?: number;
 }
 
 export interface LookupInput {
-  source: LookupSource;
+  /** `null` = automático. */
+  source: LookupSource | null;
   query: string;
+}
+
+export type JobState = 'running' | 'done' | 'failed' | 'cancelled';
+
+/** Un turno de consulta y cómo va. */
+export interface LookupJob {
+  jobId: string;
+  state: JobState;
+  query: string;
+  /** La compañía pedida; `null` = automático. */
+  source: LookupSource | null;
+  /** Cuánto lleva, o cuánto tardó si ya terminó. */
+  elapsedMs: number;
+  /** El resultado, cuando `state` es `done`. */
+  result: LookupResult | null;
+  /** Por qué falló, cuando `state` es `failed`. */
+  error: { code: string; message: string } | null;
 }
 
 const STATUSES: readonly string[] = ['found', 'found_without_coordinates', 'not_found'];
@@ -81,6 +122,10 @@ export const REFERENCE_RADIUS_M = 1000;
 
 function isSource(value: unknown): value is LookupSource {
   return LOOKUP_SOURCES.some((option) => option.value === value);
+}
+
+function isNullableSource(value: unknown): value is LookupSource | null {
+  return value === null || isSource(value);
 }
 
 function isNullableText(value: unknown): value is string | null {
@@ -101,7 +146,7 @@ export function parseLookup(body: unknown): LookupResult {
   if (typeof body !== 'object' || body === null) throw badFormat();
   const data = body as Record<string, unknown>;
   const { lookupId, status, query, source, lat, lng, radiusM } = data;
-  if (typeof lookupId !== 'number' || typeof query !== 'string' || !isSource(source)) {
+  if (typeof lookupId !== 'number' || typeof query !== 'string' || !isNullableSource(source)) {
     throw badFormat();
   }
   if (typeof status !== 'string' || !STATUSES.includes(status)) throw badFormat();
@@ -157,12 +202,61 @@ export function safeExternalUrl(url: string | null): string | null {
   }
 }
 
-/** Hace una consulta. */
-export async function postLookup(input: LookupInput): Promise<LookupResult> {
-  return parseLookup(
+const JOB_STATES: readonly string[] = ['running', 'done', 'failed', 'cancelled'];
+
+/**
+ * Revisa la forma de un turno.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseJob(body: unknown): LookupJob {
+  if (typeof body !== 'object' || body === null) throw badFormat();
+  const data = body as Record<string, unknown>;
+  const { jobId, state, query, source, elapsedMs, result, error } = data;
+  if (typeof jobId !== 'string' || typeof query !== 'string' || !isNullableSource(source)) {
+    throw badFormat();
+  }
+  if (typeof state !== 'string' || !JOB_STATES.includes(state)) throw badFormat();
+  if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs)) throw badFormat();
+  let parsedError: LookupJob['error'] = null;
+  if (error !== null && error !== undefined) {
+    const { code, message } = error as Record<string, unknown>;
+    if (typeof code !== 'string' || typeof message !== 'string') throw badFormat();
+    parsedError = { code, message };
+  }
+  return {
+    jobId,
+    state: state as JobState,
+    query,
+    source,
+    elapsedMs,
+    result: result === null || result === undefined ? null : parseLookup(result),
+    error: parsedError,
+  };
+}
+
+/** Pide una consulta y devuelve su turno (sin esperar el resultado). */
+export async function startLookup(input: LookupInput): Promise<LookupJob> {
+  return parseJob(
     await requestJson(apiUrl('lookups'), {
       method: 'POST',
       body: { source: input.source, query: input.query },
     }),
+  );
+}
+
+/** Cómo van varios turnos (los que ya no existen no vienen). */
+export async function fetchJobs(jobIds: readonly string[]): Promise<LookupJob[]> {
+  const body = await requestJson(
+    `${apiUrl('lookups')}?ids=${encodeURIComponent(jobIds.join(','))}`,
+  );
+  if (!Array.isArray(body)) throw badFormat();
+  return body.map(parseJob);
+}
+
+/** Cancela un turno en curso. */
+export async function cancelLookup(jobId: string): Promise<LookupJob> {
+  return parseJob(
+    await requestJson(`${apiUrl('lookups')}/${encodeURIComponent(jobId)}`, { method: 'DELETE' }),
   );
 }

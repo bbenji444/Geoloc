@@ -12,8 +12,14 @@
  *   ocultarlo, se centra y crece un poco.
  * - El giro se detiene al tocar el globo y vuelve tras 5 minutos sin uso
  *   (`useIdleSpin`, en `LocatePage`). En otra pestaña no gira.
- * - Si hay una ubicación elegida (`target` del store), vuela a ella y la marca
- *   (`map/targetLayer.ts`): el punto de conexión con la consulta (F4).
+ * - Los resultados de la sesión con coordenadas son puntos numerados con su
+ *   zona, del color de la compañía (`map/targetLayer.ts`); cada uno que
+ *   llega enciende un destello. El elegido en la tarjeta o bajo el ratón en
+ *   la tabla se ve más fuerte.
+ * - Mientras hay consultas en curso, la cúpula de radar del monitor cubre
+ *   México (`map/radar/dome.ts`), con una columna de luz por resultado.
+ * - La cámara vuela a la antena elegida (`target` del store) o encuadra
+ *   varias juntas (`frameRequest`).
  *
  * No pide datos a la API.
  */
@@ -54,16 +60,26 @@ import {
   spinDegrees,
   spinStepMs,
 } from '../../map/spin';
+import { addDomeRadar, type Bbox, type DomeRadar } from '../../map/radar/dome';
 import { buildMapStyle } from '../../map/style';
 import {
+  boundsOf,
+  type GlobeMarker,
   keepTargetLayers,
+  type Pulse,
+  PULSE_SOURCE,
+  pulseAlive,
+  pulseFeatures,
+  pulseLayer,
   TARGET_SOURCE,
   targetFeatures,
   targetLayers,
   zoomForArea,
 } from '../../map/targetLayer';
+import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lookups';
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
+import { runningCount, useSessionStore } from '../../store/session';
 import { GlobeUnavailable } from '../Explore/GraphicsBoundary';
 
 interface LocateGlobeProps {
@@ -85,6 +101,33 @@ const ARTICLE_FLY_CURVE = 1.9;
 const GRAPHICS_LOST_NOTICE_MS = 6000;
 // Eventos de la persona que detienen el giro.
 const USER_EVENTS = ['mousedown', 'touchstart', 'wheel', 'dragstart'] as const;
+
+// La zona que cubre la cúpula mientras se busca: todo México (el mismo
+// rectángulo que la región «México» del monitor).
+const MEXICO_BBOX: Bbox = [-117.1, 14.5, -86.7, 32.7];
+// Al empezar a buscar, la cámara se para frente a México, algo inclinada para
+// que la cúpula se vea en 3D.
+const SCAN_VIEW = { center: [-101.9, 22.6] as [number, number], zoom: 3.6, pitch: 35 };
+// Aire alrededor de los puntos al encuadrar varios, en pixeles.
+const FRAME_MARGIN_PX = 80;
+// Al encuadrar puntos muy juntos, no acercarse más que esto (se ven las zonas).
+const FRAME_MAX_ZOOM = 13;
+
+/** Los resultados con coordenadas, como los dibuja el globo. */
+function markersOf(history: readonly LookupResult[]): GlobeMarker[] {
+  return history.filter(hasCoordinates).map((item) => {
+    const { radiusM, isReference } = coverageOf(item);
+    return {
+      id: item.lookupId,
+      seq: item.seq ?? 0,
+      lng: item.lng,
+      lat: item.lat,
+      source: item.source,
+      radiusM,
+      radiusIsReference: isReference,
+    };
+  });
+}
 
 // Aureola: 1.4 veces el diámetro del globo (el degradado empieza en su borde).
 const AURA_SCALE = 2.8;
@@ -143,6 +186,12 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
   const motion = useGlobeStore((s) => s.motion);
   const spinning = useGlobeStore((s) => s.spinning);
   const target = useGlobeStore((s) => s.target);
+  const frameRequest = useGlobeStore((s) => s.frameRequest);
+  const history = useSessionStore((s) => s.history);
+  const selectedId = useSessionStore((s) => s.selectedId);
+  const hoveredId = useSessionStore((s) => s.hoveredId);
+  const scanning = useSessionStore((s) => runningCount(s) > 0);
+  const found = useSessionStore((s) => s.batch.length);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const auraRef = useRef<HTMLDivElement>(null);
@@ -167,6 +216,11 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
   const expandedRef = useRef(false);
   const flyRef = useRef<ReturnType<typeof smoothFlights> | null>(null);
   const finishIntroRef = useRef<() => void>(() => undefined);
+  const domeRef = useRef<DomeRadar | null>(null);
+  const pulsesRef = useRef<Pulse[]>([]);
+  const pulseFrameRef = useRef(0);
+  // Los resultados que ya tienen punto (los nuevos encienden un destello).
+  const drawnRef = useRef<Set<number> | null>(null);
 
   useEffect(() => {
     motionRef.current = motion;
@@ -246,8 +300,10 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     });
 
     map.on('load', () => {
-      map.addSource(TARGET_SOURCE, { type: 'geojson', data: targetFeatures(null) });
+      map.addSource(TARGET_SOURCE, { type: 'geojson', data: targetFeatures([]) });
       for (const layer of targetLayers()) map.addLayer(layer);
+      map.addSource(PULSE_SOURCE, { type: 'geojson', data: pulseFeatures([], 0) });
+      map.addLayer(pulseLayer());
       setReady(true);
       if (!intro) {
         setIntroFinished(true);
@@ -305,6 +361,7 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
 
     return () => {
       cancelAnimationFrame(introFrame);
+      cancelAnimationFrame(pulseFrameRef.current);
       window.clearTimeout(lostTimer);
       stopAttribution();
       mapRef.current = null;
@@ -392,12 +449,118 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     else done();
   }, [insetLeft, ready, introFinished]);
 
-  // --- Ubicación elegida: punto y vuelo --------------------------------------
+  // --- Cúpula de radar mientras se busca -----------------------------------
+  // Va después del cambio de día/noche: al cambiar el estilo se quita y se
+  // vuelve a poner (el estilo nuevo no sabe de ella).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !scanning) return undefined;
+    finishIntroRef.current();
+    const dome = addDomeRadar(map, MEXICO_BBOX, motionRef.current !== 'off');
+    domeRef.current = dome;
+    return () => {
+      dome.remove();
+      domeRef.current = null;
+    };
+  }, [scanning, ready, earth]);
+
+  // Al empezar a buscar, la cámara se para frente a México.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !scanning) return;
+    // El giro se detiene aquí, antes del vuelo: si lo detuviera el efecto del
+    // giro (en el siguiente render), su `map.stop()` cortaría este vuelo.
+    spinningRef.current = false;
+    if (spinAnimatingRef.current) {
+      spinAnimatingRef.current = false;
+      map.stop();
+    }
+    useGlobeStore.getState().setSpinning(false);
+    const view = { lng: SCAN_VIEW.center[0], lat: SCAN_VIEW.center[1], zoom: SCAN_VIEW.zoom };
+    const duration = flyDurationMs(cameraOf(map), view, 'region', motionRef.current);
+    flyRef.current?.(duration, () => {
+      map.flyTo({
+        ...SCAN_VIEW,
+        padding: paddingFor(insetLeftRef.current),
+        bearing: REGION_BEARING,
+        duration,
+        essential: false,
+      });
+    });
+  }, [scanning, ready]);
+
+  useEffect(() => {
+    domeRef.current?.setBlips(found);
+  }, [found, scanning, earth]);
+
+  // --- Puntos de los resultados y sus destellos -----------------------------
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    void map.getSource<GeoJSONSource>(TARGET_SOURCE)?.setData(targetFeatures(target));
-    if (!target) return;
+    const markers = markersOf(history);
+    void map
+      .getSource<GeoJSONSource>(TARGET_SOURCE)
+      ?.setData(targetFeatures(markers, [selectedId, hoveredId]));
+
+    // La primera vez solo se anotan: los destellos son para los que llegan.
+    const drawn = drawnRef.current;
+    drawnRef.current = new Set(markers.map((marker) => marker.id));
+    if (!drawn || motionRef.current === 'off') return;
+    const now = performance.now();
+    const fresh = markers.filter((marker) => !drawn.has(marker.id));
+    if (fresh.length === 0) return;
+    pulsesRef.current = [
+      ...pulsesRef.current,
+      ...fresh.map((marker) => ({ ...marker, startedAt: now })),
+    ];
+    cancelAnimationFrame(pulseFrameRef.current);
+    const step = (time: number) => {
+      pulsesRef.current = pulsesRef.current.filter((pulse) => pulseAlive(pulse, time));
+      void map
+        .getSource<GeoJSONSource>(PULSE_SOURCE)
+        ?.setData(pulseFeatures(pulsesRef.current, time));
+      if (pulsesRef.current.length > 0) pulseFrameRef.current = requestAnimationFrame(step);
+    };
+    pulseFrameRef.current = requestAnimationFrame(step);
+  }, [history, selectedId, hoveredId, ready]);
+
+  // --- Encuadrar varias antenas ----------------------------------------------
+  useEffect(() => {
+    const map = mapRef.current;
+    const bounds = frameRequest ? boundsOf(frameRequest.points) : null;
+    if (!map || !ready || !bounds) return;
+    finishIntroRef.current();
+    const camera = map.cameraForBounds(bounds, {
+      padding: {
+        left: insetLeftRef.current + FRAME_MARGIN_PX,
+        right: FRAME_MARGIN_PX,
+        top: FRAME_MARGIN_PX,
+        bottom: FRAME_MARGIN_PX,
+      },
+      maxZoom: FRAME_MAX_ZOOM,
+    });
+    if (!camera?.center) return;
+    const center = camera.center as { lng: number; lat: number };
+    const zoom = camera.zoom ?? map.getZoom();
+    const duration = flyDurationMs(cameraOf(map), { ...center, zoom }, 'region', motionRef.current);
+    flyRef.current?.(duration, () => {
+      map.flyTo({
+        center: [center.lng, center.lat],
+        zoom,
+        // cameraForBounds ya descontó el panel: el centro va sin corrimiento.
+        padding: paddingFor(0),
+        pitch: 0,
+        bearing: REGION_BEARING,
+        duration,
+        essential: false,
+      });
+    });
+  }, [frameRequest, ready]);
+
+  // --- Antena elegida: vuelo ---------------------------------------------------
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !target) return;
     finishIntroRef.current();
     const { lng, lat } = target;
     // El zoom con el que cabe toda la zona de cobertura en el espacio libre

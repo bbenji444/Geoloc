@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LookupResult } from '../services/lookups';
-import { formatRadius, networkCode, radiusText, summaryText } from './lookupFields';
+import { formatRadius, networkCode, radiusText, resultsTable, summaryText } from './lookupFields';
 
 const FOUND: LookupResult = {
   lookupId: 1,
@@ -66,5 +66,25 @@ describe('summaryText', () => {
 
     expect(text).toContain('Coordenadas: Sin coordenadas');
     expect(text).not.toContain('https://');
+  });
+});
+
+describe('resultsTable', () => {
+  it('una fila por resultado, en el orden de sus números, separada por tabuladores', () => {
+    const text = resultsTable([
+      { ...FOUND, seq: 2, query: '5560000001', source: 'fuente_b' },
+      { ...FOUND, seq: 1, lat: null, lng: null, externalUrl: null },
+    ]);
+
+    const [header, first, second] = text.split('\n').map((line) => line.split('\t'));
+    expect(header?.slice(0, 3)).toEqual(['N.º', 'Número', 'Coordenadas']);
+    expect(first?.slice(0, 3)).toEqual(['1', '55 5000 0001', 'Sin coordenadas']);
+    expect(second?.[0]).toBe('2');
+    expect(second).toContain('Altán');
+    expect(first?.length).toBe(header?.length);
+  });
+
+  it('sin resultados no hay nada que copiar', () => {
+    expect(resultsTable([])).toBe('');
   });
 });

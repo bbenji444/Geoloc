@@ -1,73 +1,103 @@
 /**
- * Tarjeta del resultado (historia H2): todos los campos, las coordenadas y
- * el enlace para abrir el punto fuera de Oráculo.
+ * Tarjeta del resultado (historia H2): el número arriba y los datos en tres
+ * grupos que se leen de un vistazo: Ubicación de la antena, Red y
+ * Dispositivo.
  *
- * Sin coordenadas dice «Sin coordenadas» (nunca 0, 0) y no ofrece enlace si
- * la fuente no trajo uno. El enlace se abre en otra pestaña con
+ * Las coordenadas son de la **antena**: el dispositivo está dentro del radio
+ * (el círculo del globo). Si la compañía no envía radio se muestra el de
+ * referencia, marcado como tal. Sin coordenadas dice «Sin coordenadas»
+ * (nunca 0, 0). El enlace se abre en otra pestaña con
  * `rel="noopener noreferrer"` y solo si es `https://` (especificación, 7.2).
+ * «Copiar ficha» deja los datos en texto para pegarlos en un informe.
  *
  * No hace: no mueve el globo (lo hace `useLookup` al llegar el resultado).
  */
+import { useState } from 'react';
+
 import {
   hasCoordinates,
-  LOOKUP_SOURCES,
   type LookupResult,
   safeExternalUrl,
+  sourceName,
 } from '../../services/lookups';
-import { formatCoordinates } from '../../ui/coordinates';
+import { copyText } from '../../ui/copyText';
+import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
+import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
-
-function sourceName(result: LookupResult): string {
-  return LOOKUP_SOURCES.find((option) => option.value === result.source)?.label ?? result.source;
-}
+import { PANEL_TITLE } from '../Explore/ui';
 
 function Field({ label, value }: { label: string; value: string | null }) {
+  const missingPoint = value === null && label === FIELD_LABELS.coordinates;
   return (
     <div className="flex justify-between gap-3 py-1">
-      <dt className="text-slate-400">{label}</dt>
-      <dd className="text-right text-slate-100 [overflow-wrap:anywhere]">{value ?? '—'}</dd>
+      <dt className="shrink-0 text-slate-400">{label}</dt>
+      <dd
+        className={`text-right [overflow-wrap:anywhere] ${
+          missingPoint
+            ? 'text-amber-200'
+            : label === FIELD_LABELS.coordinates
+              ? 'font-mono text-cyan-200'
+              : 'text-slate-100'
+        }`}
+      >
+        {missingPoint ? TEXTS.noCoordinates : (value ?? '—')}
+      </dd>
     </div>
   );
 }
 
 export function LookupCard({ result }: { result: LookupResult }) {
-  const coordinates = formatCoordinates(result.lat, result.lng);
   const link = safeExternalUrl(result.externalUrl);
+  const [copied, setCopied] = useState<'si' | 'no' | null>(null);
 
   return (
     <article aria-label="Resultado" className="mt-4 border-t border-sky-300/15 pt-3">
-      <h3 className="text-sm font-semibold text-slate-50">
-        {result.label ?? formatPhone(result.query)}
+      <h3 className="font-mono text-base font-semibold text-slate-50">
+        {formatPhone(result.query)}
       </h3>
-      <dl className="mt-2 divide-y divide-sky-300/10 text-xs">
-        <Field label={FIELD_LABELS.query} value={formatPhone(result.query)} />
-        <Field label={FIELD_LABELS.source} value={sourceName(result)} />
-        <Field label={FIELD_LABELS.label} value={result.label} />
-        <Field label={FIELD_LABELS.recordCode} value={result.recordCode} />
-        <Field label={FIELD_LABELS.sectorCode} value={result.sectorCode} />
-        <Field label={FIELD_LABELS.carrierCode} value={result.carrierCode} />
-        <div className="flex justify-between gap-3 py-1">
-          <dt className="text-slate-400">{TEXTS.coordinates}</dt>
-          <dd className={hasCoordinates(result) ? 'font-mono text-cyan-200' : 'text-amber-200'}>
-            {coordinates ?? TEXTS.noCoordinates}
-          </dd>
-        </div>
-      </dl>
-      {!hasCoordinates(result) && (
-        <p className="mt-2 text-[11px] text-slate-400">{TEXTS.noCoordinatesDetail}</p>
-      )}
-      {link && (
-        <a
-          href={link}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hud-btn hud-btn--sm mt-3 inline-flex items-center gap-1"
+      <p className="text-[11px] text-slate-400">{sourceName(result.source)}</p>
+      {cardGroups(result).map((group) => (
+        <section key={group.title} aria-label={group.title} className="mt-3">
+          <h4 className={PANEL_TITLE}>{group.title}</h4>
+          <dl className="mt-1 divide-y divide-sky-300/10 text-xs">
+            {group.fields.map(([label, value]) => (
+              <Field key={label} label={label} value={value} />
+            ))}
+          </dl>
+          {group.title === TEXTS.groupLocation && (
+            <p className="mt-1 text-[11px] text-slate-400">
+              {hasCoordinates(result) ? TEXTS.areaHint : TEXTS.noCoordinatesDetail}
+            </p>
+          )}
+        </section>
+      ))}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {link && (
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hud-btn hud-btn--sm inline-flex items-center gap-1"
+          >
+            {TEXTS.openExternal} <Icon name="open_in_new" />
+          </a>
+        )}
+        <HudButton
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            void copyText(summaryText(result)).then((ok) => {
+              setCopied(ok ? 'si' : 'no');
+            });
+          }}
         >
-          {TEXTS.openExternal} <Icon name="open_in_new" />
-        </a>
-      )}
+          {TEXTS.copySummary}
+        </HudButton>
+        {copied === 'si' && <span className="text-xs text-emerald-300">{TEXTS.copied}</span>}
+        {copied === 'no' && <span className="text-xs text-rose-300">{TEXTS.copyFailed}</span>}
+      </div>
     </article>
   );
 }

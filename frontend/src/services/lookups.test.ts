@@ -2,10 +2,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  coverageOf,
   hasCoordinates,
   type LookupResult,
   parseLookup,
   postLookup,
+  REFERENCE_RADIUS_M,
   safeExternalUrl,
 } from './lookups';
 
@@ -14,13 +16,16 @@ const FOUND: LookupResult = {
   status: 'found',
   query: 'REF-1001',
   source: 'fuente_a',
-  label: 'Nodo Principal A3522',
-  recordCode: '024449030',
-  sectorCode: '595',
-  carrierCode: '334-20',
-  lat: 19.4234,
-  lng: -99.1252,
-  externalUrl: 'https://www.google.com/maps?q=19.4234,-99.1252',
+  cellId: '10000001',
+  lac: '101',
+  mcc: '334',
+  mnc: '20',
+  imei: '350000000000001',
+  deviceModel: 'Apple Inc Apple iPhone 15 (A0000)',
+  lat: 19.432608,
+  lng: -99.133209,
+  radiusM: null,
+  externalUrl: 'https://www.google.com/maps?q=19.432608,-99.133209',
 };
 
 describe('parseLookup', () => {
@@ -45,10 +50,22 @@ describe('parseLookup', () => {
     { ...FOUND, lat: '19.4' },
     { ...FOUND, source: 'a' },
     { ...FOUND, status: 'raro' },
-    { ...FOUND, label: 5 },
+    { ...FOUND, imei: 350000000000001 },
+    { ...FOUND, radiusM: '850' },
+    { ...FOUND, radiusM: 0 },
     null,
   ])('rechaza una respuesta que no cuadra (%#)', (body) => {
     expect(() => parseLookup(body)).toThrow('formato');
+  });
+});
+
+describe('coverageOf', () => {
+  it('usa el radio de la compañía si lo manda', () => {
+    expect(coverageOf({ ...FOUND, radiusM: 850 })).toEqual({ radiusM: 850, isReference: false });
+  });
+
+  it('si no lo manda, usa el de referencia y lo marca', () => {
+    expect(coverageOf(FOUND)).toEqual({ radiusM: REFERENCE_RADIUS_M, isReference: true });
   });
 });
 

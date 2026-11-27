@@ -11,7 +11,7 @@ describe('giro tras 5 minutos sin tocar nada (11/11/2026)', () => {
     useGlobeStore.setState({
       motion: 'slow',
       spinning: false,
-      target: { lng: -99.13, lat: 19.42, label: 'Nodo' },
+      target: { lng: -99.13, lat: 19.42, label: 'Nodo', radiusM: 1000, radiusIsReference: true },
     });
   });
   afterEach(() => {

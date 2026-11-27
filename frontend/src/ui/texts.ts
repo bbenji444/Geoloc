@@ -15,18 +15,28 @@ export const TEXTS = {
   noResultsDetail: 'La compañía no devolvió datos de ese número.',
   noCoordinates: 'Sin coordenadas',
   noCoordinatesDetail: 'La compañía respondió, pero sin ubicación: el globo no se mueve.',
-  coordinates: 'Coordenadas',
-  openExternal: 'Abrir en otra pestaña',
+  openExternal: 'Abrir en Google Maps',
   historyTitle: 'Consultas de esta sesión',
   historyEmpty: 'Aquí aparecen tus consultas. Se borran al cerrar la pestaña.',
+  groupLocation: 'Ubicación de la antena',
+  groupNetwork: 'Red',
+  groupDevice: 'Dispositivo',
+  areaHint: 'El dispositivo está dentro del círculo, no en el punto exacto.',
+  referenceRadius: 'referencia',
+  copySummary: 'Copiar ficha',
+  copied: 'Copiada.',
+  copyFailed: 'No se pudo copiar: selecciona el texto y usa Ctrl+C.',
 } as const;
 
-/** Nombre de cada campo de la tarjeta. */
+/** Nombre de cada campo de la tarjeta (y de la ficha que se copia). */
 export const FIELD_LABELS = {
-  label: 'Nombre',
   query: 'Número',
   source: 'Compañía',
-  recordCode: 'Código de registro',
-  sectorCode: 'Código de sector',
-  carrierCode: 'Código de proveedor',
+  coordinates: 'Coordenadas',
+  radius: 'Radio',
+  network: 'MCC-MNC',
+  lac: 'LAC',
+  cellId: 'Cell ID',
+  deviceModel: 'Modelo',
+  imei: 'IMEI',
 } as const;

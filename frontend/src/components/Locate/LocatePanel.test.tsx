@@ -19,13 +19,16 @@ const FOUND: LookupResult = {
   status: 'found',
   query: '5550000001',
   source: 'fuente_a',
-  label: 'Nodo Principal A3522',
-  recordCode: '024449030',
-  sectorCode: '595',
-  carrierCode: '334-20',
-  lat: 19.4234,
-  lng: -99.1252,
-  externalUrl: 'https://www.google.com/maps?q=19.4234,-99.1252',
+  cellId: '10000001',
+  lac: '101',
+  mcc: '334',
+  mnc: '20',
+  imei: '350000000000001',
+  deviceModel: 'Apple Inc Apple iPhone 15 (A0000)',
+  lat: 19.432608,
+  lng: -99.133209,
+  radiusM: null,
+  externalUrl: 'https://www.google.com/maps?q=19.432608,-99.133209',
 };
 
 const WITHOUT_POINT: LookupResult = {
@@ -33,7 +36,6 @@ const WITHOUT_POINT: LookupResult = {
   lookupId: 2,
   status: 'found_without_coordinates',
   query: '5550000002',
-  label: 'Nodo Norte B0101',
   lat: null,
   lng: null,
   externalUrl: null,
@@ -44,10 +46,12 @@ const NOT_FOUND: LookupResult = {
   lookupId: 3,
   status: 'not_found',
   query: '5550009999',
-  label: null,
-  recordCode: null,
-  sectorCode: null,
-  carrierCode: null,
+  cellId: null,
+  lac: null,
+  mcc: null,
+  mnc: null,
+  imei: null,
+  deviceModel: null,
 };
 
 /** La API falsa: responde en orden y guarda lo que se le mandó. */
@@ -95,33 +99,37 @@ describe('panel de «Localizar»', () => {
     vi.unstubAllGlobals();
   });
 
-  it('con coordenadas: tarjeta completa, enlace y el globo vuela al punto', async () => {
+  it('con coordenadas: tarjeta por grupos, enlace y el globo vuela a la antena', async () => {
     const fetchMock = serve(FOUND);
     renderPanel();
 
     ask(' +52 (555) 000-0001 ');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
-    for (const text of [
-      'Nodo Principal A3522',
-      '55 5000 0001',
-      '024449030',
-      '595',
-      '334-20',
-      'Telcel',
-    ]) {
-      expect(within(card).getAllByText(text).length).toBeGreaterThan(0);
+    expect(within(card).getByRole('heading', { name: '55 5000 0001' })).toBeTruthy();
+    const where = within(card).getByRole('region', { name: 'Ubicación de la antena' });
+    expect(within(where).getByText('19.43261, -99.13321')).toBeTruthy();
+    // Sin radio de la compañía: el de referencia, marcado como tal.
+    expect(within(where).getByText('≈ 1 km (referencia)')).toBeTruthy();
+    const network = within(card).getByRole('region', { name: 'Red' });
+    for (const text of ['Telcel', '334-20', '101', '10000001']) {
+      expect(within(network).getByText(text)).toBeTruthy();
     }
-    expect(within(card).getByText('19.42340, -99.12520')).toBeTruthy();
-    const link = within(card).getByRole('link', { name: /Abrir en otra pestaña/ });
+    const device = within(card).getByRole('region', { name: 'Dispositivo' });
+    expect(within(device).getByText('Apple Inc Apple iPhone 15 (A0000)')).toBeTruthy();
+    // El IMEI llega como texto y conserva todos sus dígitos.
+    expect(within(device).getByText('350000000000001')).toBeTruthy();
+    const link = within(card).getByRole('link', { name: /Abrir en Google Maps/ });
     expect(link.getAttribute('href')).toBe(FOUND.externalUrl);
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(link.getAttribute('target')).toBe('_blank');
 
     expect(useGlobeStore.getState().target).toEqual({
-      lng: -99.1252,
-      lat: 19.4234,
-      label: 'Nodo Principal A3522',
+      lng: -99.133209,
+      lat: 19.432608,
+      label: 'Apple Inc Apple iPhone 15 (A0000)',
+      radiusM: 1000,
+      radiusIsReference: true,
     });
     expect(useGlobeStore.getState().spinning).toBe(false);
     const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as unknown;
@@ -130,7 +138,9 @@ describe('panel de «Localizar»', () => {
 
   it('sin coordenadas: «Sin coordenadas», sin enlace y el globo no se mueve', async () => {
     // Una consulta anterior dejó un punto: no debe parecer de esta.
-    useGlobeStore.setState({ target: { lng: -99.1, lat: 19.4, label: 'Anterior' } });
+    useGlobeStore.setState({
+      target: { lng: -99.1, lat: 19.4, label: 'Anterior', radiusM: 1000, radiusIsReference: true },
+    });
     serve(WITHOUT_POINT);
     renderPanel();
 
@@ -139,6 +149,7 @@ describe('panel de «Localizar»', () => {
     const card = await screen.findByRole('article', { name: 'Resultado' });
     expect(within(card).getByText('Sin coordenadas')).toBeTruthy();
     expect(within(card).queryByText(/0\.00000/)).toBeNull();
+    expect(within(card).queryByText(/referencia/)).toBeNull();
     expect(within(card).queryByRole('link')).toBeNull();
     // Sin marcador y sin vuelo (la cámara solo se mueve con un target).
     expect(useGlobeStore.getState().target).toBeNull();
@@ -181,18 +192,14 @@ describe('panel de «Localizar»', () => {
     // La de sin coordenadas quita el punto anterior sin volar a ningún lado.
     expect(useGlobeStore.getState().target).toBeNull();
 
-    fireEvent.click(within(history).getByRole('button', { name: /Nodo Principal A3522/ }));
-    fireEvent.click(within(history).getByRole('button', { name: /Nodo Norte B0101/ }));
+    fireEvent.click(within(history).getByRole('button', { name: /55 5000 0001/ }));
+    fireEvent.click(within(history).getByRole('button', { name: /55 5000 0002/ }));
     expect(useGlobeStore.getState().target).toBeNull();
     expect(within(screen.getByRole('article')).getByText('Sin coordenadas')).toBeTruthy();
 
-    fireEvent.click(within(history).getByRole('button', { name: /Nodo Principal A3522/ }));
-    expect(useGlobeStore.getState().target).toEqual({
-      lng: -99.1252,
-      lat: 19.4234,
-      label: 'Nodo Principal A3522',
-    });
-    expect(within(screen.getByRole('article')).getByText('19.42340, -99.12520')).toBeTruthy();
+    fireEvent.click(within(history).getByRole('button', { name: /55 5000 0001/ }));
+    expect(useGlobeStore.getState().target).toMatchObject({ lng: -99.133209, lat: 19.432608 });
+    expect(within(screen.getByRole('article')).getByText('19.43261, -99.13321')).toBeTruthy();
   });
 
   it('mientras espera dice «Buscando…» y no deja volver a buscar', async () => {
@@ -239,6 +246,41 @@ describe('panel de «Localizar»', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('con el radio de la compañía lo usa, sin «referencia»', async () => {
+    serve({ ...FOUND, radiusM: 850 });
+    renderPanel();
+
+    ask('5550000004');
+
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+    expect(within(card).getByText('≈ 850 m')).toBeTruthy();
+    expect(useGlobeStore.getState().target).toMatchObject({
+      radiusM: 850,
+      radiusIsReference: false,
+    });
+  });
+
+  it('«Copiar ficha» copia los datos en texto', async () => {
+    // jsdom no tiene portapapeles: se revisa lo que lleva el cuadro de texto
+    // del método clásico al momento de copiar.
+    let copiedText = '';
+    const execCommand = vi.fn(() => {
+      copiedText = document.querySelector('textarea')?.value ?? '';
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    serve(FOUND);
+    renderPanel();
+
+    ask('5550000001');
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Copiar ficha' }));
+
+    expect(await within(card).findByText('Copiada.')).toBeTruthy();
+    expect(copiedText).toContain('IMEI: 350000000000001');
+    expect(copiedText).toContain('Radio: ≈ 1 km (referencia)');
+  });
+
   it('se elige Altán y la consulta va a su fuente', async () => {
     const fetchMock = serve({ ...FOUND, source: 'fuente_b' });
     renderPanel();
@@ -248,7 +290,7 @@ describe('panel de «Localizar»', () => {
     ask('5560000001');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
-    expect(within(card).getByText('Altán')).toBeTruthy();
+    expect(within(card).getAllByText('Altán').length).toBeGreaterThan(0);
     const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as unknown;
     expect(body).toEqual({ source: 'fuente_b', query: '5560000001' });
   });

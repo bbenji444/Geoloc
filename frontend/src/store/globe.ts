@@ -19,12 +19,16 @@ import type { MotionPreset } from '../map/motion';
 import { prefersReducedMotion } from '../map/spin';
 import type { EarthMode } from '../map/style';
 
-/** Una ubicación para el globo: a dónde vuela y qué punto marca. */
+/** Una ubicación para el globo: a dónde vuela, qué punto marca y su zona. */
 export interface GlobeTarget {
   lng: number;
   lat: number;
-  /** Nombre corto del lugar (en la F4, el `label` del resultado). */
+  /** Nombre corto (el modelo del dispositivo o el número). */
   label: string;
+  /** Radio de la zona de cobertura alrededor de la antena, en metros. */
+  radiusM: number;
+  /** Si el radio es de referencia (la compañía no lo envió). */
+  radiusIsReference: boolean;
 }
 
 export interface GlobeState {

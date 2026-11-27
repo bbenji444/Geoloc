@@ -7,7 +7,8 @@
  *
  * La respuesta es el formato normalizado (especificación, sección 7.2). Si la
  * fuente no trae coordenadas válidas, `lat` y `lng` llegan en `null` (nunca
- * 0, 0); aquí se revisa que lleguen las dos o ninguna.
+ * 0, 0); aquí se revisa que lleguen las dos o ninguna. Las coordenadas son
+ * las de la **antena**: el dispositivo está dentro de su radio.
  *
  * Los componentes nunca llaman a fetch directamente (CLAUDE.md §6.2).
  */
@@ -28,18 +29,33 @@ export const LOOKUP_SOURCES: readonly { value: LookupSource; label: string }[] =
   { value: 'fuente_b', label: 'Altán' },
 ];
 
+/** El nombre de la compañía (`fuente_a` → «Telcel»). */
+export function sourceName(source: LookupSource): string {
+  return LOOKUP_SOURCES.find((option) => option.value === source)?.label ?? source;
+}
+
 /** Resultado normalizado de una consulta. */
 export interface LookupResult {
   lookupId: number;
   status: LookupStatus;
   query: string;
   source: LookupSource;
-  label: string | null;
-  recordCode: string | null;
-  sectorCode: string | null;
-  carrierCode: string | null;
+  /** Identificador de la celda (antena). */
+  cellId: string | null;
+  /** Código de área de la celda. */
+  lac: string | null;
+  /** Código de país de la red (334 = México). */
+  mcc: string | null;
+  /** Código de la compañía en ese país. */
+  mnc: string | null;
+  imei: string | null;
+  /** Marca y modelo del dispositivo. */
+  deviceModel: string | null;
+  /** Coordenadas de la antena, no del dispositivo. */
   lat: number | null;
   lng: number | null;
+  /** Radio de cobertura en metros, si la compañía lo envía. */
+  radiusM: number | null;
   externalUrl: string | null;
 }
 
@@ -49,7 +65,14 @@ export interface LookupInput {
 }
 
 const STATUSES: readonly string[] = ['found', 'found_without_coordinates', 'not_found'];
-const TEXT_FIELDS = ['label', 'recordCode', 'sectorCode', 'carrierCode', 'externalUrl'] as const;
+const TEXT_FIELDS = ['cellId', 'lac', 'mcc', 'mnc', 'imei', 'deviceModel', 'externalUrl'] as const;
+
+/**
+ * Radio de referencia cuando la compañía no envía el suyo: en ciudad una
+ * antena cubre del orden de un kilómetro. Se marca como referencia en la
+ * tarjeta y con borde punteado en el globo (Benji, 26/11/2026).
+ */
+export const REFERENCE_RADIUS_M = 1000;
 
 function isSource(value: unknown): value is LookupSource {
   return LOOKUP_SOURCES.some((option) => option.value === value);
@@ -72,7 +95,7 @@ function isNullableNumber(value: unknown): value is number | null {
 export function parseLookup(body: unknown): LookupResult {
   if (typeof body !== 'object' || body === null) throw badFormat();
   const data = body as Record<string, unknown>;
-  const { lookupId, status, query, source, lat, lng } = data;
+  const { lookupId, status, query, source, lat, lng, radiusM } = data;
   if (typeof lookupId !== 'number' || typeof query !== 'string' || !isSource(source)) {
     throw badFormat();
   }
@@ -80,18 +103,22 @@ export function parseLookup(body: unknown): LookupResult {
   if (!isNullableNumber(lat) || !isNullableNumber(lng) || (lat === null) !== (lng === null)) {
     throw badFormat();
   }
+  if (!isNullableNumber(radiusM) || (radiusM !== null && radiusM <= 0)) throw badFormat();
   if (!TEXT_FIELDS.every((field) => isNullableText(data[field]))) throw badFormat();
   return {
     lookupId,
     status: status as LookupStatus,
     query,
     source,
-    label: data.label as string | null,
-    recordCode: data.recordCode as string | null,
-    sectorCode: data.sectorCode as string | null,
-    carrierCode: data.carrierCode as string | null,
+    cellId: data.cellId as string | null,
+    lac: data.lac as string | null,
+    mcc: data.mcc as string | null,
+    mnc: data.mnc as string | null,
+    imei: data.imei as string | null,
+    deviceModel: data.deviceModel as string | null,
     lat,
     lng,
+    radiusM,
     externalUrl: data.externalUrl as string | null,
   };
 }
@@ -101,6 +128,13 @@ export function hasCoordinates(
   result: LookupResult,
 ): result is LookupResult & { lat: number; lng: number } {
   return result.lat !== null && result.lng !== null;
+}
+
+/** El radio de la zona: el de la compañía o, si no lo manda, el de referencia. */
+export function coverageOf(result: LookupResult): { radiusM: number; isReference: boolean } {
+  return result.radiusM === null
+    ? { radiusM: REFERENCE_RADIUS_M, isReference: true }
+    : { radiusM: result.radiusM, isReference: false };
 }
 
 /**

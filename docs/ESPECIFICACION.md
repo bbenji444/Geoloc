@@ -1,6 +1,6 @@
 # Especificación — `localizador` (nombre provisional)
 
-- **Estado:** 0.5. La 0.4 la aprobó Benji el 25/11/2026 para empezar la F0; la 0.5 (26/11/2026) fija el contrato normalizado de la F4 (secciones 7.2, 8 y 9.3). Las demás preguntas de la sección 15 siguen abiertas.
+- **Estado:** 0.6. La 0.4 la aprobó Benji el 25/11/2026 para empezar la F0; la 0.5 (26/11/2026) fijó el contrato normalizado de la F4 y la 0.6 (26/11/2026) lo cambia al formato real de Telcel: antena, radio, red y dispositivo (secciones 7.2, 9.3 y 9.5). Las demás preguntas de la sección 15 siguen abiertas.
 - **Fecha:** 25/11/2026.
 - **Proyecto hermano:** Monitor de Noticias (`../monitor-noticias`), del que se copian el globo, la estética y el acceso.
 
@@ -273,31 +273,39 @@ Es lo único que conoce el resto del sistema. El frontend lo recibe así:
 
 ```json
 {
-  "query": "REF-1001",
+  "query": "5550000001",
   "source": "fuente_a",
-  "label": "Nodo Principal A3522",
-  "recordCode": "024449030",
-  "sectorCode": "595",
-  "carrierCode": "334-20",
-  "lat": 19.4234,
-  "lng": -99.1252,
-  "externalUrl": "https://www.google.com/maps?q=19.4234,-99.1252"
+  "cellId": "10000001",
+  "lac": "101",
+  "mcc": "334",
+  "mnc": "20",
+  "imei": "350000000000001",
+  "deviceModel": "Apple Inc Apple iPhone 15 (A0000)",
+  "lat": 19.432608,
+  "lng": -99.133209,
+  "radiusM": null,
+  "externalUrl": "https://www.google.com/maps?q=19.432608,-99.133209"
 }
 ```
 
+(Valores inventados.)
+
 | Campo | Tipo | Regla |
 |---|---|---|
-| `query` | string | El identificador que se consultó, sin espacios al inicio ni al final. |
-| `source` | string | `fuente_a` o `fuente_b`. |
-| `label` | string \| null | Nombre para mostrar. |
-| `recordCode` | string \| null | Identificador interno que devuelve la fuente. Se guarda como **texto** aunque parezca número, para no perder ceros a la izquierda. |
-| `sectorCode` | string \| null | Código de sector, texto. |
-| `carrierCode` | string \| null | Código de proveedor, texto (puede llevar guion: `334-20`). |
-| `lat` | number \| null | WGS84, entre −90 y 90. `null` si no hay coordenadas válidas (H4). |
-| `lng` | number \| null | WGS84, entre −180 y 180. Siempre a la par de `lat`. |
-| `externalUrl` | string \| null | Enlace `https://` para abrir el punto fuera de Oráculo. |
+| `query` | string | El número que se consultó, sin espacios al inicio ni al final. |
+| `source` | string | `fuente_a` (Telcel) o `fuente_b` (Altán). |
+| `cellId` | string \| null | Identificador de la celda (antena). |
+| `lac` | string \| null | Código de área de la celda. |
+| `mcc` | string \| null | Código de país de la red (334 = México). |
+| `mnc` | string \| null | Código de la compañía en ese país. |
+| `imei` | string \| null | IMEI del dispositivo. Todo va como **texto** aunque parezca número, para no perder ceros a la izquierda. |
+| `deviceModel` | string \| null | Marca y modelo del dispositivo. |
+| `lat` | number \| null | Latitud de la **antena** (WGS84, entre −90 y 90). `null` si no hay coordenadas válidas (H4). |
+| `lng` | number \| null | Longitud de la antena (entre −180 y 180). Siempre a la par de `lat`. |
+| `radiusM` | number \| null | Radio de cobertura en metros (mayor que 0 y hasta 50 km), si la fuente lo envía. Sin coordenadas va en `null`. |
+| `externalUrl` | string \| null | Enlace `https://` para abrir el punto fuera de Oráculo. Sin coordenadas va en `null`. |
 
-Los nombres (`recordCode`, `sectorCode`, `carrierCode`) los fijó la F4 el 26/11/2026 en lugar de `id`, `zoneCode` y `regionCode`. Los nombres **crudos** del servicio siguen sin confirmarse (sección 7.3) y solo los conoce su adaptador.
+Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, `LAC`, `MCC`, `MNC`, `IMEI`, `MODELO`, `LATITUD`, `LONGITUD`, `GOOGLE_MAPS` (todos como texto) y `NUMERO_OBJETIVO`, que no se copia porque es la propia consulta. La respuesta real no trae radio: la pantalla usa uno de referencia de 1 km, marcado como tal (sección 9.3). Solo el adaptador conoce los nombres crudos.
 
 **Reglas del adaptador:**
 
@@ -384,14 +392,11 @@ Los nombres (`recordCode`, `sectorCode`, `carrierCode`) los fijó la F4 el 26/11
 
 | Renglón | Contenido |
 |---|---|
-| Título | `label` |
-| Identificador | `query`, con botón de copiar (`copyText` del monitor) |
-| Código de registro | `recordCode` |
-| Código de sector | `sectorCode` |
-| Código de proveedor | `carrierCode` |
-| Coordenadas | `lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas |
-| Fuente y hora | Fuente A o B, y la hora en `America/Mexico_City` |
-| Enlace | «Abrir en Google Maps» → `externalUrl`, en otra pestaña |
+| Título | `query` como número (`55 5000 0001`) y, debajo, la compañía |
+| **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía) |
+| **Red** | Compañía, `mcc-mnc` (`334-20`), `lac` y `cellId` |
+| **Dispositivo** | `deviceModel` e `imei` |
+| Acciones | «Abrir en Google Maps» → `externalUrl`, en otra pestaña; «Copiar ficha» copia todos los datos en texto (`copyText` del monitor) para un informe |
 
 Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la del monitor.
 
@@ -410,7 +415,8 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 ### 9.5 Globo
 
 - **Vuelo:** `map/flight.ts` del monitor (el mismo vuelo que lleva el globo a una noticia), con el encuadre de `map/framing.ts`.
-- **Punto de conexión (desde la F1):** el resultado entra al globo como `target` (`lng`, `lat`, `label`) en `store/globe.ts`. El globo vuela a esa ubicación y la marca con `map/targetLayer.ts`. La F4 solo convierte el `lat`/`lng` normalizado en un `target`.
+- **Punto de conexión (desde la F1):** el resultado entra al globo como `target` (`lng`, `lat`, `label`, `radiusM`, `radiusIsReference`) en `store/globe.ts`. El globo vuela a esa ubicación y la dibuja con `map/targetLayer.ts`.
+- **Antena y zona (F4):** un punto cian en la antena y, alrededor, un círculo semitransparente con el radio de cobertura, medido en metros sobre la Tierra: el dispositivo está dentro, no en el punto. Borde continuo si el radio es de la compañía; punteado si es el de referencia (1 km). El zoom se ajusta para que quepa toda la zona junto al panel.
 - **Marcador:**
   - capa de MapLibre en `map/targetLayer.ts` (F1: un punto cian con halo; F4: pulso e historial);
   - la animación sigue el estilo de las de `map/motion.ts`;

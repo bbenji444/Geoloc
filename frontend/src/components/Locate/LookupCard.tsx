@@ -21,6 +21,7 @@ import {
   sourceName,
 } from '../../services/lookups';
 import { copyText } from '../../ui/copyText';
+import { formatElapsed } from '../../ui/elapsed';
 import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
@@ -57,7 +58,11 @@ export function LookupCard({ result }: { result: LookupResult }) {
       <h3 className="font-mono text-base font-semibold text-slate-50">
         {formatPhone(result.query)}
       </h3>
-      <p className="text-[11px] text-slate-400">{sourceName(result.source)}</p>
+      <p className="text-[11px] text-slate-400">
+        {sourceName(result.source)}
+        {result.elapsedMs !== undefined &&
+          ` · ${TEXTS.answeredIn} ${formatElapsed(result.elapsedMs)}`}
+      </p>
       {cardGroups(result).map((group) => (
         <section key={group.title} aria-label={group.title} className="mt-3">
           <h4 className={PANEL_TITLE}>{group.title}</h4>

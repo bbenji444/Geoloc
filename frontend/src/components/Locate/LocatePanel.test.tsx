@@ -6,7 +6,7 @@
  * el globo ni pintar marcador.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LookupResult } from '../../services/lookups';
@@ -156,16 +156,23 @@ describe('panel de «Localizar»', () => {
     expect(useGlobeStore.getState().spinning).toBe(true);
   });
 
-  it('sin resultados: lo dice y no agrega nada al historial', async () => {
+  it('sin resultados: «Fuera de alcance» con una frase formal, fuera del historial', async () => {
     serve(NOT_FOUND);
     renderPanel();
 
     ask('5550009999');
 
-    expect(await screen.findByText('Sin resultados')).toBeTruthy();
+    const running = screen.getByRole('region', { name: 'Consultas en curso' });
+    const alert = await within(running).findByRole('alert');
+    expect(alert.textContent).toContain('Fuera de alcance.');
+    expect(alert.textContent).toContain('no proporcionó la ubicación de este número');
+    expect(within(running).getByText(/Tiempo: 0:0\d/)).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'Resultado' })).toBeNull();
     expect(useSessionStore.getState().history).toEqual([]);
     expect(useGlobeStore.getState().target).toBeNull();
+
+    fireEvent.click(within(running).getByRole('button', { name: /Quitar aviso/ }));
+    expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
   });
 
   it('un error de la API se muestra con su mensaje', async () => {
@@ -174,7 +181,8 @@ describe('panel de «Localizar»', () => {
 
     ask('5550000099');
 
-    expect((await screen.findByRole('alert')).textContent).toBe('La fuente no respondió.');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Error en la consulta. La fuente no respondió.');
   });
 
   it('el historial vuelve a enfocar el globo al tocar una consulta', async () => {
@@ -202,7 +210,71 @@ describe('panel de «Localizar»', () => {
     expect(within(screen.getByRole('article')).getByText('19.43261, -99.13321')).toBeTruthy();
   });
 
-  it('mientras espera dice «Buscando…» y no deja volver a buscar', async () => {
+  it('varias consultas a la vez, cada una con su cronómetro', async () => {
+    const answers: ((response: Response) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            answers.push(resolve);
+          }),
+      ),
+    );
+    renderPanel();
+
+    ask('5550000001');
+    // El campo se vacía y se puede lanzar otra sin esperar a la primera.
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('');
+    ask('5550000002');
+
+    const running = screen.getByRole('region', { name: 'Consultas en curso' });
+    expect(within(running).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(running).getAllByText(/^0:0\d$/)).toHaveLength(2);
+
+    // Las dos peticiones salieron sin esperar una a la otra.
+    await waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    // La segunda responde primero.
+    answers[1]?.(
+      new Response(JSON.stringify(WITHOUT_POINT), {
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await waitFor(() => {
+      expect(within(running).getAllByRole('listitem')).toHaveLength(1);
+    });
+    answers[0]?.(
+      new Response(JSON.stringify(FOUND), { headers: { 'Content-Type': 'application/json' } }),
+    );
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+    expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
+    // La tarjeta dice cuánto tardó.
+    expect(within(screen.getByRole('article')).getByText(/Respondió en 0:0\d/)).toBeTruthy();
+  });
+
+  it('no deja repetir un número que ya se está consultando con esa compañía', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    renderPanel();
+
+    ask('5550000001');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '5550000001' } });
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buscar' }).disabled).toBe(true);
+    expect(screen.getByText(/ya se está consultando/)).toBeTruthy();
+    // Con la otra compañía sí se puede.
+    fireEvent.click(screen.getByRole('combobox', { name: 'Compañía' }));
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Altán' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buscar' }).disabled).toBe(false);
+  });
+
+  it('si la sesión se vacía mientras espera, la respuesta se descarta', async () => {
     let answer: (response: Response) => void = () => undefined;
     vi.stubGlobal(
       'fetch',
@@ -216,13 +288,17 @@ describe('panel de «Localizar»', () => {
     renderPanel();
 
     ask('5550000001');
-
-    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Buscando…' });
-    expect(button.disabled).toBe(true);
+    // Otra persona entra en la misma pestaña (useAuth vacía la sesión).
+    act(() => {
+      useSessionStore.getState().clear();
+    });
     answer(
       new Response(JSON.stringify(FOUND), { headers: { 'Content-Type': 'application/json' } }),
     );
-    expect(await screen.findByRole('article', { name: 'Resultado' })).toBeTruthy();
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(useSessionStore.getState().history).toEqual([]);
+    expect(useGlobeStore.getState().target).toBeNull();
   });
 
   it('sin texto no se puede buscar', () => {

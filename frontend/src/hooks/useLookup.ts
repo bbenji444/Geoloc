@@ -1,12 +1,19 @@
 /**
- * Hacer una consulta con TanStack Query y llevar su resultado a la pantalla.
+ * Hacer consultas con TanStack Query y llevar sus resultados a la pantalla.
  *
- * Al terminar bien, el resultado entra al historial de la sesión (y queda en
- * la tarjeta) y, **solo si trae coordenadas**, el globo vuela a la antena y dibuja su zona. Sin
- * coordenadas la cámara se queda donde está y no se pinta marcador (Benji,
- * 26/11/2026); el de la consulta anterior se quita para que no parezca de
- * esta.
- * «Sin resultados» no entra al historial: no hay nada que volver a ver.
+ * Se pueden lanzar **varias a la vez** (una consulta tarda hasta unos 4
+ * minutos, Benji 26/11/2026): cada una se anota en `pending` con la hora en
+ * que empezó (para el cronómetro) y sigue por su cuenta.
+ *
+ * Al responder con datos, el resultado entra al historial (y queda en la
+ * tarjeta) y, **solo si trae coordenadas**, el globo vuela a la antena y
+ * dibuja su zona. Sin coordenadas la cámara se queda donde está y no se pinta
+ * marcador; el de la consulta anterior se quita para que no parezca de esta.
+ * «Fuera de alcance» y los errores se quedan como aviso en la lista de
+ * consultas en curso, con el tiempo que tardó.
+ *
+ * Si la sesión se vació mientras se esperaba (cambió la persona), la
+ * respuesta se descarta: no debe aparecerle a otra persona.
  */
 import { useMutation } from '@tanstack/react-query';
 
@@ -18,8 +25,9 @@ import {
   postLookup,
 } from '../services/lookups';
 import { useGlobeStore } from '../store/globe';
-import { formatPhone } from '../ui/phone';
 import { useSessionStore } from '../store/session';
+import { formatPhone } from '../ui/phone';
+import { TEXTS } from '../ui/texts';
 
 /** Lleva un resultado al globo: vuela si tiene punto; si no, quita el marcador sin mover la cámara. */
 export function focusResult(result: LookupResult): void {
@@ -37,13 +45,37 @@ export function focusResult(result: LookupResult): void {
   });
 }
 
-export function useLookup() {
-  return useMutation({
+/** Devuelve la función que lanza una consulta (sin esperar a las demás). */
+export function useLookup(): (input: LookupInput) => Promise<void> {
+  const { mutateAsync } = useMutation({
     mutationFn: (input: LookupInput) => postLookup(input),
-    onSuccess: (result) => {
-      if (result.status === 'not_found') return;
-      useSessionStore.getState().add(result);
-      focusResult(result);
-    },
   });
+
+  return async (input) => {
+    const session = useSessionStore.getState();
+    const startedAt = Date.now();
+    const key = session.start(input.source, input.query, startedAt);
+    try {
+      const result = await mutateAsync(input);
+      const { isPending, finish, fail, add } = useSessionStore.getState();
+      if (!isPending(key)) return;
+      const elapsedMs = Date.now() - startedAt;
+      if (result.status === 'not_found') {
+        fail(key, { kind: 'not_found', message: TEXTS.outOfRangeDetail, elapsedMs });
+        return;
+      }
+      finish(key);
+      const timed = { ...result, elapsedMs };
+      add(timed);
+      focusResult(timed);
+    } catch (error) {
+      const { isPending, fail } = useSessionStore.getState();
+      if (!isPending(key)) return;
+      fail(key, {
+        kind: 'error',
+        message: error instanceof Error ? error.message : TEXTS.lookupFailed,
+        elapsedMs: Date.now() - startedAt,
+      });
+    }
+  };
 }

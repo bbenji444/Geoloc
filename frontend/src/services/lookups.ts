@@ -57,6 +57,11 @@ export interface LookupResult {
   /** Radio de cobertura en metros, si la compañía lo envía. */
   radiusM: number | null;
   externalUrl: string | null;
+  /**
+   * Cuánto tardó la consulta, medido en la pantalla (no viene de la API):
+   * lo agrega `useLookup` al recibirla.
+   */
+  elapsedMs?: number;
 }
 
 export interface LookupInput {

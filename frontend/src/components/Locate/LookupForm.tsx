@@ -2,9 +2,10 @@
  * Formulario de la consulta: compañía, número y «Buscar» (historia H1).
  *
  * Con la forma de la búsqueda rápida del monitor (`QuickSearchBar`): campo
- * `hud-input`, botón `hud-btn` que dice «Buscando…» mientras espera y el
- * error de la API debajo, en rojo. Además avisa «Sin resultados» cuando la
- * compañía no devuelve datos.
+ * `hud-input` y botón `hud-btn`. Una consulta tarda hasta unos 4 minutos, así
+ * que **no bloquea**: al buscar, el número pasa a «Consultas en curso» con su
+ * cronómetro, el campo se vacía y se puede consultar el siguiente. Solo se
+ * evita repetir el mismo número con la misma compañía mientras se espera.
  *
  * El número se limpia antes de enviarlo (`ui/phone.ts`): se aceptan espacios,
  * guiones y +52, y a la API solo viajan los 10 dígitos. «Buscar» se habilita
@@ -16,6 +17,7 @@ import { useId, useState } from 'react';
 
 import { useLookup } from '../../hooks/useLookup';
 import { LOOKUP_SOURCES, type LookupSource } from '../../services/lookups';
+import { isRunning, useSessionStore } from '../../store/session';
 import { normalizePhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { HudSelect } from '../ui/HudSelect';
@@ -29,9 +31,11 @@ export function LookupForm() {
   const [text, setText] = useState('');
   const lookup = useLookup();
   const query = normalizePhone(text);
+  const duplicate = useSessionStore((state) =>
+    query === null ? false : isRunning(state, source, query),
+  );
   // Solo se avisa cuando ya escribió algo que todavía no es un número válido.
   const invalid = text.trim() !== '' && query === null;
-  const notFound = lookup.data?.status === 'not_found' ? lookup.data : null;
 
   return (
     <form
@@ -40,7 +44,9 @@ export function LookupForm() {
       className="mt-3 space-y-2"
       onSubmit={(event) => {
         event.preventDefault();
-        if (query !== null && !lookup.isPending) lookup.mutate({ source, query });
+        if (query === null || duplicate) return;
+        void lookup({ source, query });
+        setText('');
       }}
     >
       <HudSelect
@@ -48,7 +54,6 @@ export function LookupForm() {
         value={source}
         options={LOOKUP_SOURCES}
         onChange={setSource}
-        disabled={lookup.isPending}
         size="sm"
       />
       <label htmlFor={`${id}-q`} className="sr-only">
@@ -72,25 +77,15 @@ export function LookupForm() {
         />
         <button
           type="submit"
-          disabled={query === null || lookup.isPending}
+          disabled={query === null || duplicate}
           className="hud-btn hud-btn--sm shrink-0"
         >
-          {lookup.isPending ? TEXTS.submitting : TEXTS.submit}
+          {TEXTS.submit}
         </button>
       </div>
-      {lookup.error ? (
-        <p role="alert" className="text-xs text-rose-300">
-          {lookup.error.message}
-        </p>
-      ) : notFound ? (
-        <p role="status" className="text-xs text-amber-200">
-          <strong className="font-semibold">{TEXTS.noResults}</strong>. {TEXTS.noResultsDetail}
-        </p>
-      ) : (
-        <p className={`text-[11px] ${invalid ? 'text-amber-200' : 'text-slate-500'}`}>
-          {invalid ? TEXTS.invalidPhone : TEXTS.help}
-        </p>
-      )}
+      <p className={`text-[11px] ${invalid || duplicate ? 'text-amber-200' : 'text-slate-500'}`}>
+        {invalid ? TEXTS.invalidPhone : duplicate ? TEXTS.alreadyRunning : TEXTS.help}
+      </p>
     </form>
   );
 }

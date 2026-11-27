@@ -1,7 +1,8 @@
 /**
- * El panel de «Localizar»: la consulta (`LookupForm`), la tarjeta del
- * resultado elegido (`LookupCard`) y el historial de la sesión
- * (`SessionHistory`), con «Ocultar ‹» como el panel de Explorar del monitor.
+ * El panel de «Localizar»: la consulta (`LookupForm`), las consultas en
+ * curso con su cronómetro (`PendingLookups`), la tarjeta del resultado
+ * elegido (`LookupCard`) y el historial de la sesión (`SessionHistory`), con
+ * «Ocultar ‹» como el panel de Explorar del monitor.
  *
  * No hace: no mueve el globo por su cuenta (`useLookup` y el historial).
  */
@@ -9,6 +10,7 @@ import { selectedLookup, useSessionStore } from '../../store/session';
 import { GLASS, PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
 import { LookupCard } from './LookupCard';
 import { LookupForm } from './LookupForm';
+import { PendingLookups } from './PendingLookups';
 import { SessionHistory } from './SessionHistory';
 
 /** El panel de la consulta: formulario, tarjeta del resultado e historial. */
@@ -28,6 +30,7 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
         </button>
       </div>
       <LookupForm />
+      <PendingLookups />
       {selected && <LookupCard key={selected.lookupId} result={selected} />}
       <SessionHistory />
     </section>

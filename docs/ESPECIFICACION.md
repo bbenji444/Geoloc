@@ -313,18 +313,23 @@ Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, 
 - **`externalUrl`.** Si la fuente no lo trae, el backend lo arma con las coordenadas. Solo se aceptan URLs `https://`, y la pantalla las abre en otra pestaña con `rel="noopener noreferrer"`.
 - **Respuesta en la API.** Se agregan `lookupId` (el `id` de la bitácora) y `status` (`found`, `found_without_coordinates` o `not_found`). Si la fuente no conoce el identificador, responde 200 con `status: "not_found"` y los demás campos en `null`.
 
-### 7.3 Lo que falta saber (bloquea la F3)
+### 7.3 El servicio real (F3)
 
-> **VERIFICAR:** todo lo de esta lista se confirma con una respuesta real y anonimizada antes de escribir el adaptador.
+Confirmado con Benji el 26/11/2026 (`backend/app/adapters/sources/http_source.py`):
 
-1. **Ruta y parámetro** del GET. ¿`/<algo>?q=REF-1001`, `/<algo>/REF-1001`…?
-2. **Formato crudo.** ¿Ya viene con estos nombres de campo o el adaptador tiene que traducir? ¿Las coordenadas llegan como número o como texto?
-3. **Autenticación.** ¿Token Bearer, encabezado propio, usuario y contraseña, o lista de IP?
-4. **«No encontrado».** ¿Es un 404, un 200 con cuerpo vacío o un 200 con un campo de error?
-5. **¿Puede devolver varios resultados** para un mismo identificador? El contrato de arriba asume uno.
-6. **Formato válido del identificador.** ¿`REF-` y dígitos? Sirve para validar antes de gastar una consulta.
-7. **Tiempo de respuesta típico** y si hay un límite de consultas por minuto.
-8. **Red:** ¿se llega por ZeroTier, por la red de la oficina o por las dos? Esto importa para la VM.
+- **Ruta y parámetros.** Un GET por consulta al mismo servidor interno, por `http`. Telcel: `token` y `number`. Altán: `token`, `numero_a_marcar` (siempre el mismo) y `numero_objetivo`. La ruta, el token y el número a marcar van solo en `.env` (`SOURCE_A_*`, `SOURCE_B_*`).
+- **Formato crudo.** El de la sección 7.2; todo llega como texto. Altán no trae `IMEI`.
+- **Autenticación.** El `token` va en la URL. Por eso httpx2 queda en WARNING y los errores no encadenan la excepción original: esa URL nunca llega a un log.
+- **Tiempo de respuesta.** Hasta unos 4 minutos en los casos más lentos. La API espera 280 s (`SOURCE_TIMEOUT_SECONDS`), nginx 295 s en `/api/v1/lookups` y el gateway de Oráculo corta a los 300 s. Un tiempo agotado no se repite (la de Altán hace una llamada); solo se reintenta si no se pudo conectar.
+- **Varias a la vez.** Hasta 10 consultas simultáneas por compañía (`SOURCE_MAX_CONCURRENCY`). La pantalla no se bloquea: cada consulta tiene su cronómetro (sección 9.2).
+
+Lo que sigue sin confirmarse:
+
+1. **«No encontrado».** ¿Es un 404, un 200 con cuerpo vacío o un 200 con un campo de error? Hoy el adaptador toma como «no encontrado» un 404 o una respuesta sin ninguno de los campos conocidos, y la pantalla dice «Fuera de alcance» con una frase formal.
+2. **¿Puede devolver varios resultados** para un mismo identificador? El contrato de arriba asume uno.
+3. **Formato válido del identificador.** ¿`REF-` y dígitos? Sirve para validar antes de gastar una consulta.
+4. **Límite de consultas** por minuto o simultáneas del lado del servicio.
+5. **Red:** ¿se llega por ZeroTier, por la red de la oficina o por las dos? Esto importa para la VM.
 
 ---
 
@@ -381,12 +386,16 @@ Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, 
 
 ### 9.2 Panel: buscador
 
-- **Fuente:** `HudSegmented` con «Fuente A · Fuente B». Los nombres reales se definen en la sección 15.
-- **Identificador:** campo de texto y botón `HudButton` «Localizar». Enter también consulta.
-- **Mientras consulta:**
-  - el botón dice «Consultando…» y no se puede presionar dos veces;
-  - el globo deja de girar.
-- **Errores:** debajo del campo, con los textos de la sección 8 y «Reintentar» cuando aplique.
+- **Compañía:** `HudSelect` con «Telcel · Altán».
+- **Número:** campo de 10 dígitos (acepta espacios, guiones y +52) y botón «Buscar». Enter también consulta.
+- **Varias a la vez** (Benji, 26/11/2026: una consulta tarda hasta unos 4 minutos):
+  - al buscar, el número pasa a «Consultas en curso» con su compañía y un cronómetro, y el campo se vacía para el siguiente;
+  - no se puede repetir el mismo número con la misma compañía mientras se espera;
+  - al responder con datos sale de la lista y pasa a la tarjeta («Respondió en 3:42») y al historial.
+- **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó, hasta que la persona lo quita:
+  - «Fuera de alcance. La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.»;
+  - «Error en la consulta.» con el mensaje de la API.
+- Si la sesión se vacía mientras se espera (cambia la persona), la respuesta se descarta.
 
 ### 9.3 Panel: tarjeta de detalle
 

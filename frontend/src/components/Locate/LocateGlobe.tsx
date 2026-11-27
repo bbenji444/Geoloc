@@ -27,7 +27,6 @@ import { collapseAttributionOnStart } from '../../map/attribution';
 import { smoothFlights } from '../../map/flight';
 import {
   articleOffset,
-  articleZoom,
   auraOpacity,
   frameZoom,
   GLOBE_FRAME_MS,
@@ -61,6 +60,7 @@ import {
   TARGET_SOURCE,
   targetFeatures,
   targetLayers,
+  zoomForArea,
 } from '../../map/targetLayer';
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
@@ -400,8 +400,11 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     if (!target) return;
     finishIntroRef.current();
     const { lng, lat } = target;
-    // Una ubicación con coordenadas exactas: el zoom de una localidad.
-    const zoom = articleZoom('locality', lng, lat);
+    // El zoom con el que cabe toda la zona de cobertura en el espacio libre
+    // (sin el panel de la izquierda).
+    const screen = screenOf(map);
+    const freePx = Math.min(screen.width - insetLeftRef.current, screen.height);
+    const zoom = zoomForArea(lat, target.radiusM, freePx);
     const duration = flyDurationMs(cameraOf(map), { lng, lat, zoom }, 'article', motionRef.current);
     flyRef.current?.(duration, () => {
       map.flyTo({

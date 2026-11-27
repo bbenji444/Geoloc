@@ -6,11 +6,13 @@ uvicorn (``make up``): ``uvicorn app.main:app``.
 
 Sigue la forma de ``app/main.py`` del monitor de noticias, pero solo con lo
 que el módulo usa: el diagnóstico (``/health``) y el acceso con llave
-(ingreso, sesiones, «Accesos» y su bitácora). Sin worker ni envíos.
+(ingreso, sesiones, «Accesos» y su bitácora) y la consulta. Sin worker ni
+envíos.
 
 No hace: no tiene lógica de negocio; solo conecta piezas.
 """
 
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -19,6 +21,7 @@ from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.adapters.cache.redis_lookup_limiter import RedisLookupLimiter
 from app.adapters.cache.redis_sessions import (
     RedisLoginLimiter,
     RedisLoginTicketStore,
@@ -30,8 +33,10 @@ from app.adapters.health.redis_probe import RedisHealthProbe
 from app.adapters.persistence.access_repository import PostgresAccessStore
 from app.adapters.persistence.access_scope import create_api_engine
 from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
+from app.adapters.persistence.lookups_repository import PostgresLookupLog
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
+from app.adapters.sources import build_lookup_source
 from app.api.auth import dev_user, install_auth
 from app.api.errors import register_error_handlers
 from app.api.v1 import OPENAPI_TAGS, api_router
@@ -40,6 +45,7 @@ from app.application.use_cases.access import AccessAdmin, Authenticator, Session
 from app.application.use_cases.audit_trail import ReadAuditTrail
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.login import PasswordLogin
+from app.application.use_cases.lookup import RunLookup
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
 
@@ -106,6 +112,16 @@ def _wire_access(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: R
         )
 
 
+def _wire_lookups(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: Redis) -> None:
+    """La consulta: fuente (según ``SOURCE_MODE``), bitácora y freno por persona."""
+    app.state.run_lookup = RunLookup(
+        source=build_lookup_source(settings),
+        log=PostgresLookupLog(engine),
+        limiter=RedisLookupLimiter(redis, settings.lookup_max_per_minute),
+        clock=time.monotonic,
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Crea la aplicación FastAPI.
 
@@ -138,6 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             timeout_seconds=settings.health_check_timeout_seconds,
         )
         _wire_access(app, settings, engine, redis_client)
+        _wire_lookups(app, settings, engine, redis_client)
         try:
             yield
         finally:

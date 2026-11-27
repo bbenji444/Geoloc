@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { useGlobeStore } from './globe';
 
-const NODO = { lng: -99.1252, lat: 19.4234, label: 'Nodo Principal A3522' };
+const NODO = {
+  lng: -99.133209,
+  lat: 19.432608,
+  label: 'Ejemplo',
+  radiusM: 1000,
+  radiusIsReference: true,
+};
 
 describe('estado del globo', () => {
   beforeEach(() => {

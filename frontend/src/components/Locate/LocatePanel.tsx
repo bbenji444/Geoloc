@@ -1,0 +1,35 @@
+/**
+ * El panel de «Localizar»: la consulta (`LookupForm`), la tarjeta del
+ * resultado elegido (`LookupCard`) y el historial de la sesión
+ * (`SessionHistory`), con «Ocultar ‹» como el panel de Explorar del monitor.
+ *
+ * No hace: no mueve el globo por su cuenta (`useLookup` y el historial).
+ */
+import { selectedLookup, useSessionStore } from '../../store/session';
+import { GLASS, PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
+import { LookupCard } from './LookupCard';
+import { LookupForm } from './LookupForm';
+import { SessionHistory } from './SessionHistory';
+
+/** El panel de la consulta: formulario, tarjeta del resultado e historial. */
+export function LocatePanel({ onHide }: { onHide: () => void }) {
+  const selected = useSessionStore(selectedLookup);
+  return (
+    <section className={`${GLASS} pointer-events-auto shrink-0 p-4`}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className={PANEL_TITLE}>Localizar</h2>
+        <button
+          type="button"
+          onClick={onHide}
+          title="Ocultar el panel (el globo se queda)"
+          className={`${SMALL_BUTTON} px-2 py-0.5 text-[11px]`}
+        >
+          Ocultar ‹
+        </button>
+      </div>
+      <LookupForm />
+      {selected && <LookupCard key={selected.lookupId} result={selected} />}
+      <SessionHistory />
+    </section>
+  );
+}

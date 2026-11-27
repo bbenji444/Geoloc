@@ -8,6 +8,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, create_engine, text
+from sqlalchemy.exc import IntegrityError
 
 from app.core.config import Settings
 
@@ -79,7 +80,7 @@ def test_un_usuario_normal_registra_consultas_pero_no_las_lee_ni_las_cambia(
     conn.execute(
         text(
             "INSERT INTO lookups (user_id, source, query, status, duration_ms, via_gateway) "
-            "VALUES (:u, 'a', 'REF-1001', 'not_found', 12, false)"
+            "VALUES (:u, 'fuente_a', 'REF-1001', 'not_found', 12, false)"
         ),
         {"u": user_id},
     )
@@ -100,7 +101,7 @@ def test_ni_el_superusuario_puede_cambiar_o_borrar_una_consulta(
     conn.execute(
         text(
             "INSERT INTO lookups (user_id, source, query, status, duration_ms, via_gateway) "
-            "VALUES (:u, 'b', 'REF-1002', 'found', 30, true)"
+            "VALUES (:u, 'fuente_b', 'REF-1002', 'found', 30, true)"
         ),
         {"u": user_id},
     )
@@ -125,3 +126,43 @@ def test_un_usuario_normal_no_ve_personas_ni_llaves(
 
     assert personas == 0
     assert llaves == 0
+
+
+def test_las_fuentes_se_llaman_fuente_a_y_fuente_b(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    insert = text(
+        "INSERT INTO lookups (user_id, source, query, status, duration_ms, via_gateway) "
+        "VALUES (:u, :source, 'REF-1003', 'not_found', 5, false)"
+    )
+    user_id = _benji_id(conn)
+
+    conn.execute(insert, {"u": user_id, "source": "fuente_a"})
+    with pytest.raises(IntegrityError, match="lookups_source"):
+        conn.execute(insert, {"u": user_id, "source": "a"})
+
+
+def test_bajar_la_0002_traduce_las_fuentes_de_regreso(
+    alembic_config: Config, settings: Settings
+) -> None:
+    command.upgrade(alembic_config, "head")
+    engine = create_engine(settings.database_url(test=True))
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO lookups (user_id, source, query, status, duration_ms, "
+                    "via_gateway) SELECT id, 'fuente_b', 'REF-1004', 'not_found', 5, false "
+                    "FROM users WHERE username = 'benji'"
+                )
+            )
+        command.downgrade(alembic_config, "0001")
+        with engine.connect() as connection:
+            fuentes = connection.execute(
+                text("SELECT DISTINCT source FROM lookups WHERE query = 'REF-1004'")
+            ).scalars()
+            assert list(fuentes) == ["b"]
+    finally:
+        engine.dispose()
+        command.upgrade(alembic_config, "head")

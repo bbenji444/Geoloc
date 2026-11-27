@@ -57,8 +57,11 @@ describe('la espera', () => {
   });
 
   it('la frase cambia para que se sepa que es normal esperar', () => {
-    expect(waitStatus(5_000)).toBe('Preguntando a Telcel y Altán…');
-    expect(waitStatus(90_000)).toMatch(/hasta 4 minutos/);
-    expect(waitStatus(300_000)).toMatch(/más de lo normal/);
+    expect(waitStatus(5_000, 'fuente_a')).toBe('Preguntando a Telcel…');
+    expect(waitStatus(5_000, 'fuente_b')).toBe('Preguntando a Altán…');
+    // Varias en curso, unas a cada compañía.
+    expect(waitStatus(5_000, null)).toBe('Preguntando a Telcel y Altán…');
+    expect(waitStatus(90_000, 'fuente_a')).toMatch(/hasta 4 minutos/);
+    expect(waitStatus(300_000, 'fuente_b')).toMatch(/más de lo normal/);
   });
 });

@@ -113,7 +113,7 @@ export function LocatePage({ active }: LocatePageProps) {
         <div className="capa-paneles pointer-events-none absolute right-0 bottom-0 left-[var(--dock-w)] top-[var(--header-h)]">
           <aside
             aria-label="Consulta"
-            className={`absolute inset-y-0 left-0 flex w-full flex-col gap-3 overflow-y-auto p-4 transition-[transform,visibility] duration-300 sm:w-[24rem] ${
+            className={`entrada-panel absolute inset-y-0 left-0 flex w-full flex-col gap-3 overflow-y-auto p-4 transition-[transform,visibility] duration-300 sm:w-[24rem] ${
               panelShown ? 'visible translate-x-0' : 'invisible -translate-x-full'
             }`}
           >

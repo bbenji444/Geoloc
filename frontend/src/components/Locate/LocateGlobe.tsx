@@ -13,9 +13,12 @@
  * - El giro se detiene al tocar el globo y vuelve tras 5 minutos sin uso
  *   (`useIdleSpin`, en `LocatePage`). En otra pestaña no gira.
  * - Los resultados de la sesión con coordenadas son puntos numerados con su
- *   zona, del color de la compañía (`map/targetLayer.ts`); cada uno que
- *   llega enciende un destello. El elegido en la tarjeta o bajo el ratón en
- *   la tabla se ve más fuerte.
+ *   zona, del color de la compañía (`map/targetLayer.ts`). Uno nuevo llega
+ *   plano: al aterrizar la cámara en él se levanta, destella y, si es el
+ *   elegido, empieza el haz del radar (`map/targetMotion.ts`). El elegido en
+ *   la tarjeta o bajo el ratón en la tabla se ve más fuerte.
+ * - Al mover la barrita del radio, la zona se estira suave y la cámara se
+ *   aleja o se acerca para que siga cabiendo.
  * - Mientras hay consultas en curso, la cúpula de radar del monitor cubre
  *   México (`map/radar/dome.ts`), con una columna de luz por resultado.
  * - La cámara vuela a la antena elegida (`target` del store) o encuadra
@@ -85,6 +88,14 @@ import {
   zoomForArea,
 } from '../../map/targetLayer';
 import { BEAM_SPEED_RAD_S } from '../../map/radar/dome';
+import {
+  progress,
+  radiusAt,
+  radiusMoving,
+  type RadiusTween,
+  retarget,
+  RISE_MS,
+} from '../../map/targetMotion';
 import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lookups';
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
@@ -128,6 +139,11 @@ const FRAME_MAX_ZOOM = 13;
 const RESULT_PITCH = 55;
 // El haz del radar se redibuja a unos 30 cuadros por segundo: más no se nota.
 const SWEEP_FRAME_MS = 33;
+// Una zona nueva se levanta al aterrizar la cámara solo si se ve: más lejos
+// que esto mide unos pocos pixeles y la subida se perdería.
+const RISE_MIN_ZOOM = 8;
+// Lo que tarda la cámara en acompañar a la barrita del radio.
+const RADIUS_FOLLOW_MS = 450;
 
 /** Los resultados con coordenadas, como los dibuja el globo. */
 function markersOf(history: readonly LookupResult[]): GlobeMarker[] {
@@ -200,6 +216,105 @@ function paddingFor(insetLeft: number, insetBottom: number) {
 // Lo que tarda el globo en recentrarse cuando la hoja de abajo cambia de altura.
 const SHEET_EASE_MS = 300;
 
+/** El lado más corto de lo que queda libre de pantalla (sin el panel ni la hoja). */
+function freeSide(map: MapLibreMap, insetLeft: number, insetBottom: number): number {
+  const screen = screenOf(map);
+  return Math.min(screen.width - insetLeft, screen.height - insetBottom);
+}
+
+/** Lo que el globo recuerda de los resultados para animarlos. */
+interface TargetsState {
+  /** Los resultados con coordenadas, con el radio al que van. */
+  markers: GlobeMarker[];
+  /** Los que se ven más fuertes (elegido y bajo el ratón). */
+  activeIds: (number | null)[];
+  /** Cuándo empezó a levantarse cada uno; `null` si espera a la cámara. */
+  rises: Map<number, number | null>;
+  /** El paso del radio de cada uno (al mover la barrita). */
+  radii: Map<number, RadiusTween>;
+  /** Como se dibujaron en el último cuadro (los lee el haz del radar). */
+  live: GlobeMarker[];
+  pulses: Pulse[];
+  /** El cuadro pedido para seguir animando. */
+  frame: number;
+  /** Ya se dibujaron una vez: los que estaban al abrir no se levantan. */
+  seeded: boolean;
+}
+
+function newTargetsState(): TargetsState {
+  return {
+    markers: [],
+    activeIds: [],
+    rises: new Map(),
+    radii: new Map(),
+    live: [],
+    pulses: [],
+    frame: 0,
+    seeded: false,
+  };
+}
+
+/**
+ * Dibuja los resultados como van en `now` (radio y subida) y sus destellos.
+ *
+ * @returns Si algo sigue en movimiento y hace falta otro cuadro.
+ */
+function paintTargets(
+  map: MapLibreMap,
+  state: TargetsState,
+  now: number,
+  animate: boolean,
+): boolean {
+  let moving = false;
+  state.live = state.markers.map((marker) => {
+    const tween = retarget(state.radii.get(marker.id), marker.radiusM, now, animate);
+    state.radii.set(marker.id, tween);
+    const startedAt = state.rises.get(marker.id);
+    const rise = startedAt === null ? 0 : progress(startedAt ?? -Infinity, now, RISE_MS);
+    if (radiusMoving(tween, now) || (startedAt !== null && rise < 1)) moving = true;
+    return { ...marker, radiusM: radiusAt(tween, now), rise };
+  });
+  state.pulses = state.pulses.filter((pulse) => pulseAlive(pulse, now));
+  if (state.pulses.length > 0) moving = true;
+  void map
+    .getSource<GeoJSONSource>(TARGET_SOURCE)
+    ?.setData(targetFeatures(state.live, state.activeIds));
+  void map
+    .getSource<GeoJSONSource>(STRUCTURE_SOURCE)
+    ?.setData(structureFeatures(state.live, state.activeIds));
+  void map.getSource<GeoJSONSource>(PULSE_SOURCE)?.setData(pulseFeatures(state.pulses, now));
+  return moving;
+}
+
+/** Dibuja ya y, mientras algo se mueva, un cuadro tras otro. */
+function animateTargets(map: MapLibreMap, state: TargetsState, animate: boolean): void {
+  cancelAnimationFrame(state.frame);
+  if (!paintTargets(map, state, performance.now(), animate)) return;
+  const step = (time: number) => {
+    if (paintTargets(map, state, time, animate)) state.frame = requestAnimationFrame(step);
+  };
+  state.frame = requestAnimationFrame(step);
+}
+
+/**
+ * La cámara aterrizó: las zonas nuevas que quedaron a la vista se levantan
+ * y destellan. Las que no se ven siguen esperando.
+ */
+function landPending(map: MapLibreMap, state: TargetsState, animate: boolean): void {
+  if (map.getZoom() < RISE_MIN_ZOOM) return;
+  const bounds = map.getBounds();
+  const now = performance.now();
+  let landed = false;
+  for (const marker of state.markers) {
+    if (state.rises.get(marker.id) !== null) continue;
+    if (!bounds.contains([marker.lng, marker.lat])) continue;
+    state.rises.set(marker.id, now);
+    state.pulses.push({ ...marker, startedAt: now });
+    landed = true;
+  }
+  if (landed) animateTargets(map, state, animate);
+}
+
 export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeProps) {
   const earth = useGlobeStore((s) => s.earth);
   const motion = useGlobeStore((s) => s.motion);
@@ -237,11 +352,10 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const flyRef = useRef<ReturnType<typeof smoothFlights> | null>(null);
   const finishIntroRef = useRef<() => void>(() => undefined);
   const domeRef = useRef<DomeRadar | null>(null);
-  const pulsesRef = useRef<Pulse[]>([]);
-  const pulseFrameRef = useRef(0);
+  const targetsRef = useRef<TargetsState>(newTargetsState());
   const sweepFrameRef = useRef(0);
-  // Los resultados que ya tienen punto (los nuevos encienden un destello).
-  const drawnRef = useRef<Set<number> | null>(null);
+  // El resultado elegido y su radio, para saber si solo cambió el radio.
+  const followRef = useRef<{ id: number; radiusM: number } | null>(null);
 
   useEffect(() => {
     motionRef.current = motion;
@@ -264,6 +378,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       maxTileCacheSize: TILE_CACHE_SIZE,
     });
     mapRef.current = map;
+    const targets = targetsRef.current;
     // El encuadre del panel desde el principio: la entrada ya llega corrida.
     map.setPadding(paddingFor(insetLeftRef.current, insetBottomRef.current));
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
@@ -385,9 +500,19 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     map.on('move', onMove);
     map.on('resize', onMove);
 
+    // Al aterrizar (no en cada paso del giro), se levantan las zonas nuevas
+    // que quedaron a la vista. Se mira en el cuadro siguiente: si un vuelo
+    // cortó a otro, el nuevo ya va en camino y no se levanta a media ruta.
+    map.on('moveend', () => {
+      requestAnimationFrame(() => {
+        if (map.isMoving() && !spinAnimatingRef.current) return;
+        landPending(map, targetsRef.current, motionRef.current !== 'off');
+      });
+    });
+
     return () => {
       cancelAnimationFrame(introFrame);
-      cancelAnimationFrame(pulseFrameRef.current);
+      cancelAnimationFrame(targets.frame);
       cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
       stopAttribution();
@@ -560,63 +685,96 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     domeRef.current?.setBlips(found);
   }, [found, scanning, earth]);
 
-  // --- Puntos de los resultados y sus destellos -----------------------------
+  // --- Puntos de los resultados: subida, radio y destellos -------------------
+  // Los que ya estaban al abrir se dibujan completos. Uno nuevo llega plano y
+  // espera a la cámara: al aterrizar en él se levanta y destella
+  // (`landPending`). Si la cámara ya está quieta encima, se levanta ahí mismo.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready) return;
-    const markers = markersOf(history);
-    const activeIds = [selectedId, hoveredId];
-    void map.getSource<GeoJSONSource>(TARGET_SOURCE)?.setData(targetFeatures(markers, activeIds));
-    void map
-      .getSource<GeoJSONSource>(STRUCTURE_SOURCE)
-      ?.setData(structureFeatures(markers, activeIds));
-
-    // La primera vez solo se anotan: los destellos son para los que llegan.
-    const drawn = drawnRef.current;
-    drawnRef.current = new Set(markers.map((marker) => marker.id));
-    if (!drawn || motionRef.current === 'off') return;
-    const now = performance.now();
-    const fresh = markers.filter((marker) => !drawn.has(marker.id));
-    if (fresh.length === 0) return;
-    pulsesRef.current = [
-      ...pulsesRef.current,
-      ...fresh.map((marker) => ({ ...marker, startedAt: now })),
-    ];
-    cancelAnimationFrame(pulseFrameRef.current);
-    const step = (time: number) => {
-      pulsesRef.current = pulsesRef.current.filter((pulse) => pulseAlive(pulse, time));
-      void map
-        .getSource<GeoJSONSource>(PULSE_SOURCE)
-        ?.setData(pulseFeatures(pulsesRef.current, time));
-      if (pulsesRef.current.length > 0) pulseFrameRef.current = requestAnimationFrame(step);
+    if (!map || !ready) return undefined;
+    const state = targetsRef.current;
+    const animate = motionRef.current !== 'off';
+    state.markers = markersOf(history);
+    state.activeIds = [selectedId, hoveredId];
+    const ids = new Set(state.markers.map((marker) => marker.id));
+    for (const id of [...state.rises.keys()]) {
+      if (ids.has(id)) continue;
+      state.rises.delete(id);
+      state.radii.delete(id);
+    }
+    for (const marker of state.markers) {
+      if (state.rises.has(marker.id)) continue;
+      state.rises.set(marker.id, state.seeded && animate ? null : -Infinity);
+    }
+    state.seeded = true;
+    animateTargets(map, state, animate);
+    // En el cuadro siguiente: el vuelo que lanza este mismo cambio ya arrancó.
+    const frame = requestAnimationFrame(() => {
+      if (!map.isMoving()) landPending(map, state, animate);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
     };
-    pulseFrameRef.current = requestAnimationFrame(step);
   }, [history, selectedId, hoveredId, ready]);
 
   // --- Haz del radar sobre la zona elegida -----------------------------------
-  // Gira mientras haya una zona elegida y el globo esté a la vista. Con
-  // «Menos movimiento» no se dibuja: un haz quieto parecería otra cosa.
+  // Gira sobre la zona elegida cuando terminó de levantarse, con el radio con
+  // que se está dibujando (sigue a la barrita). Con «Menos movimiento» no se
+  // dibuja: un haz quieto parecería otra cosa.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return undefined;
     const source = () => map.getSource<GeoJSONSource>(SWEEP_SOURCE);
-    const marker = markersOf(history).find((item) => item.id === selectedId) ?? null;
-    if (!marker || !active || motionRef.current === 'off') {
-      void source()?.setData(sweepFeatures(null, 0));
-      return undefined;
-    }
+    void source()?.setData(sweepFeatures(null, 0));
+    if (selectedId === null || !active || motionRef.current === 'off') return undefined;
     let last = 0;
+    let shown = false;
     const step = (time: number) => {
       sweepFrameRef.current = requestAnimationFrame(step);
       if (time - last < SWEEP_FRAME_MS) return;
       last = time;
+      const marker = targetsRef.current.live.find((item) => item.id === selectedId);
+      if (!marker || (marker.rise ?? 1) < 1) {
+        if (shown) void source()?.setData(sweepFeatures(null, 0));
+        shown = false;
+        return;
+      }
+      shown = true;
       void source()?.setData(sweepFeatures(marker, (time / MS_PER_SECOND) * BEAM_SPEED_RAD_S));
     };
     sweepFrameRef.current = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(sweepFrameRef.current);
     };
-  }, [history, selectedId, active, ready, earth]);
+  }, [selectedId, active, ready, earth]);
+
+  // --- La cámara acompaña al radio -------------------------------------------
+  // Al mover la barrita de la tarjeta, la zona crece o se encoge y la cámara
+  // se aleja o se acerca para que siga cabiendo completa. Solo si cambió el
+  // radio del mismo resultado: al elegir otro, vuela el efecto de `target`.
+  useEffect(() => {
+    const map = mapRef.current;
+    const marker = markersOf(history).find((item) => item.id === selectedId);
+    const previous = followRef.current;
+    followRef.current = marker ? { id: marker.id, radiusM: marker.radiusM } : null;
+    if (!map || !ready || !marker || !previous) return;
+    if (previous.id !== marker.id || previous.radiusM === marker.radiusM) return;
+    spinningRef.current = false;
+    if (spinAnimatingRef.current) {
+      spinAnimatingRef.current = false;
+      map.stop();
+    }
+    useGlobeStore.getState().setSpinning(false);
+    const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+    map.easeTo({
+      center: [marker.lng, marker.lat],
+      zoom: zoomForArea(marker.lat, marker.radiusM, free),
+      padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+      offset: insetBottomRef.current > 0 ? [0, 0] : articleOffset(screenOf(map)),
+      duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
+      easing: easeInOutCubic,
+    });
+  }, [history, selectedId, ready]);
 
   // --- Encuadrar varias antenas ----------------------------------------------
   useEffect(() => {
@@ -659,12 +817,8 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const { lng, lat } = target;
     // El zoom con el que cabe toda la zona de cobertura en el espacio libre
     // (sin el panel de la izquierda ni la hoja de abajo).
-    const screen = screenOf(map);
-    const freePx = Math.min(
-      screen.width - insetLeftRef.current,
-      screen.height - insetBottomRef.current,
-    );
-    const zoom = zoomForArea(lat, target.radiusM, freePx);
+    const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+    const zoom = zoomForArea(lat, target.radiusM, free);
     const duration = flyDurationMs(cameraOf(map), { lng, lat, zoom }, 'article', motionRef.current);
     flyRef.current?.(duration, () => {
       map.flyTo({

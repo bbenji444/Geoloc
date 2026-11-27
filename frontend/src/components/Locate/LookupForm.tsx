@@ -2,9 +2,10 @@
  * Formulario de la consulta: uno o varios números y «Buscar» (historia H1).
  *
  * Con la forma de la búsqueda rápida del monitor (`QuickSearchBar`): campo
- * `hud-input` y botón `hud-btn`. No se elige compañía: siempre se pregunta a
- * Telcel y a Altán a la vez y el servidor se queda con la que tenga la
- * ubicación (Benji, 27/11/2026: «por default siempre va a estar ambos»).
+ * `hud-input` y botón `hud-btn`. Arriba se elige la compañía, Telcel o Altán
+ * (`HudSegmented` del monitor): una sola por consulta, para no mandar cada
+ * número a las dos (Benji, 27/11/2026: «de 3 peticiones realmente se están
+ * haciendo 6»). Se recuerda la última que se usó.
  *
  * Se puede escribir un número o pegar una lista (uno por renglón, o
  * separados por coma, punto y coma o tabulador). Una consulta tarda hasta
@@ -29,9 +30,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { startLookups } from '../../hooks/useLookups';
+import { LOOKUP_SOURCES } from '../../services/lookups';
+import { useGlobeStore } from '../../store/globe';
 import { isRunning, useSessionStore } from '../../store/session';
 import { parsePhoneList } from '../../ui/phone';
 import { submitLabel, TEXTS } from '../../ui/texts';
+import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 
 // Una lista de hasta 50 números de 20 caracteres (+52, espacios y guiones),
@@ -57,8 +61,8 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   const id = useId();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  // Automático: las dos compañías.
-  const source = null;
+  const source = useGlobeStore((s) => s.lastSource);
+  const setSource = useGlobeStore((s) => s.setLastSource);
   const { valid, invalid } = parsePhoneList(text);
   const running = useSessionStore(
     useShallow((state) => valid.filter((query) => isRunning(state, source, query))),
@@ -67,6 +71,10 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.split('\n').length));
   const showPaste = text === '' && canPaste();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
+  // Al intentar buscar sin un número que sirva, el campo se sacude.
+  const [shaking, setShaking] = useState(false);
+  // Todos los renglones son números a 10 dígitos: el campo brilla con una ✓.
+  const ready = valid.length > 0 && invalid.length === 0;
 
   // La tecla «/» lleva al campo desde cualquier parte de la pantalla, como en
   // los buscadores conocidos, salvo que ya se esté escribiendo en otro campo.
@@ -85,7 +93,10 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   }, []);
 
   const submit = () => {
-    if (fresh.length === 0) return;
+    if (fresh.length === 0) {
+      if (text.trim() !== '') setShaking(true);
+      return;
+    }
     setText('');
     setError(null);
     onSubmitted?.();
@@ -116,13 +127,26 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
         submit();
       }}
     >
+      <HudSegmented
+        label={TEXTS.sourceLabel}
+        options={LOOKUP_SOURCES}
+        value={source}
+        onChange={setSource}
+      />
       <label htmlFor={`${id}-q`} className="sr-only">
         {TEXTS.queryLabel}
       </label>
       <div className="flex items-start gap-2">
         {/* «Pegar» va dentro del campo, a la derecha: a 360 px de ancho, como
             botón aparte no dejaba leer «Introduce el número» completo. */}
-        <div className="relative min-w-0 flex-1">
+        <div
+          data-ready={ready || undefined}
+          data-shaking={shaking || undefined}
+          onAnimationEnd={(event) => {
+            if (event.animationName === 'sacude') setShaking(false);
+          }}
+          className="campo-numero relative min-w-0 flex-1"
+        >
           <textarea
             id={`${id}-q`}
             ref={fieldRef}
@@ -145,8 +169,14 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
                 submit();
               }
             }}
-            className={`hud-input buscador-campo block w-full resize-none ${showPaste ? 'pr-12 md:pr-10' : ''}`}
+            className={`hud-input buscador-campo block w-full resize-none ${showPaste ? 'pr-12 md:pr-10' : ''} ${ready ? 'pr-9' : ''}`}
           />
+          {ready && (
+            <Icon
+              name="check"
+              className="campo-numero__listo pointer-events-none absolute top-3 right-3 text-base text-emerald-300 md:top-2.5"
+            />
+          )}
           {showPaste && (
             <button
               type="button"

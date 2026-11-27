@@ -9,7 +9,8 @@
  * a la vez (las encuadra todas). Los puntos que se dibujan salen del
  * historial de la sesión (`store/session.ts`).
  *
- * Día/noche, el panel y el historial abiertos o cerrados se recuerdan en el navegador (si el
+ * Día/noche, el panel y el historial abiertos o cerrados y la última compañía
+ * elegida en el buscador se recuerdan en el navegador (si el
  * navegador no deja guardar, simplemente no se recuerdan).
  *
  * No hace: no pide datos a la API.
@@ -18,6 +19,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 
 import type { MotionPreset } from '../map/motion';
+import type { LookupSource } from '../services/lookups';
 import { prefersReducedMotion } from '../map/spin';
 import type { EarthMode } from '../map/style';
 
@@ -46,6 +48,8 @@ export interface GlobeState {
   panelOpen: boolean;
   /** Si el historial de la sesión (junto al panel, desde el menú) está abierto. */
   historyOpen: boolean;
+  /** La compañía elegida en el buscador: se recuerda la última usada (Benji, 27/11/2026). */
+  lastSource: LookupSource;
   /** La antena a la que vuela la cámara, o `null`. */
   target: GlobeTarget | null;
   /** Las antenas que la cámara encuadra juntas, o `null`. */
@@ -54,6 +58,7 @@ export interface GlobeState {
   setSpinning: (spinning: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setHistoryOpen: (open: boolean) => void;
+  setLastSource: (source: LookupSource) => void;
   /** Elige una ubicación (el globo deja de girar y vuela a ella) o la quita. */
   setTarget: (target: GlobeTarget | null) => void;
   /** Encuadra varios puntos (el globo deja de girar). */
@@ -95,6 +100,7 @@ export const useGlobeStore = create<GlobeState>()(
       spinning: !prefersReducedMotion(),
       panelOpen: true,
       historyOpen: false,
+      lastSource: 'fuente_a',
       target: null,
       frameRequest: null,
       setEarth: (earth) => {
@@ -108,6 +114,9 @@ export const useGlobeStore = create<GlobeState>()(
       },
       setHistoryOpen: (historyOpen) => {
         set({ historyOpen });
+      },
+      setLastSource: (lastSource) => {
+        set({ lastSource });
       },
       setTarget: (target) => {
         set(target ? { target, spinning: false } : { target });
@@ -126,6 +135,7 @@ export const useGlobeStore = create<GlobeState>()(
         earth: state.earth,
         panelOpen: state.panelOpen,
         historyOpen: state.historyOpen,
+        lastSource: state.lastSource,
       }),
     },
   ),

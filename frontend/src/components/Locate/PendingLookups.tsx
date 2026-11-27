@@ -1,7 +1,7 @@
 /**
  * «Consultas en curso»: cada número que se está esperando, con su anillo que
  * se llena en los 4 minutos que puede tardar (Benji, 26/11/2026), el
- * cronómetro, lo que está pasando («Preguntando a Telcel y Altán…») y su
+ * cronómetro, lo que está pasando («Preguntando a Telcel…») y su
  * botón para cancelarla. Con dos o más, «Cancelar todas».
  *
  * Las que terminan **con datos** salen de aquí y pasan a los resultados. Las
@@ -58,12 +58,12 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
   if (!outcome) {
     const elapsed = Math.max(0, now - item.startedAt);
     return (
-      <li className="consulta-en-curso flex items-center gap-3 rounded-lg border border-sky-300/10 bg-sky-300/[0.03] py-1 pr-1 pl-3 text-sm text-slate-200 md:text-xs">
+      <li className="entra-consulta consulta-en-curso flex items-center gap-3 rounded-lg border border-sky-300/10 bg-sky-300/[0.03] py-1 pr-1 pl-3 text-sm text-slate-200 md:text-xs">
         <WaitRing elapsedMs={elapsed} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-mono">{phone}</span>
           <span className="block truncate text-xs text-slate-400 md:text-[11px]">
-            {waitStatus(elapsed)}
+            {waitStatus(elapsed, item.source)}
           </span>
         </span>
         <span className="shrink-0 font-mono text-cyan-200 tabular-nums">
@@ -88,7 +88,7 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
   const outOfRange = outcome.kind === 'not_found';
   return (
     <li
-      className={`entrada-ficha rounded-lg border py-2 pr-1 pl-3 text-sm md:text-xs ${
+      className={`aviso-llega rounded-lg border py-2 pr-1 pl-3 text-sm md:text-xs ${
         outOfRange ? 'border-amber-300/25 bg-amber-300/5' : 'border-rose-300/25 bg-rose-300/5'
       }`}
     >
@@ -188,6 +188,14 @@ export function RunningSummary() {
     ),
   );
   const count = useSessionStore((s) => s.pending.filter((item) => item.outcome === null).length);
+  // Si todas van a la misma compañía, la frase la nombra.
+  const source = useSessionStore((s) => {
+    const sources = new Set(
+      s.pending.filter((item) => item.outcome === null).map((item) => item.source),
+    );
+    const [only] = sources;
+    return sources.size === 1 ? (only ?? null) : null;
+  });
   const now = useNow(oldest !== null);
   if (oldest === null) return null;
   const elapsed = Math.max(0, now - oldest);
@@ -202,7 +210,7 @@ export function RunningSummary() {
           </span>
         </span>
         <span role="status" className="block truncate text-xs text-slate-400">
-          {waitStatus(elapsed)}
+          {waitStatus(elapsed, source)}
         </span>
       </span>
     </div>

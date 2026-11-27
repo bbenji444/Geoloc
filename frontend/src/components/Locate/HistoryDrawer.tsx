@@ -6,7 +6,7 @@
  * panel de la consulta, sin taparlo. Muestra los resultados **agrupados por
  * número**, lo más reciente arriba:
  * - cada número con su compañía, cuántas veces se consultó y «Consultar de
- *   nuevo» (siempre a las dos compañías, como el buscador);
+ *   nuevo» (a la compañía que respondió la última vez);
  * - si el mismo número se consultó dos o más veces con punto, cuánto se movió
  *   el punto entre las dos últimas (o si es el mismo);
  * - debajo, cada consulta con su número de orden (el de su punto en el
@@ -22,7 +22,8 @@
  */
 import { useEffect, useState } from 'react';
 
-import { focusResult, startLookups } from '../../hooks/useLookups';
+import { userPicked } from '../../hooks/arrivals';
+import { startLookups } from '../../hooks/useLookups';
 import { SOURCE_COLORS } from '../../map/targetLayer';
 import { hasCoordinates, type LookupResult, sourceName } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
@@ -67,7 +68,6 @@ function useNow(): number {
 
 function Entry({ item, now, onPick }: { item: LookupResult; now: number; onPick?: () => void }) {
   const selected = useSessionStore((s) => s.selectedId === item.lookupId);
-  const select = useSessionStore((s) => s.select);
   const hover = useSessionStore((s) => s.hover);
   const located = hasCoordinates(item);
   return (
@@ -76,8 +76,7 @@ function Entry({ item, now, onPick }: { item: LookupResult; now: number; onPick?
         type="button"
         aria-pressed={selected}
         onClick={() => {
-          select(item.lookupId);
-          focusResult(item);
+          userPicked(item);
           onPick?.();
         }}
         onMouseEnter={() => {
@@ -143,7 +142,7 @@ function Group({ group, now, onPick }: { group: HistoryGroup; now: number; onPic
           title={TEXTS.rerun}
           onClick={() => {
             setRerunError(null);
-            void startLookups([group.query], null).then((error) => {
+            void startLookups([group.query], latest?.source ?? null).then((error) => {
               setRerunError(error ? error.message : null);
             });
           }}
@@ -278,7 +277,7 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
         ) : shown.length === 0 ? (
           <p className="py-4 text-center text-xs text-slate-500">{TEXTS.historyNoMatch}</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="lista-escalonada space-y-2">
             {shown.map((group) => (
               <Group key={group.query} group={group} now={now} onPick={onPick} />
             ))}

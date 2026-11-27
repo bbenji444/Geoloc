@@ -294,7 +294,177 @@ button.hud-dock-link {
   font: 600 10.5px/1 var(--font-mono, monospace);
 }
 
+/* ── Cada momento con su animación (Benji, 27/11/2026: «mucho cuidado en la
+   animación… más puntual para cada cosa») ──────────────────────────────────── */
+
+/* Al abrir: mientras el globo llega desde el espacio, baja el encabezado y,
+   un instante después, entra el panel por la izquierda. Poco retraso: quien
+   abre la página quiere escribir ya. */
+.entrada-encabezado {
+  animation: baja-encabezado 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+}
+@keyframes baja-encabezado {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+.entrada-panel {
+  animation: entra-panel 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s both;
+}
+@keyframes entra-panel {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+/* El número está completo (10 dígitos): el campo brilla en verde y aparece
+   una ✓. */
+.campo-numero .hud-input {
+  transition:
+    border-color 0.25s,
+    box-shadow 0.25s;
+}
+.campo-numero[data-ready] .hud-input {
+  border-color: rgb(110 231 183 / 0.55);
+  box-shadow:
+    0 0 0 1px rgb(110 231 183 / 0.25),
+    0 0 16px rgb(110 231 183 / 0.18);
+}
+.campo-numero__listo {
+  animation: numero-brota 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+/* Buscar sin un número que sirva: el campo dice «no» con la cabeza. */
+.campo-numero[data-shaking] {
+  animation: sacude 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+@keyframes sacude {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
+/* El número que se acaba de mandar entra a «Consultas en curso». */
+.entra-consulta {
+  animation: entra-consulta 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes entra-consulta {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+
+/* Fuera de alcance o error: el aviso entra con una sacudida breve. */
+.aviso-llega {
+  animation:
+    entrada-ficha 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    sacude-suave 0.4s ease-in-out 0.3s;
+}
+@keyframes sacude-suave {
+  25% {
+    transform: translateX(-3px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+
+/* El historial entra renglón por renglón al abrirlo. */
+.lista-escalonada > li {
+  animation: entra-consulta 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.lista-escalonada > li:nth-child(2) {
+  animation-delay: 0.04s;
+}
+.lista-escalonada > li:nth-child(3) {
+  animation-delay: 0.08s;
+}
+.lista-escalonada > li:nth-child(4) {
+  animation-delay: 0.12s;
+}
+.lista-escalonada > li:nth-child(5) {
+  animation-delay: 0.16s;
+}
+.lista-escalonada > li:nth-child(n + 6) {
+  animation-delay: 0.2s;
+}
+
+/* La barrita del radio: la parte recorrida en cian (--relleno la pone
+   RadiusSlider) y una perilla con brillo, grande para el dedo. */
+.barra-radio {
+  height: 24px;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+.barra-radio::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--hud-cyan) 0 var(--relleno),
+    rgb(125 211 252 / 0.18) var(--relleno) 100%
+  );
+}
+.barra-radio::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(125 211 252 / 0.18);
+}
+.barra-radio::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hud-cyan);
+}
+.barra-radio::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border: 2px solid #f8fafc;
+  border-radius: 50%;
+  background: var(--hud-cyan);
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.6);
+  transition: scale 0.15s;
+  appearance: none;
+}
+.barra-radio::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #f8fafc;
+  border-radius: 50%;
+  background: var(--hud-cyan);
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.6);
+}
+.barra-radio:active::-webkit-slider-thumb {
+  scale: 1.2;
+}
+.barra-radio:focus-visible {
+  outline: none;
+}
+.barra-radio:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px rgb(0 210 255 / 0.35),
+    0 0 10px rgb(0 210 255 / 0.6);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .entrada-encabezado,
+  .entrada-panel,
+  .campo-numero__listo,
+  .campo-numero[data-shaking],
+  .entra-consulta,
+  .aviso-llega,
+  .lista-escalonada > li,
   .hoja-historial,
   .hoja-localizar,
   .entrada-ficha,
@@ -305,7 +475,8 @@ button.hud-dock-link {
     animation: none;
   }
   .hoja-localizar,
-  .anillo-espera__avance {
+  .anillo-espera__avance,
+  .campo-numero .hud-input {
     transition: none;
   }
 }

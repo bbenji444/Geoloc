@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { resetArrivalsForTests } from '../../hooks/arrivals';
 import { POLL_INTERVAL_MS } from '../../hooks/useLookups';
 import type { LookupResult, LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
@@ -197,7 +198,13 @@ async function nextPoll() {
 describe('panel de «Localizar»', () => {
   beforeEach(() => {
     useSessionStore.getState().clear();
-    useGlobeStore.setState({ target: null, frameRequest: null, spinning: true });
+    resetArrivalsForTests();
+    useGlobeStore.setState({
+      target: null,
+      frameRequest: null,
+      spinning: true,
+      lastSource: 'fuente_a',
+    });
   });
 
   afterEach(() => {
@@ -241,8 +248,8 @@ describe('panel de «Localizar»', () => {
       });
     });
     expect(useGlobeStore.getState().spinning).toBe(false);
-    // Automático por omisión; el número solo en el cuerpo.
-    expect(api.posts()[0]?.body).toEqual({ source: null, query: '5550000001' });
+    // A la compañía elegida (Telcel la primera vez); el número solo en el cuerpo.
+    expect(api.posts()[0]?.body).toEqual({ source: 'fuente_a', query: '5550000001' });
     for (const call of api.calls) expect(call.url).not.toContain('5550000001');
   });
 
@@ -266,7 +273,7 @@ describe('panel de «Localizar»', () => {
     expect(useGlobeStore.getState().spinning).toBe(true);
   });
 
-  it('en automático sin datos en ninguna: «Fuera de alcance» y la frase de las dos compañías', async () => {
+  it('sin datos: «Fuera de alcance» y por qué puede ser', async () => {
     fakeApi({ '5550009999': NOT_FOUND });
     renderPanel();
 
@@ -275,7 +282,7 @@ describe('panel de «Localizar»', () => {
     const running = await screen.findByRole('region', { name: 'Consultas en curso' });
     const alert = await within(running).findByRole('alert');
     expect(alert.textContent).toContain('Fuera de alcance.');
-    expect(alert.textContent).toContain('Ni Telcel ni Altán');
+    expect(alert.textContent).toContain('La compañía no proporcionó la ubicación');
     expect(within(running).getByText('Tiempo: 0:03')).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'Resultado' })).toBeNull();
     expect(useSessionStore.getState().history).toEqual([]);
@@ -284,12 +291,30 @@ describe('panel de «Localizar»', () => {
     expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
   });
 
-  it('no hay selector de compañía: solo el número, y siempre se pregunta a las dos', () => {
-    fakeApi({});
+  it('se elige Telcel o Altán (nunca las dos) y se recuerda la última', async () => {
+    const api = fakeApi({ '5560000001': ALTAN, '5550000001': FOUND });
     renderPanel();
-
-    expect(screen.queryByRole('combobox')).toBeNull();
+    const company = within(screen.getByRole('group', { name: 'Compañía' }));
+    expect(company.getAllByRole('button').map((option) => option.textContent)).toEqual([
+      'Telcel',
+      'Altán',
+    ]);
+    expect(company.getByRole('button', { name: 'Telcel' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
     expect(field().placeholder).toBe('Introduce el número');
+
+    fireEvent.click(company.getByRole('button', { name: 'Altán' }));
+    expect(useGlobeStore.getState().lastSource).toBe('fuente_b');
+    // Una lista va toda a la misma compañía: dos números, dos peticiones.
+    ask('5560000001\n5550000001');
+    await waitFor(() => {
+      expect(api.posts()).toHaveLength(2);
+    });
+    expect(api.posts().map((call) => call.body)).toEqual([
+      { source: 'fuente_b', query: '5560000001' },
+      { source: 'fuente_b', query: '5550000001' },
+    ]);
   });
 
   it('un error de la compañía se muestra con su mensaje', async () => {
@@ -556,8 +581,16 @@ describe('panel de «Localizar»', () => {
 
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buscar' }).disabled).toBe(true);
     expect(screen.getByText(/10 dígitos/)).toBeTruthy();
+    const box = field().parentElement;
+    expect(box?.hasAttribute('data-ready')).toBe(false);
     fireEvent.submit(screen.getByRole('search'));
     expect(api.calls).toEqual([]);
+    // Intentó buscar sin un número que sirva: el campo se sacude.
+    expect(box?.hasAttribute('data-shaking')).toBe(true);
+
+    // Con los 10 dígitos, el campo se marca como listo.
+    fireEvent.change(field(), { target: { value: '55 1234 5678' } });
+    expect(field().parentElement?.hasAttribute('data-ready')).toBe(true);
   });
 
   it('con el radio de la compañía lo usa, sin «referencia»', async () => {
@@ -597,10 +630,49 @@ describe('panel de «Localizar»', () => {
     expect(copiedText).toContain('Radio: ≈ 1 km (referencia)');
   });
 
+  it('la barrita ajusta el radio de la zona, la ficha lo dice y «Restablecer» lo regresa', async () => {
+    let copiedText = '';
+    const execCommand = vi.fn(() => {
+      copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    fakeApi({ '5550000001': FOUND });
+    renderPanel();
+
+    ask('5550000001');
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+    const slider = within(card).getByRole<HTMLInputElement>('slider', {
+      name: 'Radio de búsqueda',
+    });
+    // Empieza en el de referencia (la compañía no mandó radio).
+    expect(slider.value).toBe('1000');
+    expect(within(card).queryByRole('button', { name: 'Restablecer' })).toBeNull();
+
+    fireEvent.change(slider, { target: { value: '3000' } });
+    expect(slider.getAttribute('aria-valuetext')).toBe('3 km');
+    expect(within(card).getByText('≈ 3 km (ajustado)')).toBeTruthy();
+    // Solo cambia este resultado; el globo lo dibuja con el radio nuevo.
+    expect(useSessionStore.getState().history[0]?.chosenRadiusM).toBe(3000);
+    fireEvent.click(within(card).getByRole('button', { name: 'Copiar ficha' }));
+    expect(await within(card).findByText('Copiada.')).toBeTruthy();
+    expect(copiedText).toContain('Radio: ≈ 3 km (ajustado)');
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Restablecer' }));
+    expect(slider.value).toBe('1000');
+    expect(within(card).getByText('≈ 1 km (referencia)')).toBeTruthy();
+    expect(useSessionStore.getState().history[0]?.chosenRadiusM).toBeUndefined();
+  });
+
   it('si responde Altán, la tarjeta lo dice (Altán no manda IMEI)', async () => {
     const api = fakeApi({ '5560000001': ALTAN });
     renderPanel();
 
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Compañía' })).getByRole('button', {
+        name: 'Altán',
+      }),
+    );
     ask('5560000001');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
@@ -609,7 +681,7 @@ describe('panel de «Localizar»', () => {
     const device = within(card).getByRole('region', { name: 'Dispositivo' });
     expect(within(device).getByText('iPhone (iOS 26.0.0)')).toBeTruthy();
     expect(within(device).getByText('—')).toBeTruthy();
-    expect(api.posts()[0]?.body).toEqual({ source: null, query: '5560000001' });
+    expect(api.posts()[0]?.body).toEqual({ source: 'fuente_b', query: '5560000001' });
   });
 });
 
@@ -624,7 +696,13 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
 
   beforeEach(() => {
     useSessionStore.getState().clear();
-    useGlobeStore.setState({ target: null, frameRequest: null, spinning: true });
+    resetArrivalsForTests();
+    useGlobeStore.setState({
+      target: null,
+      frameRequest: null,
+      spinning: true,
+      lastSource: 'fuente_a',
+    });
   });
 
   afterEach(() => {
@@ -732,9 +810,11 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
 
     answer = 'ok';
     fireEvent.click(within(card).getByRole('button', { name: /A qué distancia estoy/ }));
-    expect(within(card).getByRole('status').textContent).toBe(
-      'Desde donde estás: a 3 km, al norte',
-    );
+    // El valor de la barrita del radio (`<output>`) también es un «status».
+    const distance = within(card)
+      .getAllByRole('status')
+      .find((item) => item.textContent.startsWith('Desde donde estás'));
+    expect(distance?.textContent).toBe('Desde donde estás: a 3 km, al norte');
   });
 
   it('con dos o más puntos, «Ver todos en el mapa» los encuadra', async () => {
@@ -756,7 +836,13 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
 describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026)', () => {
   beforeEach(() => {
     useSessionStore.getState().clear();
-    useGlobeStore.setState({ target: null, frameRequest: null, spinning: true });
+    resetArrivalsForTests();
+    useGlobeStore.setState({
+      target: null,
+      frameRequest: null,
+      spinning: true,
+      lastSource: 'fuente_a',
+    });
   });
 
   afterEach(() => {
@@ -783,7 +869,7 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
 
-    expect(api.posts().at(-1)?.body).toEqual({ source: null, query: '5550000001' });
+    expect(api.posts().at(-1)?.body).toEqual({ source: 'fuente_a', query: '5550000001' });
     const group = within(historyRegion()).getByRole('list', { name: '55 5000 0001' });
     expect(within(group).getAllByRole('button')).toHaveLength(2);
     expect(within(historyRegion()).getByText(/2 consultas/)).toBeTruthy();
@@ -877,7 +963,13 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
 describe('«Localizar» en el celular: la hoja de abajo', () => {
   beforeEach(() => {
     useSessionStore.getState().clear();
-    useGlobeStore.setState({ target: null, frameRequest: null, spinning: true });
+    resetArrivalsForTests();
+    useGlobeStore.setState({
+      target: null,
+      frameRequest: null,
+      spinning: true,
+      lastSource: 'fuente_a',
+    });
     // jsdom no mide: la hoja solo necesita que exista.
     vi.stubGlobal(
       'ResizeObserver',
@@ -931,7 +1023,7 @@ describe('«Localizar» en el celular: la hoja de abajo', () => {
     ask('5550000001');
     expect(sheet().dataset.snap).toBe('peek');
     expect(await screen.findByText('1 consulta en curso')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('Preguntando a Telcel y Altán…');
+    expect(screen.getByRole('status').textContent).toBe('Preguntando a Telcel…');
 
     api.release('5550000001', FOUND);
     await nextPoll();

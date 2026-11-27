@@ -10,6 +10,7 @@
  *
  * No hace: no mide el tiempo (lo da el cronómetro de quien lo usa).
  */
+import { type LookupSource, sourceName } from '../services/lookups';
 
 /** Lo que tarda una consulta lenta: el anillo se llena en este tiempo. */
 export const SLOW_LOOKUP_MS = 4 * 60 * 1000;
@@ -24,10 +25,14 @@ export function waitProgress(elapsedMs: number): number {
 /**
  * La frase de en qué va la espera.
  *
- * @example waitStatus(5_000) // 'Preguntando a Telcel y Altán…'
+ * @param source La compañía a la que se preguntó; `null` si son las dos (varias
+ *   consultas en curso, unas a Telcel y otras a Altán).
+ * @example waitStatus(5_000, 'fuente_a') // 'Preguntando a Telcel…'
  */
-export function waitStatus(elapsedMs: number): string {
-  if (elapsedMs < PATIENCE_MS) return 'Preguntando a Telcel y Altán…';
+export function waitStatus(elapsedMs: number, source: LookupSource | null): string {
+  if (elapsedMs < PATIENCE_MS) {
+    return source ? `Preguntando a ${sourceName(source)}…` : 'Preguntando a Telcel y Altán…';
+  }
   if (elapsedMs < SLOW_LOOKUP_MS) return 'Sigue buscando: puede tardar hasta 4 minutos.';
   return 'Está tardando más de lo normal. Puedes cancelarla o seguir esperando.';
 }

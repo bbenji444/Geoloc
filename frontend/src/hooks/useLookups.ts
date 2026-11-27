@@ -11,8 +11,9 @@
  *   globo) y sale de «en curso»;
  * - sin datos («Fuera de alcance») o con error, se queda como aviso.
  *
- * Cuando ya no queda nada en curso se cierra la tanda: con un solo punto el
- * globo vuela a él; con varios, la cámara los encuadra todos.
+ * La cámara va a cada resultado con punto conforme llega, en fila
+ * (`hooks/arrivals.ts`); cuando ya no queda nada en curso se cierra la tanda
+ * y, con varios puntos, la cámara los encuadra todos.
  *
  * Cada resultado que llega se anuncia (`ui/notify.ts`): vibración corta y,
  * con la pestaña en segundo plano, un aviso del navegador sin el número
@@ -28,7 +29,6 @@ import { useShallow } from 'zustand/react/shallow';
 
 import {
   cancelLookup,
-  coverageOf,
   fetchJobs,
   hasCoordinates,
   type LookupJob,
@@ -37,48 +37,32 @@ import {
   startLookup,
 } from '../services/lookups';
 import { useGlobeStore } from '../store/globe';
-import { isRunning, useSessionStore } from '../store/session';
+import { isRunning, runningCount, useSessionStore } from '../store/session';
 import { announceResult, askNotifyPermission, tabTitle } from '../ui/notify';
-import { formatPhone } from '../ui/phone';
+import { followArrivals, settleArrivals, startFollowing } from './arrivals';
 import { TEXTS } from '../ui/texts';
 
 // Cada cuánto se pregunta cómo van los turnos: el cronómetro avanza por su
 // cuenta, así que 2 s bastan para que el resultado aparezca casi al momento.
 export const POLL_INTERVAL_MS = 2000;
 
-/** Lleva un resultado al globo: vuela si tiene punto; si no, quita el marcador sin mover la cámara. */
-export function focusResult(result: LookupResult): void {
-  if (!hasCoordinates(result)) {
-    useGlobeStore.getState().setTarget(null);
-    return;
-  }
-  const { radiusM, isReference } = coverageOf(result);
-  useGlobeStore.getState().setTarget({
-    lng: result.lng,
-    lat: result.lat,
-    label: result.deviceModel ?? formatPhone(result.query),
-    radiusM,
-    radiusIsReference: isReference,
-  });
-}
-
 /**
- * Cierra la tanda: la tarjeta muestra el último resultado con punto (o el
- * último, si ninguno trae), y el globo vuela al único punto o encuadra todos.
+ * Cierra la tanda: con varios puntos, la cámara los encuadra todos al final
+ * de la fila (`settleArrivals`). Si ninguno trajo punto, la tarjeta muestra
+ * el último y el globo no se mueve.
  */
 function settleBatch(): void {
   const { closeBatch, history, select } = useSessionStore.getState();
   const batch = closeBatch();
   const results = history.filter((item) => batch.includes(item.lookupId));
-  const points = results.filter(hasCoordinates);
   const [last] = results;
   if (!last) return;
-  select((points[0] ?? last).lookupId);
-  if (points.length > 1) {
-    useGlobeStore.getState().frame(points.map((item) => [item.lng, item.lat]));
+  if (!results.some(hasCoordinates)) {
+    select(last.lookupId);
+    useGlobeStore.getState().setTarget(null);
     return;
   }
-  focusResult(points[0] ?? last);
+  settleArrivals(results);
 }
 
 /** Qué decir cuando nadie tuvo la ubicación. */
@@ -90,6 +74,7 @@ function outOfRangeMessage(source: LookupSource | null): string {
 export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]): void {
   const session = useSessionStore.getState();
   const byId = new Map(jobs.map((job) => [job.jobId, job]));
+  const arrived: LookupResult[] = [];
   for (const jobId of asked) {
     const item = session.pending.find((entry) => entry.jobId === jobId);
     // Ya se canceló o se vació la sesión mientras tanto: se ignora.
@@ -127,13 +112,16 @@ export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]):
       continue;
     }
     session.finish(jobId);
-    session.add({
-      ...job.result,
-      elapsedMs: job.elapsedMs,
-      receivedAt: new Date().toISOString(),
-    });
+    arrived.push(
+      session.add({
+        ...job.result,
+        elapsedMs: job.elapsedMs,
+        receivedAt: new Date().toISOString(),
+      }),
+    );
     announceResult(job.query, hasCoordinates(job.result));
   }
+  followArrivals(arrived);
 }
 
 /**
@@ -155,6 +143,8 @@ export async function startLookups(
   // cuando la persona hace algo.
   askNotifyPermission();
   const { epoch } = useSessionStore.getState();
+  // Si no había nada en curso, empieza una tanda: la cámara sigue a lo que llegue.
+  if (runningCount(useSessionStore.getState()) === 0) startFollowing();
   const answers = await Promise.allSettled(fresh.map((query) => startLookup({ source, query })));
   const session = useSessionStore.getState();
   // Si cambió la persona mientras se pedían, no se anotan en su sesión.

@@ -23,7 +23,8 @@
  * Para que no se sature (Benji, 27/11/2026): la ubicación va a la vista, con
  * «Copiar coordenadas» y, si el mismo número ya se había consultado, cuánto
  * se movió el punto; la red (con el sitio y sector de la antena) y el
- * dispositivo van en «Más datos», cerrado de entrada.
+ * dispositivo van en «Más datos», cerrado de entrada. Con punto, la barrita
+ * «Radio de búsqueda» ajusta el radio de su zona (`RadiusSlider`).
  *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
@@ -48,6 +49,7 @@ import { FIELD_LABELS, TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { PANEL_TITLE } from '../Explore/ui';
+import { RadiusSlider } from './RadiusSlider';
 
 function Field({ label, value }: { label: string; value: string | null }) {
   const missingPoint = value === null && label === FIELD_LABELS.coordinates;
@@ -206,6 +208,7 @@ export function LookupCard({ result }: { result: LookupResult }) {
         <p className="mt-1 text-xs text-slate-400 md:text-[11px]">
           {hasCoordinates(result) ? TEXTS.areaHint : TEXTS.noCoordinatesDetail}
         </p>
+        {point && <RadiusSlider result={result} />}
         {movement && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-sky-200 md:text-[11px]">
             <Icon name="my_location" />

@@ -5,6 +5,7 @@
  */
 export const TEXTS = {
   queryLabel: 'Números',
+  sourceLabel: 'Compañía',
   queryPlaceholder: 'Introduce el número',
   invalidPhone: 'Escribe los 10 dígitos del número (sin lada de país o con +52).',
   submit: 'Buscar',
@@ -50,6 +51,10 @@ export const TEXTS = {
   groupDevice: 'Dispositivo',
   areaHint: 'El dispositivo está dentro del círculo, no en el punto exacto.',
   referenceRadius: 'referencia',
+  chosenRadius: 'ajustado',
+  radiusSlider: 'Radio de búsqueda',
+  radiusSliderHint: 'Ajusta el área donde puede estar el teléfono.',
+  radiusReset: 'Restablecer',
   copySummary: 'Copiar ficha',
   copied: 'Copiada.',
   copyFailed: 'No se pudo copiar: selecciona el texto y usa Ctrl+C.',

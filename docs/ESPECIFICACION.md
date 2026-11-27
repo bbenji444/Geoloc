@@ -323,7 +323,7 @@ Confirmado con Benji el 26/11/2026 (`backend/app/adapters/sources/http_source.py
 - **Autenticación.** El `token` va en la URL. Por eso httpx2 queda en WARNING y los errores no encadenan la excepción original: esa URL nunca llega a un log.
 - **Tiempo de respuesta.** Hasta unos 4 minutos en los casos más lentos. La API espera hasta 300 s por compañía (`SOURCE_TIMEOUT_SECONDS`). Un tiempo agotado no se repite (la de Altán hace una llamada); solo se reintenta si no se pudo conectar.
 - **Consultas en segundo plano (turnos).** Para no tener una conexión abierta 4 minutos (el navegador solo abre unas 6 por servidor y el gateway de Oráculo corta a los 300 s), cada consulta es un turno: `POST /lookups` responde al momento con su turno, la pantalla pregunta cada 2 s cómo van todos sus turnos con **una sola** petición y puede cancelar cualquiera (sección 8). Los turnos viven en la memoria del proceso de la API (`LookupJobs`), media hora después de terminar; si la API se reinicia, los que estaban en curso se pierden y la pantalla lo avisa. **VERIFICAR antes de producción:** la API corre con un solo proceso de uvicorn; con varios, cada uno tendría sus propios turnos.
-- **Automático** (Benji, 27/11/2026: muchas veces no se sabe la compañía). Sin compañía elegida, se pregunta a Telcel y a Altán a la vez; la primera que trae ubicación gana y la otra se cancela. Si ninguna la trae, es `not_found` sin compañía; si las dos fallan, el error de la primera. **VERIFICAR con Benji:** la consulta de Altán (`volte_replay`) hace una llamada; en automático, todo número se manda también a Altán.
+- **Automático** (Benji, 27/11/2026: muchas veces no se sabe la compañía). **La pantalla ya no lo usa** (Benji, 27/11/2026, segunda ronda: «de 3 peticiones realmente se están haciendo 6»): la persona elige Telcel o Altán (sección 9.2). La API lo conserva por si se vuelve a necesitar. Sin compañía elegida, se pregunta a Telcel y a Altán a la vez; la primera que trae ubicación gana y la otra se cancela. Si ninguna la trae, es `not_found` sin compañía; si las dos fallan, el error de la primera. **VERIFICAR con Benji:** la consulta de Altán (`volte_replay`) hace una llamada; en automático, todo número se manda también a Altán.
 - **Cancelar.** Cancela la tarea de la consulta; cada pregunta en curso queda en la bitácora como `cancelled`.
 - **Varias a la vez.** Hasta 10 consultas simultáneas por compañía (`SOURCE_MAX_CONCURRENCY`) y 50 turnos en curso por persona. La pantalla no se bloquea: cada consulta tiene su cronómetro (sección 9.2).
 
@@ -393,21 +393,21 @@ Lo que sigue sin confirmarse:
 
 ### 9.2 Panel: buscador
 
-- **Sin selector de compañía** (Benji, 27/11/2026): siempre se pregunta a Telcel y a Altán a la vez. La compañía que respondió se ve en el resultado.
+- **Compañía: `[Telcel | Altán]`** (Benji, 27/11/2026, segunda ronda: preguntar a las dos «sobresatura el sistema», porque cada número eran dos consultas). El selector del monitor (`HudSegmented`), sin opción «las dos». Vale para toda la lista pegada. Empieza en la última que se usó (se recuerda en el navegador; es una preferencia, no un dato); la primera vez, Telcel. «Reintentar» y «Consultar de nuevo» van a la compañía de la consulta original.
 - **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números» (en el celular, «Buscar» con el 3 en un círculo). Enter busca; Shift+Enter agrega un renglón.
 - **«Pegar»:** con el campo vacío, un botón dentro del campo trae lo copiado (un número de un mensaje, por ejemplo). Solo si el navegador lo permite (https o localhost).
 - **Atajo:** en la computadora, la tecla `/` lleva al campo desde cualquier parte de la pantalla (no si se está escribiendo en otro campo). Debajo del campo vacío se ve «[/] para escribir un número».
 - **Varias a la vez** (Benji, 26 y 27/11/2026: una consulta tarda hasta unos 4 minutos):
   - al buscar, los números pasan a «Consultas en curso» con un cronómetro, y el campo se vacía para agregar más mientras tanto;
-  - cada una lleva un anillo que se llena en 4 minutos (en ámbar si pasa de ahí) y lo que está pasando: «Preguntando a Telcel y Altán…»; desde el minuto, «Sigue buscando: puede tardar hasta 4 minutos.»; pasados los 4, «Está tardando más de lo normal…»;
+  - entra a la lista deslizándose; lleva un anillo que se llena en 4 minutos (en ámbar si pasa de ahí) y lo que está pasando: «Preguntando a Telcel…» (o a Altán; con varias en curso a las dos compañías, «Preguntando a Telcel y Altán…»); desde el minuto, «Sigue buscando: puede tardar hasta 4 minutos.»; pasados los 4, «Está tardando más de lo normal…»;
   - el título de la pestaña las cuenta: «(2) Localizador»;
   - los que ya se están consultando se saltan;
   - cada una tiene su botón para cancelarla y, con dos o más, «Cancelar todas»;
   - al responder con datos sale de la lista y pasa al historial (sección 9.4) y a la tarjeta («Respondió en 3:42»).
 - **Al llegar cada respuesta:** el teléfono vibra un instante si se encontró la ubicación (no con «Reducir movimiento»). Si la pestaña está en segundo plano y la persona dio permiso (se pide al buscar por primera vez), sale un aviso del navegador: «Ubicación encontrada» o «Consulta terminada», con el número tapado (`55 •••• 5678`), porque el aviso puede verse en la pantalla bloqueada.
-- **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó y «Reintentar», hasta que la persona lo quita (con dos o más, «Quitar avisos»):
+- **Sin datos o con error:** se queda en la lista como aviso, que entra con una sacudida breve, con el tiempo que tardó y «Reintentar», hasta que la persona lo quita (con dos o más, «Quitar avisos»):
   - «Fuera de alcance. La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.»;
-  - en automático: «Fuera de alcance. Ni Telcel ni Altán proporcionaron la ubicación de este número. Puede ser de otra compañía (AT&T, Movistar…), o el equipo puede estar apagado o sin señal.»;
+  - (con una consulta automática de la API: «Fuera de alcance. Ni Telcel ni Altán proporcionaron la ubicación…»; la pantalla ya no las pide);
   - «Error en la consulta.» con el mensaje de la API;
   - si el servidor ya no conoce el turno (se reinició): «Se perdió el seguimiento de esta consulta…».
 - Si el servidor no acepta la consulta (por ejemplo, el tope por minuto), el mensaje sale debajo del formulario.
@@ -419,7 +419,7 @@ Lo que sigue sin confirmarse:
 |---|---|
 | Título | `query` como número (`55 5000 0001`) y, debajo, la compañía que respondió, cuánto tardó y a qué hora se consultó (hora de la Ciudad de México) |
 | Para salir a buscar | Con coordenadas: «Cómo llegar» (la ruta en Google Maps hasta la antena), «Compartir» (el menú del teléfono, con la ficha en texto; solo si el navegador lo tiene) y «¿A qué distancia estoy?», que pide la ubicación del teléfono y dice «a 3.2 km, al noreste». La ubicación propia no sale del teléfono. Las tres solo existen en https o en localhost |
-| **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía). «Copiar coordenadas» copia solo `lat, lng`. Si el mismo número ya se había consultado con punto en la sesión: «Se movió 345 m desde la N.º 1» o «Mismo punto que la N.º 1» (menos de 15 m) |
+| **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía). **«Radio de búsqueda»** (Benji, 27/11/2026: «ajustar el radio… 1 kilómetro, 2 kilómetros, 3… con una barrita»): una barrita de 0.5 a 5 km en pasos de 0.5 km, que empieza en el radio de la compañía o en el de referencia. Al moverla, la zona del globo se estira suave y la cámara se aleja o acerca para que siga cabiendo; el radio dice `≈ 3 km (ajustado)`, también en «Copiar ficha» y en «Copiar resultados». «Restablecer» vuelve al de la compañía. Es por resultado (una zona puede ser urbana y otra rural) y vive solo en la memoria de la pestaña. «Copiar coordenadas» copia solo `lat, lng`. Si el mismo número ya se había consultado con punto en la sesión: «Se movió 345 m desde la N.º 1» o «Mismo punto que la N.º 1» (menos de 15 m) |
 | **Más datos** (cerrado de entrada, para que la ficha no se sature) | **Red:** compañía, `mcc-mnc` (`334-20`), `lac`, `cellId` y «Sitio · sector» (`101610 · 4`): en LTE el Cell ID es sitio × 256 + sector (3GPP TS 36.413), dato del plan de precisión (`docs/plan-precision.md`); no sale con un Cell ID de 2G/3G. **Dispositivo:** `deviceModel` e `imei` |
 | Acciones | «Abrir en Google Maps» → `externalUrl`, en otra pestaña; «Copiar ficha» copia todos los datos en texto (`copyText` del monitor) para un informe, también los de «Más datos» |
 
@@ -428,14 +428,14 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 ### 9.4 Historial de la sesión y filtros
 
 - **Dónde:** en la computadora, en el panel izquierdo (Benji, 27/11/2026): se abre y cierra con «Historial» de la barra de secciones (o con «Historial (N)» del panel, si está cerrado) y sale junto al panel de la consulta. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Esc o «×» lo cierran. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo como tarjetas (sección 9.6).
-- **Agrupado por número**, el de la consulta más nueva arriba. Cada número lleva:
+- **Agrupado por número**, el de la consulta más nueva arriba. Al abrirlo, los números entran uno tras otro. Cada número lleva:
   - la compañía que respondió (con su color) y cuántas veces se consultó;
-  - «Consultar de nuevo» (↻): lo pide otra vez a las dos compañías, como el buscador, y pasa a «Consultas en curso»;
+  - «Consultar de nuevo» (↻): lo pide otra vez a la compañía que respondió la última vez y pasa a «Consultas en curso»;
   - si se consultó dos o más veces con punto, cuánto se movió entre las dos últimas («Se movió 345 m desde la N.º 1» o «Mismo punto…»), dato útil para el plan de precisión;
   - debajo, cada consulta: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), hora (Ciudad de México), hace cuánto («hace 5 min»), «En el globo» o «Sin coordenadas», y tiempo.
 - Al tocar una consulta, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
 - «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
-- Al terminar una tanda (ya no queda nada en curso), la tarjeta muestra el último resultado con punto.
+- Conforme llega cada resultado, la tarjeta lo muestra y el globo vuela a él (sección 9.5). Al terminar una tanda con dos o más puntos, la tarjeta muestra el último que llegó con punto.
 - **Siguiente etapa** (Benji, 27/11/2026): historial de búsquedas por persona, guardado en el servidor.
 - **Filtros** (sobre el historial, no sobre el servicio). Hecho: con cuatro números o más, «Filtrar por número» (solo cuentan los dígitos: «55 12» encuentra 5512…). **VERIFICAR con Benji** si quiere más; la propuesta es:
   - por fuente;
@@ -452,10 +452,11 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
   - el color dice la compañía: cian de Oráculo para Telcel, violeta para Altán;
   - varios números en la misma antena son un solo punto con todos sus números («1·4»);
   - el resultado de la tarjeta, o el que está bajo el ratón en el historial, se ve más fuerte y va encima;
-  - cada resultado que llega enciende un destello: dos ondas que se abren desde la antena (no con «Menos movimiento»);
+  - **cada resultado llega plano y se levanta al aterrizar la cámara en él** (Benji, 27/11/2026: animaciones «más puntuales para cada cosa», `map/targetMotion.ts`): el muro sube del piso con un pequeño rebote, la columna sale disparada un instante después, dos ondas se abren desde la antena y, ya completa, empieza el haz del radar. Solo se levanta si se ve (a zoom 8 o más y dentro de la pantalla); si no, espera a que la cámara pase por ahí. Los que ya estaban se dibujan completos. Con «Menos movimiento», todo aparece de una vez;
   - **en 3D** (Benji, 27/11/2026: el círculo plano «se me hace muy básico»), con capas `fill-extrusion` de MapLibre, sin dependencias: un muro de luz bajo en el borde de la zona (9 % del radio de alto), una columna de luz que sale de la antena (70 % del radio) con un resplandor alrededor, y anillos de distancia a un tercio y dos tercios del radio. Las medidas son proporción del radio. La zona elegida es más alta que las demás y sobre ella gira el haz de un radar, a la velocidad del de la cúpula (no con «Menos movimiento»). Al volar a una antena la cámara se inclina 55° (el monitor usa 45° para una nota) para que se lea el relieve.
 - **Mientras se busca:** la cúpula de radar del monitor (`map/radar/dome.ts`, sin cambios) cubre México y la cámara se para frente a ella, algo inclinada; una columna de luz por cada resultado de la tanda. Al terminar se quita.
-- **Al terminar una tanda:** con un solo punto, el globo vuela a él y el zoom deja ver toda la zona junto al panel; con varios, la cámara los encuadra todos.
+- **Conforme llega cada resultado** (Benji, 27/11/2026: «conforme se vaya terminando un número, se vaya haciendo el acercamiento»), aunque otros sigan en curso, el globo vuela a él con el zoom que deja ver toda la zona junto al panel (`hooks/arrivals.ts`). Los vuelos van en fila, uno cada 4.5 s (el vuelo y un par de segundos para ver dónde cayó), para no brincar entre dos que llegan casi juntos; si llegan varios en la misma respuesta, los encuadra juntos. Si la persona elige un resultado, manda ella: lo que llegue después en esa tanda ya no mueve la cámara. Con «Menos movimiento» no hay espera.
+- **Al terminar una tanda:** con dos o más puntos, al final de la fila la cámara los encuadra todos.
 - **Sin coordenadas:** no hay vuelo ni marcador.
 - **Con la hoja del celular** (sección 9.6), los vuelos y encuadres se centran en lo que queda libre arriba de ella; si la hoja cambia de altura mientras el globo vuela, se recentra al terminar.
 - **Rotación:** `map/spin.ts`. Gira en reposo y se detiene al consultar o al tocar el globo, igual que en el monitor.
@@ -473,7 +474,13 @@ Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Has
   - **alta:** casi toda la pantalla, para leer la ficha.
 - **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo volar a México con su cúpula); al llegar un resultado o un aviso sube a la mitad; al tocar una tarjeta o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
 - **Medidas:** espacios de 4, 8, 12, 16 y 24 px; letra de 12, 14 y 16 px; el campo mide 48 px con letra de 16 px (con menos, el iPhone acerca la página al tocarlo) y abre el teclado de números; todo lo que se toca mide al menos 44 px.
-- **Animaciones:** la hoja sube al entrar, la ficha aparece deslizándose, el número de orden «brota» y lo nuevo se ilumina un momento. Con «Reducir movimiento» del sistema, nada se anima.
+- **Animaciones** (en el celular y en la computadora; `styles/localizador.css`), una por momento:
+  - al abrir, mientras el globo llega desde el espacio, baja el encabezado y entra el panel por la izquierda (la hoja sube en el celular);
+  - con un número completo, el campo brilla en verde con una ✓; al intentar buscar sin uno que sirva, el campo se sacude;
+  - el número que se manda entra a «Consultas en curso»; un aviso entra con una sacudida breve;
+  - la ficha aparece deslizándose, el número de orden «brota» y lo nuevo se ilumina un momento;
+  - el historial entra renglón por renglón; la barrita del radio estira la zona y la cámara la acompaña.
+  Con «Reducir movimiento» del sistema, nada se anima.
 - Revisado a 360, 390 y 412 px de ancho, en horizontal (844 × 390, que ya usa el diseño de computadora) y en computadora (1366 px).
 
 ---

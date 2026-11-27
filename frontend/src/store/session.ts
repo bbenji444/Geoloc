@@ -76,6 +76,11 @@ export interface SessionState {
   /** Elige un resultado para la tarjeta. */
   select: (lookupId: number) => void;
   hover: (lookupId: number | null) => void;
+  /**
+   * Cambia el radio de la zona de un resultado (la barrita de la tarjeta), en
+   * metros; `null` vuelve al de la compañía o al de referencia.
+   */
+  setRadius: (lookupId: number, radiusM: number | null) => void;
   /** Olvida todo (al cambiar de persona). */
   clear: () => void;
 }
@@ -131,6 +136,17 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   },
   hover: (lookupId) => {
     set({ hoveredId: lookupId });
+  },
+  setRadius: (lookupId, radiusM) => {
+    set((state) => ({
+      history: state.history.map((item) => {
+        if (item.lookupId !== lookupId) return item;
+        // Sin `chosenRadiusM`, `coverageOf` vuelve al radio de la compañía.
+        return radiusM === null
+          ? { ...item, chosenRadiusM: undefined }
+          : { ...item, chosenRadiusM: radiusM };
+      }),
+    }));
   },
   clear: () => {
     nextSeq = 1;

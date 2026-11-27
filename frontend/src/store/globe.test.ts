@@ -63,15 +63,21 @@ describe('estado del globo', () => {
     expect(useGlobeStore.getState().frameRequest).not.toBe(first);
   });
 
-  it('solo recuerda las preferencias, no la ubicación', () => {
+  it('solo recuerda las preferencias (también la última compañía), no la ubicación', () => {
     useGlobeStore.getState().setEarth('day');
     useGlobeStore.getState().setPanelOpen(false);
     useGlobeStore.getState().setHistoryOpen(true);
+    useGlobeStore.getState().setLastSource('fuente_b');
     useGlobeStore.getState().setTarget(NODO);
 
     const saved = JSON.parse(window.localStorage.getItem('localizador:globo') ?? '{}') as {
       state?: Record<string, unknown>;
     };
-    expect(saved.state).toEqual({ earth: 'day', panelOpen: false, historyOpen: true });
+    expect(saved.state).toEqual({
+      earth: 'day',
+      panelOpen: false,
+      historyOpen: true,
+      lastSource: 'fuente_b',
+    });
   });
 });

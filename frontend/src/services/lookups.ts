@@ -75,6 +75,11 @@ export interface LookupResult {
   seq?: number;
   /** Cuándo llegó (ISO 8601), para la ficha y el informe. Lo pone la pantalla. */
   receivedAt?: string;
+  /**
+   * El radio que eligió la persona con la barrita de la tarjeta, en metros
+   * (Benji, 27/11/2026). Manda sobre el de la compañía. Lo pone la pantalla.
+   */
+  chosenRadiusM?: number;
 }
 
 export interface LookupInput {
@@ -170,11 +175,26 @@ export function hasCoordinates(
   return result.lat !== null && result.lng !== null;
 }
 
-/** El radio de la zona: el de la compañía o, si no lo manda, el de referencia. */
-export function coverageOf(result: LookupResult): { radiusM: number; isReference: boolean } {
+/** Cómo se dibuja la zona: su radio y de dónde salió. */
+export interface Coverage {
+  radiusM: number;
+  /** La compañía no mandó radio: es el de referencia (1 km). */
+  isReference: boolean;
+  /** Lo eligió la persona con la barrita. */
+  isChosen: boolean;
+}
+
+/**
+ * El radio de la zona: el que eligió la persona; si no, el de la compañía;
+ * si no lo manda, el de referencia.
+ */
+export function coverageOf(result: LookupResult): Coverage {
+  if (result.chosenRadiusM !== undefined) {
+    return { radiusM: result.chosenRadiusM, isReference: false, isChosen: true };
+  }
   return result.radiusM === null
-    ? { radiusM: REFERENCE_RADIUS_M, isReference: true }
-    : { radiusM: result.radiusM, isReference: false };
+    ? { radiusM: REFERENCE_RADIUS_M, isReference: true, isChosen: false }
+    : { radiusM: result.radiusM, isReference: false, isChosen: false };
 }
 
 /**

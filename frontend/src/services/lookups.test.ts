@@ -65,11 +65,28 @@ describe('parseLookup', () => {
 
 describe('coverageOf', () => {
   it('usa el radio de la compañía si lo manda', () => {
-    expect(coverageOf({ ...FOUND, radiusM: 850 })).toEqual({ radiusM: 850, isReference: false });
+    expect(coverageOf({ ...FOUND, radiusM: 850 })).toEqual({
+      radiusM: 850,
+      isReference: false,
+      isChosen: false,
+    });
   });
 
   it('si no lo manda, usa el de referencia y lo marca', () => {
-    expect(coverageOf(FOUND)).toEqual({ radiusM: REFERENCE_RADIUS_M, isReference: true });
+    expect(coverageOf(FOUND)).toEqual({
+      radiusM: REFERENCE_RADIUS_M,
+      isReference: true,
+      isChosen: false,
+    });
+  });
+
+  it('el que elige la persona con la barrita manda, aun sin radio de la compañía', () => {
+    expect(coverageOf({ ...FOUND, radiusM: 850, chosenRadiusM: 3000 })).toEqual({
+      radiusM: 3000,
+      isReference: false,
+      isChosen: true,
+    });
+    expect(coverageOf({ ...FOUND, chosenRadiusM: 2500 }).radiusM).toBe(2500);
   });
 });
 

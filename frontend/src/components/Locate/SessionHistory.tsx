@@ -16,7 +16,7 @@
  */
 import { useState } from 'react';
 
-import { focusResult } from '../../hooks/useLookups';
+import { userPicked } from '../../hooks/arrivals';
 import { useGlobeStore } from '../../store/globe';
 import { hasCoordinates, type LookupResult, sourceName } from '../../services/lookups';
 import { useSessionStore } from '../../store/session';
@@ -38,13 +38,11 @@ interface SessionHistoryProps {
 export function SessionHistory({ onFocus }: SessionHistoryProps) {
   const history = useSessionStore((s) => s.history);
   const selectedId = useSessionStore((s) => s.selectedId);
-  const select = useSessionStore((s) => s.select);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const points = history.filter(hasCoordinates);
 
   const pick = (item: LookupResult) => {
-    select(item.lookupId);
-    focusResult(item);
+    userPicked(item);
     onFocus?.();
   };
 

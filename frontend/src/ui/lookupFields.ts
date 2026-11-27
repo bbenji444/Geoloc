@@ -34,11 +34,15 @@ export function formatRadius(radiusM: number): string {
   return `≈ ${String(km)} km`;
 }
 
-/** El radio del resultado, con «(referencia)» si la compañía no lo envió. */
+/**
+ * El radio del resultado, con «(referencia)» si la compañía no lo envió o
+ * «(ajustado)» si lo eligió la persona con la barrita.
+ */
 export function radiusText(result: LookupResult): string | null {
   if (!hasCoordinates(result)) return null;
-  const { radiusM, isReference } = coverageOf(result);
+  const { radiusM, isReference, isChosen } = coverageOf(result);
   const text = formatRadius(radiusM);
+  if (isChosen) return `${text} (${TEXTS.chosenRadius})`;
   return isReference ? `${text} (${TEXTS.referenceRadius})` : text;
 }
 

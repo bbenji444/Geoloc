@@ -179,6 +179,21 @@ describe('en 3D: muro, columna, anillos y haz', () => {
     expect(structureFeatures([]).features).toEqual([]);
   });
 
+  it('llega plana y se levanta: primero el muro, luego la columna', () => {
+    expect(structureFeatures([{ ...TARGET, rise: 0 }]).features).toEqual([]);
+    const height = (rise: number, part: string) =>
+      structureFeatures([{ ...TARGET, rise }]).features.find((f) => f.properties.part === part)
+        ?.properties.height ?? NaN;
+    const full = (part: string) => height(1, part);
+    expect(height(0.2, 'wall')).toBeGreaterThan(0);
+    expect(height(0.2, 'wall')).toBeLessThan(full('wall'));
+    expect(height(0.2, 'beacon')).toBe(0);
+    expect(height(1, 'beacon')).toBeCloseTo(1000 * 0.7 * 0.55);
+    // Si otro número de la misma antena ya se levantó, la estructura está arriba.
+    const risen = { ...TARGET, id: 9, seq: 4, rise: 1 };
+    expect(structureFeatures([{ ...TARGET, rise: 0 }, risen]).features).toHaveLength(5);
+  });
+
   it('el haz son rebanadas que salen del centro al borde y se apagan hacia atrás', () => {
     const slices = sweepFeatures(TARGET, Math.PI / 2).features;
 

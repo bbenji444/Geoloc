@@ -177,7 +177,7 @@ function Localizador({ me }: { me: Me }) {
       </div>
       {/* El encabezado de Oráculo, igual que en el monitor: la marca a la
           izquierda, la sesión a la derecha y el menú de secciones (HudDock). */}
-      <header className="encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5">
+      <header className="encabezado entrada-encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5">
         {/* Un solo renglón también en el celular (localizador.css): la marca,
             las secciones solo con su ícono y la sesión. */}
         <div className="flex w-full min-w-0 items-center gap-2 sm:gap-5">

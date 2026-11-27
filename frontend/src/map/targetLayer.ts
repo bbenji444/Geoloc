@@ -20,7 +20,9 @@
  *   antena (`pulseFeatures`);
  * - en **3D** (`structureFeatures`): un muro de luz en el borde de la zona,
  *   una columna que sale de la antena y anillos de distancia; sobre la zona
- *   elegida gira el haz de un radar (`sweepFeatures`).
+ *   elegida gira el haz de un radar (`sweepFeatures`). Un resultado nuevo
+ *   llega plano y se levanta cuando la cámara aterriza en él (`rise`, ver
+ *   `map/targetMotion.ts`).
  *
  * No hace: no mueve la cámara (eso lo hace el globo).
  */
@@ -37,6 +39,7 @@ import type {
 } from 'maplibre-gl';
 
 import type { LookupSource } from '../services/lookups';
+import { riseHeights } from './targetMotion';
 
 export const TARGET_SOURCE = 'target';
 export const PULSE_SOURCE = 'target-pulse';
@@ -79,6 +82,11 @@ export interface GlobeMarker {
   source: LookupSource | null;
   radiusM: number;
   radiusIsReference: boolean;
+  /**
+   * Cuánto se ha levantado su estructura 3D, de 0 (plana, esperando a que
+   * llegue la cámara) a 1 (completa, el valor si no se dice).
+   */
+  rise?: number;
 }
 
 interface MarkerProperties {
@@ -365,6 +373,10 @@ export function structureFeatures(
   for (const group of groupByAntenna(markers)) {
     const [first] = group;
     if (!first) continue;
+    // Si otro número de la misma antena ya se levantó, la estructura está arriba.
+    const rise = Math.max(...group.map((marker) => marker.rise ?? 1));
+    if (rise <= 0) continue;
+    const heights = riseHeights(rise);
     const radius = group.reduce((a, b) => (b.radiusM > a.radiusM ? b : a)).radiusM;
     const active = group.some((marker) => activeIds.includes(marker.id));
     const base: MarkerProperties = { source: first.source ?? 'none', active };
@@ -375,9 +387,13 @@ export function structureFeatures(
     features.push({
       type: 'Feature',
       geometry: { type: 'Polygon', coordinates: [coverageRing(lng, lat, radius), inner] },
-      properties: { ...base, part: 'wall', height: radius * WALL_HEIGHT_SHARE * scale },
+      properties: {
+        ...base,
+        part: 'wall',
+        height: radius * WALL_HEIGHT_SHARE * scale * heights.wall,
+      },
     });
-    const beaconHeight = radius * BEACON_HEIGHT_SHARE * scale;
+    const beaconHeight = radius * BEACON_HEIGHT_SHARE * scale * heights.beacon;
     const beaconRadius = radius * BEACON_RADIUS_SHARE;
     features.push({
       type: 'Feature',

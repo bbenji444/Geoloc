@@ -1,0 +1,224 @@
+/* Estilos propios de «Localizar».
+
+   Los de hud.css, mando.css e index.css son copias del monitor y no se tocan
+   (ADR-0001); esta hoja se carga después y agrega lo del módulo:
+   - el encabezado del celular en un solo renglón;
+   - la hoja de abajo del celular (PhoneSheet adaptado);
+   - las animaciones de la búsqueda (anillo de espera, ficha, destellos).
+
+   Escala de espacios: 4, 8, 12, 16 y 24 px. Letra: 12, 14 y 16 px. Todo lo
+   que se toca mide al menos 44 px de alto en el celular (lo cómodo para el
+   dedo). Con «Reducir movimiento» del sistema, nada se anima. */
+
+/* ── Encabezado del celular: un solo renglón ────────────────────────────────
+   En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,
+   las secciones solo con ícono y la sesión solo con su ícono (Benji,
+   27/11/2026: «pensado como si fuera para teléfono»). */
+@media (max-width: 639px) {
+  :root {
+    --header-h: calc(56px + env(safe-area-inset-top));
+  }
+  .encabezado {
+    padding-top: env(safe-area-inset-top);
+  }
+  .encabezado .hud-chip {
+    padding: 4px 8px;
+    font-size: 9px;
+  }
+  /* Los nombres de las secciones se quedan para el lector de pantalla. */
+  .encabezado .hud-dock-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .encabezado .hud-dock-link {
+    padding: 4px;
+  }
+  .encabezado .hud-dock-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+  }
+  .encabezado .user-capsule__name {
+    display: none;
+  }
+  .encabezado .user-capsule__who {
+    padding: 0 6px;
+  }
+}
+
+/* ── Hoja de abajo del celular (PhoneSheet) ─────────────────────────────────── */
+.hoja-localizar {
+  border: 1px solid var(--hud-cyan-line);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  /* Un poco transparente: se adivina el globo detrás (como en el monitor). */
+  background: linear-gradient(180deg, rgb(7 23 35 / 0.9), rgb(4 11 18 / 0.94));
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 -12px 40px rgb(0 0 0 / 0.5),
+    0 0 24px rgb(0 210 255 / 0.08);
+  transition:
+    height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    bottom 0.2s ease-out;
+  animation: hoja-sube 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes hoja-sube {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* Mientras el dedo arrastra, la hoja lo sigue sin retraso. */
+.hoja-localizar[data-dragging] {
+  transition: none;
+}
+/* El asa: toda la franja de arriba se puede arrastrar o tocar. */
+.hoja-localizar__asa {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: grid;
+  height: 24px;
+  place-items: center;
+  touch-action: none;
+}
+.hoja-localizar__asa span {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(0 210 255 / 0.4);
+  transition:
+    background-color 0.2s,
+    width 0.2s;
+}
+.hoja-localizar__asa:focus-visible span,
+.hoja-localizar[data-dragging] .hoja-localizar__asa span {
+  width: 56px;
+  background: var(--hud-cyan);
+}
+/* Mide la barra de abajo del teléfono (no se ve). */
+.hoja-localizar__seguro {
+  position: absolute;
+  visibility: hidden;
+  height: env(safe-area-inset-bottom);
+  pointer-events: none;
+}
+
+/* ── Buscador ──────────────────────────────────────────────────────────────── */
+/* Campo de 48 px y letra de 16 px en el celular: con menos, el iPhone acerca
+   la página al tocarlo. */
+.buscador-campo {
+  min-height: 48px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+@media (min-width: 768px) {
+  .buscador-campo {
+    min-height: 40px;
+    font-size: 14px;
+  }
+}
+.buscador-boton {
+  min-width: 48px;
+  min-height: 48px;
+  justify-content: center;
+}
+@media (min-width: 768px) {
+  .buscador-boton {
+    min-height: 40px;
+  }
+}
+
+/* ── Anillo de espera ──────────────────────────────────────────────────────── */
+.anillo-espera__pista {
+  stroke: rgb(0 210 255 / 0.15);
+}
+.anillo-espera__avance {
+  stroke: var(--hud-cyan);
+  transition: stroke-dashoffset 1s linear;
+  filter: drop-shadow(0 0 3px rgb(0 210 255 / 0.7));
+}
+/* Pasados los 4 minutos, en ámbar: está tardando más de lo normal. */
+.anillo-espera[data-late] .anillo-espera__avance {
+  stroke: #fbbf24;
+  filter: drop-shadow(0 0 3px rgb(251 191 36 / 0.6));
+}
+/* Mientras espera, un brillo que gira por el anillo. */
+.anillo-espera__giro {
+  transform-origin: center;
+  animation: anillo-gira 1.6s linear infinite;
+}
+@keyframes anillo-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Una franja de luz que recorre la consulta en curso. */
+.consulta-en-curso {
+  position: relative;
+  overflow: hidden;
+}
+.consulta-en-curso::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(0 210 255 / 0.08), transparent);
+  content: '';
+  animation: barrido 2.4s ease-in-out infinite;
+  pointer-events: none;
+  translate: -100% 0;
+}
+@keyframes barrido {
+  to {
+    translate: 100% 0;
+  }
+}
+
+/* ── Llegada de un resultado ───────────────────────────────────────────────── */
+.entrada-ficha {
+  animation: entrada-ficha 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes entrada-ficha {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+/* El número de orden «brota» y deja una onda. */
+.numero-brota {
+  animation: numero-brota 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes numero-brota {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+/* El renglón o tarjeta nueva se ilumina un momento. */
+.recien-llegado {
+  animation: recien-llegado 1.6s ease-out both;
+}
+@keyframes recien-llegado {
+  from {
+    background-color: rgb(0 210 255 / 0.22);
+    box-shadow: inset 2px 0 0 var(--hud-cyan);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hoja-localizar,
+  .entrada-ficha,
+  .numero-brota,
+  .recien-llegado,
+  .anillo-espera__giro,
+  .consulta-en-curso::after {
+    animation: none;
+  }
+  .hoja-localizar,
+  .anillo-espera__avance {
+    transition: none;
+  }
+}

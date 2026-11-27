@@ -118,7 +118,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
 | `frontend/.prettierrc.json` | `733f4d43cd40` | `733f4d43cd40` | idéntico | |
 | `frontend/eslint.config.js` | `a80213dc4a8d` | `a80213dc4a8d` | idéntico | |
-| `frontend/index.html` | `4db2eef94065` | `4db2eef94065` | idéntico | F0, commit 2: título del módulo |
+| `frontend/index.html` | `4db2eef94065` | `4db2eef94065` | idéntico | F0, commit 2: título del módulo. F4: `viewport-fit=cover` (la página llega a la muesca y la barra de abajo del teléfono; se respetan con `safe-area`) e `interactive-widget=resizes-content` (en Android el teclado encoge la página) |
 | `frontend/package-lock.json` | `fc9e07091340` | `fc9e07091340` | idéntico | F0, commit 2: nombre del módulo (las versiones no cambian) |
 | `frontend/package.json` | `a9067c5af842` | `a9067c5af842` | idéntico | F0, commit 2: nombre y descripción del módulo |
 | `frontend/public/globo.svg` | `e72e507ac918` | `e72e507ac918` | idéntico | |
@@ -165,7 +165,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | |
 | `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |
-| `frontend/src/components/Explore/PhoneSheet.tsx` | `59e4af9e167a` | `59e4af9e167a` | idéntico | |
+| `frontend/src/components/Explore/PhoneSheet.tsx` | `59e4af9e167a` | `59e4af9e167a` | idéntico | F4: de hoja que se abre y se cierra a hoja fija con tres alturas (baja, media y alta), como en las aplicaciones de mapas; sube con el teclado, avisa cuánto tapa para centrar el globo y se arrastra también desde el contenido. Estilos propios en `styles/localizador.css` (`.hoja-localizar`) |
 | `frontend/src/components/Explore/ui.ts` | `edf71feb5cce` | `edf71feb5cce` | idéntico | |
 | `frontend/src/components/Explore/useIdleSpin.test.ts` | `6250f2a60500` | `6250f2a60500` | idéntico |  F1: store del globo y prueba de la consulta nueva |
 | `frontend/src/components/Explore/useIdleSpin.ts` | `7aff9dc61c30` | `7aff9dc61c30` | idéntico |  F1: usa el store del globo; «consulta nueva» = sin ubicación elegida |
@@ -190,7 +190,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/ui/HudSwitch.tsx` | `d31399de09e5` | `d31399de09e5` | idéntico | |
 | `frontend/src/components/ui/HudTabs.tsx` | `7762b8306bcc` | `7762b8306bcc` | idéntico | |
 | `frontend/src/components/ui/Icon.test.tsx` | `2156368d4c9f` | `2156368d4c9f` | idéntico | |
-| `frontend/src/components/ui/Icon.tsx` | `fd888f7f30ba` | `fd888f7f30ba` | idéntico | |
+| `frontend/src/components/ui/Icon.tsx` | `fd888f7f30ba` | `fd888f7f30ba` | idéntico | F4: seis íconos más para el celular (`content_paste`, `directions`, `my_location`, `refresh`, `share`, `zoom_out_map`), revisados en la letra autoalojada |
 | `frontend/src/components/ui/README.md` | `75e2b3883315` | `75e2b3883315` | idéntico | |
 | `frontend/src/components/ui/SectionHeading.tsx` | `aff4db30a967` | `aff4db30a967` | idéntico | |
 | `frontend/src/components/ui/Sparkline.tsx` | `dc659f7b2c5a` | `dc659f7b2c5a` | idéntico | |
@@ -201,7 +201,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió); F1: al cambiar de persona quita la ubicación del globo; F4: también vacía el historial de consultas de la sesión |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
-| `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | |
+| `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | F4: carga `styles/localizador.css` (lo propio del módulo) después de las hojas copiadas |
 | `frontend/src/map/attribution.test.ts` | `1757de78b1b7` | `1757de78b1b7` | idéntico | |
 | `frontend/src/map/attribution.ts` | `27ca8ae9d38c` | `27ca8ae9d38c` | idéntico | |
 | `frontend/src/map/flight.test.ts` | `10c035c632d1` | `10c035c632d1` | idéntico | |

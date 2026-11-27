@@ -2,7 +2,7 @@
 
 Benji, 27/11/2026: el punto que da la API queda cerca de donde está el teléfono, pero nunca en el lugar exacto. Este plan busca la causa y la forma de acercarnos lo más posible con estadística y con pruebas planeadas, no con prueba y error suelta.
 
-Estado: **aprobado para empezar con la prueba E1** (27/11/2026). El resto se decide con sus resultados.
+Estado: E1 hecha y E2 respondida (27/11/2026, sección 8). Falta la posición real de E1 para medir el error; lo siguiente se decide con eso.
 
 ## 1. La causa principal
 
@@ -74,4 +74,5 @@ Los resultados van aquí, resumidos y sin números de teléfono ni coordenadas d
 
 | Prueba | Fecha | Resultado |
 |---|---|---|
-| E1 | 27/11/2026 | En curso |
+| E1 | 27/11/2026 | 5 consultas a Telcel cada 12 min (14:10–15:00), mismo lugar, mismo número del equipo. Las 5 con punto; tardaron de 33 a 92 s (mediana 46 s). **3 celdas distintas de 2 torres:** torre A sector 4 (×2), torre A sector 1 (×2), torre B sector 1 (×1). **La misma celda siempre da exactamente el mismo punto:** el error dentro de una celda es fijo (sistemático), no ruido, así que se puede corregir por celda. Entre los dos sectores de la torre A hay ~345 m; entre torres, ~2.5 km. Falta la posición real (GPS) para medir el error de cada una. |
+| E2 | 27/11/2026 | Respondida con E1: dos sectores del mismo sitio dan coordenadas distintas (~345 m), así que la API da una posición por sector, no una sola por torre. Eso permite el abanico por sector (sección 3, punto 4). |

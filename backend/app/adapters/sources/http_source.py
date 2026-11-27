@@ -24,17 +24,24 @@ Respuestas:
 
 - 200 con un objeto JSON que trae datos → ``SourceRecord`` (``raw_format.py``);
 - 200 con un objeto sin datos, una lista vacía o 404 → ``None`` («Fuera de
-  alcance» en la pantalla). VERIFICAR: cómo responde de verdad el servicio
-  cuando no encuentra el número (Benji aún no lo sabe);
+  alcance» en la pantalla);
+- cualquier error con ``"error_code": "NO_CELL"`` en el cuerpo → ``None``.
+  Así contestó Altán el 27/11/2026 a un número de Telcel, con un **500**
+  (consulta de diagnóstico autorizada por Benji): no es una falla, es «no
+  tengo ese número». VERIFICAR: si Telcel usa el mismo código (el servidor
+  es el mismo; se aplica a las dos);
 - 401/403 → ``SourceNotConfiguredError`` (token equivocado);
-- tiempo agotado, sin conexión, 5xx o algo que no es JSON →
-  ``SourceUnavailableError``.
+- tiempo agotado, sin conexión, otro 5xx o algo que no es JSON →
+  ``SourceUnavailableError``. El log dice el código HTTP y, si lo trae, el
+  ``error_code`` del servicio (solo si es una palabra corta en mayúsculas:
+  así nunca se copia el número ni otro dato).
 
 No hace: no limpia los valores (``domain/lookup.py``) ni guarda nada.
 """
 
 import asyncio
 import logging
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -61,6 +68,11 @@ _CONNECT_TIMEOUT_SECONDS = 10.0
 _NOT_FOUND = 404
 _AUTH_STATUSES = frozenset({401, 403})
 _OK = 200
+# Códigos del servicio que quieren decir «no tengo ese número» aunque lleguen
+# como error (medido el 27/11/2026 con Altán).
+_NOT_FOUND_CODES = frozenset({"NO_CELL"})
+# Un código del servicio se escribe en el log solo si tiene esta forma.
+_SAFE_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,39}")
 
 _TIMEOUT = (
     "La compañía no respondió dentro del tiempo máximo de espera. Intenta de nuevo más tarde."
@@ -194,9 +206,13 @@ class HttpLookupSource:
         if status in _AUTH_STATUSES:
             raise SourceNotConfiguredError(_REJECTED, source=source)
         if status != _OK:
-            logger.warning(
-                "La fuente respondió con error", extra={"source": source.value, "status": status}
-            )
+            code = _error_code(response)
+            if code in _NOT_FOUND_CODES:
+                return None
+            extra: dict[str, object] = {"source": source.value, "status": status}
+            if code is not None:
+                extra["error_code"] = code
+            logger.warning("La fuente respondió con error", extra=extra)
             raise SourceUnavailableError(_SERVER_ERROR, source=source)
         try:
             body = response.json()
@@ -209,3 +225,21 @@ class HttpLookupSource:
         if not isinstance(body, dict):
             raise SourceUnavailableError(_BAD_FORMAT, source=source)
         return to_record(body) if has_data(body) else None
+
+
+def _error_code(response: httpx2.Response) -> str | None:
+    """El ``error_code`` que manda el servicio con un error, si es seguro leerlo.
+
+    Args:
+        response: La respuesta con un código HTTP de error.
+
+    Returns:
+        El código («NO_CELL», por ejemplo) si el cuerpo es un objeto JSON y el
+        código es una palabra corta en mayúsculas; si no, ``None``.
+    """
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    code = body.get("error_code") if isinstance(body, dict) else None
+    return code if isinstance(code, str) and _SAFE_CODE.fullmatch(code) else None

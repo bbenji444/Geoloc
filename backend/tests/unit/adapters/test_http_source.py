@@ -150,6 +150,41 @@ async def test_una_lista_toma_el_primer_resultado() -> None:
     assert record.cell_id == "10000001"
 
 
+# Lo que respondió Altán el 27/11/2026 a un número de Telcel (consulta de
+# diagnóstico autorizada por Benji): un 500 que en realidad dice «no lo tengo».
+NO_CELL_ANSWER = {"status": "error", "error_code": "NO_CELL"}
+
+
+@pytest.mark.parametrize("source", [LookupSource.A, LookupSource.B])
+async def test_sin_celda_es_no_encontrado_aunque_venga_con_500(source: LookupSource) -> None:
+    assert await source_with(answer(NO_CELL_ANSWER, status=500)).fetch(source, "5560000001") is None
+
+
+async def test_otro_codigo_de_error_es_falla_y_el_log_dice_cual(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    handler = answer({"status": "error", "error_code": "MODEM_BUSY"}, status=500)
+
+    with caplog.at_level(logging.WARNING), pytest.raises(SourceUnavailableError):
+        await source_with(handler).fetch(LookupSource.B, "5560000001")
+
+    [warning] = [r for r in caplog.records if r.message == "La fuente respondió con error"]
+    assert getattr(warning, "error_code", None) == "MODEM_BUSY"
+    assert getattr(warning, "status", None) == 500
+
+
+async def test_un_codigo_raro_no_llega_al_log(caplog: pytest.LogCaptureFixture) -> None:
+    # Si el servicio pusiera el número o algo largo en el código, no se copia.
+    handler = answer({"error_code": "sin celda para 5560000001"}, status=500)
+
+    with caplog.at_level(logging.WARNING), pytest.raises(SourceUnavailableError):
+        await source_with(handler).fetch(LookupSource.B, "5560000001")
+
+    [warning] = [r for r in caplog.records if r.message == "La fuente respondió con error"]
+    assert getattr(warning, "error_code", None) is None
+    assert "5560000001" not in caplog.text
+
+
 @pytest.mark.parametrize("status", [401, 403])
 async def test_token_rechazado(status: int) -> None:
     with pytest.raises(SourceNotConfiguredError) as caught:

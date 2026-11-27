@@ -73,6 +73,8 @@ export interface LookupResult {
    * globo. Lo pone el historial (`store/session.ts`).
    */
   seq?: number;
+  /** Cuándo llegó (ISO 8601), para la ficha y el informe. Lo pone la pantalla. */
+  receivedAt?: string;
 }
 
 export interface LookupInput {

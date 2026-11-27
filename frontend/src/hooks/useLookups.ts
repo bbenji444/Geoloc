@@ -14,6 +14,11 @@
  * Cuando ya no queda nada en curso se cierra la tanda: con un solo punto el
  * globo vuela a él; con varios, la cámara los encuadra todos.
  *
+ * Cada resultado que llega se anuncia (`ui/notify.ts`): vibración corta y,
+ * con la pestaña en segundo plano, un aviso del navegador sin el número
+ * completo. Por eso se sigue preguntando aunque la pestaña no esté a la
+ * vista. Mientras hay consultas en curso, el título de la pestaña las cuenta.
+ *
  * Si la sesión se vació mientras se esperaba (cambió la persona), la
  * respuesta se descarta: no debe aparecerle a otra persona.
  */
@@ -33,6 +38,7 @@ import {
 } from '../services/lookups';
 import { useGlobeStore } from '../store/globe';
 import { isRunning, useSessionStore } from '../store/session';
+import { announceResult, askNotifyPermission, tabTitle } from '../ui/notify';
 import { formatPhone } from '../ui/phone';
 import { TEXTS } from '../ui/texts';
 
@@ -117,10 +123,16 @@ export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]):
         message: outOfRangeMessage(job.source),
         elapsedMs: job.elapsedMs,
       });
+      announceResult(job.query, false);
       continue;
     }
     session.finish(jobId);
-    session.add({ ...job.result, elapsedMs: job.elapsedMs });
+    session.add({
+      ...job.result,
+      elapsedMs: job.elapsedMs,
+      receivedAt: new Date().toISOString(),
+    });
+    announceResult(job.query, hasCoordinates(job.result));
   }
 }
 
@@ -138,6 +150,10 @@ export async function startLookups(
   const fresh = [...new Set(numbers)].filter(
     (query) => !isRunning(useSessionStore.getState(), source, query),
   );
+  if (fresh.length === 0) return null;
+  // El permiso para avisar se pide aquí: el navegador solo deja pedirlo
+  // cuando la persona hace algo.
+  askNotifyPermission();
   const { epoch } = useSessionStore.getState();
   const answers = await Promise.allSettled(fresh.map((query) => startLookup({ source, query })));
   const session = useSessionStore.getState();
@@ -166,6 +182,14 @@ export async function cancelOne(jobId: string): Promise<void> {
   }
 }
 
+/** Vuelve a lanzar un número que terminó sin datos o con error. */
+export async function retryLookup(jobId: string): Promise<Error | null> {
+  const item = useSessionStore.getState().pending.find((entry) => entry.jobId === jobId);
+  if (!item) return null;
+  useSessionStore.getState().dismiss(jobId);
+  return startLookups([item.query], item.source);
+}
+
 /** Cancela todos los turnos en curso. */
 export async function cancelAll(): Promise<void> {
   const running = useSessionStore
@@ -190,6 +214,8 @@ export function useLookupPolling(): void {
     queryFn: async () => ({ asked: ids, jobs: await fetchJobs(ids) }),
     enabled: ids.length > 0,
     refetchInterval: POLL_INTERVAL_MS,
+    // También con la pestaña en segundo plano: así llega el aviso al terminar.
+    refetchIntervalInBackground: true,
     // Cada respuesta es nueva: no se reutiliza una vieja al volver a la pestaña.
     gcTime: 0,
     staleTime: 0,
@@ -199,6 +225,17 @@ export function useLookupPolling(): void {
   useEffect(() => {
     if (data) applyJobs(data.asked, data.jobs);
   }, [data]);
+
+  // «(2) Localizador»: se ve aunque la persona esté en otra pestaña.
+  useEffect(() => {
+    document.title = tabTitle(ids.length);
+  }, [ids.length]);
+  useEffect(
+    () => () => {
+      document.title = tabTitle(0);
+    },
+    [],
+  );
 
   const running = ids.length > 0;
   useEffect(() => {

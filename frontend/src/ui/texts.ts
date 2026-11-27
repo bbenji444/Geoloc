@@ -17,6 +17,8 @@ export const TEXTS = {
   cancelAll: 'Cancelar todas',
   dismissAll: 'Quitar avisos',
   runningTitle: 'Consultas en curso',
+  runningOne: 'consulta en curso',
+  runningMany: 'consultas en curso',
   running: 'Consultando…',
   outOfRange: 'Fuera de alcance',
   outOfRangeDetail:
@@ -51,6 +53,20 @@ export const TEXTS = {
   copySummary: 'Copiar ficha',
   copied: 'Copiada.',
   copyFailed: 'No se pudo copiar: selecciona el texto y usa Ctrl+C.',
+  // Celular y ayudas al buscar (Benji, 27/11/2026).
+  sheetLabel: 'Consulta',
+  paste: 'Pegar',
+  pasteFailed: 'No se pudo leer lo copiado: mantén el dedo en el campo y elige «Pegar».',
+  retry: 'Reintentar',
+  directions: 'Cómo llegar',
+  share: 'Compartir',
+  distance: '¿A qué distancia estoy?',
+  distanceAsking: 'Ubicándote…',
+  distanceFrom: 'Desde donde estás',
+  distanceDenied: 'Sin permiso para usar tu ubicación: actívalo en el navegador.',
+  distanceFailed: 'No se pudo saber dónde estás. Intenta de nuevo.',
+  queriedAt: 'Consultado',
+  showAll: 'Ver todos en el mapa',
 } as const;
 
 /** Nombre de cada campo de la tarjeta (y de la ficha que se copia). */

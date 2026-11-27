@@ -173,17 +173,17 @@ function Localizador({ me }: { me: Me }) {
       {/* El encabezado de Oráculo, igual que en el monitor: la marca a la
           izquierda, la sesión a la derecha y el menú de secciones (HudDock). */}
       <header className="encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5">
-        <div className="flex w-full min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-5">
-          <div className="flex w-full min-w-0 items-center justify-between gap-2 sm:contents">
-            <div className="pointer-events-auto min-w-0 shrink sm:order-1">
-              <OraculoBrand />
-            </div>
-            <div className="pointer-events-auto shrink-0 sm:order-3">
-              <UserCapsule me={me} />
-            </div>
+        {/* Un solo renglón también en el celular (localizador.css): la marca,
+            las secciones solo con su ícono y la sesión. */}
+        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-5">
+          <div className="pointer-events-auto min-w-0 shrink">
+            <OraculoBrand />
           </div>
-          <div className="flex w-full min-w-0 justify-center *:pointer-events-auto sm:order-2 sm:flex-1">
+          <div className="flex min-w-0 flex-1 justify-center *:pointer-events-auto">
             <HudDock items={tabs} active={tab} label="Secciones" exitHref={oraculoUrl} />
+          </div>
+          <div className="pointer-events-auto shrink-0">
+            <UserCapsule me={me} />
           </div>
         </div>
       </header>

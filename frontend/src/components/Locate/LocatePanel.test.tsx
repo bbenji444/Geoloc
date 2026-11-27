@@ -14,6 +14,7 @@ import type { LookupResult, LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
 import { useSessionStore } from '../../store/session';
 import { LocatePanel } from './LocatePanel';
+import { LocateSheet } from './LocateSheet';
 
 const FOUND: LookupResult = {
   lookupId: 1,
@@ -587,5 +588,233 @@ describe('panel de «Localizar»', () => {
     expect(within(device).getByText('iPhone (iOS 26.0.0)')).toBeTruthy();
     expect(within(device).getByText('—')).toBeTruthy();
     expect(api.posts()[0]?.body).toEqual({ source: null, query: '5560000001' });
+  });
+});
+
+describe('ayudas al buscar (Benji, 27/11/2026)', () => {
+  // Lo que jsdom no tiene (portapapeles, menú de compartir, ubicación) se le
+  // pone al navegador solo durante la prueba.
+  const added: string[] = [];
+  function giveNavigator(key: string, value: unknown) {
+    Object.defineProperty(navigator, key, { value, configurable: true });
+    added.push(key);
+  }
+
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    useGlobeStore.setState({ target: null, frameRequest: null, spinning: true });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    for (const key of added.splice(0)) Reflect.deleteProperty(navigator, key);
+  });
+
+  it('«Reintentar» vuelve a lanzar un número que quedó fuera de alcance', async () => {
+    const answers: Record<string, Answer> = { '5550000002': NOT_FOUND };
+    const api = fakeApi(answers);
+    renderPanel();
+
+    ask('5550000002');
+    const running = await screen.findByRole('region', { name: 'Consultas en curso' });
+    await within(running).findByRole('alert');
+
+    answers['5550000002'] = FOUND;
+    fireEvent.click(within(running).getByRole('button', { name: 'Reintentar: 55 5000 0002' }));
+
+    expect(await screen.findByRole('article', { name: 'Resultado' })).toBeTruthy();
+    expect(api.posts()).toHaveLength(2);
+    expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
+  });
+
+  it('«Pegar» trae lo copiado al campo y solo aparece con el campo vacío', async () => {
+    fakeApi({});
+    giveNavigator('clipboard', {
+      readText: vi.fn(() => Promise.resolve('55 5000 0001\n55 5000 0002')),
+    });
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pegar' }));
+
+    await waitFor(() => {
+      expect(field().value).toBe('55 5000 0001\n55 5000 0002');
+    });
+    expect(screen.getByRole('button', { name: 'Buscar 2 números' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pegar' })).toBeNull();
+  });
+
+  it('la ficha lleva «Cómo llegar», la hora de la consulta y «Compartir» si el teléfono lo tiene', async () => {
+    fakeApi({ '5550000001': FOUND });
+    const share = vi.fn((data: ShareData) =>
+      data.text ? Promise.resolve() : Promise.reject(new Error('sin texto')),
+    );
+    giveNavigator('share', share);
+    renderPanel();
+
+    ask('5550000001');
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+
+    const route = within(card).getByRole('link', { name: /Cómo llegar/ });
+    expect(route.getAttribute('href')).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=19.432608,-99.133209',
+    );
+    expect(route.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(within(card).getByText(/Consultado \d{2}\/\d{2}\/\d{4}/)).toBeTruthy();
+
+    fireEvent.click(within(card).getByRole('button', { name: /Compartir/ }));
+    const [shared] = share.mock.calls[0] ?? [];
+    expect(shared?.title).toBe('55 5000 0001');
+    expect(shared?.text).toContain('IMEI: 350000000000001');
+  });
+
+  it('sin coordenadas no hay «Cómo llegar» ni distancia, y sin el menú del teléfono no hay «Compartir»', async () => {
+    fakeApi({ '5550000002': WITHOUT_POINT });
+    renderPanel();
+
+    ask('5550000002');
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+
+    expect(within(card).queryByRole('link', { name: /Cómo llegar/ })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /Compartir/ })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /distancia/ })).toBeNull();
+  });
+
+  it('«¿A qué distancia estoy?» dice a cuántos km y hacia dónde, o que falta el permiso', async () => {
+    fakeApi({ '5550000001': FOUND });
+    vi.stubGlobal('isSecureContext', true);
+    let answer: 'ok' | 'denied' = 'ok';
+    const getCurrentPosition = vi.fn(
+      (
+        ok: PositionCallback,
+        fail: (error: { code: number; PERMISSION_DENIED: number }) => void,
+      ) => {
+        if (answer === 'denied') {
+          fail({ code: 1, PERMISSION_DENIED: 1 });
+          return;
+        }
+        // Unos 3 km al sur del Zócalo.
+        ok({ coords: { latitude: 19.4056, longitude: -99.1332 } } as GeolocationPosition);
+      },
+    );
+    giveNavigator('geolocation', { getCurrentPosition });
+    renderPanel();
+
+    ask('5550000001');
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+
+    answer = 'denied';
+    fireEvent.click(within(card).getByRole('button', { name: /A qué distancia estoy/ }));
+    expect(within(card).getByText(/Sin permiso para usar tu ubicación/)).toBeTruthy();
+
+    answer = 'ok';
+    fireEvent.click(within(card).getByRole('button', { name: /A qué distancia estoy/ }));
+    expect(within(card).getByRole('status').textContent).toBe(
+      'Desde donde estás: a 3 km, al norte',
+    );
+  });
+
+  it('con dos o más puntos, «Ver todos en el mapa» los encuadra', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN, '5550000002': WITHOUT_POINT });
+    renderPanel();
+
+    ask('5550000001\n5560000001\n5550000002');
+    const table = await screen.findByRole('region', { name: 'Resultados de esta sesión' });
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(3);
+    });
+    useGlobeStore.setState({ frameRequest: null });
+
+    fireEvent.click(within(table).getByRole('button', { name: /Ver todos en el mapa/ }));
+
+    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+  });
+});
+
+describe('«Localizar» en el celular: la hoja de abajo', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    useGlobeStore.setState({ target: null, frameRequest: null, spinning: true });
+    // jsdom no mide: la hoja solo necesita que exista.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function renderSheet() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const covers: number[] = [];
+    render(
+      <QueryClientProvider client={client}>
+        <LocateSheet active onCoverChange={(px) => covers.push(px)} />
+      </QueryClientProvider>,
+    );
+    return { sheet: () => screen.getByRole('region', { name: 'Consulta' }), covers };
+  }
+
+  it('empieza baja con solo el buscador; el asa la sube a la mitad, hasta arriba y la regresa', () => {
+    fakeApi({});
+    const { sheet, covers } = renderSheet();
+
+    expect(sheet().dataset.snap).toBe('peek');
+    expect(field()).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar más' }));
+    expect(sheet().dataset.snap).toBe('half');
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar más' }));
+    expect(sheet().dataset.snap).toBe('full');
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar menos' }));
+    expect(sheet().dataset.snap).toBe('half');
+    // Le dice al globo cuánto tapa en cada altura.
+    expect(new Set(covers).size).toBeGreaterThan(1);
+  });
+
+  it('al buscar baja para ver el globo; al llegar el resultado sube a la mitad con la ficha', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi({ '5550000001': 'wait' });
+    const { sheet } = renderSheet();
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar más' }));
+
+    ask('5550000001');
+    expect(sheet().dataset.snap).toBe('peek');
+    expect(await screen.findByText('1 consulta en curso')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('Preguntando a Telcel y Altán…');
+
+    api.release('5550000001', FOUND);
+    await nextPoll();
+
+    expect(await screen.findByRole('article', { name: 'Resultado' })).toBeTruthy();
+    expect(sheet().dataset.snap).toBe('half');
+  });
+
+  it('los resultados son tarjetas: al tocar una, la ficha la muestra y el globo vuela a ella', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderSheet();
+
+    ask('5550000001\n5560000001');
+    const results = await screen.findByRole('region', { name: 'Resultados de esta sesión' });
+    await waitFor(() => {
+      expect(within(results).getAllByRole('button', { pressed: false }).length).toBe(1);
+    });
+    expect(within(results).queryByRole('table')).toBeNull();
+
+    const altan = within(results).getByRole('button', { name: /55 6000 0001/ });
+    fireEvent.click(altan);
+
+    expect(altan.getAttribute('aria-pressed')).toBe('true');
+    expect(useGlobeStore.getState().target).toMatchObject({ lat: 20.6767, lng: -103.3475 });
+    const card = screen.getByRole('article', { name: 'Resultado' });
+    expect(within(card).getByRole('heading', { name: '55 6000 0001' })).toBeTruthy();
   });
 });

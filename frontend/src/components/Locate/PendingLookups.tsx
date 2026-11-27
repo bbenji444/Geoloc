@@ -1,28 +1,37 @@
 /**
- * «Consultas en curso»: cada número que se está esperando, con un cronómetro que avanza cada segundo (una consulta tarda
- * hasta unos 4 minutos, Benji 26/11/2026) y su botón para cancelarla. Con dos
- * o más, «Cancelar todas».
+ * «Consultas en curso»: cada número que se está esperando, con su anillo que
+ * se llena en los 4 minutos que puede tardar (Benji, 26/11/2026), el
+ * cronómetro, lo que está pasando («Preguntando a Telcel y Altán…») y su
+ * botón para cancelarla. Con dos o más, «Cancelar todas».
  *
- * Las que terminan **con datos** salen de aquí y pasan a la tabla de
- * resultados. Las que terminan **sin datos** se quedan como aviso hasta que
- * la persona lo quita: «Fuera de alcance» (en ámbar) o el error (en rojo),
+ * Las que terminan **con datos** salen de aquí y pasan a los resultados. Las
+ * que terminan **sin datos** se quedan como aviso hasta que la persona lo
+ * quita o la reintenta: «Fuera de alcance» (en ámbar) o el error (en rojo),
  * con el tiempo que tardó. Una cancelada sale al momento (queda en la
  * bitácora del servidor).
+ *
+ * `RunningSummary` es el renglón corto que se ve en la hoja baja del
+ * celular: cuántas van, el anillo de la más vieja y qué está pasando.
  *
  * No hace: no habla con la API por su cuenta (`useLookups`).
  */
 import { useEffect, useState } from 'react';
 
-import { cancelAll, cancelOne } from '../../hooks/useLookups';
+import { cancelAll, cancelOne, retryLookup } from '../../hooks/useLookups';
 import { type PendingLookup, useSessionStore } from '../../store/session';
 import { formatElapsed } from '../../ui/elapsed';
 import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
+import { waitStatus } from '../../ui/waiting';
 import { PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
 import { Icon } from '../ui/Icon';
+import { WaitRing } from './WaitRing';
 
 // El cronómetro muestra segundos: con un tic por segundo basta.
 const TICK_MS = 1000;
+// Botón de solo ícono: 44 px en el celular (lo cómodo para el dedo), chico en la computadora.
+const ICON_BUTTON =
+  'grid size-11 shrink-0 place-items-center rounded-full text-slate-400 md:size-7 hover:bg-sky-300/10';
 
 /** La hora actual, que se actualiza cada segundo mientras `running`. */
 function useNow(running: boolean): number {
@@ -45,35 +54,33 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
   const dismiss = useSessionStore((s) => s.dismiss);
   const { outcome } = item;
   const phone = formatPhone(item.query);
-  const who = phone;
 
   if (!outcome) {
+    const elapsed = Math.max(0, now - item.startedAt);
     return (
-      <li className="flex items-center justify-between gap-2 rounded px-2 py-1 text-xs text-slate-200">
-        <span className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-cyan-300"
-          />
-          <span className="truncate">{who}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <span className="font-mono text-cyan-200">
-            <span className="sr-only">{TEXTS.running} </span>
-            {formatElapsed(now - item.startedAt)}
+      <li className="consulta-en-curso flex items-center gap-3 rounded-lg border border-sky-300/10 bg-sky-300/[0.03] py-1 pr-1 pl-3 text-sm text-slate-200 md:text-xs">
+        <WaitRing elapsedMs={elapsed} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-mono">{phone}</span>
+          <span className="block truncate text-xs text-slate-400 md:text-[11px]">
+            {waitStatus(elapsed)}
           </span>
-          <button
-            type="button"
-            aria-label={`${TEXTS.cancel}: ${phone}`}
-            title={TEXTS.cancel}
-            onClick={() => {
-              void cancelOne(item.jobId);
-            }}
-            className="text-slate-400 hover:text-rose-300"
-          >
-            <Icon name="close" />
-          </button>
         </span>
+        <span className="shrink-0 font-mono text-cyan-200 tabular-nums">
+          <span className="sr-only">{TEXTS.running} </span>
+          {formatElapsed(elapsed)}
+        </span>
+        <button
+          type="button"
+          aria-label={`${TEXTS.cancel}: ${phone}`}
+          title={TEXTS.cancel}
+          onClick={() => {
+            void cancelOne(item.jobId);
+          }}
+          className={`${ICON_BUTTON} hover:text-rose-300`}
+        >
+          <Icon name="close" />
+        </button>
       </li>
     );
   }
@@ -81,12 +88,12 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
   const outOfRange = outcome.kind === 'not_found';
   return (
     <li
-      className={`rounded border px-2 py-1.5 text-xs ${
+      className={`entrada-ficha rounded-lg border py-2 pr-1 pl-3 text-sm md:text-xs ${
         outOfRange ? 'border-amber-300/25 bg-amber-300/5' : 'border-rose-300/25 bg-rose-300/5'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-slate-200">{who}</span>
+        <span className="truncate font-mono text-slate-200">{phone}</span>
         <button
           type="button"
           aria-label={`${TEXTS.dismiss}: ${phone}`}
@@ -94,20 +101,32 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
           onClick={() => {
             dismiss(item.jobId);
           }}
-          className="shrink-0 text-slate-400 hover:text-slate-100"
+          className={`${ICON_BUTTON} hover:text-slate-100`}
         >
           <Icon name="close" />
         </button>
       </div>
-      <p role="alert" className={outOfRange ? 'mt-0.5 text-amber-200' : 'mt-0.5 text-rose-300'}>
+      <p role="alert" className={`pr-2 ${outOfRange ? 'text-amber-200' : 'text-rose-300'}`}>
         <strong className="font-semibold">
           {outOfRange ? TEXTS.outOfRange : TEXTS.lookupError}.
         </strong>{' '}
         {outcome.message}
       </p>
-      <p className="mt-0.5 text-[10.5px] text-slate-500">
-        {TEXTS.elapsed}: {formatElapsed(outcome.elapsedMs)}
-      </p>
+      <div className="mt-2 flex items-center justify-between gap-2 pr-2">
+        <span className="text-xs text-slate-500 md:text-[10.5px]">
+          {TEXTS.elapsed}: {formatElapsed(outcome.elapsedMs)}
+        </span>
+        <button
+          type="button"
+          aria-label={`${TEXTS.retry}: ${phone}`}
+          onClick={() => {
+            void retryLookup(item.jobId);
+          }}
+          className={`${SMALL_BUTTON} buscador-boton md:min-w-0`}
+        >
+          <Icon name="refresh" /> {TEXTS.retry}
+        </button>
+      </div>
     </li>
   );
 }
@@ -127,13 +146,9 @@ export function PendingLookups() {
           {TEXTS.runningTitle}
           {running > 0 && ` (${String(running)})`}
         </h3>
-        <span className="flex gap-1">
+        <span className="flex gap-2">
           {notices > 1 && (
-            <button
-              type="button"
-              onClick={dismissAll}
-              className={`${SMALL_BUTTON} px-2 py-0.5 text-[11px]`}
-            >
+            <button type="button" onClick={dismissAll} className={SMALL_BUTTON}>
               {TEXTS.dismissAll}
             </button>
           )}
@@ -143,18 +158,53 @@ export function PendingLookups() {
               onClick={() => {
                 void cancelAll();
               }}
-              className={`${SMALL_BUTTON} px-2 py-0.5 text-[11px]`}
+              className={SMALL_BUTTON}
             >
               {TEXTS.cancelAll}
             </button>
           )}
         </span>
       </div>
-      <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+      <ul className="mt-2 space-y-2 md:max-h-64 md:overflow-y-auto">
         {pending.map((item) => (
           <Row key={item.jobId} item={item} now={now} />
         ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * El renglón corto de la hoja baja del celular: «2 en curso · 0:42» con el
+ * anillo de la consulta más vieja y lo que está pasando. Sin consultas en
+ * curso no ocupa nada.
+ */
+export function RunningSummary() {
+  const oldest = useSessionStore((s) =>
+    s.pending.reduce<number | null>(
+      (min, item) =>
+        item.outcome === null && (min === null || item.startedAt < min) ? item.startedAt : min,
+      null,
+    ),
+  );
+  const count = useSessionStore((s) => s.pending.filter((item) => item.outcome === null).length);
+  const now = useNow(oldest !== null);
+  if (oldest === null) return null;
+  const elapsed = Math.max(0, now - oldest);
+  return (
+    <div className="consulta-en-curso mt-3 flex items-center gap-3 rounded-lg px-1 text-sm">
+      <WaitRing elapsedMs={elapsed} size={28} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-slate-100">
+          {count === 1 ? `1 ${TEXTS.runningOne}` : `${String(count)} ${TEXTS.runningMany}`}
+          <span className="ml-2 font-mono text-cyan-200 tabular-nums">
+            {formatElapsed(elapsed)}
+          </span>
+        </span>
+        <span role="status" className="block truncate text-xs text-slate-400">
+          {waitStatus(elapsed)}
+        </span>
+      </span>
+    </div>
   );
 }

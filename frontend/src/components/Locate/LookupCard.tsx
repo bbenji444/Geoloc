@@ -10,6 +10,16 @@
  * `rel="noopener noreferrer"` y solo si es `https://` (especificación, 7.2).
  * «Copiar ficha» deja los datos en texto para pegarlos en un informe.
  *
+ * Para quien sale a buscar con el celular (Benji, 27/11/2026):
+ * - «Cómo llegar» abre la ruta en Google Maps hasta la antena;
+ * - «Compartir» manda la ficha con el menú del teléfono (WhatsApp, correo…),
+ *   solo si el navegador lo tiene;
+ * - «¿A qué distancia estoy?» pide la ubicación del teléfono (el navegador
+ *   pregunta antes) y dice a cuántos km y hacia dónde está la antena. La
+ *   ubicación propia no sale del teléfono.
+ * También dice a qué hora se consultó. Las tres ayudas solo existen en
+ * https o en localhost: el navegador no las da en una dirección sin candado.
+ *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
 import { useState } from 'react';
@@ -21,7 +31,9 @@ import {
   sourceName,
 } from '../../services/lookups';
 import { copyText } from '../../ui/copyText';
+import { formatMexicoCity } from '../../ui/dates';
 import { formatElapsed } from '../../ui/elapsed';
+import { directionsUrl, distanceText } from '../../ui/geo';
 import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
@@ -32,7 +44,7 @@ import { PANEL_TITLE } from '../Explore/ui';
 function Field({ label, value }: { label: string; value: string | null }) {
   const missingPoint = value === null && label === FIELD_LABELS.coordinates;
   return (
-    <div className="flex justify-between gap-3 py-1">
+    <div className="flex justify-between gap-3 py-2 md:py-1">
       <dt className="shrink-0 text-slate-400">{label}</dt>
       <dd
         className={`text-right [overflow-wrap:anywhere] ${
@@ -49,30 +61,138 @@ function Field({ label, value }: { label: string; value: string | null }) {
   );
 }
 
+// Los botones de la ficha: 44 px de alto en el celular, chicos en la computadora.
+const ACTION = 'buscador-boton inline-flex items-center gap-2 md:min-w-0';
+// Cuánto se espera la ubicación del teléfono antes de darse por vencido.
+const GEO_TIMEOUT_MS = 15_000;
+// Una ubicación de hace un minuto sirve: quien busca no se movió mucho.
+const GEO_MAX_AGE_MS = 60_000;
+
+type Distance =
+  | { state: 'idle' }
+  | { state: 'asking' }
+  | { state: 'done'; text: string }
+  | { state: 'denied' }
+  | { state: 'failed' };
+
+function canShare(): boolean {
+  return typeof navigator.share === 'function';
+}
+
+function canLocateMe(): boolean {
+  return window.isSecureContext && 'geolocation' in navigator;
+}
+
+/** «¿A qué distancia estoy?»: pide la ubicación del teléfono y la compara con la antena. */
+function DistanceFromMe({ to }: { to: { lat: number; lng: number } }) {
+  const [distance, setDistance] = useState<Distance>({ state: 'idle' });
+  const ask = () => {
+    setDistance({ state: 'asking' });
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const me = { lat: position.coords.latitude, lng: position.coords.longitude };
+        setDistance({ state: 'done', text: distanceText(me, to) });
+      },
+      (error) => {
+        setDistance({ state: error.code === error.PERMISSION_DENIED ? 'denied' : 'failed' });
+      },
+      { enableHighAccuracy: true, timeout: GEO_TIMEOUT_MS, maximumAge: GEO_MAX_AGE_MS },
+    );
+  };
+  if (distance.state === 'done') {
+    return (
+      <p role="status" className="entrada-ficha flex items-center gap-2 text-sm text-cyan-200">
+        <Icon name="my_location" />
+        <span>
+          <span className="text-slate-400">{TEXTS.distanceFrom}: </span>
+          {distance.text}
+        </span>
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-1">
+      <HudButton
+        size="sm"
+        variant="ghost"
+        className={ACTION}
+        disabled={distance.state === 'asking'}
+        onClick={ask}
+      >
+        <Icon name="my_location" />{' '}
+        {distance.state === 'asking' ? TEXTS.distanceAsking : TEXTS.distance}
+      </HudButton>
+      {distance.state === 'denied' && (
+        <p role="status" className="text-xs text-amber-200">
+          {TEXTS.distanceDenied}
+        </p>
+      )}
+      {distance.state === 'failed' && (
+        <p role="status" className="text-xs text-amber-200">
+          {TEXTS.distanceFailed}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function LookupCard({ result }: { result: LookupResult }) {
   const link = safeExternalUrl(result.externalUrl);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
+  const point = hasCoordinates(result) ? { lat: result.lat, lng: result.lng } : null;
 
   return (
-    <article aria-label="Resultado" className="mt-4 border-t border-sky-300/15 pt-3">
-      <h3 className="font-mono text-base font-semibold text-slate-50">
+    <article aria-label="Resultado" className="entrada-ficha mt-4 border-t border-sky-300/15 pt-3">
+      <h3 className="numero-brota origin-left font-mono text-lg font-semibold text-slate-50 md:text-base">
         {formatPhone(result.query)}
       </h3>
-      <p className="text-[11px] text-slate-400">
+      <p className="text-xs text-slate-400 md:text-[11px]">
         {sourceName(result.source)}
         {result.elapsedMs !== undefined &&
           ` · ${TEXTS.answeredIn} ${formatElapsed(result.elapsedMs)}`}
+        {result.receivedAt && ` · ${TEXTS.queriedAt} ${formatMexicoCity(result.receivedAt)}`}
       </p>
+      {point && (
+        <div className="mt-3 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
+          <a
+            href={directionsUrl(point)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`hud-btn hud-btn--sm hud-btn--solid ${ACTION} justify-center`}
+          >
+            <Icon name="directions" /> {TEXTS.directions}
+          </a>
+          {canShare() && (
+            <HudButton
+              size="sm"
+              className={ACTION}
+              onClick={() => {
+                // Si la persona cierra el menú sin elegir, no pasa nada.
+                navigator
+                  .share({ title: formatPhone(result.query), text: summaryText(result) })
+                  .catch(() => undefined);
+              }}
+            >
+              <Icon name="share" /> {TEXTS.share}
+            </HudButton>
+          )}
+        </div>
+      )}
+      {point && canLocateMe() && (
+        <div className="mt-2">
+          <DistanceFromMe to={point} />
+        </div>
+      )}
       {cardGroups(result).map((group) => (
         <section key={group.title} aria-label={group.title} className="mt-3">
           <h4 className={PANEL_TITLE}>{group.title}</h4>
-          <dl className="mt-1 divide-y divide-sky-300/10 text-xs">
+          <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
             {group.fields.map(([label, value]) => (
               <Field key={label} label={label} value={value} />
             ))}
           </dl>
           {group.title === TEXTS.groupLocation && (
-            <p className="mt-1 text-[11px] text-slate-400">
+            <p className="mt-1 text-xs text-slate-400 md:text-[11px]">
               {hasCoordinates(result) ? TEXTS.areaHint : TEXTS.noCoordinatesDetail}
             </p>
           )}
@@ -84,7 +204,7 @@ export function LookupCard({ result }: { result: LookupResult }) {
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className="hud-btn hud-btn--sm inline-flex items-center gap-1"
+            className={`hud-btn hud-btn--sm ${ACTION}`}
           >
             {TEXTS.openExternal} <Icon name="open_in_new" />
           </a>
@@ -92,6 +212,7 @@ export function LookupCard({ result }: { result: LookupResult }) {
         <HudButton
           size="sm"
           variant="ghost"
+          className={ACTION}
           onClick={() => {
             void copyText(summaryText(result)).then((ok) => {
               setCopied(ok ? 'si' : 'no');

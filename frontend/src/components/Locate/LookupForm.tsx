@@ -10,7 +10,13 @@
  * separados por coma, punto y coma o tabulador). Una consulta tarda hasta
  * unos 4 minutos, así que **no bloquea**: al buscar, los números pasan a
  * «Consultas en curso» con su cronómetro, el campo se vacía y se pueden
- * agregar más. Los que ya se están consultando se saltan. Abajo dice cuántos son válidos y cuáles no se entendieron.
+ * agregar más. Los que ya se están consultando se saltan. Abajo dice
+ * cuántos son válidos y cuáles no se entendieron.
+ *
+ * Pensado para el celular (Benji, 27/11/2026): el campo mide 48 px y su
+ * letra 16 px (con menos, el iPhone acerca la página al tocarlo), abre el
+ * teclado de números y, con el campo vacío, «Pegar» trae lo copiado (un
+ * número de un mensaje, por ejemplo) sin tener que mantener el dedo.
  *
  * Los números se limpian antes de enviarlos (`ui/phone.ts`): se aceptan
  * espacios, guiones y +52, y a la API solo viajan los 10 dígitos.
@@ -24,6 +30,7 @@ import { startLookups } from '../../hooks/useLookups';
 import { isRunning, useSessionStore } from '../../store/session';
 import { parsePhoneList } from '../../ui/phone';
 import { submitLabel, TEXTS } from '../../ui/texts';
+import { Icon } from '../ui/Icon';
 
 // Una lista de hasta 50 números de 20 caracteres (+52, espacios y guiones),
 // como el tope de consultas en curso del servidor.
@@ -34,7 +41,17 @@ const MAX_ROWS = 6;
 // Cuántos de los que no se entendieron se muestran.
 const MAX_INVALID_SHOWN = 3;
 
-export function LookupForm() {
+/** Si el navegador deja leer lo copiado (solo en https o en localhost). */
+function canPaste(): boolean {
+  return 'clipboard' in navigator && typeof navigator.clipboard.readText === 'function';
+}
+
+interface LookupFormProps {
+  /** Se llama al lanzar las consultas (el celular baja la hoja para ver el globo). */
+  onSubmitted?: () => void;
+}
+
+export function LookupForm({ onSubmitted }: LookupFormProps) {
   const id = useId();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -46,21 +63,35 @@ export function LookupForm() {
   );
   const fresh = valid.filter((query) => !running.includes(query));
   const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.split('\n').length));
+  const showPaste = text === '' && canPaste();
 
   const submit = () => {
     if (fresh.length === 0) return;
     setText('');
     setError(null);
+    onSubmitted?.();
     void startLookups(fresh, source).then((failed) => {
       if (failed) setError(failed.message);
     });
+  };
+
+  const paste = () => {
+    navigator.clipboard.readText().then(
+      (copied) => {
+        setText(copied.slice(0, MAX_INPUT_LENGTH));
+        setError(null);
+      },
+      () => {
+        setError(TEXTS.pasteFailed);
+      },
+    );
   };
 
   return (
     <form
       role="search"
       aria-label="Consulta"
-      className="mt-3 space-y-2"
+      className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -70,45 +101,71 @@ export function LookupForm() {
         {TEXTS.queryLabel}
       </label>
       <div className="flex items-start gap-2">
-        <textarea
-          id={`${id}-q`}
-          inputMode="tel"
-          rows={rows}
-          value={text}
-          maxLength={MAX_INPUT_LENGTH}
-          aria-invalid={invalid.length > 0 || undefined}
-          aria-describedby={`${id}-help`}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder={TEXTS.queryPlaceholder}
-          onChange={(event) => {
-            setText(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            // Enter busca; Shift+Enter agrega un renglón para otro número.
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault();
-              submit();
-            }
-          }}
-          className="hud-input min-w-0 flex-1 resize-none"
-        />
+        {/* «Pegar» va dentro del campo, a la derecha: a 360 px de ancho, como
+            botón aparte no dejaba leer «Introduce el número» completo. */}
+        <div className="relative min-w-0 flex-1">
+          <textarea
+            id={`${id}-q`}
+            inputMode="tel"
+            rows={rows}
+            value={text}
+            maxLength={MAX_INPUT_LENGTH}
+            aria-invalid={invalid.length > 0 || undefined}
+            aria-describedby={`${id}-help`}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={TEXTS.queryPlaceholder}
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              // Enter busca; Shift+Enter agrega un renglón para otro número.
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+            className={`hud-input buscador-campo block w-full resize-none ${showPaste ? 'pr-12 md:pr-10' : ''}`}
+          />
+          {showPaste && (
+            <button
+              type="button"
+              onClick={paste}
+              aria-label={TEXTS.paste}
+              title={TEXTS.paste}
+              className="absolute top-0 right-0 grid size-12 place-items-center text-slate-400 hover:text-cyan-200 md:size-10"
+            >
+              <Icon name="content_paste" className="text-lg" />
+            </button>
+          )}
+        </div>
+        {/* En el celular «Buscar 3 números» apretaría el campo: se lee
+            «Buscar» con el 3 en un círculo; el nombre completo queda para el
+            lector de pantalla. */}
         <button
           type="submit"
           disabled={fresh.length === 0}
-          className="hud-btn hud-btn--sm shrink-0"
+          aria-label={submitLabel(fresh.length)}
+          className="hud-btn hud-btn--sm hud-btn--solid buscador-boton shrink-0 whitespace-nowrap"
         >
-          {submitLabel(fresh.length)}
+          <Icon name="search" className="text-lg" />
+          <span className="md:hidden">{TEXTS.submit}</span>
+          <span className="hidden md:inline">{submitLabel(fresh.length)}</span>
+          {fresh.length > 1 && (
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-cyan-300 px-1 font-mono text-[11px] text-[#03141c] md:hidden">
+              {fresh.length}
+            </span>
+          )}
         </button>
       </div>
       <p
         id={`${id}-help`}
-        className={`text-[11px] ${invalid.length > 0 || running.length > 0 ? 'text-amber-200' : 'text-slate-500'}`}
+        className={`text-xs md:text-[11px] ${invalid.length > 0 || running.length > 0 ? 'text-amber-200' : 'text-slate-500'}`}
       >
         {helpText(valid.length, invalid, running.length)}
       </p>
       {error && (
-        <p role="alert" className="text-[11px] text-rose-300">
+        <p role="alert" className="text-xs text-rose-300 md:text-[11px]">
           {error}
         </p>
       )}

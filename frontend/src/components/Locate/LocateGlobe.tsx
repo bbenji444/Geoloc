@@ -20,6 +20,9 @@
  *   México (`map/radar/dome.ts`), con una columna de luz por resultado.
  * - La cámara vuela a la antena elegida (`target` del store) o encuadra
  *   varias juntas (`frameRequest`).
+ * - En el celular, la hoja de abajo tapa parte de la pantalla
+ *   (`insetBottom`): los vuelos y encuadres se centran en lo que queda libre
+ *   arriba de ella.
  *
  * No pide datos a la API.
  */
@@ -87,6 +90,8 @@ interface LocateGlobeProps {
   active: boolean;
   /** Píxeles que ocupa el panel de la izquierda: el centro del globo se corre a la parte libre. */
   insetLeft: number;
+  /** Píxeles que tapa la hoja de abajo en el celular (0 si no hay). */
+  insetBottom?: number;
 }
 
 // Los mismos valores que ExploreGlobe del monitor.
@@ -177,11 +182,14 @@ function cameraOf(map: MapLibreMap) {
   return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
 }
 
-function paddingFor(insetLeft: number) {
-  return { left: insetLeft, right: 0, top: 0, bottom: 0 };
+function paddingFor(insetLeft: number, insetBottom: number) {
+  return { left: insetLeft, right: 0, top: 0, bottom: insetBottom };
 }
 
-export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
+// Lo que tarda el globo en recentrarse cuando la hoja de abajo cambia de altura.
+const SHEET_EASE_MS = 300;
+
+export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeProps) {
   const earth = useGlobeStore((s) => s.earth);
   const motion = useGlobeStore((s) => s.motion);
   const spinning = useGlobeStore((s) => s.spinning);
@@ -207,6 +215,7 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
   const motionRef = useRef(motion);
   const earthRef = useRef(earth);
   const insetLeftRef = useRef(insetLeft);
+  const insetBottomRef = useRef(insetBottom);
   const spinStartRef = useRef(0);
   const spinAnimatingRef = useRef(false);
   const spinStepRef = useRef<() => void>(() => undefined);
@@ -244,7 +253,7 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     });
     mapRef.current = map;
     // El encuadre del panel desde el principio: la entrada ya llega corrida.
-    map.setPadding(paddingFor(insetLeftRef.current));
+    map.setPadding(paddingFor(insetLeftRef.current, insetBottomRef.current));
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
     const stopAttribution = collapseAttributionOnStart(map.getContainer());
     flyRef.current = smoothFlights(map, () => window.devicePixelRatio);
@@ -420,7 +429,7 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     if (!map || !ready) return;
     if (!introFinished) {
       // Durante la entrada el margen se pone de una vez: llega ya encuadrada.
-      map.setPadding(paddingFor(insetLeft));
+      map.setPadding(paddingFor(insetLeft, insetBottomRef.current));
       return;
     }
     if (previous === insetLeft) return;
@@ -435,7 +444,7 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
         : 0;
     framingRef.current = true;
     map.easeTo({
-      padding: paddingFor(insetLeft),
+      padding: paddingFor(insetLeft, insetBottomRef.current),
       zoom: framed.zoom,
       center: [center.lng - turn, center.lat],
       duration: motionRef.current === 'off' ? 0 : GLOBE_FRAME_MS,
@@ -448,6 +457,46 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     if (map.isMoving()) map.once('moveend', done);
     else done();
   }, [insetLeft, ready, introFinished]);
+
+  // --- Encuadre según la hoja del celular ------------------------------------
+  // Cuando la hoja cambia de altura, el centro del globo se recorre a lo que
+  // queda libre arriba de ella. Si el globo está volando (por ejemplo, al
+  // resultado que acaba de llegar y que hizo subir la hoja), no se corta el
+  // vuelo: al terminar, se recorre. Si está girando, se recorre sin detener
+  // el giro, como al abrir o cerrar el panel.
+  useEffect(() => {
+    const previous = insetBottomRef.current;
+    insetBottomRef.current = insetBottom;
+    const map = mapRef.current;
+    if (!map || !ready || previous === insetBottom) return undefined;
+    if (!introFinished) {
+      map.setPadding(paddingFor(insetLeftRef.current, insetBottom));
+      return undefined;
+    }
+    const recenter = () => {
+      framingRef.current = true;
+      map.easeTo({
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        duration: motionRef.current === 'off' ? 0 : SHEET_EASE_MS,
+        easing: easeInOutCubic,
+      });
+      const done = () => {
+        framingRef.current = false;
+        spinStepRef.current();
+      };
+      if (map.isMoving()) map.once('moveend', done);
+      else done();
+    };
+    const flying = map.isMoving() && !spinAnimatingRef.current;
+    if (!flying) {
+      recenter();
+      return undefined;
+    }
+    map.once('moveend', recenter);
+    return () => {
+      map.off('moveend', recenter);
+    };
+  }, [insetBottom, ready, introFinished]);
 
   // --- Cúpula de radar mientras se busca -----------------------------------
   // Va después del cambio de día/noche: al cambiar el estilo se quita y se
@@ -481,7 +530,7 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     flyRef.current?.(duration, () => {
       map.flyTo({
         ...SCAN_VIEW,
-        padding: paddingFor(insetLeftRef.current),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
         bearing: REGION_BEARING,
         duration,
         essential: false,
@@ -535,7 +584,7 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
         left: insetLeftRef.current + FRAME_MARGIN_PX,
         right: FRAME_MARGIN_PX,
         top: FRAME_MARGIN_PX,
-        bottom: FRAME_MARGIN_PX,
+        bottom: insetBottomRef.current + FRAME_MARGIN_PX,
       },
       maxZoom: FRAME_MAX_ZOOM,
     });
@@ -547,8 +596,8 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
       map.flyTo({
         center: [center.lng, center.lat],
         zoom,
-        // cameraForBounds ya descontó el panel: el centro va sin corrimiento.
-        padding: paddingFor(0),
+        // cameraForBounds ya descontó el panel y la hoja: el centro va sin corrimiento.
+        padding: paddingFor(0, 0),
         pitch: 0,
         bearing: REGION_BEARING,
         duration,
@@ -564,17 +613,22 @@ export function LocateGlobe({ active, insetLeft }: LocateGlobeProps) {
     finishIntroRef.current();
     const { lng, lat } = target;
     // El zoom con el que cabe toda la zona de cobertura en el espacio libre
-    // (sin el panel de la izquierda).
+    // (sin el panel de la izquierda ni la hoja de abajo).
     const screen = screenOf(map);
-    const freePx = Math.min(screen.width - insetLeftRef.current, screen.height);
+    const freePx = Math.min(
+      screen.width - insetLeftRef.current,
+      screen.height - insetBottomRef.current,
+    );
     const zoom = zoomForArea(lat, target.radiusM, freePx);
     const duration = flyDurationMs(cameraOf(map), { lng, lat, zoom }, 'article', motionRef.current);
     flyRef.current?.(duration, () => {
       map.flyTo({
         center: [lng, lat],
         zoom,
-        padding: paddingFor(insetLeftRef.current),
-        offset: articleOffset(screenOf(map)),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        // Con la hoja del celular el punto va al centro de lo libre: la ficha
+        // está en la hoja, no encima del punto como en el monitor.
+        offset: insetBottomRef.current > 0 ? [0, 0] : articleOffset(screenOf(map)),
         pitch: flyPitch('article'),
         bearing: REGION_BEARING,
         curve: ARTICLE_FLY_CURVE,

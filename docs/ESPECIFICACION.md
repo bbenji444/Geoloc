@@ -388,17 +388,22 @@ Lo que sigue sin confirmarse:
 - **Barra de secciones (izquierda):** el `HudDock` del monitor, intacto: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Por ahora, secciones «Localizar» y «Accesos» (esta última solo para superusuario).
 - **Panel flotante:** pegado a la barra y hecho con `HudPanel`, con la estética oscura y los acentos cian de `hud.css` / `mando.css`. En pantallas angostas se pliega igual que los paneles del monitor.
 - **Globo:** ocupa el resto de la pantalla, con el fondo espacial y la rotación lenta del monitor.
+- **En el celular** el diseño es otro, pensado para el teléfono y no encogido (sección 9.6).
 
 ### 9.2 Panel: buscador
 
 - **Sin selector de compañía** (Benji, 27/11/2026): siempre se pregunta a Telcel y a Altán a la vez. La compañía que respondió se ve en el resultado.
-- **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números». Enter busca; Shift+Enter agrega un renglón.
+- **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números» (en el celular, «Buscar» con el 3 en un círculo). Enter busca; Shift+Enter agrega un renglón.
+- **«Pegar»:** con el campo vacío, un botón dentro del campo trae lo copiado (un número de un mensaje, por ejemplo). Solo si el navegador lo permite (https o localhost).
 - **Varias a la vez** (Benji, 26 y 27/11/2026: una consulta tarda hasta unos 4 minutos):
   - al buscar, los números pasan a «Consultas en curso» con un cronómetro, y el campo se vacía para agregar más mientras tanto;
+  - cada una lleva un anillo que se llena en 4 minutos (en ámbar si pasa de ahí) y lo que está pasando: «Preguntando a Telcel y Altán…»; desde el minuto, «Sigue buscando: puede tardar hasta 4 minutos.»; pasados los 4, «Está tardando más de lo normal…»;
+  - el título de la pestaña las cuenta: «(2) Localizador»;
   - los que ya se están consultando se saltan;
   - cada una tiene su botón para cancelarla y, con dos o más, «Cancelar todas»;
   - al responder con datos sale de la lista y pasa a la tabla de resultados (sección 9.4) y a la tarjeta («Respondió en 3:42»).
-- **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó, hasta que la persona lo quita (con dos o más, «Quitar avisos»):
+- **Al llegar cada respuesta:** el teléfono vibra un instante si se encontró la ubicación (no con «Reducir movimiento»). Si la pestaña está en segundo plano y la persona dio permiso (se pide al buscar por primera vez), sale un aviso del navegador: «Ubicación encontrada» o «Consulta terminada», con el número tapado (`55 •••• 5678`), porque el aviso puede verse en la pantalla bloqueada.
+- **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó y «Reintentar», hasta que la persona lo quita (con dos o más, «Quitar avisos»):
   - «Fuera de alcance. La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.»;
   - en automático: «Fuera de alcance. Ni Telcel ni Altán proporcionaron la ubicación de este número. Puede ser de otra compañía (AT&T, Movistar…), o el equipo puede estar apagado o sin señal.»;
   - «Error en la consulta.» con el mensaje de la API;
@@ -410,7 +415,8 @@ Lo que sigue sin confirmarse:
 
 | Renglón | Contenido |
 |---|---|
-| Título | `query` como número (`55 5000 0001`) y, debajo, la compañía que respondió y cuánto tardó |
+| Título | `query` como número (`55 5000 0001`) y, debajo, la compañía que respondió, cuánto tardó y a qué hora se consultó (hora de la Ciudad de México) |
+| Para salir a buscar | Con coordenadas: «Cómo llegar» (la ruta en Google Maps hasta la antena), «Compartir» (el menú del teléfono, con la ficha en texto; solo si el navegador lo tiene) y «¿A qué distancia estoy?», que pide la ubicación del teléfono y dice «a 3.2 km, al noreste». La ubicación propia no sale del teléfono. Las tres solo existen en https o en localhost |
 | **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía) |
 | **Red** | Compañía, `mcc-mnc` (`334-20`), `lac` y `cellId` |
 | **Dispositivo** | `deviceModel` e `imei` |
@@ -423,6 +429,7 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 - **Resultados de esta sesión:** tabla con las consultas de la pestaña que respondieron con datos, la más reciente arriba. Columnas: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), número, compañía que respondió, «En el globo» o «Sin coordenadas», y tiempo.
   - Al tocar un renglón, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
   - «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe.
+  - Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
   - Al terminar una tanda (ya no queda nada en curso), la tarjeta muestra el último resultado con punto.
   - Pendiente: un botón «Volver a consultar» que la pida de nuevo a la fuente.
   - **Siguiente etapa** (Benji, 27/11/2026): historial de búsquedas por persona, guardado en el servidor.
@@ -446,8 +453,24 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 - **Mientras se busca:** la cúpula de radar del monitor (`map/radar/dome.ts`, sin cambios) cubre México y la cámara se para frente a ella, algo inclinada; una columna de luz por cada resultado de la tanda. Al terminar se quita.
 - **Al terminar una tanda:** con un solo punto, el globo vuela a él y el zoom deja ver toda la zona junto al panel; con varios, la cámara los encuadra todos.
 - **Sin coordenadas:** no hay vuelo ni marcador.
+- **Con la hoja del celular** (sección 9.6), los vuelos y encuadres se centran en lo que queda libre arriba de ella; si la hoja cambia de altura mientras el globo vuela, se recentra al terminar.
 - **Rotación:** `map/spin.ts`. Gira en reposo y se detiene al consultar o al tocar el globo, igual que en el monitor.
 - Pendiente: tocar un punto en el globo para abrir su tarjeta.
+
+### 9.6 En el celular
+
+Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Hasta 767 px de ancho (el ancho del panel del monitor), como en las aplicaciones de mapas:
+
+- **Encabezado en un renglón:** logo, «Localizador», las secciones solo con su ícono (el nombre queda para el lector de pantalla) y la sesión solo con su ícono. Respeta la muesca del teléfono.
+- **Globo en toda la pantalla.** Sin los botones de acercar y alejar (se usa el dedo); «de día / de noche» es un botón redondo arriba a la derecha.
+- **Hoja de abajo** (`PhoneSheet` del monitor, adaptada), con tres alturas:
+  - **baja:** solo el buscador y, mientras hay consultas, un renglón con su anillo («2 consultas en curso 0:42 · Preguntando a Telcel y Altán…»);
+  - **media:** la mitad de la pantalla, con los avisos, las consultas en curso, la ficha y los resultados como tarjetas (no tabla);
+  - **alta:** casi toda la pantalla, para leer la ficha.
+- **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo volar a México con su cúpula); al llegar un resultado o un aviso sube a la mitad; al tocar una tarjeta o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
+- **Medidas:** espacios de 4, 8, 12, 16 y 24 px; letra de 12, 14 y 16 px; el campo mide 48 px con letra de 16 px (con menos, el iPhone acerca la página al tocarlo) y abre el teclado de números; todo lo que se toca mide al menos 44 px.
+- **Animaciones:** la hoja sube al entrar, la ficha aparece deslizándose, el número de orden «brota» y lo nuevo se ilumina un momento. Con «Reducir movimiento» del sistema, nada se anima.
+- Revisado a 360, 390 y 412 px de ancho, en horizontal (844 × 390, que ya usa el diseño de computadora) y en computadora (1366 px).
 
 ---
 

@@ -34,7 +34,9 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
           Ocultar ‹
         </button>
       </div>
-      <LookupForm />
+      <div className="mt-3">
+        <LookupForm />
+      </div>
       <PendingLookups />
       {selected && <LookupCard key={selected.lookupId} result={selected} />}
       <SessionHistory />

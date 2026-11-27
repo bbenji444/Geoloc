@@ -306,9 +306,9 @@ def test_en_modo_http_faltan_valores() -> None:
         http_settings(source_b_dial_number=None)
 
 
-def test_el_tiempo_de_espera_no_pasa_al_del_gateway() -> None:
+def test_el_tiempo_de_espera_tiene_tope() -> None:
     with pytest.raises(ValidationError):
-        http_settings(source_timeout_seconds=301)
+        http_settings(source_timeout_seconds=901)
 
 
 def test_modo_http_sin_cliente_no_arranca() -> None:

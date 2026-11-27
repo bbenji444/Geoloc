@@ -53,11 +53,11 @@ _MIN_PEPPER_CHARS = 32
 # Fuentes del servicio interno (especificación, sección 7.1). VERIFICAR: los
 # 10 s y 2 reintentos son un borrador hasta medir el servicio real.
 # Una consulta tarda hasta unos 4 min en los casos más lentos (Benji,
-# 26/11/2026). El gateway de Oráculo corta a los 300 s (MODULE_PROXY_TIMEOUT,
-# ../monitor-noticias/docs/gateway-oraculo.md): 280 s deja margen para
-# responder antes que él.
-_DEFAULT_SOURCE_TIMEOUT_SECONDS = 280.0
-_MAX_SOURCE_TIMEOUT_SECONDS = 290.0
+# 26/11/2026): 5 min deja margen. Corre en segundo plano (lookup_jobs.py),
+# así que el corte de 300 s del gateway de Oráculo ya no la limita; el tope
+# de 15 min evita que una consulta colgada se quede para siempre.
+_DEFAULT_SOURCE_TIMEOUT_SECONDS = 300.0
+_MAX_SOURCE_TIMEOUT_SECONDS = 900.0
 # Reintentos solo si no se pudo conectar (la consulta no llegó). Ante un
 # tiempo agotado no se repite: la de Altán hace una llamada.
 _DEFAULT_SOURCE_MAX_RETRIES = 2

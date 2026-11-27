@@ -14,8 +14,9 @@ se escribe en un log ni en un mensaje de error: httpx2 queda en WARNING
 original, que lleva la petición completa.
 
 Tiempos: una consulta tarda hasta unos 4 minutos (la de Altán hace una
-llamada). Se espera ``SOURCE_TIMEOUT_SECONDS`` y un tiempo agotado **no** se
-repite; solo se reintenta, con espera creciente, si no se pudo conectar (la
+llamada) y corre en segundo plano (``lookup_jobs.py``). Se espera
+``SOURCE_TIMEOUT_SECONDS`` y un tiempo agotado **no** se repite; solo se
+reintenta, con espera creciente, si no se pudo conectar (la
 petición nunca llegó). Cada compañía atiende hasta ``SOURCE_MAX_CONCURRENCY``
 consultas a la vez; las demás esperan su turno.
 

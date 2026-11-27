@@ -47,6 +47,7 @@ from app.application.use_cases.audit_trail import ReadAuditTrail
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.lookup import RunLookup
+from app.application.use_cases.lookup_jobs import LookupJobs
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
 
@@ -121,12 +122,13 @@ def _wire_lookups(
     http_client: httpx2.AsyncClient,
 ) -> None:
     """La consulta: fuente (según ``SOURCE_MODE``), bitácora y freno por persona."""
-    app.state.run_lookup = RunLookup(
+    run_lookup = RunLookup(
         source=build_lookup_source(settings, http_client),
         log=PostgresLookupLog(engine),
         limiter=RedisLookupLimiter(redis, settings.lookup_max_per_minute),
         clock=time.monotonic,
     )
+    app.state.lookup_jobs = LookupJobs(run_lookup, clock=time.monotonic)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -169,6 +171,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            # Primero se cancelan las consultas en curso (quedan en la
+            # bitácora como canceladas) y luego se cierra el cliente.
+            await app.state.lookup_jobs.shutdown()
             await http_client.aclose()
             await redis_client.aclose()
             await engine.dispose()

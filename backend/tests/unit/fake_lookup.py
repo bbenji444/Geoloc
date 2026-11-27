@@ -1,5 +1,7 @@
 """Fuente, bitácora, freno y reloj de la consulta, en memoria (para pruebas)."""
 
+import asyncio
+
 from app.domain.lookup import LookupEntry, LookupSource, SourceRecord, SourceUnavailableError
 
 
@@ -45,3 +47,33 @@ class FakeClock:
         value = self.now
         self.now += 0.025
         return value
+
+
+class ScriptedSource:
+    """Cada compañía responde lo que se le diga, y puede quedarse esperando.
+
+    ``answers[source]`` es un ``SourceRecord``, ``None`` (no lo tiene), una
+    excepción para lanzar o ``"wait"`` (no responde hasta que se cancele o
+    hasta que ``release`` lo suelte).
+    """
+
+    def __init__(self, answers: dict[LookupSource, object]) -> None:
+        self.answers = answers
+        self.asked: list[LookupSource] = []
+        self.cancelled: list[LookupSource] = []
+        self.release = asyncio.Event()
+
+    async def fetch(self, source: LookupSource, query: str) -> SourceRecord | None:
+        del query
+        self.asked.append(source)
+        answer = self.answers.get(source)
+        if answer == "wait":
+            try:
+                await self.release.wait()
+            except asyncio.CancelledError:
+                self.cancelled.append(source)
+                raise
+            return None
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer if isinstance(answer, SourceRecord) else None

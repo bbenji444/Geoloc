@@ -83,7 +83,6 @@ export function LocateSheet({ active, onCoverChange }: LocateSheetProps) {
       <PendingLookups />
       {selected && <LookupCard key={selected.lookupId} result={selected} />}
       <SessionHistory
-        layout="cards"
         onFocus={() => {
           setSnap('half');
         }}

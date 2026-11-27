@@ -66,11 +66,12 @@ describe('estado del globo', () => {
   it('solo recuerda las preferencias, no la ubicación', () => {
     useGlobeStore.getState().setEarth('day');
     useGlobeStore.getState().setPanelOpen(false);
+    useGlobeStore.getState().setHistoryOpen(true);
     useGlobeStore.getState().setTarget(NODO);
 
     const saved = JSON.parse(window.localStorage.getItem('localizador:globo') ?? '{}') as {
       state?: Record<string, unknown>;
     };
-    expect(saved.state).toEqual({ earth: 'day', panelOpen: false });
+    expect(saved.state).toEqual({ earth: 'day', panelOpen: false, historyOpen: true });
   });
 });

@@ -386,7 +386,7 @@ Lo que sigue sin confirmarse:
 └───┴────────────────────────────────────────────────────────────┘
 ```
 
-- **Barra de secciones (izquierda):** el `HudDock` del monitor, intacto: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Por ahora, secciones «Localizar» y «Accesos» (esta última solo para superusuario).
+- **Barra de secciones (izquierda):** el `HudDock` del monitor: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Secciones «Localizar» y «Accesos» (esta última solo para superusuario) y, debajo, el botón «Historial» con un globito que cuenta los resultados (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»; única adaptación del dock, anotada en `docs/piezas-del-monitor.md`). Desde «Accesos», «Historial» lleva primero a «Localizar».
 - **Panel flotante:** pegado a la barra y hecho con `HudPanel`, con la estética oscura y los acentos cian de `hud.css` / `mando.css`. En pantallas angostas se pliega igual que los paneles del monitor.
 - **Globo:** ocupa el resto de la pantalla, con el fondo espacial y la rotación lenta del monitor.
 - **En el celular** el diseño es otro, pensado para el teléfono y no encogido (sección 9.6).
@@ -396,13 +396,14 @@ Lo que sigue sin confirmarse:
 - **Sin selector de compañía** (Benji, 27/11/2026): siempre se pregunta a Telcel y a Altán a la vez. La compañía que respondió se ve en el resultado.
 - **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números» (en el celular, «Buscar» con el 3 en un círculo). Enter busca; Shift+Enter agrega un renglón.
 - **«Pegar»:** con el campo vacío, un botón dentro del campo trae lo copiado (un número de un mensaje, por ejemplo). Solo si el navegador lo permite (https o localhost).
+- **Atajo:** en la computadora, la tecla `/` lleva al campo desde cualquier parte de la pantalla (no si se está escribiendo en otro campo). Debajo del campo vacío se ve «[/] para escribir un número».
 - **Varias a la vez** (Benji, 26 y 27/11/2026: una consulta tarda hasta unos 4 minutos):
   - al buscar, los números pasan a «Consultas en curso» con un cronómetro, y el campo se vacía para agregar más mientras tanto;
   - cada una lleva un anillo que se llena en 4 minutos (en ámbar si pasa de ahí) y lo que está pasando: «Preguntando a Telcel y Altán…»; desde el minuto, «Sigue buscando: puede tardar hasta 4 minutos.»; pasados los 4, «Está tardando más de lo normal…»;
   - el título de la pestaña las cuenta: «(2) Localizador»;
   - los que ya se están consultando se saltan;
   - cada una tiene su botón para cancelarla y, con dos o más, «Cancelar todas»;
-  - al responder con datos sale de la lista y pasa a la tabla de resultados (sección 9.4) y a la tarjeta («Respondió en 3:42»).
+  - al responder con datos sale de la lista y pasa al historial (sección 9.4) y a la tarjeta («Respondió en 3:42»).
 - **Al llegar cada respuesta:** el teléfono vibra un instante si se encontró la ubicación (no con «Reducir movimiento»). Si la pestaña está en segundo plano y la persona dio permiso (se pide al buscar por primera vez), sale un aviso del navegador: «Ubicación encontrada» o «Consulta terminada», con el número tapado (`55 •••• 5678`), porque el aviso puede verse en la pantalla bloqueada.
 - **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó y «Reintentar», hasta que la persona lo quita (con dos o más, «Quitar avisos»):
   - «Fuera de alcance. La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.»;
@@ -418,26 +419,27 @@ Lo que sigue sin confirmarse:
 |---|---|
 | Título | `query` como número (`55 5000 0001`) y, debajo, la compañía que respondió, cuánto tardó y a qué hora se consultó (hora de la Ciudad de México) |
 | Para salir a buscar | Con coordenadas: «Cómo llegar» (la ruta en Google Maps hasta la antena), «Compartir» (el menú del teléfono, con la ficha en texto; solo si el navegador lo tiene) y «¿A qué distancia estoy?», que pide la ubicación del teléfono y dice «a 3.2 km, al noreste». La ubicación propia no sale del teléfono. Las tres solo existen en https o en localhost |
-| **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía) |
-| **Red** | Compañía, `mcc-mnc` (`334-20`), `lac` y `cellId` |
-| **Dispositivo** | `deviceModel` e `imei` |
-| Acciones | «Abrir en Google Maps» → `externalUrl`, en otra pestaña; «Copiar ficha» copia todos los datos en texto (`copyText` del monitor) para un informe |
+| **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía). «Copiar coordenadas» copia solo `lat, lng`. Si el mismo número ya se había consultado con punto en la sesión: «Se movió 345 m desde la N.º 1» o «Mismo punto que la N.º 1» (menos de 15 m) |
+| **Más datos** (cerrado de entrada, para que la ficha no se sature) | **Red:** compañía, `mcc-mnc` (`334-20`), `lac`, `cellId` y «Sitio · sector» (`101610 · 4`): en LTE el Cell ID es sitio × 256 + sector (3GPP TS 36.413), dato del plan de precisión (`docs/plan-precision.md`); no sale con un Cell ID de 2G/3G. **Dispositivo:** `deviceModel` e `imei` |
+| Acciones | «Abrir en Google Maps» → `externalUrl`, en otra pestaña; «Copiar ficha» copia todos los datos en texto (`copyText` del monitor) para un informe, también los de «Más datos» |
 
 Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la del monitor.
 
-### 9.4 Panel: resultados de la sesión y filtros
+### 9.4 Historial de la sesión y filtros
 
-- **Resultados de esta sesión:** tabla con las consultas de la pestaña que respondieron con datos, la más reciente arriba. Columnas: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), número, compañía que respondió, «En el globo» o «Sin coordenadas», y tiempo.
-  - Al tocar un renglón, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
-  - «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe.
-  - Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
-  - Al terminar una tanda (ya no queda nada en curso), la tarjeta muestra el último resultado con punto.
-  - Pendiente: un botón «Volver a consultar» que la pida de nuevo a la fuente.
-  - **Siguiente etapa** (Benji, 27/11/2026): historial de búsquedas por persona, guardado en el servidor.
-- **Filtros** (sobre el historial, no sobre el servicio). **VERIFICAR con Benji** cuáles quiere; la propuesta es:
+- **Dónde:** en la computadora, en el panel izquierdo (Benji, 27/11/2026): se abre y cierra con «Historial» de la barra de secciones (o con «Historial (N)» del panel, si está cerrado) y sale junto al panel de la consulta. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Esc o «×» lo cierran. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo como tarjetas (sección 9.6).
+- **Agrupado por número**, el de la consulta más nueva arriba. Cada número lleva:
+  - la compañía que respondió (con su color) y cuántas veces se consultó;
+  - «Consultar de nuevo» (↻): lo pide otra vez a las dos compañías, como el buscador, y pasa a «Consultas en curso»;
+  - si se consultó dos o más veces con punto, cuánto se movió entre las dos últimas («Se movió 345 m desde la N.º 1» o «Mismo punto…»), dato útil para el plan de precisión;
+  - debajo, cada consulta: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), hora (Ciudad de México), hace cuánto («hace 5 min»), «En el globo» o «Sin coordenadas», y tiempo.
+- Al tocar una consulta, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
+- «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
+- Al terminar una tanda (ya no queda nada en curso), la tarjeta muestra el último resultado con punto.
+- **Siguiente etapa** (Benji, 27/11/2026): historial de búsquedas por persona, guardado en el servidor.
+- **Filtros** (sobre el historial, no sobre el servicio). Hecho: con cuatro números o más, «Filtrar por número» (solo cuentan los dígitos: «55 12» encuentra 5512…). **VERIFICAR con Benji** si quiere más; la propuesta es:
   - por fuente;
-  - por resultado (con ubicación, sin coordenadas, no encontrado, error);
-  - por texto, sobre la etiqueta o el identificador.
+  - por resultado (con ubicación, sin coordenadas).
 - **Límite:** se guardan las últimas 50 consultas de la pestaña. Es una propuesta: caben de sobra en memoria y siguen siendo legibles en una lista.
 - **Solo memoria:** al recargar o cerrar la pestaña se pierde, a propósito (sección 8 de `CLAUDE.md`).
 
@@ -449,7 +451,7 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
   - un punto en la antena con el número de orden adentro y, alrededor, un círculo semitransparente con el radio de cobertura, medido en metros sobre la Tierra: el dispositivo está dentro, no en el punto. Borde continuo si el radio es de la compañía; punteado si es el de referencia (1 km);
   - el color dice la compañía: cian de Oráculo para Telcel, violeta para Altán;
   - varios números en la misma antena son un solo punto con todos sus números («1·4»);
-  - el resultado de la tarjeta, o el que está bajo el ratón en la tabla, se ve más fuerte y va encima;
+  - el resultado de la tarjeta, o el que está bajo el ratón en el historial, se ve más fuerte y va encima;
   - cada resultado que llega enciende un destello: dos ondas que se abren desde la antena (no con «Menos movimiento»);
   - **en 3D** (Benji, 27/11/2026: el círculo plano «se me hace muy básico»), con capas `fill-extrusion` de MapLibre, sin dependencias: un muro de luz bajo en el borde de la zona (9 % del radio de alto), una columna de luz que sale de la antena (70 % del radio) con un resplandor alrededor, y anillos de distancia a un tercio y dos tercios del radio. Las medidas son proporción del radio. La zona elegida es más alta que las demás y sobre ella gira el haz de un radar, a la velocidad del de la cúpula (no con «Menos movimiento»). Al volar a una antena la cámara se inclina 55° (el monitor usa 45° para una nota) para que se lea el relieve.
 - **Mientras se busca:** la cúpula de radar del monitor (`map/radar/dome.ts`, sin cambios) cubre México y la cámara se para frente a ella, algo inclinada; una columna de luz por cada resultado de la tanda. Al terminar se quita.

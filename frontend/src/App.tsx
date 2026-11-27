@@ -23,12 +23,15 @@ import { GatewayNotice } from './components/Auth/GatewayNotice';
 import { LoginScreen } from './components/Auth/LoginScreen';
 import { UserCapsule } from './components/Auth/UserCapsule';
 import { GraphicsBoundary } from './components/Explore/GraphicsBoundary';
+import { HistoryDockButton } from './components/Locate/HistoryDockButton';
 import { LocatePage } from './components/Locate/LocatePage';
 import { Constellation } from './components/Space/Constellation';
 import { SpaceBackground } from './components/Space/SpaceBackground';
 import { HudDock, type HudDockItem } from './components/ui/HudDock';
 import { useAppConfig } from './hooks/useAppConfig';
 import { useMe } from './hooks/useAuth';
+import { useMediaQuery } from './hooks/useMediaQuery';
+import { NARROW_MAX_WIDTH } from './map/framing';
 import { safeOraculoUrl } from './services/appConfig';
 import type { Me, Section } from './services/auth';
 
@@ -136,6 +139,8 @@ export function App() {
 function Localizador({ me }: { me: Me }) {
   const oraculoUrl = safeOraculoUrl(useAppConfig().data?.oraculo_url);
   const tabs = tabsFor(me);
+  // «Historial» va en el menú solo en pantallas anchas: en el celular está en la hoja.
+  const wide = useMediaQuery(`(min-width: ${String(NARROW_MAX_WIDTH + 1)}px)`, true);
   const [tab, setTab] = useState<Section>(() => tabFromHash(tabs.map((t) => t.id)));
   // Como Explorar en el monitor: el globo se monta la primera vez que se
   // visita «Localizar» y ya no se desmonta (cada montaje crea contextos 3D).
@@ -180,7 +185,11 @@ function Localizador({ me }: { me: Me }) {
             <OraculoBrand />
           </div>
           <div className="flex min-w-0 flex-1 justify-center *:pointer-events-auto">
-            <HudDock items={tabs} active={tab} label="Secciones" exitHref={oraculoUrl} />
+            <HudDock items={tabs} active={tab} label="Secciones" exitHref={oraculoUrl}>
+              {wide && tabs.some((t) => t.id === 'localizar') && (
+                <HistoryDockButton onLocate={tab === 'localizar'} />
+              )}
+            </HudDock>
           </div>
           <div className="pointer-events-auto shrink-0">
             <UserCapsule me={me} />

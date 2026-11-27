@@ -21,9 +21,11 @@
  * Los números se limpian antes de enviarlos (`ui/phone.ts`): se aceptan
  * espacios, guiones y +52, y a la API solo viajan los 10 dígitos.
  *
+ * En la computadora, la tecla «/» lleva al campo desde cualquier parte.
+ *
  * No hace: no llama a la API por su cuenta (`useLookups`) ni mueve el globo.
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { startLookups } from '../../hooks/useLookups';
@@ -64,6 +66,23 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   const fresh = valid.filter((query) => !running.includes(query));
   const rows = Math.min(MAX_ROWS, Math.max(MIN_ROWS, text.split('\n').length));
   const showPaste = text === '' && canPaste();
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+
+  // La tecla «/» lleva al campo desde cualquier parte de la pantalla, como en
+  // los buscadores conocidos, salvo que ya se esté escribiendo en otro campo.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const field = fieldRef.current;
+      if (!field || isTyping(event.target) || field.closest('[hidden]')) return;
+      event.preventDefault();
+      field.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
 
   const submit = () => {
     if (fresh.length === 0) return;
@@ -106,6 +125,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
         <div className="relative min-w-0 flex-1">
           <textarea
             id={`${id}-q`}
+            ref={fieldRef}
             inputMode="tel"
             rows={rows}
             value={text}
@@ -163,6 +183,12 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
         className={`text-xs md:text-[11px] ${invalid.length > 0 || running.length > 0 ? 'text-amber-200' : 'text-slate-500'}`}
       >
         {helpText(valid.length, invalid, running.length)}
+        {text === '' && (
+          <span className="hidden md:inline">
+            {' '}
+            <kbd className="tecla">/</kbd> {TEXTS.shortcutHint}.
+          </span>
+        )}
       </p>
       {error && (
         <p role="alert" className="text-xs text-rose-300 md:text-[11px]">
@@ -171,6 +197,12 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
       )}
     </form>
   );
+}
+
+/** Si se está escribiendo en un campo (ahí «/» es una letra, no el atajo). */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
 /** Lo que dice debajo del campo según lo escrito. */

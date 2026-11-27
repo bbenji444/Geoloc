@@ -9,7 +9,7 @@
  * a la vez (las encuadra todas). Los puntos que se dibujan salen del
  * historial de la sesión (`store/session.ts`).
  *
- * Día/noche y el panel abierto o cerrado se recuerdan en el navegador (si el
+ * Día/noche, el panel y el historial abiertos o cerrados se recuerdan en el navegador (si el
  * navegador no deja guardar, simplemente no se recuerdan).
  *
  * No hace: no pide datos a la API.
@@ -44,6 +44,8 @@ export interface GlobeState {
   spinning: boolean;
   /** Si el panel de la izquierda está abierto. */
   panelOpen: boolean;
+  /** Si el historial de la sesión (junto al panel, desde el menú) está abierto. */
+  historyOpen: boolean;
   /** La antena a la que vuela la cámara, o `null`. */
   target: GlobeTarget | null;
   /** Las antenas que la cámara encuadra juntas, o `null`. */
@@ -51,6 +53,7 @@ export interface GlobeState {
   setEarth: (earth: EarthMode) => void;
   setSpinning: (spinning: boolean) => void;
   setPanelOpen: (open: boolean) => void;
+  setHistoryOpen: (open: boolean) => void;
   /** Elige una ubicación (el globo deja de girar y vuela a ella) o la quita. */
   setTarget: (target: GlobeTarget | null) => void;
   /** Encuadra varios puntos (el globo deja de girar). */
@@ -91,6 +94,7 @@ export const useGlobeStore = create<GlobeState>()(
       motion: prefersReducedMotion() ? 'off' : 'slow',
       spinning: !prefersReducedMotion(),
       panelOpen: true,
+      historyOpen: false,
       target: null,
       frameRequest: null,
       setEarth: (earth) => {
@@ -101,6 +105,9 @@ export const useGlobeStore = create<GlobeState>()(
       },
       setPanelOpen: (panelOpen) => {
         set({ panelOpen });
+      },
+      setHistoryOpen: (historyOpen) => {
+        set({ historyOpen });
       },
       setTarget: (target) => {
         set(target ? { target, spinning: false } : { target });
@@ -115,7 +122,11 @@ export const useGlobeStore = create<GlobeState>()(
       storage: createJSONStorage(() => safeStorage),
       // Solo preferencias: la ubicación elegida es de la sesión y de la
       // persona (al cambiar de persona se vacía, ver useAuth).
-      partialize: (state) => ({ earth: state.earth, panelOpen: state.panelOpen }),
+      partialize: (state) => ({
+        earth: state.earth,
+        panelOpen: state.panelOpen,
+        historyOpen: state.historyOpen,
+      }),
     },
   ),
 );

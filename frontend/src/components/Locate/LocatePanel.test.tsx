@@ -13,6 +13,7 @@ import { POLL_INTERVAL_MS } from '../../hooks/useLookups';
 import type { LookupResult, LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
 import { useSessionStore } from '../../store/session';
+import { HistoryDrawer } from './HistoryDrawer';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
 
@@ -145,13 +146,36 @@ function fakeApi(
   };
 }
 
-function renderPanel() {
+/** El panel y, al lado, el historial abierto (como en LocatePage). */
+function renderPanel(onCloseHistory: () => void = () => undefined) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <LocatePanel onHide={() => undefined} />
+      <HistoryDrawer onClose={onCloseHistory} />
     </QueryClientProvider>,
   );
+}
+
+function historyRegion() {
+  return screen.getByRole('region', { name: 'Historial' });
+}
+
+/** Las consultas del historial (cada una es un botón que se puede elegir). */
+function historyEntries() {
+  const region = historyRegion();
+  return [
+    ...within(region).queryAllByRole('button', { pressed: true }),
+    ...within(region).queryAllByRole('button', { pressed: false }),
+  ];
+}
+
+/** La consulta (la más nueva) de un número en el historial. */
+function historyEntry(phone: string) {
+  const list = within(historyRegion()).getByRole('list', { name: phone });
+  const [first] = within(list).getAllByRole('button');
+  if (!first) throw new Error(`Sin consultas de `);
+  return first;
 }
 
 function field() {
@@ -311,10 +335,9 @@ describe('panel de «Localizar»', () => {
     const lastAsk = api.calls.filter((call) => call.method === 'GET').at(-1);
     expect(decodeURIComponent(lastAsk?.url ?? '').split(',')).toHaveLength(3);
 
-    const table = screen.getByRole('region', { name: 'Resultados de esta sesión' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(3);
-    expect(rows.map((row) => row.textContent)).toEqual(
+    const entries = historyEntries();
+    expect(entries).toHaveLength(3);
+    expect(entries.map((entry) => entry.textContent)).toEqual(
       expect.arrayContaining([
         expect.stringContaining('Altán'),
         expect.stringContaining('Sin coordenadas'),
@@ -340,7 +363,7 @@ describe('panel de «Localizar»', () => {
     expect(within(screen.getByRole('article')).queryByText('Sin coordenadas')).toBeNull();
   });
 
-  it('la tabla vuelve a enfocar el globo al tocar un renglón', async () => {
+  it('el historial vuelve a enfocar el globo al tocar una consulta', async () => {
     fakeApi({ '5550000001': FOUND, '5550000002': WITHOUT_POINT });
     renderPanel();
 
@@ -349,8 +372,7 @@ describe('panel de «Localizar»', () => {
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
 
-    const table = screen.getByRole('region', { name: 'Resultados de esta sesión' });
-    const row = (phone: string) => within(table).getByRole('row', { name: new RegExp(phone) });
+    const row = historyEntry;
 
     fireEvent.click(row('55 5000 0002'));
     expect(useGlobeStore.getState().target).toBeNull();
@@ -720,15 +742,135 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     renderPanel();
 
     ask('5550000001\n5560000001\n5550000002');
-    const table = await screen.findByRole('region', { name: 'Resultados de esta sesión' });
     await waitFor(() => {
       expect(useSessionStore.getState().history).toHaveLength(3);
     });
     useGlobeStore.setState({ frameRequest: null });
 
-    fireEvent.click(within(table).getByRole('button', { name: /Ver todos en el mapa/ }));
+    fireEvent.click(within(historyRegion()).getByRole('button', { name: /Ver todos en el mapa/ }));
 
     expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+  });
+});
+
+describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    useGlobeStore.setState({ target: null, frameRequest: null, spinning: true });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('agrupa por número, dice cuánto se movió el punto y «Consultar de nuevo» lo relanza', async () => {
+    const answers: Record<string, Answer> = { '5550000001': FOUND };
+    const api = fakeApi(answers);
+    renderPanel();
+
+    ask('5550000001');
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(1);
+    });
+    // La segunda vez la antena es otra, unos 345 m al norte.
+    answers['5550000001'] = { ...FOUND, lat: FOUND.lat === null ? null : FOUND.lat + 0.0031 };
+    fireEvent.click(
+      within(historyRegion()).getByRole('button', { name: 'Consultar de nuevo 55 5000 0001' }),
+    );
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+
+    expect(api.posts().at(-1)?.body).toEqual({ source: null, query: '5550000001' });
+    const group = within(historyRegion()).getByRole('list', { name: '55 5000 0001' });
+    expect(within(group).getAllByRole('button')).toHaveLength(2);
+    expect(within(historyRegion()).getByText(/2 consultas/)).toBeTruthy();
+    expect(within(historyRegion()).getByText('Se movió 345 m desde la N.º 1')).toBeTruthy();
+    // La ficha de la nueva también lo dice.
+    fireEvent.click(historyEntry('55 5000 0001'));
+    expect(
+      within(screen.getByRole('article')).getByText('Se movió 345 m desde la N.º 1'),
+    ).toBeTruthy();
+  });
+
+  it('con cuatro números o más sale el filtro, y Esc cierra el historial', async () => {
+    const numbers = ['5550000001', '5550000002', '5550000003', '5560000001'];
+    fakeApi(Object.fromEntries(numbers.map((query) => [query, { ...FOUND, query }])));
+    const onClose = vi.fn();
+    renderPanel(onClose);
+
+    ask(numbers.join('\n'));
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(4);
+    });
+    fireEvent.change(
+      within(historyRegion()).getByRole('searchbox', { name: 'Filtrar por número' }),
+      {
+        target: { value: '60 00' },
+      },
+    );
+
+    expect(historyEntries()).toHaveLength(1);
+    expect(within(historyRegion()).getByRole('list', { name: '55 6000 0001' })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('la tecla «/» lleva al buscador, salvo que se esté escribiendo en otro campo', async () => {
+    const numbers = ['5550000001', '5550000002', '5550000003', '5550000004'];
+    fakeApi(Object.fromEntries(numbers.map((query) => [query, { ...FOUND, query }])));
+    renderPanel();
+
+    fireEvent.keyDown(window, { key: '/' });
+    expect(document.activeElement).toBe(field());
+
+    ask(numbers.join('\n'));
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(4);
+    });
+    const filter = within(historyRegion()).getByRole('searchbox', { name: 'Filtrar por número' });
+    filter.focus();
+    fireEvent.keyDown(filter, { key: '/' });
+    expect(document.activeElement).toBe(filter);
+  });
+
+  it('la red y el dispositivo van en «Más datos», con el sitio y sector de la antena', async () => {
+    fakeApi({ '5550000001': FOUND });
+    renderPanel();
+
+    ask('5550000001');
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+
+    const more = card.querySelector('details');
+    expect(more?.open).toBe(false);
+    expect(within(card).getByText('Más datos')).toBeTruthy();
+    // 10000001 = 39062 × 256 + 129.
+    const network = within(card).getByRole('region', { name: 'Red' });
+    expect(within(network).getByText('39062 · 129')).toBeTruthy();
+    expect(more?.contains(network)).toBe(true);
+  });
+
+  it('«Copiar coordenadas» deja solo las coordenadas', async () => {
+    let copiedText = '';
+    Object.defineProperty(document, 'execCommand', {
+      value: vi.fn(() => {
+        copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
+        return true;
+      }),
+      configurable: true,
+    });
+    fakeApi({ '5550000001': FOUND });
+    renderPanel();
+
+    ask('5550000001');
+    const card = await screen.findByRole('article', { name: 'Resultado' });
+    fireEvent.click(within(card).getByRole('button', { name: /Copiar coordenadas/ }));
+
+    expect(await within(card).findByText('Coordenadas copiadas.')).toBeTruthy();
+    expect(copiedText).toBe('19.43261, -99.13321');
   });
 });
 

@@ -20,6 +20,11 @@
  * También dice a qué hora se consultó. Las tres ayudas solo existen en
  * https o en localhost: el navegador no las da en una dirección sin candado.
  *
+ * Para que no se sature (Benji, 27/11/2026): la ubicación va a la vista, con
+ * «Copiar coordenadas» y, si el mismo número ya se había consultado, cuánto
+ * se movió el punto; la red (con el sitio y sector de la antena) y el
+ * dispositivo van en «Más datos», cerrado de entrada.
+ *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
 import { useState } from 'react';
@@ -30,10 +35,13 @@ import {
   safeExternalUrl,
   sourceName,
 } from '../../services/lookups';
+import { useSessionStore } from '../../store/session';
+import { formatCoordinates } from '../../ui/coordinates';
 import { copyText } from '../../ui/copyText';
 import { formatMexicoCity } from '../../ui/dates';
 import { formatElapsed } from '../../ui/elapsed';
 import { directionsUrl, distanceText } from '../../ui/geo';
+import { movementSincePrevious, movementText } from '../../ui/history';
 import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
@@ -140,6 +148,11 @@ export function LookupCard({ result }: { result: LookupResult }) {
   const link = safeExternalUrl(result.externalUrl);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const point = hasCoordinates(result) ? { lat: result.lat, lng: result.lng } : null;
+  const [coordsCopied, setCoordsCopied] = useState<'si' | 'no' | null>(null);
+  const history = useSessionStore((s) => s.history);
+  const movement = movementSincePrevious(history, result);
+  const [placeGroup, ...details] = cardGroups(result);
+  const coordinates = formatCoordinates(result.lat, result.lng);
 
   return (
     <article aria-label="Resultado" className="entrada-ficha mt-4 border-t border-sky-300/15 pt-3">
@@ -183,21 +196,64 @@ export function LookupCard({ result }: { result: LookupResult }) {
           <DistanceFromMe to={point} />
         </div>
       )}
-      {cardGroups(result).map((group) => (
-        <section key={group.title} aria-label={group.title} className="mt-3">
-          <h4 className={PANEL_TITLE}>{group.title}</h4>
-          <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
-            {group.fields.map(([label, value]) => (
-              <Field key={label} label={label} value={value} />
-            ))}
-          </dl>
-          {group.title === TEXTS.groupLocation && (
-            <p className="mt-1 text-xs text-slate-400 md:text-[11px]">
-              {hasCoordinates(result) ? TEXTS.areaHint : TEXTS.noCoordinatesDetail}
-            </p>
-          )}
-        </section>
-      ))}
+      <section aria-label={placeGroup.title} className="mt-3">
+        <h4 className={PANEL_TITLE}>{placeGroup.title}</h4>
+        <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
+          {placeGroup.fields.map(([label, value]) => (
+            <Field key={label} label={label} value={value} />
+          ))}
+        </dl>
+        <p className="mt-1 text-xs text-slate-400 md:text-[11px]">
+          {hasCoordinates(result) ? TEXTS.areaHint : TEXTS.noCoordinatesDetail}
+        </p>
+        {movement && (
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-sky-200 md:text-[11px]">
+            <Icon name="my_location" />
+            {movementText(movement)}
+          </p>
+        )}
+        {coordinates && (
+          <div className="mt-2 flex items-center gap-2">
+            <HudButton
+              size="sm"
+              variant="ghost"
+              className={ACTION}
+              onClick={() => {
+                void copyText(coordinates).then((ok) => {
+                  setCoordsCopied(ok ? 'si' : 'no');
+                });
+              }}
+            >
+              <Icon name="content_copy" /> {TEXTS.copyCoordinates}
+            </HudButton>
+            {coordsCopied === 'si' && (
+              <span className="text-xs text-emerald-300">{TEXTS.coordinatesCopied}</span>
+            )}
+            {coordsCopied === 'no' && (
+              <span className="text-xs text-rose-300">{TEXTS.copyFailed}</span>
+            )}
+          </div>
+        )}
+      </section>
+      {/* Red y dispositivo, cerrados de entrada: la ficha no se satura y los
+          datos siguen a un toque (y van completos en «Copiar ficha»). */}
+      <details className="mas-datos mt-3">
+        <summary className={`${PANEL_TITLE} flex cursor-pointer list-none items-center gap-1`}>
+          <Icon name="expand_more" className="mas-datos__flecha" /> {TEXTS.moreDetails}
+        </summary>
+        {details.map((group) => (
+          <section key={group.title} aria-label={group.title} className="mt-2">
+            <h4 className="text-[10.5px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+              {group.title}
+            </h4>
+            <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
+              {group.fields.map(([label, value]) => (
+                <Field key={label} label={label} value={value} />
+              ))}
+            </dl>
+          </section>
+        ))}
+      </details>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {link && (
           <a

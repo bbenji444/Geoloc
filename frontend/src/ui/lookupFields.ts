@@ -3,7 +3,7 @@
  * tabla de resultados en texto que se copian para un informe.
  *
  * Lo usan la tarjeta (`components/Locate/LookupCard.tsx`), la tabla de
- * resultados (`SessionHistory.tsx`) y sus pruebas.
+ * resultados (`HistoryDrawer.tsx`, `SessionHistory.tsx`) y sus pruebas.
  *
  * No hace: no revisa la respuesta (`services/lookups.ts`) ni pinta nada.
  */
@@ -15,6 +15,7 @@ import {
   sourceName,
 } from '../services/lookups';
 import { formatCoordinates } from './coordinates';
+import { cellSiteText } from './history';
 import { formatPhone } from './phone';
 import { FIELD_LABELS, TEXTS } from './texts';
 
@@ -68,6 +69,8 @@ export function cardGroups(result: LookupResult) {
         [FIELD_LABELS.network, networkCode(result)],
         [FIELD_LABELS.lac, result.lac],
         [FIELD_LABELS.cellId, result.cellId],
+        // La torre y cuál de sus antenas (plan de precisión, docs/plan-precision.md).
+        [FIELD_LABELS.cellSite, cellSiteText(result.cellId)],
       ],
     },
     {

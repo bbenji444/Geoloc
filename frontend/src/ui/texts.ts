@@ -67,6 +67,21 @@ export const TEXTS = {
   distanceFailed: 'No se pudo saber dónde estás. Intenta de nuevo.',
   queriedAt: 'Consultado',
   showAll: 'Ver todos en el mapa',
+  // Historial en el panel izquierdo y ayudas de la ficha (Benji, 27/11/2026).
+  historyNav: 'Historial',
+  historyNavLabel: 'Historial de consultas de esta sesión',
+  historyHint: 'Solo de esta pestaña: se borra al cerrarla o recargarla.',
+  historyClose: 'Cerrar el historial',
+  historyFilter: 'Filtrar por número',
+  historyNoMatch: 'Ningún número coincide.',
+  historyEmptyShort: 'Aún no hay resultados. Cada número que encuentres queda aquí.',
+  historyOpen: 'Historial',
+  rerun: 'Consultar de nuevo',
+  queries: 'consultas',
+  copyCoordinates: 'Copiar coordenadas',
+  coordinatesCopied: 'Coordenadas copiadas.',
+  moreDetails: 'Más datos',
+  shortcutHint: 'para escribir un número',
 } as const;
 
 /** Nombre de cada campo de la tarjeta (y de la ficha que se copia). */
@@ -78,6 +93,7 @@ export const FIELD_LABELS = {
   network: 'MCC-MNC',
   lac: 'LAC',
   cellId: 'Cell ID',
+  cellSite: 'Sitio · sector',
   deviceModel: 'Modelo',
   imei: 'IMEI',
 } as const;

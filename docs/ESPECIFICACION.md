@@ -391,11 +391,11 @@ Lo que sigue sin confirmarse:
 
 ### 9.2 Panel: buscador
 
-- **Compañía:** `HudSelect` con «Automático (Telcel y Altán)» (la de inicio), «Telcel» y «Altán».
+- **Sin selector de compañía** (Benji, 27/11/2026): siempre se pregunta a Telcel y a Altán a la vez. La compañía que respondió se ve en el resultado.
 - **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números». Enter busca; Shift+Enter agrega un renglón.
 - **Varias a la vez** (Benji, 26 y 27/11/2026: una consulta tarda hasta unos 4 minutos):
-  - al buscar, los números pasan a «Consultas en curso» con su compañía (o «Automático») y un cronómetro, y el campo se vacía para agregar más mientras tanto;
-  - los que ya se están consultando con la misma compañía se saltan;
+  - al buscar, los números pasan a «Consultas en curso» con un cronómetro, y el campo se vacía para agregar más mientras tanto;
+  - los que ya se están consultando se saltan;
   - cada una tiene su botón para cancelarla y, con dos o más, «Cancelar todas»;
   - al responder con datos sale de la lista y pasa a la tabla de resultados (sección 9.4) y a la tarjeta («Respondió en 3:42»).
 - **Sin datos o con error:** se queda en la lista como aviso, con el tiempo que tardó, hasta que la persona lo quita (con dos o más, «Quitar avisos»):

@@ -33,18 +33,6 @@ export const LOOKUP_SOURCES: readonly { value: LookupSource; label: string }[] =
   { value: 'fuente_b', label: 'Altán' },
 ];
 
-/** Cómo se elige la compañía: una de las dos, o `auto` (las dos a la vez). */
-export type LookupMode = LookupSource | 'auto';
-
-/**
- * Las opciones del selector. «Automático» va primero: muchas veces no se
- * sabe la compañía y el servidor pregunta a las dos (Benji, 27/11/2026).
- */
-export const LOOKUP_MODES: readonly { value: LookupMode; label: string }[] = [
-  { value: 'auto', label: 'Automático (Telcel y Altán)' },
-  ...LOOKUP_SOURCES,
-];
-
 /** El nombre de la compañía (`fuente_a` → «Telcel»; `null` → «Automático»). */
 export function sourceName(source: LookupSource | null): string {
   if (source === null) return 'Automático';

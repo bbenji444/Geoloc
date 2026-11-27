@@ -162,11 +162,6 @@ function ask(text: string) {
   fireEvent.submit(screen.getByRole('search'));
 }
 
-function chooseSource(name: string) {
-  fireEvent.click(screen.getByRole('combobox', { name: 'Compañía' }));
-  fireEvent.mouseDown(screen.getByRole('option', { name }));
-}
-
 /** Deja pasar un ciclo de preguntas. */
 async function nextPoll() {
   await act(async () => {
@@ -264,16 +259,12 @@ describe('panel de «Localizar»', () => {
     expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
   });
 
-  it('con una compañía elegida, la frase habla de esa compañía', async () => {
-    const api = fakeApi({ '5550009999': { ...NOT_FOUND, source: 'fuente_a' } });
+  it('no hay selector de compañía: solo el número, y siempre se pregunta a las dos', () => {
+    fakeApi({});
     renderPanel();
 
-    chooseSource('Telcel');
-    ask('5550009999');
-
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('no proporcionó la ubicación de este número');
-    expect(api.posts()[0]?.body).toEqual({ source: 'fuente_a', query: '5550009999' });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(field().placeholder).toBe('Introduce el número');
   });
 
   it('un error de la compañía se muestra con su mensaje', async () => {
@@ -473,7 +464,7 @@ describe('panel de «Localizar»', () => {
     expect(alert.textContent).toContain('el servidor se reinició');
   });
 
-  it('no deja repetir un número que ya se está consultando con esa compañía', async () => {
+  it('no deja repetir un número que ya se está consultando', async () => {
     fakeApi({ '5550000001': 'wait' });
     renderPanel();
 
@@ -483,9 +474,6 @@ describe('panel de «Localizar»', () => {
 
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buscar' }).disabled).toBe(true);
     expect(screen.getByText(/ya se está consultando/)).toBeTruthy();
-    // Con una compañía en particular sí se puede.
-    chooseSource('Altán');
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Buscar' }).disabled).toBe(false);
   });
 
   it('si la sesión se vacía mientras espera, la respuesta se descarta', async () => {
@@ -586,11 +574,10 @@ describe('panel de «Localizar»', () => {
     expect(copiedText).toContain('Radio: ≈ 1 km (referencia)');
   });
 
-  it('se elige Altán y la consulta va a su fuente (Altán no manda IMEI)', async () => {
+  it('si responde Altán, la tarjeta lo dice (Altán no manda IMEI)', async () => {
     const api = fakeApi({ '5560000001': ALTAN });
     renderPanel();
 
-    chooseSource('Altán');
     ask('5560000001');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
@@ -599,6 +586,6 @@ describe('panel de «Localizar»', () => {
     const device = within(card).getByRole('region', { name: 'Dispositivo' });
     expect(within(device).getByText('iPhone (iOS 26.0.0)')).toBeTruthy();
     expect(within(device).getByText('—')).toBeTruthy();
-    expect(api.posts()[0]?.body).toEqual({ source: 'fuente_b', query: '5560000001' });
+    expect(api.posts()[0]?.body).toEqual({ source: null, query: '5560000001' });
   });
 });

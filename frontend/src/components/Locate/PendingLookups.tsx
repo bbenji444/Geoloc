@@ -1,6 +1,5 @@
 /**
- * «Consultas en curso»: cada número que se está esperando, con su compañía
- * (o «Automático»), un cronómetro que avanza cada segundo (una consulta tarda
+ * «Consultas en curso»: cada número que se está esperando, con un cronómetro que avanza cada segundo (una consulta tarda
  * hasta unos 4 minutos, Benji 26/11/2026) y su botón para cancelarla. Con dos
  * o más, «Cancelar todas».
  *
@@ -15,7 +14,6 @@
 import { useEffect, useState } from 'react';
 
 import { cancelAll, cancelOne } from '../../hooks/useLookups';
-import { sourceName } from '../../services/lookups';
 import { type PendingLookup, useSessionStore } from '../../store/session';
 import { formatElapsed } from '../../ui/elapsed';
 import { formatPhone } from '../../ui/phone';
@@ -47,7 +45,7 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
   const dismiss = useSessionStore((s) => s.dismiss);
   const { outcome } = item;
   const phone = formatPhone(item.query);
-  const who = `${phone} · ${sourceName(item.source)}`;
+  const who = phone;
 
   if (!outcome) {
     return (

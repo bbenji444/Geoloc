@@ -4,14 +4,12 @@
  * («Buscando…», «Buscar») se reutilizan tal cual en cada componente.
  */
 export const TEXTS = {
-  sourceLabel: 'Compañía',
   queryLabel: 'Números',
-  queryPlaceholder: 'Uno o varios números a 10 dígitos (uno por renglón, o separados por coma)',
+  queryPlaceholder: 'Introduce el número',
   invalidPhone: 'Escribe los 10 dígitos del número (sin lada de país o con +52).',
   submit: 'Buscar',
-  help: 'Puedes pegar una lista y seguir agregando mientras se consulta. Cada consulta queda en la bitácora.',
-  alreadyRunning: 'Ese número ya se está consultando con esta compañía.',
-  autoHint: 'Pregunta a Telcel y a Altán a la vez; se queda con la que tenga la ubicación.',
+  help: 'También puedes pegar varios, uno por renglón. Cada consulta queda en la bitácora.',
+  alreadyRunning: 'Ese número ya se está consultando.',
   validCount: 'válidos',
   invalidCount: 'no son números a 10 dígitos',
   runningCount: 'ya en curso',

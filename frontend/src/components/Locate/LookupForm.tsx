@@ -1,18 +1,16 @@
 /**
- * Formulario de la consulta: compañía, uno o varios números y «Buscar»
- * (historia H1).
+ * Formulario de la consulta: uno o varios números y «Buscar» (historia H1).
  *
  * Con la forma de la búsqueda rápida del monitor (`QuickSearchBar`): campo
- * `hud-input` y botón `hud-btn`. La compañía empieza en «Automático»: muchas
- * veces no se sabe y el servidor pregunta a las dos a la vez (Benji,
- * 27/11/2026).
+ * `hud-input` y botón `hud-btn`. No se elige compañía: siempre se pregunta a
+ * Telcel y a Altán a la vez y el servidor se queda con la que tenga la
+ * ubicación (Benji, 27/11/2026: «por default siempre va a estar ambos»).
  *
  * Se puede escribir un número o pegar una lista (uno por renglón, o
  * separados por coma, punto y coma o tabulador). Una consulta tarda hasta
  * unos 4 minutos, así que **no bloquea**: al buscar, los números pasan a
  * «Consultas en curso» con su cronómetro, el campo se vacía y se pueden
- * agregar más. Los que ya se están consultando con la misma compañía se
- * saltan. Abajo dice cuántos son válidos y cuáles no se entendieron.
+ * agregar más. Los que ya se están consultando se saltan. Abajo dice cuántos son válidos y cuáles no se entendieron.
  *
  * Los números se limpian antes de enviarlos (`ui/phone.ts`): se aceptan
  * espacios, guiones y +52, y a la API solo viajan los 10 dígitos.
@@ -23,11 +21,9 @@ import { useId, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { startLookups } from '../../hooks/useLookups';
-import { LOOKUP_MODES, type LookupMode } from '../../services/lookups';
 import { isRunning, useSessionStore } from '../../store/session';
 import { parsePhoneList } from '../../ui/phone';
 import { submitLabel, TEXTS } from '../../ui/texts';
-import { HudSelect } from '../ui/HudSelect';
 
 // Una lista de hasta 50 números de 20 caracteres (+52, espacios y guiones),
 // como el tope de consultas en curso del servidor.
@@ -40,10 +36,10 @@ const MAX_INVALID_SHOWN = 3;
 
 export function LookupForm() {
   const id = useId();
-  const [mode, setMode] = useState<LookupMode>('auto');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const source = mode === 'auto' ? null : mode;
+  // Automático: las dos compañías.
+  const source = null;
   const { valid, invalid } = parsePhoneList(text);
   const running = useSessionStore(
     useShallow((state) => valid.filter((query) => isRunning(state, source, query))),
@@ -70,14 +66,6 @@ export function LookupForm() {
         submit();
       }}
     >
-      <HudSelect
-        label={TEXTS.sourceLabel}
-        value={mode}
-        options={LOOKUP_MODES}
-        onChange={setMode}
-        size="sm"
-      />
-      {mode === 'auto' && <p className="text-[11px] text-slate-500">{TEXTS.autoHint}</p>}
       <label htmlFor={`${id}-q`} className="sr-only">
         {TEXTS.queryLabel}
       </label>

@@ -75,3 +75,6 @@ def configure_logging(level: str) -> None:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers.clear()
         uvicorn_logger.propagate = True
+    # httpx2 escribe cada petición en INFO con su URL completa, y la URL de las
+    # fuentes lleva el token y el número consultado (CLAUDE.md §6.1).
+    logging.getLogger("httpx2").setLevel(logging.WARNING)

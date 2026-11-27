@@ -96,9 +96,18 @@ __GATEWAY_REAL_IP__
 
     location /api/ {
         include __CONF_DIR__/proxy-api.conf;
-        # Una consulta a las fuentes tarda segundos (especificación, sección
-        # 10): no hacen falta las rutas largas de 240 s del monitor.
+        # El resto de la API responde en segundos; la consulta tiene su
+        # propio location abajo.
         proxy_read_timeout 60s;
+    }
+
+    # La consulta a Telcel o Altán tarda hasta unos 4 minutos (Benji,
+    # 26/11/2026). La API se rinde a los SOURCE_TIMEOUT_SECONDS (280 s) y el
+    # gateway de Oráculo corta a los 300 s: nginx espera un poco más que la
+    # API para que llegue su mensaje en lugar de un 504 sin explicación.
+    location = /api/v1/lookups {
+        include __CONF_DIR__/proxy-api.conf;
+        proxy_read_timeout 295s;
     }
 
     location /tiles/ {

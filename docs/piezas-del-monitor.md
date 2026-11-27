@@ -82,7 +82,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/application/use_cases/check_health.py` | `d0c222d43f08` | `d0c222d43f08` | idéntico | |
 | `backend/app/application/use_cases/login.py` | `28277de9e561` | `28277de9e561` | idéntico | |
 | `backend/app/core/__init__.py` | `704af0cffb31` | `704af0cffb31` | idéntico | |
-| `backend/app/core/logging.py` | `8283f95ba707` | `8283f95ba707` | idéntico | |
+| `backend/app/core/logging.py` | `8283f95ba707` | `8283f95ba707` | idéntico | F3: httpx2 en WARNING, porque su log de cada petición llevaría la URL con el token y el número |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
 | `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | |
@@ -254,7 +254,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081); commit 5: puerto de nginx con valor por omisión (regla de ESLint) |
 | `nginx/README.md` | `c6756af9d646` | `c6756af9d646` | idéntico | F0, commit 2: reescrito para el nginx propio |
 | `nginx/encabezados-seguridad.conf` | `f25e1e302fe2` | `f25e1e302fe2` | idéntico | F0, commit 2: renombrado a .template (se genera con los demás); sin otros cambios de reglas |
-| `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada |
+| `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada. F3: `/api/v1/lookups` espera 295 s (la consulta tarda hasta 4 min) |
 | `nginx/proxy-api.conf` | `cf29541cdbaa` | `cf29541cdbaa` | idéntico | F0, commit 2: renombrado a proxy-api.conf.template; el puerto de la API sale del .env |
 | `scripts/dev/base_datos.sh` | `a02cf77898a0` | `a02cf77898a0` | idéntico | F0, commit 2: sin la excepción de PostGIS en el respaldo |
 | `scripts/dev/comun.sh` | `620e75d161d9` | `620e75d161d9` | idéntico | F0, commit 2: carpetas y PostgreSQL propios (dueño postgres si se corre como root); genera los secretos vacíos de .env |

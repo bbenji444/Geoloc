@@ -17,6 +17,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
+import httpx2
 from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -112,10 +113,16 @@ def _wire_access(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: R
         )
 
 
-def _wire_lookups(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: Redis) -> None:
+def _wire_lookups(
+    app: FastAPI,
+    settings: Settings,
+    engine: AsyncEngine,
+    redis: Redis,
+    http_client: httpx2.AsyncClient,
+) -> None:
     """La consulta: fuente (según ``SOURCE_MODE``), bitácora y freno por persona."""
     app.state.run_lookup = RunLookup(
-        source=build_lookup_source(settings),
+        source=build_lookup_source(settings, http_client),
         log=PostgresLookupLog(engine),
         limiter=RedisLookupLimiter(redis, settings.lookup_max_per_minute),
         clock=time.monotonic,
@@ -154,10 +161,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             timeout_seconds=settings.health_check_timeout_seconds,
         )
         _wire_access(app, settings, engine, redis_client)
-        _wire_lookups(app, settings, engine, redis_client)
+        # Un solo cliente para las fuentes: reutiliza conexiones entre
+        # consultas. Sin redirecciones: el servicio interno no las usa y así
+        # el token nunca viaja a otro servidor.
+        http_client = httpx2.AsyncClient(follow_redirects=False)
+        _wire_lookups(app, settings, engine, redis_client, http_client)
         try:
             yield
         finally:
+            await http_client.aclose()
             await redis_client.aclose()
             await engine.dispose()
 

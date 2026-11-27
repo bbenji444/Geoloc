@@ -305,7 +305,7 @@ Es lo único que conoce el resto del sistema. El frontend lo recibe así:
 | `radiusM` | number \| null | Radio de cobertura en metros (mayor que 0 y hasta 50 km), si la fuente lo envía. Sin coordenadas va en `null`. |
 | `externalUrl` | string \| null | Enlace `https://` para abrir el punto fuera de Oráculo. Sin coordenadas va en `null`. |
 
-Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, `LAC`, `MCC`, `MNC`, `IMEI`, `MODELO`, `LATITUD`, `LONGITUD`, `GOOGLE_MAPS` (todos como texto) y `NUMERO_OBJETIVO`, que no se copia porque es la propia consulta. La respuesta real no trae radio: la pantalla usa uno de referencia de 1 km, marcado como tal (sección 9.3). Solo el adaptador conoce los nombres crudos.
+Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, `LAC`, `MCC`, `MNC`, `IMEI`, `MODELO`, `LATITUD`, `LONGITUD`, `GOOGLE_MAPS` (todos como texto) y `NUMERO_OBJETIVO`, que no se copia porque es la propia consulta. Altán usa los mismos nombres pero no trae `IMEI` (queda en `null`) y su `MODELO` viene como «Equipo (sistema)». Ninguna de las dos trae radio: la pantalla usa uno de referencia de 1 km, marcado como tal (sección 9.3). Solo el adaptador conoce los nombres crudos.
 
 **Reglas del adaptador:**
 

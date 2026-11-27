@@ -23,9 +23,9 @@ from app.domain.lookup import (
 )
 
 # Nombre en SourceRecord → nombre crudo en la respuesta. Confirmados con una
-# respuesta real de Telcel (Benji, 26/11/2026; especificación, 7.3). Todos
-# llegan como texto. VERIFICAR: si Altán usa los mismos nombres y cómo llega
-# el radio (hoy no viene).
+# respuesta real de Telcel y otra de Altán (Benji, 26/11/2026). Todos llegan
+# como texto. Altán no trae IMEI: la llave que falta queda en None.
+# VERIFICAR: cómo llegaría el radio (hoy no viene en ninguna).
 _RAW_FIELDS = {
     "cell_id": "CELLID",
     "lac": "LAC",

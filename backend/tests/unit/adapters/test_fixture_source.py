@@ -38,6 +38,16 @@ async def test_traduce_los_campos_crudos_sin_limpiarlos(source: FixtureLookupSou
     assert record.radius_m is None
 
 
+async def test_altan_no_trae_imei_y_queda_en_none(source: FixtureLookupSource) -> None:
+    record = await source.fetch(LookupSource.B, "5560000001")
+
+    assert record is not None
+    assert record.imei is None
+    assert record.device_model == "iPhone (iOS 26.0.0)"
+    assert (record.mcc, record.mnc) == ("334", "140")
+    assert (record.lat, record.lng) == ("20.676700", "-103.347500")
+
+
 async def test_el_radio_se_lee_si_viene(source: FixtureLookupSource) -> None:
     record = await source.fetch(LookupSource.A, "5550000004")
 

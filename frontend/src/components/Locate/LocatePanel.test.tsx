@@ -281,8 +281,15 @@ describe('panel de «Localizar»', () => {
     expect(copiedText).toContain('Radio: ≈ 1 km (referencia)');
   });
 
-  it('se elige Altán y la consulta va a su fuente', async () => {
-    const fetchMock = serve({ ...FOUND, source: 'fuente_b' });
+  it('se elige Altán y la consulta va a su fuente (Altán no manda IMEI)', async () => {
+    const fetchMock = serve({
+      ...FOUND,
+      source: 'fuente_b',
+      query: '5560000001',
+      mnc: '140',
+      imei: null,
+      deviceModel: 'iPhone (iOS 26.0.0)',
+    });
     renderPanel();
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Compañía' }));
@@ -291,6 +298,10 @@ describe('panel de «Localizar»', () => {
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
     expect(within(card).getAllByText('Altán').length).toBeGreaterThan(0);
+    expect(within(card).getByText('334-140')).toBeTruthy();
+    const device = within(card).getByRole('region', { name: 'Dispositivo' });
+    expect(within(device).getByText('iPhone (iOS 26.0.0)')).toBeTruthy();
+    expect(within(device).getByText('—')).toBeTruthy();
     const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string) as unknown;
     expect(body).toEqual({ source: 'fuente_b', query: '5560000001' });
   });

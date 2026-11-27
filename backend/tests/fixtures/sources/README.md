@@ -14,9 +14,11 @@ sale de una consulta real.
 El formato (nombres de campo, todo como texto) es el de una respuesta real de
 Telcel que mostró Benji el 26/11/2026: `CELLID`, `IMEI`, `LAC`, `LATITUD`,
 `LONGITUD`, `MCC`, `MNC`, `NUMERO_OBJETIVO`, `MODELO` y `GOOGLE_MAPS`.
-VERIFICAR: `RADIO` no viene en esa respuesta; está aquí solo para probar el
-círculo de cobertura si algún día la API lo envía. También falta confirmar que
-Altán use los mismos nombres.
+Altán (respuesta real que mostró Benji el 26/11/2026) usa los mismos nombres
+pero **no trae `IMEI`**, y `MODELO` viene como «Equipo (sistema)», por ejemplo
+`iPhone (iOS 26.0.0)`.
+VERIFICAR: `RADIO` no viene en ninguna de las dos; está aquí solo para probar
+el círculo de cobertura si algún día la API lo envía.
 
 Los usa la API con `SOURCE_MODE=fixture` (el único modo por ahora) y las
 pruebas.

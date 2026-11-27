@@ -86,13 +86,17 @@ def test_sin_coordenadas_responde_null_y_nunca_cero(
     assert body["lng"] is None
     assert body["externalUrl"] is None
     assert body["radiusM"] is None
-    assert body["imei"] is not None
+    # El resto de los datos sí llega (las dos compañías mandan el Cell ID).
+    assert body["cellId"] is not None
 
 
 def test_coordenadas_como_texto_se_vuelven_numeros(client: TestClient) -> None:
     body = client.post(LOOKUPS, json={"source": "fuente_b", "query": "5560000001"}).json()
 
     assert (body["lat"], body["lng"]) == (20.6767, -103.3475)
+    # Altán no manda IMEI.
+    assert body["imei"] is None
+    assert body["mnc"] == "140"
 
 
 def test_si_la_fuente_manda_radio_se_entrega(client: TestClient) -> None:

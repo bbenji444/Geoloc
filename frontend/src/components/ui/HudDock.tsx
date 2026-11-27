@@ -15,8 +15,13 @@
  * 20/11/2026: «para que sea más claro que es regresar a la pestaña de
  * atrás»), con el mismo icono que la barra de Oráculo.
  *
+ * Con `children` van botones propios de la pantalla después de las
+ * secciones (adaptación del localizador: «Historial», Benji, 27/11/2026).
+ *
  * No hace: no cambia de pantalla (eso lo hace App con el cambio de `#`).
  */
+import type { ReactNode } from 'react';
+
 import { Icon, type IconName } from './Icon';
 
 export interface HudDockItem<T extends string> {
@@ -35,9 +40,17 @@ interface HudDockProps<T extends string> {
   label: string;
   /** A dónde lleva «Salir» (Oráculo); sin valor no se muestra. */
   exitHref?: string | null;
+  /** Botones propios de la pantalla (por ejemplo, «Historial»), entre las secciones y «Salir». */
+  children?: ReactNode;
 }
 
-export function HudDock<T extends string>({ items, active, label, exitHref }: HudDockProps<T>) {
+export function HudDock<T extends string>({
+  items,
+  active,
+  label,
+  exitHref,
+  children,
+}: HudDockProps<T>) {
   return (
     <nav aria-label={label} className="hud-dock sin-barra">
       {items.map((item) => (
@@ -55,6 +68,7 @@ export function HudDock<T extends string>({ items, active, label, exitHref }: Hu
           <span className="hud-dock-label">{item.short}</span>
         </a>
       ))}
+      {children}
       {exitHref && (
         <a
           href={exitHref}

@@ -28,7 +28,8 @@
  *
  * En «Localizar» (27/11/2026) se agregaron `content_paste`, `directions`,
  * `my_location`, `refresh`, `share` y `zoom_out_map`, revisados en el
- * navegador: cada uno se dibuja como un solo ícono cuadrado.
+ * navegador: cada uno se dibuja como un solo ícono cuadrado. Después, igual,
+ * `content_copy` («Copiar coordenadas» de la ficha).
  */
 export type IconName =
   | 'account_circle'
@@ -38,6 +39,7 @@ export type IconName =
   | 'chevron_left'
   | 'chevron_right'
   | 'close'
+  | 'content_copy'
   | 'content_paste'
   | 'description'
   | 'directions'

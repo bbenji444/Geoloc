@@ -109,7 +109,7 @@ async def test_un_usuario_normal_registra_su_consulta_y_no_la_puede_leer(
     api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
 ) -> None:
     log = PostgresLookupLog(api_engine)
-    record = SourceRecord(label="Nodo prueba", lat="19.4", lng="-99.1")
+    record = SourceRecord(imei="350000000000009", lat="19.4", lng="-99.1")
 
     with as_user(ana):
         lookup_id = await log.record(_entry(ana, LookupStatus.FOUND, record))
@@ -128,6 +128,7 @@ async def test_un_usuario_normal_registra_su_consulta_y_no_la_puede_leer(
     result = row["result"]
     assert isinstance(result, dict)
     assert (result["lat"], result["lng"]) == (19.4, -99.1)
+    assert result["imei"] == "350000000000009"
 
 
 async def test_sin_coordenadas_la_bitacora_guarda_null_y_no_cero(

@@ -32,7 +32,7 @@ def _world(
 
 
 async def test_con_coordenadas_queda_found_y_en_la_bitacora() -> None:
-    record = SourceRecord(label="Nodo A3522", lat="19.4234", lng="-99.1252")
+    record = SourceRecord(device_model="Modelo de prueba", lat="19.4234", lng="-99.1252")
     run, source, log, _ = _world({"REF-1001": record})
 
     outcome = await run.run(
@@ -55,7 +55,9 @@ async def test_con_coordenadas_queda_found_y_en_la_bitacora() -> None:
 
 
 async def test_sin_coordenadas_nunca_cero_cero() -> None:
-    run, _, log, _ = _world({"REF-1002": SourceRecord(label="Nodo sin punto", lat="", lng="")})
+    run, _, log, _ = _world(
+        {"REF-1002": SourceRecord(device_model="Modelo sin punto", lat="", lng="")}
+    )
 
     outcome = await run.run(ANA, LookupRequest(LookupSource.B, "REF-1002"))
 

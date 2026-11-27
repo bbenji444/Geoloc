@@ -1,4 +1,4 @@
-"""Endpoint ``POST /api/v1/lookups``: consultar un identificador en una fuente.
+"""Endpoint ``POST /api/v1/lookups``: consultar un número en una fuente (Telcel o Altán).
 
 El identificador viaja en el **cuerpo** JSON, nunca en la URL: así no queda
 en los logs de nginx ni del gateway de Oráculo, ni en el historial del
@@ -55,12 +55,19 @@ class LookupOut(_CamelModel):
     status: LookupStatus
     query: str
     source: LookupSource
-    label: str | None
-    record_code: str | None
-    sector_code: str | None
-    carrier_code: str | None
-    lat: float | None = Field(description="null si no hay coordenadas válidas; nunca 0, 0.")
-    lng: float | None = Field(description="null a la par de lat.")
+    cell_id: str | None = Field(description="Identificador de la celda (antena).")
+    lac: str | None = Field(description="Código de área de la celda.")
+    mcc: str | None = Field(description="Código de país de la red (334 = México).")
+    mnc: str | None = Field(description="Código de la compañía en ese país.")
+    imei: str | None = Field(description="IMEI del dispositivo.")
+    device_model: str | None = Field(description="Marca y modelo del dispositivo.")
+    lat: float | None = Field(
+        description="Latitud de la antena; null si no hay coordenadas válidas (nunca 0, 0)."
+    )
+    lng: float | None = Field(description="Longitud de la antena; null a la par de lat.")
+    radius_m: float | None = Field(
+        description="Radio de cobertura en metros, si la fuente lo envía; null si no."
+    )
     external_url: str | None
 
     @classmethod
@@ -72,12 +79,15 @@ class LookupOut(_CamelModel):
             status=outcome.status,
             query=outcome.query,
             source=outcome.source,
-            label=found.label if found else None,
-            record_code=found.record_code if found else None,
-            sector_code=found.sector_code if found else None,
-            carrier_code=found.carrier_code if found else None,
+            cell_id=found.cell_id if found else None,
+            lac=found.lac if found else None,
+            mcc=found.mcc if found else None,
+            mnc=found.mnc if found else None,
+            imei=found.imei if found else None,
+            device_model=found.device_model if found else None,
             lat=found.lat if found else None,
             lng=found.lng if found else None,
+            radius_m=found.radius_m if found else None,
             external_url=found.external_url if found else None,
         )
 

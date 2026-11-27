@@ -49,21 +49,24 @@ def client(app: FastAPI) -> TestClient:
 
 
 def test_con_coordenadas_responde_el_formato_normalizado(client: TestClient, log: FakeLog) -> None:
-    response = client.post(LOOKUPS, json={"source": "fuente_a", "query": " REF-1001 "})
+    response = client.post(LOOKUPS, json={"source": "fuente_a", "query": " 5550000001 "})
 
     assert response.status_code == 200
     assert response.json() == {
         "lookupId": 1,
         "status": "found",
-        "query": "REF-1001",
+        "query": "5550000001",
         "source": "fuente_a",
-        "label": "Nodo Principal A3522",
-        "recordCode": "024449030",
-        "sectorCode": "595",
-        "carrierCode": "334-20",
-        "lat": 19.4234,
-        "lng": -99.1252,
-        "externalUrl": "https://www.google.com/maps?q=19.4234,-99.1252",
+        "cellId": "10000001",
+        "lac": "101",
+        "mcc": "334",
+        "mnc": "20",
+        "imei": "350000000000001",
+        "deviceModel": "Apple Inc Apple iPhone 15 (A0000)",
+        "lat": 19.432608,
+        "lng": -99.133209,
+        "radiusM": None,
+        "externalUrl": "https://www.google.com/maps?q=19.432608,-99.133209",
     }
     assert response.headers["cache-control"] == "no-store"
     assert log.entries[0].user.username == "benji"
@@ -71,7 +74,7 @@ def test_con_coordenadas_responde_el_formato_normalizado(client: TestClient, log
 
 @pytest.mark.parametrize(
     ("source", "query"),
-    [("fuente_a", "REF-1002"), ("fuente_a", "REF-1003"), ("fuente_b", "REF-2002")],
+    [("fuente_a", "5550000002"), ("fuente_a", "5550000003"), ("fuente_b", "5560000002")],
 )
 def test_sin_coordenadas_responde_null_y_nunca_cero(
     client: TestClient, source: str, query: str
@@ -82,28 +85,35 @@ def test_sin_coordenadas_responde_null_y_nunca_cero(
     assert body["lat"] is None
     assert body["lng"] is None
     assert body["externalUrl"] is None
-    assert body["label"] is not None
+    assert body["radiusM"] is None
+    assert body["imei"] is not None
 
 
 def test_coordenadas_como_texto_se_vuelven_numeros(client: TestClient) -> None:
-    body = client.post(LOOKUPS, json={"source": "fuente_b", "query": "REF-2001"}).json()
+    body = client.post(LOOKUPS, json={"source": "fuente_b", "query": "5560000001"}).json()
 
     assert (body["lat"], body["lng"]) == (20.6767, -103.3475)
 
 
+def test_si_la_fuente_manda_radio_se_entrega(client: TestClient) -> None:
+    body = client.post(LOOKUPS, json={"source": "fuente_a", "query": "5550000004"}).json()
+
+    assert body["radiusM"] == 850.0
+
+
 def test_sin_resultados_responde_200_con_not_found(client: TestClient, log: FakeLog) -> None:
-    response = client.post(LOOKUPS, json={"source": "fuente_b", "query": "REF-9999"})
+    response = client.post(LOOKUPS, json={"source": "fuente_b", "query": "5550009999"})
 
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "not_found"
     assert body["lat"] is None
-    assert body["label"] is None
+    assert body["imei"] is None
     assert log.entries[0].status is LookupStatus.NOT_FOUND
 
 
 def test_fuente_caida_responde_503_y_queda_en_la_bitacora(client: TestClient, log: FakeLog) -> None:
-    response = client.post(LOOKUPS, json={"source": "fuente_a", "query": "REF-FALLA"})
+    response = client.post(LOOKUPS, json={"source": "fuente_a", "query": "5550000099"})
 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "source_unavailable"
@@ -113,7 +123,7 @@ def test_fuente_caida_responde_503_y_queda_en_la_bitacora(client: TestClient, lo
 def test_pasado_el_tope_responde_429(client: TestClient, limiter: FakeLimiter) -> None:
     limiter.allowed = False
 
-    response = client.post(LOOKUPS, json={"source": "fuente_a", "query": "REF-1001"})
+    response = client.post(LOOKUPS, json={"source": "fuente_a", "query": "5550000001"})
 
     assert response.status_code == 429
     assert response.json()["error"]["code"] == "too_many_lookups"
@@ -124,7 +134,7 @@ def test_pasado_el_tope_responde_429(client: TestClient, limiter: FakeLimiter) -
     [
         {"source": "fuente_a", "query": "   "},
         {"source": "fuente_a", "query": "x" * (MAX_QUERY_LENGTH + 1)},
-        {"source": "a", "query": "REF-1001"},
+        {"source": "a", "query": "5550000001"},
         {"source": "fuente_a"},
     ],
 )
@@ -134,23 +144,23 @@ def test_peticion_invalida_responde_422(client: TestClient, body: dict[str, str]
 
 def test_la_ruta_solo_acepta_post(client: TestClient) -> None:
     # Con GET el identificador tendría que ir en la URL.
-    assert client.get(LOOKUPS, params={"query": "REF-1001"}).status_code == 405
+    assert client.get(LOOKUPS, params={"query": "5550000001"}).status_code == 405
 
 
 def test_el_identificador_no_queda_en_los_logs(
     client: TestClient, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.DEBUG)
-    secret = "REF-SECRETO-1001"
+    secret = "5550001234"
 
     client.post(LOOKUPS, json={"source": "fuente_a", "query": secret})
-    client.post(LOOKUPS, json={"source": "fuente_a", "query": "REF-FALLA"})
+    client.post(LOOKUPS, json={"source": "fuente_a", "query": "5550000099"})
 
     assert caplog.records
     for record in caplog.records:
         assert secret not in record.getMessage()
         assert secret not in str(record.__dict__)
-        assert "REF-FALLA" not in str(record.__dict__)
+        assert "5550000099" not in str(record.__dict__)
 
 
 def test_sin_entrar_no_se_consulta() -> None:
@@ -158,7 +168,7 @@ def test_sin_entrar_no_se_consulta() -> None:
     application.state.authenticator = access_world().auth
 
     response = TestClient(application).post(
-        LOOKUPS, json={"source": "fuente_a", "query": "REF-1001"}
+        LOOKUPS, json={"source": "fuente_a", "query": "5550000001"}
     )
 
     assert response.status_code == 401

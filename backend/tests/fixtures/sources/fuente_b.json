@@ -1,38 +1,26 @@
 {
-  "REF-2001": {
-    "label": "Nodo Occidente D4410",
-    "recordCode": "0007781",
-    "sectorCode": "333",
-    "carrierCode": "334-30",
-    "lat": "20.6767",
-    "lng": "-103.3475",
-    "externalUrl": null
-  },
-  "REF-2002": {
-    "label": "Nodo Golfo E2020",
-    "recordCode": "55120",
-    "sectorCode": "229",
-    "carrierCode": "334-70",
-    "lat": null,
-    "lng": null,
-    "externalUrl": null
-  },
   "5560000001": {
-    "label": "Nodo Occidente D4410",
-    "recordCode": "0007781",
-    "sectorCode": "333",
-    "carrierCode": "334-30",
-    "lat": "20.6767",
-    "lng": "-103.3475",
-    "externalUrl": null
+    "CELLID": "20000001",
+    "IMEI": "860000000000001",
+    "LAC": "201",
+    "LATITUD": "20.676700",
+    "LONGITUD": "-103.347500",
+    "MCC": "334",
+    "MNC": "140",
+    "NUMERO_OBJETIVO": "5560000001",
+    "MODELO": "Apple Inc Apple iPhone 14 (A0001)",
+    "GOOGLE_MAPS": "https://www.google.com/maps?q=20.676700,-103.347500"
   },
   "5560000002": {
-    "label": "Nodo Golfo E2020",
-    "recordCode": "55120",
-    "sectorCode": "229",
-    "carrierCode": "334-70",
-    "lat": null,
-    "lng": null,
-    "externalUrl": null
+    "CELLID": "20000002",
+    "IMEI": "860000000000002",
+    "LAC": "202",
+    "LATITUD": null,
+    "LONGITUD": null,
+    "MCC": "334",
+    "MNC": "140",
+    "NUMERO_OBJETIVO": "5560000002",
+    "MODELO": "Samsung Galaxy S00 (SM-S000)",
+    "GOOGLE_MAPS": null
   }
 }

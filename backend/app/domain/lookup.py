@@ -1,7 +1,9 @@
 """Reglas de una consulta: el formato normalizado y cómo se limpian sus datos.
 
-Una consulta lleva un identificador que escribe el analista a una de las dos
-fuentes del servicio interno. Lo que responda la fuente, ya traducido por su
+Una consulta lleva el número que escribe el analista a una de las dos
+fuentes del servicio interno (Telcel o Altán). La fuente responde los datos de
+la antena a la que está conectado el dispositivo (cell ID, LAC, MCC, MNC y sus
+coordenadas), el IMEI y el modelo. Lo que responda la fuente, ya traducido por su
 adaptador a ``SourceRecord``, se normaliza aquí a ``Location``: el único
 formato que conocen la API y la pantalla (especificación, sección 7.2).
 
@@ -30,6 +32,9 @@ MAX_QUERY_LENGTH = 64
 # Rangos WGS84 (especificación, sección 7.2).
 _MAX_LAT = 90.0
 _MAX_LNG = 180.0
+# Radio de cobertura aceptado, en metros. Una celda rural llega a unos 35 km;
+# más que 50 km es un dato roto, no una antena.
+_MAX_RADIUS_M = 50_000.0
 
 # Enlace que se arma cuando la fuente no trae uno (especificación, sección 7.2).
 MAPS_URL = "https://www.google.com/maps?q={lat},{lng}"
@@ -93,12 +98,15 @@ class SourceRecord:
     :func:`normalize`.
     """
 
-    label: object = None
-    record_code: object = None
-    sector_code: object = None
-    carrier_code: object = None
+    cell_id: object = None
+    lac: object = None
+    mcc: object = None
+    mnc: object = None
+    imei: object = None
+    device_model: object = None
     lat: object = None
     lng: object = None
+    radius_m: object = None
     external_url: object = None
 
 
@@ -106,27 +114,35 @@ class SourceRecord:
 class Location:
     """El resultado normalizado de una consulta (especificación, sección 7.2).
 
+    Las coordenadas son las de la **antena**, no las del dispositivo: el
+    dispositivo está en algún lugar de su zona de cobertura.
+
     Attributes:
-        query: El identificador consultado, sin espacios a los lados.
+        query: El número consultado (10 dígitos).
         source: La fuente que respondió.
-        label: Nombre para mostrar.
-        record_code: Identificador interno que devuelve la fuente (texto,
-            para no perder ceros a la izquierda).
-        sector_code: Código de sector, texto.
-        carrier_code: Código del operador, texto.
-        lat: Latitud WGS84, o ``None`` si no hay coordenadas válidas.
-        lng: Longitud WGS84, o ``None`` (siempre a la par de ``lat``).
+        cell_id: Identificador de la celda (antena), texto.
+        lac: Código de área de la celda, texto.
+        mcc: Código de país de la red (334 = México), texto.
+        mnc: Código de la compañía en ese país, texto.
+        imei: IMEI del dispositivo, texto (15 dígitos; se conservan ceros).
+        device_model: Marca y modelo del dispositivo.
+        lat: Latitud WGS84 de la antena, o ``None`` si no hay coordenadas válidas.
+        lng: Longitud WGS84 (siempre a la par de ``lat``).
+        radius_m: Radio de cobertura en metros, si la fuente lo envía.
         external_url: Enlace ``https://`` para abrir el punto fuera de Oráculo.
     """
 
     query: str
     source: LookupSource
-    label: str | None
-    record_code: str | None
-    sector_code: str | None
-    carrier_code: str | None
+    cell_id: str | None
+    lac: str | None
+    mcc: str | None
+    mnc: str | None
+    imei: str | None
+    device_model: str | None
     lat: float | None
     lng: float | None
+    radius_m: float | None
     external_url: str | None
 
     @property
@@ -231,8 +247,8 @@ def coordinates(lat: object, lng: object) -> tuple[float, float] | None:
 def text_value(value: object) -> str | None:
     """Un campo de texto limpio, o ``None`` si viene vacío.
 
-    Los números se guardan como texto (un código ``0595`` que llega como
-    número ya perdió su cero, pero uno que llega como texto lo conserva).
+    Los números se guardan como texto (un IMEI o un cell ID que llega como
+    número ya perdió sus ceros a la izquierda; como texto los conserva).
 
     Args:
         value: El valor tal como llegó.
@@ -249,37 +265,56 @@ def text_value(value: object) -> str | None:
 
 
 def _external_url(value: object, point: tuple[float, float] | None) -> str | None:
+    # Sin un punto válido no hay enlace, aunque la fuente mande uno: Telcel
+    # arma su enlace de Google Maps con las mismas coordenadas, y con 0, 0
+    # llevaba al Golfo de Guinea.
+    if point is None:
+        return None
     url = text_value(value)
     # Solo https: un «javascript:» o un «http://» no se abre desde la pantalla.
     if url is not None and url.lower().startswith(_HTTPS):
         return url
-    if point is None:
-        return None
     return MAPS_URL.format(lat=point[0], lng=point[1])
+
+
+def radius(value: object) -> float | None:
+    """El radio de cobertura en metros, o ``None`` si no sirve.
+
+    Args:
+        value: El radio tal como llegó (número o texto).
+
+    Returns:
+        Un número mayor que 0 y hasta 50 km; si no, ``None``.
+    """
+    number = _number(value, _MAX_RADIUS_M)
+    return number if number is not None and number > 0 else None
 
 
 def normalize(query: str, source: LookupSource, record: SourceRecord) -> Location:
     """Convierte lo que trajo la fuente al formato normalizado.
 
     Args:
-        query: El identificador ya limpio.
+        query: El número ya limpio.
         source: La fuente que respondió.
         record: Lo que trajo, sin limpiar.
 
     Returns:
         La ubicación; con ``lat`` y ``lng`` en ``None`` si no hay un punto
-        válido (nunca 0, 0).
+        válido (nunca 0, 0). Sin punto tampoco hay radio.
     """
     point = coordinates(record.lat, record.lng)
     return Location(
         query=query,
         source=source,
-        label=text_value(record.label),
-        record_code=text_value(record.record_code),
-        sector_code=text_value(record.sector_code),
-        carrier_code=text_value(record.carrier_code),
+        cell_id=text_value(record.cell_id),
+        lac=text_value(record.lac),
+        mcc=text_value(record.mcc),
+        mnc=text_value(record.mnc),
+        imei=text_value(record.imei),
+        device_model=text_value(record.device_model),
         lat=point[0] if point else None,
         lng=point[1] if point else None,
+        radius_m=radius(record.radius_m) if point else None,
         external_url=_external_url(record.external_url, point),
     )
 

@@ -6,8 +6,8 @@ ver su README): cada llave es un identificador de ejemplo y su valor, lo que
 respondería la fuente.
 
 Es el único lugar, junto con el futuro adaptador HTTP, que conoce los
-nombres de campo crudos (CLAUDE.md §6.1). VERIFICAR: los de ``_RAW_FIELDS``
-son provisionales hasta ver una respuesta real (especificación, sección 7.3).
+nombres de campo crudos (CLAUDE.md §6.1). ``NUMERO_OBJETIVO`` no se copia:
+el número ya es la consulta.
 
 No hace: no limpia los valores (``domain/lookup.py``) ni guarda nada.
 """
@@ -22,15 +22,21 @@ from app.domain.lookup import (
     SourceUnavailableError,
 )
 
-# Nombre en SourceRecord → nombre crudo en la respuesta. VERIFICAR.
+# Nombre en SourceRecord → nombre crudo en la respuesta. Confirmados con una
+# respuesta real de Telcel (Benji, 26/11/2026; especificación, 7.3). Todos
+# llegan como texto. VERIFICAR: si Altán usa los mismos nombres y cómo llega
+# el radio (hoy no viene).
 _RAW_FIELDS = {
-    "label": "label",
-    "record_code": "recordCode",
-    "sector_code": "sectorCode",
-    "carrier_code": "carrierCode",
-    "lat": "lat",
-    "lng": "lng",
-    "external_url": "externalUrl",
+    "cell_id": "CELLID",
+    "lac": "LAC",
+    "mcc": "MCC",
+    "mnc": "MNC",
+    "imei": "IMEI",
+    "device_model": "MODELO",
+    "lat": "LATITUD",
+    "lng": "LONGITUD",
+    "radius_m": "RADIO",
+    "external_url": "GOOGLE_MAPS",
 }
 # Valor grabado que simula una fuente caída.
 UNAVAILABLE = "unavailable"

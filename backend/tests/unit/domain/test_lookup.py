@@ -1,4 +1,4 @@
-"""Reglas de la consulta: identificador, coordenadas y formato normalizado."""
+"""Reglas de la consulta: número, coordenadas de la antena, radio y formato normalizado."""
 
 import pytest
 
@@ -11,27 +11,32 @@ from app.domain.lookup import (
     coordinates,
     normalize,
     normalized_query,
+    radius,
     status_of,
     text_value,
 )
 
+# Con el formato de una respuesta real de Telcel (todo llega como texto), con
+# valores inventados.
 FULL = SourceRecord(
-    label="Nodo Principal A3522",
-    record_code="024449030",
-    sector_code="595",
-    carrier_code="334-20",
-    lat=19.4234,
-    lng=-99.1252,
-    external_url="https://example.org/punto/1",
+    cell_id="10000001",
+    lac="101",
+    mcc="334",
+    mnc="20",
+    imei="035000000000001",
+    device_model="Apple Inc Apple iPhone 15 (A0000)",
+    lat="19.432608",
+    lng="-99.133209",
+    external_url="https://www.google.com/maps?q=19.432608,-99.133209",
 )
 
 
-def test_el_identificador_se_limpia_de_espacios() -> None:
-    assert normalized_query("  REF-1001 \n") == "REF-1001"
+def test_el_numero_se_limpia_de_espacios() -> None:
+    assert normalized_query("  5550000001 \n") == "5550000001"
 
 
 @pytest.mark.parametrize("raw", ["", "   ", "x" * (MAX_QUERY_LENGTH + 1)])
-def test_identificador_vacio_o_demasiado_largo(raw: str) -> None:
+def test_numero_vacio_o_demasiado_largo(raw: str) -> None:
     with pytest.raises(InvalidRequestError):
         normalized_query(raw)
 
@@ -40,7 +45,7 @@ def test_identificador_vacio_o_demasiado_largo(raw: str) -> None:
     ("lat", "lng", "expected"),
     [
         (19.4234, -99.1252, (19.4234, -99.1252)),
-        ("19.4234", " -99.1252 ", (19.4234, -99.1252)),
+        ("19.416148", " -99.10086 ", (19.416148, -99.10086)),
         (19, -99, (19.0, -99.0)),
         (90, 180, (90.0, 180.0)),
         (0, -99.1252, (0.0, -99.1252)),
@@ -77,54 +82,92 @@ def test_sin_coordenadas_nunca_se_vuelve_cero_cero(lat: object, lng: object) -> 
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [("  595 ", "595"), (595, "595"), ("", None), ("  ", None), (None, None), (True, None)],
+    [
+        ("850", 850.0),
+        (1200, 1200.0),
+        ("0", None),
+        (-5, None),
+        ("", None),
+        (None, None),
+        (60_000, None),
+    ],
+)
+def test_el_radio_solo_vale_si_es_positivo_y_razonable(
+    value: object, expected: float | None
+) -> None:
+    assert radius(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("  20 ", "20"), (334, "334"), ("", None), ("  ", None), (None, None), (True, None)],
 )
 def test_textos_limpios(value: object, expected: str | None) -> None:
     assert text_value(value) == expected
 
 
 def test_con_coordenadas_trae_todo_y_queda_found() -> None:
-    location = normalize("REF-1001", LookupSource.A, FULL)
+    location = normalize("5550000001", LookupSource.A, FULL)
 
-    assert location.label == "Nodo Principal A3522"
-    assert location.record_code == "024449030"
-    assert location.sector_code == "595"
-    assert location.carrier_code == "334-20"
-    assert (location.lat, location.lng) == (19.4234, -99.1252)
-    assert location.external_url == "https://example.org/punto/1"
+    assert location.cell_id == "10000001"
+    assert location.lac == "101"
+    assert (location.mcc, location.mnc) == ("334", "20")
+    # El IMEI llega como texto: conserva el cero de la izquierda.
+    assert location.imei == "035000000000001"
+    assert location.device_model == "Apple Inc Apple iPhone 15 (A0000)"
+    assert (location.lat, location.lng) == (19.432608, -99.133209)
+    assert location.radius_m is None
+    assert location.external_url == "https://www.google.com/maps?q=19.432608,-99.133209"
     assert status_of(location) is LookupStatus.FOUND
 
 
-def test_sin_coordenadas_quedan_las_dos_en_none_y_sin_enlace() -> None:
-    record = SourceRecord(label="Nodo sin punto", lat="", lng=None, external_url=None)
+def test_con_radio_lo_conserva() -> None:
+    location = normalize(
+        "5550000004", LookupSource.A, SourceRecord(lat=19.4, lng=-99.1, radius_m="850")
+    )
 
-    location = normalize("REF-1002", LookupSource.B, record)
+    assert location.radius_m == 850.0
+
+
+def test_sin_coordenadas_quedan_las_dos_en_none_sin_enlace_ni_radio() -> None:
+    record = SourceRecord(imei="350000000000002", lat="", lng=None, radius_m="900", external_url="")
+
+    location = normalize("5550000002", LookupSource.B, record)
 
     assert location.lat is None
     assert location.lng is None
+    assert location.radius_m is None
     assert location.external_url is None
+    assert location.imei == "350000000000002"
     assert location.has_coordinates is False
     assert status_of(location) is LookupStatus.FOUND_WITHOUT_COORDINATES
 
 
-def test_cero_cero_cuenta_como_sin_coordenadas() -> None:
-    location = normalize("REF-1003", LookupSource.A, SourceRecord(lat=0, lng=0))
+def test_cero_cero_cuenta_como_sin_coordenadas_y_no_deja_su_enlace() -> None:
+    # La fuente arma su enlace con las mismas coordenadas: también apunta a 0, 0.
+    record = SourceRecord(lat="0", lng="0", external_url="https://www.google.com/maps?q=0,0")
+
+    location = normalize("5550000003", LookupSource.A, record)
 
     assert (location.lat, location.lng) == (None, None)
+    assert location.external_url is None
     assert status_of(location) is LookupStatus.FOUND_WITHOUT_COORDINATES
 
 
 def test_sin_enlace_de_la_fuente_se_arma_con_las_coordenadas() -> None:
-    location = normalize("REF-1001", LookupSource.A, SourceRecord(lat=19.4234, lng=-99.1252))
+    location = normalize("5550000001", LookupSource.A, SourceRecord(lat=19.4234, lng=-99.1252))
 
     assert location.external_url == "https://www.google.com/maps?q=19.4234,-99.1252"
 
 
 @pytest.mark.parametrize("url", ["http://example.org", "javascript:alert(1)", "  "])
 def test_solo_se_aceptan_enlaces_https(url: str) -> None:
-    location = normalize("REF-1002", LookupSource.A, SourceRecord(external_url=url))
+    record = SourceRecord(lat=19.4234, lng=-99.1252, external_url=url)
 
-    assert location.external_url is None
+    location = normalize("5550000002", LookupSource.A, record)
+
+    # En lugar del enlace raro se arma uno con las coordenadas.
+    assert location.external_url == "https://www.google.com/maps?q=19.4234,-99.1252"
 
 
 def test_sin_resultado_queda_not_found() -> None:

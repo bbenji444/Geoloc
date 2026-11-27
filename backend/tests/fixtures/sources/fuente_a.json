@@ -1,58 +1,52 @@
 {
-  "REF-1001": {
-    "label": "Nodo Principal A3522",
-    "recordCode": "024449030",
-    "sectorCode": "595",
-    "carrierCode": "334-20",
-    "lat": 19.4234,
-    "lng": -99.1252,
-    "externalUrl": "https://www.google.com/maps?q=19.4234,-99.1252"
-  },
-  "REF-1002": {
-    "label": "Nodo Norte B0101",
-    "recordCode": "000180221",
-    "sectorCode": "811",
-    "carrierCode": "334-50",
-    "lat": "",
-    "lng": "",
-    "externalUrl": null
-  },
-  "REF-1003": {
-    "label": "Nodo Sur C7700",
-    "recordCode": "31007",
-    "sectorCode": "999",
-    "carrierCode": "334-90",
-    "lat": 0,
-    "lng": 0,
-    "externalUrl": null
-  },
-  "REF-FALLA": "unavailable",
   "5550000001": {
-    "label": "Nodo Principal A3522",
-    "recordCode": "024449030",
-    "sectorCode": "595",
-    "carrierCode": "334-20",
-    "lat": 19.4234,
-    "lng": -99.1252,
-    "externalUrl": "https://www.google.com/maps?q=19.4234,-99.1252"
+    "CELLID": "10000001",
+    "IMEI": "350000000000001",
+    "LAC": "101",
+    "LATITUD": "19.432608",
+    "LONGITUD": "-99.133209",
+    "MCC": "334",
+    "MNC": "20",
+    "NUMERO_OBJETIVO": "5550000001",
+    "MODELO": "Apple Inc Apple iPhone 15 (A0000)",
+    "GOOGLE_MAPS": "https://www.google.com/maps?q=19.432608,-99.133209"
   },
   "5550000002": {
-    "label": "Nodo Norte B0101",
-    "recordCode": "000180221",
-    "sectorCode": "811",
-    "carrierCode": "334-50",
-    "lat": "",
-    "lng": "",
-    "externalUrl": null
+    "CELLID": "10000002",
+    "IMEI": "350000000000002",
+    "LAC": "102",
+    "LATITUD": "",
+    "LONGITUD": "",
+    "MCC": "334",
+    "MNC": "20",
+    "NUMERO_OBJETIVO": "5550000002",
+    "MODELO": "Samsung Galaxy A00 (SM-A000)",
+    "GOOGLE_MAPS": ""
   },
   "5550000003": {
-    "label": "Nodo Sur C7700",
-    "recordCode": "31007",
-    "sectorCode": "999",
-    "carrierCode": "334-90",
-    "lat": 0,
-    "lng": 0,
-    "externalUrl": null
+    "CELLID": "10000003",
+    "IMEI": "350000000000003",
+    "LAC": "103",
+    "LATITUD": "0",
+    "LONGITUD": "0",
+    "MCC": "334",
+    "MNC": "20",
+    "NUMERO_OBJETIVO": "5550000003",
+    "MODELO": "Motorola Moto G00 (XT0000)",
+    "GOOGLE_MAPS": "https://www.google.com/maps?q=0,0"
+  },
+  "5550000004": {
+    "CELLID": "10000004",
+    "IMEI": "350000000000004",
+    "LAC": "104",
+    "LATITUD": "19.419500",
+    "LONGITUD": "-99.163100",
+    "MCC": "334",
+    "MNC": "20",
+    "NUMERO_OBJETIVO": "5550000004",
+    "MODELO": "Xiaomi Redmi Note 00 (M0000)",
+    "GOOGLE_MAPS": "https://www.google.com/maps?q=19.419500,-99.163100",
+    "RADIO": "850"
   },
   "5550000099": "unavailable"
 }

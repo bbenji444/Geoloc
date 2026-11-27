@@ -17,7 +17,10 @@
  *   todos sus números («1·4»);
  * - el elegido en la tarjeta o bajo el ratón en la tabla se ve más fuerte;
  * - al llegar un resultado, un **destello**: dos ondas que se abren desde la
- *   antena (`pulseFeatures`).
+ *   antena (`pulseFeatures`);
+ * - en **3D** (`structureFeatures`): un muro de luz en el borde de la zona,
+ *   una columna que sale de la antena y anillos de distancia; sobre la zona
+ *   elegida gira el haz de un radar (`sweepFeatures`).
  *
  * No hace: no mueve la cámara (eso lo hace el globo).
  */
@@ -25,6 +28,7 @@ import type {
   CircleLayerSpecification,
   DataDrivenPropertyValueSpecification,
   ExpressionSpecification,
+  FillExtrusionLayerSpecification,
   FillLayerSpecification,
   FilterSpecification,
   LineLayerSpecification,
@@ -288,6 +292,233 @@ export function targetLayers(): (
   ];
 }
 
+// --- En 3D (Benji, 27/11/2026: «el círculo 2D se me hace muy básico») ------
+//
+// Sobre la zona plana se levanta una estructura con capas nativas de MapLibre
+// (`fill-extrusion`, que también se dibuja sobre el globo), sin dependencias:
+// - un **muro** bajo de luz en el borde de la zona, para que se lea como un
+//   área y no como un dibujo en el piso;
+// - una **columna** de luz que sale de la antena, con un resplandor más
+//   ancho y tenue alrededor;
+// - **anillos** de distancia adentro (a un tercio y dos tercios del radio);
+// - en la zona elegida, el **haz** del radar que la recorre girando, a la
+//   misma velocidad que el de la cúpula de búsqueda (`map/radar/dome.ts`).
+// Las medidas son proporción del radio: se ven igual con 300 m o con 3 km.
+
+export const STRUCTURE_SOURCE = 'target-3d';
+export const SWEEP_SOURCE = 'target-sweep';
+// Ancho del muro (parte del radio) y su altura (parte del radio): 1 km de
+// radio da un muro de 90 m, que con la cámara inclinada se ve sin tapar.
+const WALL_WIDTH_SHARE = 0.015;
+const WALL_HEIGHT_SHARE = 0.09;
+// Columna: 2 % del radio de grueso y 70 % de alto; el resplandor, 3 veces
+// más ancho. Las zonas no elegidas, más bajas, para que la elegida destaque.
+const BEACON_RADIUS_SHARE = 0.02;
+const BEACON_HEIGHT_SHARE = 0.7;
+const BEACON_GLOW_FACTOR = 3;
+const IDLE_HEIGHT_FACTOR = 0.55;
+// Vértices de la columna: es delgada, con 24 ya se ve redonda.
+const BEACON_STEPS = 24;
+// Los anillos de distancia, como parte del radio.
+const GRID_SHARES = [1 / 3, 2 / 3] as const;
+// El haz: abarca 50° y se dibuja en rebanadas que se apagan hacia atrás.
+const SWEEP_SPAN_RAD = (50 * Math.PI) / 180;
+const SWEEP_SLICES = 10;
+// Vértices del arco de cada rebanada.
+const SWEEP_ARC_STEPS = 4;
+
+type StructurePart = 'wall' | 'beacon' | 'glow' | 'grid';
+
+interface StructureFeature {
+  type: 'Feature';
+  geometry:
+    | { type: 'Polygon'; coordinates: Position[][] }
+    | { type: 'LineString'; coordinates: Position[] };
+  properties: MarkerProperties & { part: StructurePart; height: number };
+}
+
+/** El muro, la columna y los anillos de cada zona, como GeoJSON. */
+export interface StructureFeatureCollection {
+  type: 'FeatureCollection';
+  features: StructureFeature[];
+}
+
+/** Un círculo de `steps` vértices (para la columna, que es delgada). */
+function smallRing(lng: number, lat: number, radiusM: number, steps: number): Position[] {
+  const full = coverageRing(lng, lat, radiusM);
+  const stride = RING_STEPS / steps;
+  return full.filter((_, index) => index % stride === 0);
+}
+
+/**
+ * La estructura 3D de cada antena: muro en el borde de la zona, columna con
+ * su resplandor y anillos de distancia.
+ *
+ * @param markers Los resultados con coordenadas.
+ * @param activeIds Los `lookupId` que se ven más fuertes.
+ */
+export function structureFeatures(
+  markers: readonly GlobeMarker[],
+  activeIds: readonly (number | null)[] = [],
+): StructureFeatureCollection {
+  const features: StructureFeature[] = [];
+  for (const group of groupByAntenna(markers)) {
+    const [first] = group;
+    if (!first) continue;
+    const radius = group.reduce((a, b) => (b.radiusM > a.radiusM ? b : a)).radiusM;
+    const active = group.some((marker) => activeIds.includes(marker.id));
+    const base: MarkerProperties = { source: first.source ?? 'none', active };
+    const scale = active ? 1 : IDLE_HEIGHT_FACTOR;
+    const { lng, lat } = first;
+    // El muro es un anillo: el círculo de afuera y, como hueco, el de adentro.
+    const inner = coverageRing(lng, lat, radius * (1 - WALL_WIDTH_SHARE)).reverse();
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [coverageRing(lng, lat, radius), inner] },
+      properties: { ...base, part: 'wall', height: radius * WALL_HEIGHT_SHARE * scale },
+    });
+    const beaconHeight = radius * BEACON_HEIGHT_SHARE * scale;
+    const beaconRadius = radius * BEACON_RADIUS_SHARE;
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [smallRing(lng, lat, beaconRadius * BEACON_GLOW_FACTOR, BEACON_STEPS)],
+      },
+      properties: { ...base, part: 'glow', height: beaconHeight },
+    });
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [smallRing(lng, lat, beaconRadius, BEACON_STEPS)] },
+      properties: { ...base, part: 'beacon', height: beaconHeight },
+    });
+    for (const share of GRID_SHARES) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: coverageRing(lng, lat, radius * share) },
+        properties: { ...base, part: 'grid', height: 0 },
+      });
+    }
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Las partes de la estructura, cada una con su capa. */
+function isPart(part: StructurePart): FilterSpecification {
+  return ['==', ['get', 'part'], part];
+}
+
+/** Las capas 3D: anillos en el piso, muro, columna y su resplandor. */
+export function structureLayers(): (LineLayerSpecification | FillExtrusionLayerSpecification)[] {
+  const extrusion = (
+    id: string,
+    part: StructurePart,
+    opacity: number,
+    gradient: boolean,
+  ): FillExtrusionLayerSpecification => ({
+    id,
+    type: 'fill-extrusion',
+    source: STRUCTURE_SOURCE,
+    filter: isPart(part),
+    paint: {
+      'fill-extrusion-color': SOURCE_COLOR,
+      'fill-extrusion-height': ['get', 'height'],
+      'fill-extrusion-base': 0,
+      // La opacidad de una extrusión no puede cambiar por elemento: la
+      // elegida destaca por su altura (ver IDLE_HEIGHT_FACTOR).
+      'fill-extrusion-opacity': opacity,
+      // Con degradado la base se oscurece: bien para el muro, pero la columna
+      // se perdía contra el mapa de noche.
+      'fill-extrusion-vertical-gradient': gradient,
+    },
+  });
+  return [
+    {
+      id: 'target-grid',
+      type: 'line',
+      source: STRUCTURE_SOURCE,
+      filter: isPart('grid'),
+      paint: {
+        'line-color': SOURCE_COLOR,
+        'line-width': 0.8,
+        'line-opacity': whenActive(0.45, 0.2),
+        'line-dasharray': ['literal', [1, 3]],
+      },
+    },
+    extrusion('target-wall', 'wall', 0.55, true),
+    // La columna antes que su resplandor: el resplandor la envuelve y, si se
+    // dibujara primero, su profundidad la taparía.
+    extrusion('target-beacon', 'beacon', 0.9, false),
+    extrusion('target-beacon-glow', 'glow', 0.18, false),
+  ];
+}
+
+interface SweepFeature {
+  type: 'Feature';
+  geometry: { type: 'Polygon'; coordinates: Position[][] };
+  properties: { source: LookupSource | 'none'; fade: number };
+}
+
+/**
+ * El haz del radar sobre una zona en el ángulo `angle` (radianes, 0 = norte,
+ * en el sentido del reloj): rebanadas de pastel que se apagan hacia atrás.
+ *
+ * @returns Vacío si no hay zona.
+ */
+export function sweepFeatures(
+  marker: GlobeMarker | null,
+  angle: number,
+): { type: 'FeatureCollection'; features: SweepFeature[] } {
+  if (!marker) return { type: 'FeatureCollection', features: [] };
+  const center: Position = [marker.lng, marker.lat];
+  const sliceRad = SWEEP_SPAN_RAD / SWEEP_SLICES;
+  const features: SweepFeature[] = [];
+  for (let slice = 0; slice < SWEEP_SLICES; slice += 1) {
+    const end = angle - slice * sliceRad;
+    const arc: Position[] = [];
+    for (let step = 0; step <= SWEEP_ARC_STEPS; step += 1) {
+      arc.push(pointAt(marker, end - (sliceRad * step) / SWEEP_ARC_STEPS));
+    }
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [[center, ...arc, center]] },
+      properties: { source: marker.source ?? 'none', fade: 1 - slice / SWEEP_SLICES },
+    });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** El punto del borde de la zona en un rumbo (radianes, 0 = norte). */
+function pointAt(marker: GlobeMarker, bearing: number): Position {
+  const angular = marker.radiusM / EARTH_RADIUS_M;
+  const lat1 = (marker.lat * Math.PI) / 180;
+  const lng1 = (marker.lng * Math.PI) / 180;
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(angular) + Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing),
+  );
+  const lng2 =
+    lng1 +
+    Math.atan2(
+      Math.sin(bearing) * Math.sin(angular) * Math.cos(lat1),
+      Math.cos(angular) - Math.sin(lat1) * Math.sin(lat2),
+    );
+  return [(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI];
+}
+
+/** El haz: más fuerte en el frente, se apaga hacia la cola. */
+export function sweepLayer(): FillLayerSpecification {
+  return {
+    id: 'target-sweep',
+    type: 'fill',
+    source: SWEEP_SOURCE,
+    paint: {
+      'fill-color': SOURCE_COLOR,
+      'fill-opacity': ['*', ['get', 'fade'], ['get', 'fade'], 0.32],
+      'fill-antialias': false,
+    },
+  };
+}
+
 /** Un destello en curso: dónde, de qué compañía y cuándo empezó. */
 export interface Pulse {
   lng: number;
@@ -382,7 +613,12 @@ export function boundsOf(points: readonly Position[]): [number, number, number, 
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
 
-const OWN_SOURCES: readonly string[] = [TARGET_SOURCE, PULSE_SOURCE];
+const OWN_SOURCES: readonly string[] = [
+  TARGET_SOURCE,
+  STRUCTURE_SOURCE,
+  SWEEP_SOURCE,
+  PULSE_SOURCE,
+];
 
 /**
  * Pasa los resultados del estilo anterior al nuevo al cambiar día/noche,

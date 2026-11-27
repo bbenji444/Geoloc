@@ -450,7 +450,8 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
   - el color dice la compañía: cian de Oráculo para Telcel, violeta para Altán;
   - varios números en la misma antena son un solo punto con todos sus números («1·4»);
   - el resultado de la tarjeta, o el que está bajo el ratón en la tabla, se ve más fuerte y va encima;
-  - cada resultado que llega enciende un destello: dos ondas que se abren desde la antena (no con «Menos movimiento»).
+  - cada resultado que llega enciende un destello: dos ondas que se abren desde la antena (no con «Menos movimiento»);
+  - **en 3D** (Benji, 27/11/2026: el círculo plano «se me hace muy básico»), con capas `fill-extrusion` de MapLibre, sin dependencias: un muro de luz bajo en el borde de la zona (9 % del radio de alto), una columna de luz que sale de la antena (70 % del radio) con un resplandor alrededor, y anillos de distancia a un tercio y dos tercios del radio. Las medidas son proporción del radio. La zona elegida es más alta que las demás y sobre ella gira el haz de un radar, a la velocidad del de la cúpula (no con «Menos movimiento»). Al volar a una antena la cámara se inclina 55° (el monitor usa 45° para una nota) para que se lea el relieve.
 - **Mientras se busca:** la cúpula de radar del monitor (`map/radar/dome.ts`, sin cambios) cubre México y la cámara se para frente a ella, algo inclinada; una columna de luz por cada resultado de la tanda. Al terminar se quita.
 - **Al terminar una tanda:** con un solo punto, el globo vuela a él y el zoom deja ver toda la zona junto al panel; con varios, la cámara los encuadra todos.
 - **Sin coordenadas:** no hay vuelo ni marcador.

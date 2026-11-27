@@ -46,7 +46,6 @@ import {
   easeInOutCubic,
   easeOutCubic,
   flyDurationMs,
-  flyPitch,
   INTRO_DURATION_MS,
   INTRO_FROM_ZOOM,
   INTRO_LNG_OFFSET_DEGREES,
@@ -74,11 +73,18 @@ import {
   pulseAlive,
   pulseFeatures,
   pulseLayer,
+  STRUCTURE_SOURCE,
+  structureFeatures,
+  structureLayers,
+  SWEEP_SOURCE,
+  sweepFeatures,
+  sweepLayer,
   TARGET_SOURCE,
   targetFeatures,
   targetLayers,
   zoomForArea,
 } from '../../map/targetLayer';
+import { BEAM_SPEED_RAD_S } from '../../map/radar/dome';
 import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lookups';
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
@@ -117,6 +123,11 @@ const SCAN_VIEW = { center: [-101.9, 22.6] as [number, number], zoom: 3.6, pitch
 const FRAME_MARGIN_PX = 80;
 // Al encuadrar puntos muy juntos, no acercarse más que esto (se ven las zonas).
 const FRAME_MAX_ZOOM = 13;
+// Al llegar a una antena, la cámara se inclina más que en una nota del
+// monitor (45°) para que se lean la columna y el muro (Benji, 27/11/2026).
+const RESULT_PITCH = 55;
+// El haz del radar se redibuja a unos 30 cuadros por segundo: más no se nota.
+const SWEEP_FRAME_MS = 33;
 
 /** Los resultados con coordenadas, como los dibuja el globo. */
 function markersOf(history: readonly LookupResult[]): GlobeMarker[] {
@@ -228,6 +239,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const domeRef = useRef<DomeRadar | null>(null);
   const pulsesRef = useRef<Pulse[]>([]);
   const pulseFrameRef = useRef(0);
+  const sweepFrameRef = useRef(0);
   // Los resultados que ya tienen punto (los nuevos encienden un destello).
   const drawnRef = useRef<Set<number> | null>(null);
 
@@ -310,7 +322,12 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
 
     map.on('load', () => {
       map.addSource(TARGET_SOURCE, { type: 'geojson', data: targetFeatures([]) });
+      map.addSource(STRUCTURE_SOURCE, { type: 'geojson', data: structureFeatures([]) });
+      map.addSource(SWEEP_SOURCE, { type: 'geojson', data: sweepFeatures(null, 0) });
       for (const layer of targetLayers()) map.addLayer(layer);
+      // Entre la zona plana y el punto: el haz y la estructura 3D.
+      map.addLayer(sweepLayer(), 'target-halo');
+      for (const layer of structureLayers()) map.addLayer(layer, 'target-halo');
       map.addSource(PULSE_SOURCE, { type: 'geojson', data: pulseFeatures([], 0) });
       map.addLayer(pulseLayer());
       setReady(true);
@@ -371,6 +388,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     return () => {
       cancelAnimationFrame(introFrame);
       cancelAnimationFrame(pulseFrameRef.current);
+      cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
       stopAttribution();
       mapRef.current = null;
@@ -547,9 +565,11 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const map = mapRef.current;
     if (!map || !ready) return;
     const markers = markersOf(history);
+    const activeIds = [selectedId, hoveredId];
+    void map.getSource<GeoJSONSource>(TARGET_SOURCE)?.setData(targetFeatures(markers, activeIds));
     void map
-      .getSource<GeoJSONSource>(TARGET_SOURCE)
-      ?.setData(targetFeatures(markers, [selectedId, hoveredId]));
+      .getSource<GeoJSONSource>(STRUCTURE_SOURCE)
+      ?.setData(structureFeatures(markers, activeIds));
 
     // La primera vez solo se anotan: los destellos son para los que llegan.
     const drawn = drawnRef.current;
@@ -572,6 +592,31 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     };
     pulseFrameRef.current = requestAnimationFrame(step);
   }, [history, selectedId, hoveredId, ready]);
+
+  // --- Haz del radar sobre la zona elegida -----------------------------------
+  // Gira mientras haya una zona elegida y el globo esté a la vista. Con
+  // «Menos movimiento» no se dibuja: un haz quieto parecería otra cosa.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return undefined;
+    const source = () => map.getSource<GeoJSONSource>(SWEEP_SOURCE);
+    const marker = markersOf(history).find((item) => item.id === selectedId) ?? null;
+    if (!marker || !active || motionRef.current === 'off') {
+      void source()?.setData(sweepFeatures(null, 0));
+      return undefined;
+    }
+    let last = 0;
+    const step = (time: number) => {
+      sweepFrameRef.current = requestAnimationFrame(step);
+      if (time - last < SWEEP_FRAME_MS) return;
+      last = time;
+      void source()?.setData(sweepFeatures(marker, (time / MS_PER_SECOND) * BEAM_SPEED_RAD_S));
+    };
+    sweepFrameRef.current = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(sweepFrameRef.current);
+    };
+  }, [history, selectedId, active, ready, earth]);
 
   // --- Encuadrar varias antenas ----------------------------------------------
   useEffect(() => {
@@ -629,7 +674,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         // Con la hoja del celular el punto va al centro de lo libre: la ficha
         // está en la hoja, no encima del punto como en el monitor.
         offset: insetBottomRef.current > 0 ? [0, 0] : articleOffset(screenOf(map)),
-        pitch: flyPitch('article'),
+        pitch: RESULT_PITCH,
         bearing: REGION_BEARING,
         curve: ARTICLE_FLY_CURVE,
         duration,

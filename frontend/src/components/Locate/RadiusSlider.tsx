@@ -27,6 +27,8 @@ import { TEXTS } from '../../ui/texts';
 
 // Las marcas que se leen debajo: 1, 2, 3, 4 y 5 km.
 const TICKS_M = [1000, 2000, 3000, 4000, 5000] as const;
+// La mitad de la perilla (18 px en .barra-radio de styles/localizador.css).
+const THUMB_HALF_PX = 9;
 
 export function RadiusSlider({ result }: { result: LookupResult }) {
   const setRadius = useSessionStore((s) => s.setRadius);
@@ -81,7 +83,11 @@ export function RadiusSlider({ result }: { result: LookupResult }) {
           <span
             key={tick}
             className="absolute -translate-x-1/2"
-            style={{ left: `${String(radiusShare(tick) * 100)}%` }}
+            // Debajo del centro de la perilla, que va de 9 px a (ancho − 9 px):
+            // así el «5» no se sale por la derecha.
+            style={{
+              left: `calc(${String(THUMB_HALF_PX)}px + (100% - ${String(THUMB_HALF_PX * 2)}px) * ${String(radiusShare(tick))})`,
+            }}
           >
             {tick / 1000}
           </span>

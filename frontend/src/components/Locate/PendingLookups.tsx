@@ -141,12 +141,13 @@ export function PendingLookups() {
 
   return (
     <section aria-label={TEXTS.runningTitle} className="mt-4 border-t border-sky-300/15 pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className={PANEL_TITLE}>
+      {/* Si no caben título y botones en un renglón, los botones bajan. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className={`${PANEL_TITLE} whitespace-nowrap`}>
           {TEXTS.runningTitle}
           {running > 0 && ` (${String(running)})`}
         </h3>
-        <span className="flex gap-2">
+        <span className="flex flex-wrap gap-2">
           {notices > 1 && (
             <button type="button" onClick={dismissAll} className={SMALL_BUTTON}>
               {TEXTS.dismissAll}

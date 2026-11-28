@@ -115,6 +115,15 @@
   min-height: 48px;
   font-size: 16px;
   line-height: 1.4;
+  /* Crece solo hasta 6 renglones: la barra de desplazamiento le quitaba 16 px
+     de ancho y partía «Introduce el número» en dos (se sigue pudiendo
+     desplazar con la rueda o el dedo). */
+  scrollbar-width: none;
+}
+.buscador-campo::placeholder {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 @media (min-width: 768px) {
   .buscador-campo {
@@ -406,6 +415,12 @@ button.hud-dock-link {
   background: transparent;
   cursor: pointer;
   appearance: none;
+}
+/* En el celular, todo lo que se toca mide al menos 44 px de alto (sección 9.6). */
+@media (max-width: 767px) {
+  .barra-radio {
+    height: 44px;
+  }
 }
 .barra-radio::-webkit-slider-runnable-track {
   height: 4px;

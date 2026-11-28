@@ -126,6 +126,11 @@ const USER_EVENTS = ['mousedown', 'touchstart', 'wheel', 'dragstart'] as const;
 // La zona que cubre la cúpula mientras se busca: todo México (el mismo
 // rectángulo que la región «México» del monitor).
 const MEXICO_BBOX: Bbox = [-117.1, 14.5, -86.7, 32.7];
+// La capa de la cúpula (`DOME_LAYER` de map/radar/dome.ts, copia sin cambios
+// del monitor) y el zoom desde el que se esconde: a 7 ya se ve una ciudad y
+// la cámara queda dentro de la cúpula.
+const DOME_LAYER_ID = 'radar-dome';
+const DOME_MAX_ZOOM = 7;
 // Al empezar a buscar, la cámara se para frente a México, algo inclinada para
 // que la cúpula se vea en 3D.
 const SCAN_VIEW = { center: [-101.9, 22.6] as [number, number], zoom: 3.6, pitch: 35 };
@@ -143,6 +148,8 @@ const SWEEP_FRAME_MS = 33;
 const RISE_MIN_ZOOM = 8;
 // Lo que tarda la cámara en acompañar a la barrita del radio.
 const RADIUS_FOLLOW_MS = 450;
+// Cuánto esperar a que la ventana deje de cambiar de tamaño para reencuadrar.
+const RESIZE_SETTLE_MS = 250;
 
 /** Los resultados con coordenadas, como los dibuja el globo. */
 function markersOf(history: readonly LookupResult[]): GlobeMarker[] {
@@ -208,17 +215,34 @@ function cameraOf(map: MapLibreMap) {
   return { lng: center.lng, lat: center.lat, zoom: map.getZoom() };
 }
 
+// Lo mínimo que se deja libre entre el encabezado y la hoja del celular (con
+// la hoja hasta arriba casi no queda globo; el centro no se sale de la pantalla).
+const MIN_FREE_HEIGHT_PX = 120;
+
+/**
+ * El alto del encabezado de Oráculo (`header.encabezado` de App.tsx): flota
+ * encima del globo y lo que queda detrás se tapa con sus íconos, así que los
+ * puntos se centran debajo de él.
+ */
+function headerInset(): number {
+  return document.querySelector<HTMLElement>('header.encabezado')?.offsetHeight ?? 0;
+}
+
+/** El margen de la cámara: el encabezado arriba, el panel a la izquierda y la hoja abajo. */
 function paddingFor(insetLeft: number, insetBottom: number) {
-  return { left: insetLeft, right: 0, top: 0, bottom: insetBottom };
+  const top = headerInset();
+  const room = Math.max(0, window.innerHeight - top - MIN_FREE_HEIGHT_PX);
+  return { left: insetLeft, right: 0, top, bottom: Math.min(insetBottom, room) };
 }
 
 // Lo que tarda el globo en recentrarse cuando la hoja de abajo cambia de altura.
 const SHEET_EASE_MS = 300;
 
-/** El lado más corto de lo que queda libre de pantalla (sin el panel ni la hoja). */
+/** El lado más corto de lo que queda libre de pantalla (sin el encabezado, el panel ni la hoja). */
 function freeSide(map: MapLibreMap, insetLeft: number, insetBottom: number): number {
   const screen = screenOf(map);
-  return Math.min(screen.width - insetLeft, screen.height - insetBottom);
+  const { top, bottom } = paddingFor(insetLeft, insetBottom);
+  return Math.min(screen.width - insetLeft, screen.height - top - bottom);
 }
 
 /** Lo que el globo recuerda de los resultados para animarlos. */
@@ -584,11 +608,21 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
           spinFactor(motionRef.current) *
           (GLOBE_FRAME_MS / SPIN_STEP_MS)
         : 0;
+    // Si se está viendo la zona de un resultado (al abrir o cerrar el
+    // historial o el panel), se vuelve a encuadrar en el espacio libre nuevo:
+    // si no, al angostarse quedaba pegada a la orilla derecha.
+    const followed = followRef.current;
+    const zone =
+      followed && map.getZoom() >= RISE_MIN_ZOOM
+        ? targetsRef.current.markers.find((marker) => marker.id === followed.id)
+        : undefined;
     framingRef.current = true;
     map.easeTo({
       padding: paddingFor(insetLeft, insetBottomRef.current),
-      zoom: framed.zoom,
-      center: [center.lng - turn, center.lat],
+      zoom: zone
+        ? zoomForArea(zone.lat, zone.radiusM, freeSide(map, insetLeft, insetBottomRef.current))
+        : framed.zoom,
+      center: zone ? [zone.lng, zone.lat] : [center.lng - turn, center.lat],
       duration: motionRef.current === 'off' ? 0 : GLOBE_FRAME_MS,
       easing: easeInOutCubic,
     });
@@ -649,7 +683,20 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     finishIntroRef.current();
     const dome = addDomeRadar(map, MEXICO_BBOX, motionRef.current !== 'off');
     domeRef.current = dome;
+    // Cerca de una ciudad (al volar a un resultado mientras otros siguen en
+    // curso) se está dentro de la cúpula y todo se veía teñido de cian: se
+    // esconde ahí y vuelve al alejarse.
+    let shown = true;
+    const fitDome = () => {
+      const show = map.getZoom() < DOME_MAX_ZOOM;
+      if (show === shown || !map.getLayer(DOME_LAYER_ID)) return;
+      shown = show;
+      map.setLayoutProperty(DOME_LAYER_ID, 'visibility', show ? 'visible' : 'none');
+    };
+    fitDome();
+    map.on('zoom', fitDome);
     return () => {
+      map.off('zoom', fitDome);
       dome.remove();
       domeRef.current = null;
     };
@@ -747,6 +794,40 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     };
   }, [selectedId, active, ready, earth]);
 
+  // --- Al cambiar el tamaño de la ventana -------------------------------------
+  // Si se está viendo la zona de un resultado, se vuelve a encuadrar cuando la
+  // ventana deja de cambiar de tamaño (o al girar la tablet): si no, la zona
+  // que cabía en una pantalla ancha se salía por la orilla en una angosta.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return undefined;
+    let timer = 0;
+    const refit = () => {
+      const followed = followRef.current;
+      if (!followed || map.getZoom() < RISE_MIN_ZOOM) return;
+      if (map.isMoving() && !spinAnimatingRef.current) return;
+      const zone = targetsRef.current.markers.find((marker) => marker.id === followed.id);
+      if (!zone) return;
+      const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+      map.easeTo({
+        center: [zone.lng, zone.lat],
+        zoom: zoomForArea(zone.lat, zone.radiusM, free),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
+        easing: easeInOutCubic,
+      });
+    };
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refit, RESIZE_SETTLE_MS);
+    };
+    map.on('resize', onResize);
+    return () => {
+      window.clearTimeout(timer);
+      map.off('resize', onResize);
+    };
+  }, [ready]);
+
   // --- La cámara acompaña al radio -------------------------------------------
   // Al mover la barrita de la tarjeta, la zona crece o se encoge y la cámara
   // se aleja o se acerca para que siga cabiendo completa. Solo si cambió el
@@ -785,7 +866,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       padding: {
         left: insetLeftRef.current + FRAME_MARGIN_PX,
         right: FRAME_MARGIN_PX,
-        top: FRAME_MARGIN_PX,
+        top: headerInset() + FRAME_MARGIN_PX,
         bottom: insetBottomRef.current + FRAME_MARGIN_PX,
       },
       maxZoom: FRAME_MAX_ZOOM,
@@ -799,7 +880,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         center: [center.lng, center.lat],
         zoom,
         // cameraForBounds ya descontó el panel y la hoja: el centro va sin corrimiento.
-        padding: paddingFor(0, 0),
+        padding: { left: 0, right: 0, top: 0, bottom: 0 },
         pitch: 0,
         bearing: REGION_BEARING,
         duration,

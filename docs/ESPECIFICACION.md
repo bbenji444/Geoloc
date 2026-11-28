@@ -427,7 +427,7 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 
 ### 9.4 Historial de la sesión y filtros
 
-- **Dónde:** en la computadora, en el panel izquierdo (Benji, 27/11/2026): se abre y cierra con «Historial» de la barra de secciones (o con «Historial (N)» del panel, si está cerrado) y sale junto al panel de la consulta. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Esc o «×» lo cierran. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo como tarjetas (sección 9.6).
+- **Dónde:** en la computadora, en el panel izquierdo (Benji, 27/11/2026): se abre y cierra con «Historial» de la barra de secciones (o con el botón del panel con el ícono del historial y cuántas hay, «Historial (N)» para el lector de pantalla; la palabra no cabía junto a «Ocultar») y sale junto al panel de la consulta. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Esc o «×» lo cierran. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo como tarjetas (sección 9.6).
 - **Agrupado por número**, el de la consulta más nueva arriba. Al abrirlo, los números entran uno tras otro. Cada número lleva:
   - la compañía que respondió (con su color) y cuántas veces se consultó;
   - «Consultar de nuevo» (↻): lo pide otra vez a la compañía que respondió la última vez y pasa a «Consultas en curso»;
@@ -458,6 +458,7 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 - **Conforme llega cada resultado** (Benji, 27/11/2026: «conforme se vaya terminando un número, se vaya haciendo el acercamiento»), aunque otros sigan en curso, el globo vuela a él con el zoom que deja ver toda la zona junto al panel (`hooks/arrivals.ts`). Los vuelos van en fila, uno cada 4.5 s (el vuelo y un par de segundos para ver dónde cayó), para no brincar entre dos que llegan casi juntos; si llegan varios en la misma respuesta, los encuadra juntos. Si la persona elige un resultado, manda ella: lo que llegue después en esa tanda ya no mueve la cámara. Con «Menos movimiento» no hay espera.
 - **Al terminar una tanda:** con dos o más puntos, al final de la fila la cámara los encuadra todos.
 - **Sin coordenadas:** no hay vuelo ni marcador.
+- **Que nada tape la zona:** la cámara se centra en lo que queda libre debajo del encabezado y a la derecha del menú, el panel y el historial. Al abrir o cerrar el panel o el historial, o al cambiar el tamaño de la ventana, se recentra en la zona elegida con el zoom que la deja caber. Con la ciudad de cerca (zoom 7 o más) la cúpula de radar se esconde, porque teñía de cian todo el mapa.
 - **Con la hoja del celular** (sección 9.6), los vuelos y encuadres se centran en lo que queda libre arriba de ella; si la hoja cambia de altura mientras el globo vuela, se recentra al terminar.
 - **Rotación:** `map/spin.ts`. Gira en reposo y se detiene al consultar o al tocar el globo, igual que en el monitor.
 - Pendiente: tocar un punto en el globo para abrir su tarjeta.
@@ -473,7 +474,7 @@ Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Has
   - **media:** la mitad de la pantalla, con los avisos, las consultas en curso, la ficha y los resultados como tarjetas (no tabla);
   - **alta:** casi toda la pantalla, para leer la ficha.
 - **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo volar a México con su cúpula); al llegar un resultado o un aviso sube a la mitad; al tocar una tarjeta o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
-- **Medidas:** espacios de 4, 8, 12, 16 y 24 px; letra de 12, 14 y 16 px; el campo mide 48 px con letra de 16 px (con menos, el iPhone acerca la página al tocarlo) y abre el teclado de números; todo lo que se toca mide al menos 44 px.
+- **Medidas:** espacios de 4, 8, 12, 16 y 24 px; letra de 12, 14 y 16 px; el campo mide 48 px con letra de 16 px (con menos, el iPhone acerca la página al tocarlo) y abre el teclado de números; todo lo que se toca mide al menos 44 px (también la barrita del radio).
 - **Animaciones** (en el celular y en la computadora; `styles/localizador.css`), una por momento:
   - al abrir, mientras el globo llega desde el espacio, baja el encabezado y entra el panel por la izquierda (la hoja sube en el celular);
   - con un número completo, el campo brilla en verde con una ✓; al intentar buscar sin uno que sirva, el campo se sacude;
@@ -481,7 +482,7 @@ Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Has
   - la ficha aparece deslizándose, el número de orden «brota» y lo nuevo se ilumina un momento;
   - el historial entra renglón por renglón; la barrita del radio estira la zona y la cámara la acompaña.
   Con «Reducir movimiento» del sistema, nada se anima.
-- Revisado a 360, 390 y 412 px de ancho, en horizontal (844 × 390, que ya usa el diseño de computadora) y en computadora (1366 px).
+- Revisado a 360, 375, 390 y 412 px de ancho, en horizontal (844 × 390, que ya usa el diseño de computadora), en tableta (768 × 1024) y en computadora (986, 1280, 1366 y 1440 px), sin textos cortados ni piezas encimadas: los títulos largos («Consultas en curso» con sus botones) pasan al renglón de abajo en vez de salirse, y «de día / de noche» queda arriba de los créditos del mapa.
 
 ---
 

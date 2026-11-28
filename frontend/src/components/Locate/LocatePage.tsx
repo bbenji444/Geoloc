@@ -145,7 +145,8 @@ export function LocatePage({ active }: LocatePageProps) {
             </button>
           )}
 
-          <div className="pointer-events-auto absolute bottom-8 right-4 hidden sm:flex">
+          {/* bottom-12: más abajo se encimaba con la ⓘ de créditos del mapa. */}
+          <div className="pointer-events-auto absolute bottom-12 right-4 hidden sm:flex">
             <EarthToggle earth={earth} onChange={setEarth} />
           </div>
         </div>

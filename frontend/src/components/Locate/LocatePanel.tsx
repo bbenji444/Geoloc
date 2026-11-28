@@ -41,18 +41,22 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
               onClick={() => {
                 setHistoryOpen(true);
               }}
+              aria-label={`${TEXTS.historyOpen} (${String(count)})`}
+              title={`${TEXTS.historyOpen} (${String(count)})`}
               className={`${SMALL_BUTTON} inline-flex items-center gap-1 px-2 py-0.5 text-[11px]`}
             >
-              <Icon name="history" /> {TEXTS.historyOpen} ({count})
+              {/* Solo el ícono y cuántos: con la palabra no cabía junto a
+                  «Ocultar» (el menú ya dice «Historial»). */}
+              <Icon name="history" /> <span aria-hidden="true">{count}</span>
             </button>
           )}
           <button
             type="button"
             onClick={onHide}
             title="Ocultar el panel (el globo se queda)"
-            className={`${SMALL_BUTTON} px-2 py-0.5 text-[11px]`}
+            className={`${SMALL_BUTTON} inline-flex items-center gap-0.5 px-2 py-0.5 text-[11px]`}
           >
-            Ocultar ‹
+            <Icon name="chevron_left" /> Ocultar
           </button>
         </span>
       </div>

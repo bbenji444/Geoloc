@@ -38,7 +38,6 @@ import { pageBase } from '../../config/api';
 import { collapseAttributionOnStart } from '../../map/attribution';
 import { smoothFlights } from '../../map/flight';
 import {
-  articleOffset,
   auraOpacity,
   frameZoom,
   GLOBE_FRAME_MS,
@@ -770,7 +769,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       center: [marker.lng, marker.lat],
       zoom: zoomForArea(marker.lat, marker.radiusM, free),
       padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
-      offset: insetBottomRef.current > 0 ? [0, 0] : articleOffset(screenOf(map)),
+      offset: [0, 0],
       duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
       easing: easeInOutCubic,
     });
@@ -825,9 +824,10 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         center: [lng, lat],
         zoom,
         padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
-        // Con la hoja del celular el punto va al centro de lo libre: la ficha
-        // está en la hoja, no encima del punto como en el monitor.
-        offset: insetBottomRef.current > 0 ? [0, 0] : articleOffset(screenOf(map)),
+        // La antena va al centro de lo libre (sin el panel ni la hoja): la
+        // ficha está en el panel, no junto al punto como la nota del monitor,
+        // y su corrimiento metía la orilla de la zona debajo del panel.
+        offset: [0, 0],
         pitch: RESULT_PITCH,
         bearing: REGION_BEARING,
         curve: ARTICLE_FLY_CURVE,

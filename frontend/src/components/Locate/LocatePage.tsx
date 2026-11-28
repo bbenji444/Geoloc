@@ -26,6 +26,7 @@ import { useCallback, useState } from 'react';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from '../../map/framing';
 import { useGlobeStore } from '../../store/globe';
+import { leftCover } from '../../ui/panelCover';
 import { useIdleSpin } from '../Explore/useIdleSpin';
 import { GraphicsBoundary, GlobeUnavailable } from '../Explore/GraphicsBoundary';
 import { SMALL_BUTTON } from '../Explore/ui';
@@ -36,24 +37,10 @@ import { LocateGlobe } from './LocateGlobe';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
 
-// Ancho del panel (sm:w-[24rem]): lo que se corre el globo. El mismo del monitor.
-const COLUMN_WIDTH_PX = 384;
-// El historial (w-[23rem], con su margen de 1rem) sale pegado al panel: su
-// margen izquierdo se encima con el derecho del panel (left-[23rem]) para
-// que entre los dos quede 1rem, como alrededor.
-const HISTORY_WIDTH_PX = 368;
-const HISTORY_OVERLAP_PX = 16;
 // Desde este ancho caben panel, historial y globo lado a lado; con menos, al
 // globo le quedarían ~170 px (medido a 986 px), así que el historial se pone
 // en lugar del panel y, al elegir una consulta, se cierra para ver su ficha.
 const SIDE_BY_SIDE_MIN_PX = 1200;
-
-/** Lo que tapan el panel y el historial a la izquierda: el globo se corre eso. */
-function leftCover(panelOpen: boolean, historyOpen: boolean): number {
-  const panel = panelOpen ? COLUMN_WIDTH_PX : 0;
-  if (!historyOpen) return panel;
-  return (panelOpen ? COLUMN_WIDTH_PX - HISTORY_OVERLAP_PX : 0) + HISTORY_WIDTH_PX;
-}
 
 interface LocatePageProps {
   /** Si la pestaña está a la vista (ver `LocateGlobe`). */

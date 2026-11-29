@@ -77,6 +77,9 @@ export const TEXTS = {
   globeLostDetail:
     'El navegador apagó los gráficos 3D de la página. Suele pasar cuando la tarjeta de video se queda sin memoria, por ejemplo con muchas pestañas abiertas. La búsqueda y el historial siguen funcionando.',
   reload: 'Recargar',
+  // Botón para girar ya, sin esperar los 30 s (Benji, 29/11/2026).
+  spinGlobe: 'Girar el globo',
+  spinGlobeShort: 'Girar',
   // Historial en el panel izquierdo y ayudas de la ficha (Benji, 27/11/2026).
   historyNav: 'Historial',
   historyNavLabel: 'Historial de consultas',

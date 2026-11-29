@@ -622,6 +622,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const earth = useGlobeStore((s) => s.earth);
   const motion = useGlobeStore((s) => s.motion);
   const spinning = useGlobeStore((s) => s.spinning);
+  const spinRequest = useGlobeStore((s) => s.spinRequest);
   const target = useGlobeStore((s) => s.target);
   const frameRequest = useGlobeStore((s) => s.frameRequest);
   const history = useSessionStore((s) => s.history);
@@ -1401,6 +1402,36 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, onActivity);
     };
   }, [active, ready, introFinished]);
+
+  // --- «Girar el globo» -------------------------------------------------------
+  // El botón de abajo a la derecha (Benji, 29/11/2026: «por si no me quiero
+  // esperar los 30 segundos»): hace ya lo de esos 30 s sin tocar nada.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || spinRequest === 0) return;
+    // Ya gira en la vista de globo: no hay nada que hacer.
+    if (spinningRef.current && map.getZoom() < MAX_SPIN_ZOOM) return;
+    // El giro se detiene aquí, antes del vuelo: si lo detuviera el efecto del
+    // giro (en el siguiente render), su `map.stop()` cortaría este vuelo.
+    spinningRef.current = false;
+    if (spinAnimatingRef.current) {
+      spinAnimatingRef.current = false;
+      map.stop();
+    }
+    useGlobeStore.getState().setSpinning(false);
+    flyOutAndSpin(map, flyRef.current, {
+      zoom: globeViewZoom(
+        screenOf(map),
+        insetLeftRef.current,
+        insetBottomRef.current,
+        GLOBE_VIEW_LAT,
+        expandedRef.current,
+      ),
+      padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+      motion: motionRef.current,
+      lastTouch: () => userTouchRef.current,
+    });
+  }, [spinRequest, ready]);
 
   // --- Haz del radar, ondas y líneas sobre las zonas que se ven ---------------
   // Sobre cada zona elegida, cuando terminó de levantarse y con el radio con

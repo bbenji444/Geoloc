@@ -5,7 +5,8 @@
  *   parte libre de la derecha;
  * - a la izquierda, el panel flotante con «Ocultar ‹»; oculto, un botón lo
  *   vuelve a abrir;
- * - abajo a la derecha, «Ver de día» / «Ver de noche»;
+ * - abajo a la derecha, «Girar el globo» (no esperar los 30 s; Benji,
+ *   29/11/2026) y «Ver de día» / «Ver de noche»;
  * - el globo decide solo cuándo vuelve a girar (`LocateGlobe`).
  *
  * El historial (`HistoryDrawer`) va fijo a la izquierda, abierto de entrada,
@@ -16,7 +17,7 @@
  * En el celular (hasta 767 px de ancho) no hay panel a un lado: el globo
  * ocupa toda la pantalla y lo de la consulta va en la hoja de abajo
  * (`LocateSheet`). El globo centra sus vuelos arriba de ella, y «de día / de
- * noche» es un botón redondo arriba a la derecha. El globo es el mismo en
+ * noche» es un botón redondo arriba a la derecha, con «Girar el globo» debajo. El globo es el mismo en
  * los dos casos: al girar una tableta no se vuelve a crear.
  *
  * No hace: no pide datos a la API por su cuenta (`useLookups`).
@@ -27,6 +28,7 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from '../../map/framing';
 import { useGlobeStore } from '../../store/globe';
 import { leftCover } from '../../ui/panelCover';
+import { TEXTS } from '../../ui/texts';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { GlobeLost } from './GlobeLost';
 import { SMALL_BUTTON } from '../Explore/ui';
@@ -54,6 +56,7 @@ export function LocatePage({ active }: LocatePageProps) {
   const setPanelOpen = useGlobeStore((s) => s.setPanelOpen);
   const historyOpen = useGlobeStore((s) => s.historyOpen);
   const setHistoryOpen = useGlobeStore((s) => s.setHistoryOpen);
+  const requestSpin = useGlobeStore((s) => s.requestSpin);
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
   }, [setHistoryOpen]);
@@ -89,6 +92,15 @@ export function LocatePage({ active }: LocatePageProps) {
             className="hud-btn hud-btn--sm absolute top-[calc(var(--header-h)+8px)] right-3 z-10 grid size-11 place-items-center rounded-full bg-[#050d12]/90 p-0"
           >
             <Icon name={night ? 'light_mode' : 'dark_mode'} className="text-lg text-amber-300" />
+          </button>
+          <button
+            type="button"
+            aria-label={TEXTS.spinGlobe}
+            title={TEXTS.spinGlobe}
+            onClick={requestSpin}
+            className="hud-btn hud-btn--sm absolute top-[calc(var(--header-h)+60px)] right-3 z-10 grid size-11 place-items-center rounded-full bg-[#050d12]/90 p-0"
+          >
+            <Icon name="language" className="text-lg text-cyan-200" />
           </button>
           <LocateSheet active={active} onCoverChange={setSheetCover} />
         </>
@@ -145,7 +157,17 @@ export function LocatePage({ active }: LocatePageProps) {
           )}
 
           {/* bottom-12: más abajo se encimaba con la ⓘ de créditos del mapa. */}
-          <div className="pointer-events-auto absolute bottom-12 right-4 hidden sm:flex">
+          <div className="pointer-events-auto absolute bottom-12 right-4 hidden gap-2 sm:flex">
+            <button
+              type="button"
+              aria-label={TEXTS.spinGlobe}
+              title={TEXTS.spinGlobe}
+              onClick={requestSpin}
+              className="hud-btn hud-btn--sm bg-[#050d12]/90"
+            >
+              <Icon name="language" className="text-cyan-200" />
+              {TEXTS.spinGlobeShort}
+            </button>
             <EarthToggle earth={earth} onChange={setEarth} />
           </div>
         </div>

@@ -54,6 +54,12 @@ export interface GlobeState {
   target: GlobeTarget | null;
   /** Las antenas que la cámara encuadra juntas, o `null`. */
   frameRequest: FrameRequest | null;
+  /**
+   * Cuántas veces se pidió girar ya con el botón del globo (Benji, 29/11/2026:
+   * «por si no me quiero esperar los 30 segundos»). Cada número nuevo es una
+   * petición: la cámara se aleja a la vista de globo y gira.
+   */
+  spinRequest: number;
   setEarth: (earth: EarthMode) => void;
   setSpinning: (spinning: boolean) => void;
   setPanelOpen: (open: boolean) => void;
@@ -63,6 +69,8 @@ export interface GlobeState {
   setTarget: (target: GlobeTarget | null) => void;
   /** Encuadra varios puntos (el globo deja de girar). */
   frame: (points: [number, number][]) => void;
+  /** Pide girar ya, sin esperar (`spinRequest`). */
+  requestSpin: () => void;
 }
 
 // Si el navegador no deja usar localStorage (modo privado estricto, cookies
@@ -104,6 +112,7 @@ export const useGlobeStore = create<GlobeState>()(
       lastSource: 'fuente_a',
       target: null,
       frameRequest: null,
+      spinRequest: 0,
       setEarth: (earth) => {
         set({ earth });
       },
@@ -125,6 +134,9 @@ export const useGlobeStore = create<GlobeState>()(
       frame: (points) => {
         // Siempre un objeto nuevo: pedir el mismo encuadre otra vez también mueve la cámara.
         set({ frameRequest: { points }, target: null, spinning: false });
+      },
+      requestSpin: () => {
+        set((state) => ({ spinRequest: state.spinRequest + 1 }));
       },
     }),
     {

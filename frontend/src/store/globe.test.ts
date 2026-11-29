@@ -63,6 +63,16 @@ describe('estado del globo', () => {
     expect(useGlobeStore.getState().frameRequest).not.toBe(first);
   });
 
+  it('cada clic en «Girar el globo» es una petición nueva, y no se recuerda', () => {
+    const before = useGlobeStore.getState().spinRequest;
+
+    useGlobeStore.getState().requestSpin();
+    useGlobeStore.getState().requestSpin();
+
+    expect(useGlobeStore.getState().spinRequest).toBe(before + 2);
+    expect(window.localStorage.getItem('localizador:globo')).not.toContain('spinRequest');
+  });
+
   it('solo recuerda las preferencias (también la última compañía), no la ubicación', () => {
     useGlobeStore.getState().setEarth('day');
     useGlobeStore.getState().setPanelOpen(false);

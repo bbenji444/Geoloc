@@ -4,7 +4,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** F0, cimientos y copia de piezas (`docs/ESPECIFICACION.md`, sección 13).
+**Fase activa:** F4, el panel de consulta con la fuente de prueba (`docs/ESPECIFICACION.md`, sección 13). F0 y F1 terminadas el 26/11/2026; el adaptador HTTP real espera el contrato del servicio (sección 7.3).
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 ---
@@ -250,5 +250,18 @@ Mantén esta sección actualizada conforme se creen los comandos.
 Se ejecutan en Ubuntu (WSL). Desde PowerShell, en la carpeta del proyecto: `wsl make <comando>`.
 
 ```
-(todavía no hay comandos: se crean en la F0)
+make bootstrap       # programas en Ubuntu, base propia (5433) y dependencias; crea .env con secretos al azar
+make up              # levanta PostgreSQL (5433), Redis (6380), API (8001) y nginx (http://localhost:8081), procesos propios
+make down            # los detiene (no toca los del monitor)
+make status          # qué corre y resultado de /health
+make logs            # sigue los logs de la API, nginx, PostgreSQL y Redis
+make test            # pruebas backend (con cobertura) + frontend
+make lint            # ruff + mypy + eslint + prettier + tipos de TypeScript
+make format          # aplica el formato de ruff y Prettier
+make migrate         # aplica migraciones Alembic
+make frontend-build  # compila el frontend que sirve nginx
+make geo-copiar      # copia del monitor el mapa base, texturas y estrellas (solo lee del monitor)
+make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-monitor.md)
+make db-shell        # consola SQL (psql) en la base de desarrollo
+make db-dump         # respaldo de la base en backups/
 ```

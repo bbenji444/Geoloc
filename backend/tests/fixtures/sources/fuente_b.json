@@ -1,0 +1,24 @@
+{
+  "5560000001": {
+    "CELLID": "20000001",
+    "LAC": "201",
+    "LATITUD": "20.676700",
+    "LONGITUD": "-103.347500",
+    "MCC": "334",
+    "MNC": "140",
+    "NUMERO_OBJETIVO": "5560000001",
+    "MODELO": "iPhone (iOS 26.0.0)",
+    "GOOGLE_MAPS": "https://www.google.com/maps?q=20.676700,-103.347500"
+  },
+  "5560000002": {
+    "CELLID": "20000002",
+    "LAC": "202",
+    "LATITUD": null,
+    "LONGITUD": null,
+    "MCC": "334",
+    "MNC": "140",
+    "NUMERO_OBJETIVO": "5560000002",
+    "MODELO": "Android (Android 15)",
+    "GOOGLE_MAPS": null
+  }
+}

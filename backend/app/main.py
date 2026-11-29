@@ -1,0 +1,210 @@
+"""Punto de entrada de la API FastAPI del módulo.
+
+Arma la aplicación: configuración, logs, conexiones (PostgreSQL y Redis), los
+casos de uso que usan los routers y las rutas de ``/api/v1``. Lo arranca
+uvicorn (``make up``): ``uvicorn app.main:app``.
+
+Sigue la forma de ``app/main.py`` del monitor de noticias, pero solo con lo
+que el módulo usa: el diagnóstico (``/health``) y el acceso con llave
+(ingreso, sesiones, «Accesos» y su bitácora) y la consulta. Sin worker ni
+envíos.
+
+No hace: no tiene lógica de negocio; solo conecta piezas.
+"""
+
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+
+import httpx2
+from fastapi import FastAPI
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.adapters.cache.redis_lookup_limiter import RedisLookupLimiter
+from app.adapters.cache.redis_sessions import (
+    RedisLoginLimiter,
+    RedisLoginTicketStore,
+    RedisSessionStore,
+)
+from app.adapters.health.app_probe import AppHealthProbe
+from app.adapters.health.postgres_probe import PostgresHealthProbe
+from app.adapters.health.redis_probe import RedisHealthProbe
+from app.adapters.persistence.access_repository import PostgresAccessStore
+from app.adapters.persistence.access_scope import create_api_engine
+from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
+from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
+from app.adapters.persistence.lookups_repository import PostgresLookupLog
+from app.adapters.security.qr import SegnoQrRenderer
+from app.adapters.security.secret_box import AesGcmSecretBox
+from app.adapters.sources import build_lookup_source
+from app.api.auth import dev_user, install_auth
+from app.api.errors import register_error_handlers
+from app.api.v1 import OPENAPI_TAGS, api_router
+from app.api.v1.app_config import AppConfigOut
+from app.application.use_cases.access import AccessAdmin, Authenticator, SessionPolicy
+from app.application.use_cases.audit_trail import ReadAuditTrail
+from app.application.use_cases.check_health import CheckSystemHealth
+from app.application.use_cases.login import PasswordLogin
+from app.application.use_cases.lookup import RunLookup
+from app.application.use_cases.lookup_history import ReadLookupHistory
+from app.application.use_cases.lookup_jobs import LookupJobs
+from app.core.config import APP_VERSION, Settings, get_settings
+from app.core.logging import configure_logging
+
+API_PREFIX = "/api/v1"
+
+# Pimienta del modo dev cuando el .env no trae una: las llaves que se creen en
+# la PC no sirven en el servidor (allá la pimienta es otra y secreta).
+_DEV_PEPPER = b"solo-desarrollo-no-usar-en-servidor"
+_SECONDS_PER_HOUR = 3600
+_SECONDS_PER_MINUTE = 60
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _wire_access(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: Redis) -> None:
+    """Entrar con llave (o contraseña y código), sesiones y «Accesos».
+
+    Igual que ``_wire_access`` del monitor, sin el envío con que empieza cada
+    persona nueva: este módulo no tiene envíos.
+    """
+    pepper = (
+        settings.auth_key_pepper.get_secret_value().encode()
+        if settings.auth_key_pepper
+        else _DEV_PEPPER
+    )
+    store = PostgresAccessStore(engine)
+    sessions = RedisSessionStore(redis)
+    app.state.access_admin = AccessAdmin(store, sessions, pepper, _utc_now)
+    app.state.audit_trail = ReadAuditTrail(PostgresAuditTrail(engine))
+    if settings.auth_mode != "keys":
+        return
+    limiter = RedisLoginLimiter(
+        redis,
+        settings.auth_login_max_failures,
+        settings.auth_login_window_minutes * _SECONDS_PER_MINUTE,
+    )
+    policy = SessionPolicy(
+        max_seconds=int(settings.auth_session_hours * _SECONDS_PER_HOUR),
+        idle_seconds=settings.auth_session_idle_minutes * _SECONDS_PER_MINUTE,
+        recheck_seconds=settings.auth_session_recheck_seconds,
+    )
+    app.state.authenticator = Authenticator(
+        store=store,
+        sessions=sessions,
+        limiter=limiter,
+        pepper=pepper,
+        policy=policy,
+        clock=_utc_now,
+    )
+    # Sin PASSWORD_LOGIN no se arma: entrar solo con la llave que manda
+    # Oráculo (ADR-0121 del monitor).
+    if settings.password_login:
+        app.state.password_login = PasswordLogin(
+            store=store,
+            sessions=sessions,
+            tickets=RedisLoginTicketStore(redis),
+            limiter=limiter,
+            box=AesGcmSecretBox(pepper),
+            qr=SegnoQrRenderer(),
+            policy=policy,
+            clock=_utc_now,
+        )
+
+
+def _wire_lookups(
+    app: FastAPI,
+    settings: Settings,
+    engine: AsyncEngine,
+    redis: Redis,
+    http_client: httpx2.AsyncClient,
+) -> None:
+    """La consulta: fuente (según ``SOURCE_MODE``), bitácora, freno e historial."""
+    run_lookup = RunLookup(
+        source=build_lookup_source(settings, http_client),
+        log=PostgresLookupLog(engine),
+        limiter=RedisLookupLimiter(redis, settings.lookup_max_per_minute),
+        clock=time.monotonic,
+    )
+    app.state.lookup_jobs = LookupJobs(run_lookup, clock=time.monotonic)
+    app.state.lookup_history = ReadLookupHistory(PostgresLookupHistory(engine))
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Crea la aplicación FastAPI.
+
+    Args:
+        settings: Configuración a usar. Si es ``None`` se lee del entorno.
+
+    Returns:
+        La aplicación lista para uvicorn.
+    """
+    settings = settings or get_settings()
+    configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # pool_pre_ping descarta conexiones muertas (por ejemplo, si
+        # PostgreSQL se reinició) antes de usarlas. Cada transacción lleva
+        # quién pide, para la seguridad por filas de las tablas de acceso.
+        engine = create_api_engine(settings.database_url(), pool_pre_ping=True)
+        redis_client = Redis.from_url(
+            settings.redis_url,
+            socket_timeout=settings.health_check_timeout_seconds,
+            socket_connect_timeout=settings.health_check_timeout_seconds,
+        )
+        app.state.check_health = CheckSystemHealth(
+            probes=[
+                AppHealthProbe(version=APP_VERSION, environment=settings.app_env),
+                PostgresHealthProbe(engine),
+                RedisHealthProbe(redis_client),
+            ],
+            timeout_seconds=settings.health_check_timeout_seconds,
+        )
+        _wire_access(app, settings, engine, redis_client)
+        # Un solo cliente para las fuentes: reutiliza conexiones entre
+        # consultas. Sin redirecciones: el servicio interno no las usa y así
+        # el token nunca viaja a otro servidor.
+        http_client = httpx2.AsyncClient(follow_redirects=False)
+        _wire_lookups(app, settings, engine, redis_client, http_client)
+        try:
+            yield
+        finally:
+            # Primero se cancelan las consultas en curso (quedan en la
+            # bitácora como canceladas) y luego se cierra el cliente.
+            await app.state.lookup_jobs.shutdown()
+            await http_client.aclose()
+            await redis_client.aclose()
+            await engine.dispose()
+
+    app = FastAPI(
+        title="Localizador",
+        description=(
+            "API del módulo localizador de Oráculo. Errores con la forma "
+            '{"error": {"code", "message", "details"}} y mensajes en español.'
+        ),
+        openapi_tags=OPENAPI_TAGS,
+        version=APP_VERSION,
+        lifespan=lifespan,
+        docs_url=f"{API_PREFIX}/docs",
+        openapi_url=f"{API_PREFIX}/openapi.json",
+    )
+    register_error_handlers(app)
+    # Fuera del lifespan: el candado debe existir aunque las pruebas no lo corran.
+    app.state.auth_mode = settings.auth_mode
+    app.state.auth_cookie_secure = settings.auth_cookie_secure
+    app.state.dev_auth_user = dev_user(settings.dev_user)
+    app.state.app_config = AppConfigOut(
+        oraculo_url=settings.oraculo_url,
+        password_login=settings.auth_mode == "keys" and settings.password_login,
+    )
+    install_auth(app)
+    app.include_router(api_router, prefix=API_PREFIX)
+    return app
+
+
+app = create_app()

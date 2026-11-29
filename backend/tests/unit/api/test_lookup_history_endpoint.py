@@ -1,0 +1,122 @@
+"""``GET /api/v1/lookups/history`` con el historial en memoria.
+
+Sin ``lifespan`` (sin PostgreSQL): el historial se reemplaza por uno de
+prueba. Que cada quien vea solo las suyas lo revisa la prueba de integración
+(``tests/integration/test_lookups_repository.py``).
+"""
+
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+
+import httpx2
+import pytest
+
+from app.api.v1.lookups import get_lookup_history
+from app.application.use_cases.lookup_history import ReadLookupHistory
+from app.core.config import Settings
+from app.domain.lookup import Location, LookupSource, LookupStatus
+from app.domain.lookup_history import LookupRecord
+from app.main import create_app
+from tests.unit.fake_lookup import FakeHistory
+
+pytestmark = pytest.mark.anyio
+
+HISTORY = "/api/v1/lookups/history"
+WHEN = datetime(2026, 11, 29, 18, 5, tzinfo=UTC)
+
+FOUND = LookupRecord(
+    lookup_id=3,
+    created_at=WHEN,
+    source=LookupSource.B,
+    query="5560000001",
+    status=LookupStatus.FOUND,
+    result=Location(
+        query="5560000001",
+        source=LookupSource.B,
+        cell_id="26012164",
+        lac="101",
+        mcc="334",
+        mnc="140",
+        imei=None,
+        device_model="iPhone",
+        lat=20.6767,
+        lng=-103.3475,
+        radius_m=850.0,
+        external_url="https://www.google.com/maps?q=20.6767,-103.3475",
+    ),
+    duration_ms=83000,
+)
+NOT_FOUND = LookupRecord(
+    lookup_id=2,
+    created_at=WHEN,
+    source=LookupSource.A,
+    query="5550000004",
+    status=LookupStatus.NOT_FOUND,
+    result=None,
+    duration_ms=140000,
+)
+
+
+@pytest.fixture
+def store() -> FakeHistory:
+    return FakeHistory([FOUND, NOT_FOUND])
+
+
+@pytest.fixture
+async def client(store: FakeHistory) -> AsyncIterator[httpx2.AsyncClient]:
+    application = create_app(Settings(auth_mode="dev"))
+    application.dependency_overrides[get_lookup_history] = lambda: ReadLookupHistory(store)
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=application), base_url="http://localhost"
+    ) as http:
+        yield http
+
+
+async def test_responde_las_consultas_con_su_resultado_en_camel_case(
+    client: httpx2.AsyncClient,
+) -> None:
+    response = await client.get(HISTORY)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["nextBefore"] is None
+    found, not_found = body["items"]
+    assert found["lookupId"] == 3
+    assert found["status"] == "found"
+    assert found["source"] == "fuente_b"
+    assert (found["lat"], found["lng"], found["radiusM"]) == (20.6767, -103.3475, 850.0)
+    assert found["cellId"] == "26012164"
+    assert found["elapsedMs"] == 83000
+    assert found["receivedAt"].startswith("2026-11-29T18:05:00")
+    assert not_found["status"] == "not_found"
+    assert (not_found["lat"], not_found["cellId"]) == (None, None)
+
+
+async def test_no_se_guarda_en_ningun_intermediario(client: httpx2.AsyncClient) -> None:
+    response = await client.get(HISTORY)
+
+    assert response.headers["cache-control"] == "no-store"
+
+
+async def test_pasa_el_filtro_el_cursor_y_el_tamano(
+    client: httpx2.AsyncClient, store: FakeHistory
+) -> None:
+    response = await client.get(HISTORY, params={"located": "true", "before": 9, "limit": 1})
+
+    assert response.status_code == 200
+    [item] = response.json()["items"]
+    assert item["lookupId"] == 3
+    query, limit = store.asked[0]
+    assert (query.located, query.before, limit) == (True, 9, 2)
+
+
+async def test_con_mas_paginas_da_el_cursor(client: httpx2.AsyncClient) -> None:
+    response = await client.get(HISTORY, params={"limit": 1})
+
+    assert response.json()["nextBefore"] == 3
+
+
+async def test_rechaza_un_cursor_o_un_tamano_fuera_de_rango(client: httpx2.AsyncClient) -> None:
+    assert (await client.get(HISTORY, params={"before": 0})).status_code == 422
+    assert (await client.get(HISTORY, params={"limit": 0})).status_code == 422
+    assert (await client.get(HISTORY, params={"limit": 10_000})).status_code == 422

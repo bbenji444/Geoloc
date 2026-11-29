@@ -27,7 +27,8 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from '../../map/framing';
 import { useGlobeStore } from '../../store/globe';
 import { leftCover } from '../../ui/panelCover';
-import { GraphicsBoundary, GlobeUnavailable } from '../Explore/GraphicsBoundary';
+import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
+import { GlobeLost } from './GlobeLost';
 import { SMALL_BUTTON } from '../Explore/ui';
 import { EarthToggle } from '../GeoExplorer/EarthToggle';
 import { Icon } from '../ui/Icon';
@@ -68,7 +69,7 @@ export function LocatePage({ active }: LocatePageProps) {
   return (
     // data-earth: los paneles de vidrio se oscurecen en modo día (ver GLASS en Explore/ui.ts).
     <div data-earth={earth} className="relative h-full overflow-clip">
-      <GraphicsBoundary fallback={<GlobeUnavailable />}>
+      <GraphicsBoundary fallback={<GlobeLost />}>
         <LocateGlobe
           active={active}
           insetLeft={wide ? leftCover(panelShown, historyOpen) : 0}

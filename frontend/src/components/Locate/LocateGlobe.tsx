@@ -121,7 +121,7 @@ import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lo
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
 import { runningCount, useSessionStore } from '../../store/session';
-import { GlobeUnavailable } from '../Explore/GraphicsBoundary';
+import { GlobeLost } from './GlobeLost';
 
 interface LocateGlobeProps {
   /** Si «Localizar» está a la vista. Oculto, no gira ni ocupa la tarjeta de video. */
@@ -1299,7 +1299,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         className="globo-bajo-encabezado h-full w-full"
         aria-label="Globo interactivo"
       />
-      {graphicsLost && <GlobeUnavailable />}
+      {graphicsLost && <GlobeLost />}
     </div>
   );
 }

@@ -72,6 +72,11 @@ export const TEXTS = {
   queriedAt: 'Consultado',
   showAll: 'Ver todos en el mapa',
   showChosen: (count: number) => `Ver seleccionados en el mapa (${String(count)})`,
+  // El aviso del monitor (GlobeUnavailable), con lo que sigue funcionando aquí.
+  globeLostTitle: 'No se pudo dibujar el globo',
+  globeLostDetail:
+    'El navegador apagó los gráficos 3D de la página. Suele pasar cuando la tarjeta de video se queda sin memoria, por ejemplo con muchas pestañas abiertas. La búsqueda y el historial siguen funcionando.',
+  reload: 'Recargar',
   // Historial en el panel izquierdo y ayudas de la ficha (Benji, 27/11/2026).
   historyNav: 'Historial',
   historyNavLabel: 'Historial de consultas',

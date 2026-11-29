@@ -37,7 +37,14 @@
  */
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import { type GeoJSONSource, LngLat, Map as MapLibreMap, NavigationControl } from 'maplibre-gl';
+import {
+  type FeatureIdentifier,
+  type GeoJSONSource,
+  LngLat,
+  type MapGeoJSONFeature,
+  Map as MapLibreMap,
+  NavigationControl,
+} from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 
 import { pageBase } from '../../config/api';
@@ -48,6 +55,9 @@ import {
   frameZoom,
   GLOBE_EXPAND_ZOOM,
   GLOBE_FRAME_MS,
+  type Bbox,
+  flyPadding,
+  globeCamera,
   globeOutline,
   type ScreenSize,
 } from '../../map/framing';
@@ -55,6 +65,7 @@ import {
   easeInOutCubic,
   easeOutCubic,
   flyDurationMs,
+  flyPitch,
   INTRO_DURATION_MS,
   INTRO_FROM_ZOOM,
   INTRO_LNG_OFFSET_DEGREES,
@@ -86,7 +97,15 @@ import {
   spinDegrees,
   spinStepMs,
 } from '../../map/spin';
-import { buildMapStyle } from '../../map/style';
+import {
+  buildMapStyle,
+  featureLabel,
+  FLY_MAX_ZOOM,
+  INTERACTIVE_LAYERS,
+  type RegionFeatureProps,
+  type RegionLevel,
+  SOURCE_BY_LEVEL,
+} from '../../map/style';
 import {
   boundsOf,
   extraPadding,
@@ -168,6 +187,10 @@ const ZONE_THERE_ZOOM = 0.35;
 const ZONE_CLOSER_ZOOM = 1.5;
 // Ni tan cerca que solo se vean calles sin contexto.
 const ZONE_MAX_ZOOM = 17;
+// En el celular no hay ratón encima: al tocar una región su nombre se queda
+// este tiempo, para saber dónde se está parado.
+const REGION_TAP_LABEL_MS = 2500;
+
 // Desde este zoom (una ciudad) `nearScreen` mide en pantalla.
 const NEAR_SCREEN_MIN_ZOOM = 6;
 // Al buscar, la cámara se aleja un poco más que el globo normal: se ve la
@@ -438,6 +461,60 @@ function flyOutAndSpin(
   else spin();
 }
 
+/** El letrero con el nombre de la región bajo el cursor (como el del monitor). */
+interface RegionTooltip {
+  x: number;
+  y: number;
+  label: string;
+  detail: string;
+}
+
+function regionLevel(value: unknown): RegionLevel | null {
+  return typeof value === 'string' && value in SOURCE_BY_LEVEL ? (value as RegionLevel) : null;
+}
+
+/**
+ * La caja de una región con los pedazos que ya cargó el mapa.
+ *
+ * El monitor la pide a su API (`focus_bbox`); aquí no hay API de regiones, así
+ * que se arma con las teselas: cada figura viene cortada por tesela y se juntan
+ * todas las que tienen su `id`. Si una parte aún no se ha cargado, la caja sale
+ * un poco más chica (la cámara queda sobre lo que se ve).
+ */
+function regionBox(map: MapLibreMap, feature: MapGeoJSONFeature, level: RegionLevel): Bbox | null {
+  const source = SOURCE_BY_LEVEL[level];
+  const pieces = [
+    feature,
+    ...map.querySourceFeatures(source, {
+      sourceLayer: source,
+      filter: ['==', ['id'], feature.id ?? -1],
+    }),
+  ];
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  const visit = (value: unknown) => {
+    if (!Array.isArray(value)) return;
+    const [lng, lat] = value as unknown[];
+    if (typeof lng === 'number' && typeof lat === 'number') {
+      west = Math.min(west, lng);
+      east = Math.max(east, lng);
+      south = Math.min(south, lat);
+      north = Math.max(north, lat);
+      return;
+    }
+    for (const item of value) visit(item);
+  };
+  for (const piece of pieces) {
+    const geometry: unknown = piece.geometry;
+    if (geometry && typeof geometry === 'object' && 'coordinates' in geometry) {
+      visit(geometry.coordinates);
+    }
+  }
+  return Number.isFinite(west) ? [west, south, east, north] : null;
+}
+
 /** Si el punto está en pantalla o a menos de una pantalla de su orilla. */
 function nearScreen(map: MapLibreMap, lng: number, lat: number): boolean {
   if (map.getBounds().contains([lng, lat])) return true;
@@ -561,6 +638,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const [ready, setReady] = useState(false);
   const [introFinished, setIntroFinished] = useState(false);
   const [graphicsLost, setGraphicsLost] = useState(false);
+  const [tooltip, setTooltip] = useState<RegionTooltip | null>(null);
 
   // Lo que leen los eventos del mapa (siempre la versión vigente).
   const activeRef = useRef(active);
@@ -752,13 +830,126 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         });
       });
     };
+    // Regiones (país, estado, municipio, localidad), como en el monitor (Benji,
+    // 29/11/2026: «cuando seleccionas un estado o pasas el mouse encima, te
+    // dicen dónde estás parado»; ExploreGlobe.tsx del monitor): con el ratón
+    // encima se resalta y dice su nombre; al tocarla, la cámara vuela a ella.
+    // Los números de las zonas mandan sobre las regiones.
+    let hovered: FeatureIdentifier | null = null;
+    let selectedRegion: FeatureIdentifier | null = null;
+    let tapTimer = 0;
+    const clearHover = () => {
+      if (hovered) map.setFeatureState(hovered, { hover: false });
+      hovered = null;
+    };
+    const regionAt = (point: { x: number; y: number }) =>
+      map
+        .queryRenderedFeatures([point.x, point.y], {
+          layers: INTERACTIVE_LAYERS.filter((id) => map.getLayer(id)),
+        })
+        .at(0);
+    const labelOf = (feature: MapGeoJSONFeature, point: { x: number; y: number }) => {
+      const props = feature.properties as RegionFeatureProps;
+      return {
+        x: point.x,
+        y: point.y,
+        label: featureLabel(props) ?? '',
+        detail: typeof props.code === 'string' ? props.code : '',
+      };
+    };
+    const flyToRegion = (feature: MapGeoJSONFeature) => {
+      const level = regionLevel((feature.properties as RegionFeatureProps).level);
+      if (!level || feature.id === undefined) return;
+      const box = regionBox(map, feature, level);
+      if (!box) return;
+      const source = SOURCE_BY_LEVEL[level];
+      if (selectedRegion) map.setFeatureState(selectedRegion, { selected: false });
+      selectedRegion = { source, sourceLayer: source, id: feature.id };
+      map.setFeatureState(selectedRegion, { selected: true });
+      // El giro se detiene aquí, antes del vuelo: si lo detuviera el efecto
+      // del giro (en el siguiente render), su `map.stop()` cortaría este vuelo.
+      spinningRef.current = false;
+      if (spinAnimatingRef.current) {
+        spinAnimatingRef.current = false;
+        map.stop();
+      }
+      useGlobeStore.getState().setSpinning(false);
+      const inset = paddingFor(insetLeftRef.current, insetBottomRef.current);
+      const screen = screenOf(map);
+      const free = {
+        width: screen.width - inset.left - inset.right,
+        height: screen.height - inset.top - inset.bottom,
+      };
+      // Una localidad sin polígono es un punto: se acerca al zoom de localidad.
+      const isPoint = box[0] === box[2] && box[1] === box[3];
+      const camera = globeCamera(
+        box,
+        free,
+        flyPadding(free, false),
+        FLY_MAX_ZOOM[isPoint ? 'locality' : level],
+      );
+      const [lng, lat] = camera.center;
+      const duration = flyDurationMs(
+        cameraOf(map),
+        { lng, lat, zoom: camera.zoom },
+        'region',
+        motionRef.current,
+      );
+      flyRef.current?.(duration, () => {
+        map.flyTo({
+          center: camera.center,
+          zoom: camera.zoom,
+          padding: inset,
+          bearing: REGION_BEARING,
+          pitch: flyPitch(level),
+          duration,
+          essential: false,
+        });
+      });
+    };
     map.on('click', (event) => {
       const id = zoneAt(event.point);
-      if (id !== null) focusZone(id);
+      if (id !== null) {
+        focusZone(id);
+        return;
+      }
+      const region = regionAt(event.point);
+      if (region?.id === undefined) return;
+      flyToRegion(region);
+      // Con el dedo no hay «encima»: el nombre sale al tocar y se va solo.
+      setTooltip(labelOf(region, event.point));
+      window.clearTimeout(tapTimer);
+      tapTimer = window.setTimeout(() => {
+        setTooltip(null);
+      }, REGION_TAP_LABEL_MS);
     });
-    // Con ratón, la manita dice que el número se puede tocar.
     map.on('mousemove', (event) => {
-      map.getCanvas().style.cursor = zoneAt(event.point) === null ? '' : 'pointer';
+      // El número de una zona: la manita dice que se puede tocar.
+      if (zoneAt(event.point) !== null) {
+        clearHover();
+        setTooltip(null);
+        map.getCanvas().style.cursor = 'pointer';
+        return;
+      }
+      const region = regionAt(event.point);
+      if (region?.id === undefined) {
+        clearHover();
+        setTooltip(null);
+        map.getCanvas().style.cursor = '';
+        return;
+      }
+      if (hovered?.id !== region.id || hovered.source !== region.source) {
+        clearHover();
+        hovered = { source: region.source, sourceLayer: region.sourceLayer, id: region.id };
+        map.setFeatureState(hovered, { hover: true });
+      }
+      window.clearTimeout(tapTimer);
+      map.getCanvas().style.cursor = 'pointer';
+      setTooltip(labelOf(region, event.point));
+    });
+    map.on('mouseout', () => {
+      clearHover();
+      setTooltip(null);
     });
 
     map.on('load', () => {
@@ -1443,6 +1634,17 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         aria-label="Globo interactivo"
       />
       {graphicsLost && <GlobeLost />}
+      {/* El letrero de la región, igual que el del monitor. */}
+      {tooltip?.label && (
+        <div
+          role="tooltip"
+          className="hud-panel pointer-events-none absolute z-40 max-w-xs -translate-x-1/2 -translate-y-[calc(100%+14px)] bg-[#050d12]/95 px-3 py-1.5 text-sm"
+          style={{ left: tooltip.x, top: tooltip.y }}
+        >
+          <span className="font-medium text-slate-100">{tooltip.label}</span>
+          {tooltip.detail && <span className="ml-2 text-xs text-slate-400">{tooltip.detail}</span>}
+        </div>
+      )}
     </div>
   );
 }

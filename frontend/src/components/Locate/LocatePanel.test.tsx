@@ -165,10 +165,11 @@ function historyRegion() {
 /** Las consultas del historial (cada una es un botón que se puede elegir). */
 function historyEntries() {
   const region = historyRegion();
+  // Sin las pestañas «Esta sesión | Todas», que también usan aria-pressed.
   return [
     ...within(region).queryAllByRole('button', { pressed: true }),
     ...within(region).queryAllByRole('button', { pressed: false }),
-  ];
+  ].filter((button) => !button.closest('[role="group"]'));
 }
 
 /** La consulta (la más nueva) de un número en el historial. */

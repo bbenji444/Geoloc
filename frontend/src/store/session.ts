@@ -71,6 +71,13 @@ export interface SessionState {
   isPending: (jobId: string) => boolean;
   /** Agrega un resultado (con su `seq`) a la tanda y al historial. */
   add: (result: LookupResult) => LookupResult;
+  /**
+   * Trae a la sesión una consulta guardada en el servidor (pestaña «Todas»)
+   * para verla en la ficha y en el globo, sin volver a consultar. No entra a
+   * la tanda (no mueve la cámara por su cuenta). Si ya estaba, devuelve la
+   * que hay, con su número de orden.
+   */
+  recall: (result: LookupResult) => LookupResult;
   /** Cierra la tanda: devuelve sus resultados y la vacía. */
   closeBatch: () => number[];
   /** Elige un resultado para la tarjeta. */
@@ -124,6 +131,14 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       // Si no había nada elegido, la tarjeta muestra lo primero que llega.
       selectedId: state.selectedId ?? entry.lookupId,
     }));
+    return entry;
+  },
+  recall: (result) => {
+    const known = get().history.find((item) => item.lookupId === result.lookupId);
+    if (known) return known;
+    const entry = { ...result, seq: nextSeq };
+    nextSeq += 1;
+    set((state) => ({ history: [entry, ...state.history].slice(0, HISTORY_LIMIT) }));
     return entry;
   },
   closeBatch: () => {

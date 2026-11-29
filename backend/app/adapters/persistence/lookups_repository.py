@@ -1,8 +1,9 @@
 """Bitácora de consultas (``lookups``): solo agrega filas.
 
 Implementa ``LookupLogPort``. Corre con el contexto de la petición
-(``access_scope``): cualquiera que haya entrado escribe, pero solo el
-superusuario lee (migración 0001). Por eso:
+(``access_scope``): cualquiera que haya entrado escribe, pero al escribir la
+fila todavía no se sabe si la podrá leer (migración 0001; desde la 0004 cada
+quien lee las suyas). Por eso:
 
 - el id se pide antes a la secuencia, en vez de ``INSERT … RETURNING``: con
   la seguridad por filas, ``RETURNING`` exige poder **leer** la fila nueva y
@@ -10,7 +11,8 @@ superusuario lee (migración 0001). Por eso:
 - en ``AUTH_MODE=dev`` la persona tiene id 0 (no existe en ``users``): se
   busca su id por nombre, que en ese modo sí se puede leer (es superusuario).
 
-No hace: no lee la bitácora ni la cambia (no hay políticas para eso).
+No hace: no lee la bitácora (``PostgresLookupHistory``) ni la cambia (no hay
+políticas para eso).
 """
 
 import json

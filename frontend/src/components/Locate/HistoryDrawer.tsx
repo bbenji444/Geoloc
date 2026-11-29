@@ -18,7 +18,11 @@
  * «×» lo cierran. En pantallas medianas sale en lugar del panel y se cierra
  * al elegir una consulta (`onPick`), para ver su ficha.
  *
- * No hace: no guarda nada fuera de la memoria de la pestaña (`store/session.ts`).
+ * Arriba, «Esta sesión | Todas»: «Todas» son las consultas guardadas en el
+ * servidor, también las de otros días (`AllLookups`, Benji, 29/11/2026).
+ *
+ * No hace: no guarda nada en el navegador fuera de la memoria de la pestaña
+ * (`store/session.ts`).
  */
 import { useEffect, useState } from 'react';
 
@@ -34,6 +38,8 @@ import {
   filterGroups,
   formatClock,
   groupByNumber,
+  HISTORY_SCOPES,
+  type HistoryScope,
   type HistoryGroup,
   movementSincePrevious,
   movementText,
@@ -44,7 +50,9 @@ import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { GLASS, PANEL_TITLE } from '../Explore/ui';
 import { HudButton } from '../ui/HudButton';
+import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
+import { AllLookups } from './AllLookups';
 import { SeqBadge } from './SeqBadge';
 
 // Con menos números que esto el filtro estorba más de lo que ayuda.
@@ -179,6 +187,7 @@ interface HistoryDrawerProps {
 
 export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
   const history = useSessionStore((s) => s.history);
+  const [scope, setScope] = useState<HistoryScope>('session');
   const [filter, setFilter] = useState('');
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const now = useNow();
@@ -204,7 +213,7 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
       <div className="flex items-center justify-between gap-2">
         <h2 className={`${PANEL_TITLE} flex items-center gap-2`}>
           <Icon name="history" /> {TEXTS.historyNav}
-          {history.length > 0 && (
+          {scope === 'session' && history.length > 0 && (
             <span className="rounded-full bg-sky-300/15 px-1.5 py-px font-mono text-[10px] tracking-normal text-sky-200">
               {history.length}
             </span>
@@ -220,70 +229,87 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
           <Icon name="close" />
         </button>
       </div>
-      <p className="mt-1 text-[11px] text-slate-500">{TEXTS.historyHint}</p>
-
-      {groups.length >= FILTER_FROM && (
-        <label className="buscador-campo mt-3 flex items-center gap-2 px-2.5 py-1.5">
-          <Icon name="search" className="text-slate-500" />
-          <input
-            type="search"
-            inputMode="numeric"
-            value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value);
-            }}
-            aria-label={TEXTS.historyFilter}
-            placeholder={TEXTS.historyFilter}
-            className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500"
-          />
-        </label>
-      )}
-
-      {history.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {points.length > 1 && (
-            <HudButton
-              size="sm"
-              className="inline-flex items-center gap-2"
-              onClick={() => {
-                useGlobeStore.getState().frame(points.map((item) => [item.lng, item.lat]));
-              }}
-            >
-              <Icon name="zoom_out_map" /> {TEXTS.showAll}
-            </HudButton>
-          )}
-          <HudButton
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              void copyText(resultsTable(history)).then((ok) => {
-                setCopied(ok ? 'si' : 'no');
-              });
-            }}
-          >
-            {TEXTS.copyResults}
-          </HudButton>
-        </div>
-      )}
-      {copied === 'si' && <p className="mt-1 text-xs text-emerald-300">{TEXTS.copied}</p>}
-      {copied === 'no' && <p className="mt-1 text-xs text-rose-300">{TEXTS.copyFailed}</p>}
-
-      <div className="sin-barra -mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
-        {history.length === 0 ? (
-          <div className="grid place-items-center gap-2 py-8 text-center">
-            <Icon name="history" className="text-3xl text-sky-300/30" />
-            <p className="max-w-56 text-xs text-slate-500">{TEXTS.historyEmptyShort}</p>
-          </div>
-        ) : shown.length === 0 ? (
-          <p className="py-4 text-center text-xs text-slate-500">{TEXTS.historyNoMatch}</p>
-        ) : (
-          <ul className="lista-escalonada space-y-2">
-            {shown.map((group) => (
-              <Group key={group.query} group={group} now={now} onPick={onPick} />
-            ))}
-          </ul>
-        )}
+      <div className="mt-3">
+        <HudSegmented
+          label={TEXTS.historyScope}
+          options={HISTORY_SCOPES}
+          value={scope}
+          onChange={setScope}
+        />
       </div>
+
+      {scope === 'all' ? (
+        <div className="mt-2 flex min-h-0 flex-1 flex-col">
+          <AllLookups onPick={onPick} />
+        </div>
+      ) : (
+        <>
+          <p className="mt-1 text-[11px] text-slate-500">{TEXTS.historyHint}</p>
+
+          {groups.length >= FILTER_FROM && (
+            <label className="buscador-campo mt-3 flex items-center gap-2 px-2.5 py-1.5">
+              <Icon name="search" className="text-slate-500" />
+              <input
+                type="search"
+                inputMode="numeric"
+                value={filter}
+                onChange={(event) => {
+                  setFilter(event.target.value);
+                }}
+                aria-label={TEXTS.historyFilter}
+                placeholder={TEXTS.historyFilter}
+                className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500"
+              />
+            </label>
+          )}
+
+          {history.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {points.length > 1 && (
+                <HudButton
+                  size="sm"
+                  className="inline-flex items-center gap-2"
+                  onClick={() => {
+                    useGlobeStore.getState().frame(points.map((item) => [item.lng, item.lat]));
+                  }}
+                >
+                  <Icon name="zoom_out_map" /> {TEXTS.showAll}
+                </HudButton>
+              )}
+              <HudButton
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  void copyText(resultsTable(history)).then((ok) => {
+                    setCopied(ok ? 'si' : 'no');
+                  });
+                }}
+              >
+                {TEXTS.copyResults}
+              </HudButton>
+            </div>
+          )}
+          {copied === 'si' && <p className="mt-1 text-xs text-emerald-300">{TEXTS.copied}</p>}
+          {copied === 'no' && <p className="mt-1 text-xs text-rose-300">{TEXTS.copyFailed}</p>}
+
+          <div className="sin-barra -mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
+            {history.length === 0 ? (
+              <div className="grid place-items-center gap-2 py-8 text-center">
+                <Icon name="history" className="text-3xl text-sky-300/30" />
+                <p className="max-w-56 text-xs text-slate-500">{TEXTS.historyEmptyShort}</p>
+              </div>
+            ) : shown.length === 0 ? (
+              <p className="py-4 text-center text-xs text-slate-500">{TEXTS.historyNoMatch}</p>
+            ) : (
+              <ul className="lista-escalonada space-y-2">
+                {shown.map((group) => (
+                  <Group key={group.query} group={group} now={now} onPick={onPick} />
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }

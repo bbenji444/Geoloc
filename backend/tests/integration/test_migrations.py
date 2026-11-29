@@ -70,7 +70,7 @@ def test_la_migracion_siembra_al_superusuario_y_los_ajustes(
     assert totp is False
 
 
-def test_un_usuario_normal_registra_consultas_pero_no_las_lee_ni_las_cambia(
+def test_un_usuario_normal_registra_consultas_pero_no_lee_las_de_otro_ni_las_cambia(
     alembic_config: Config, conn: Connection
 ) -> None:
     command.upgrade(alembic_config, "head")
@@ -84,6 +84,7 @@ def test_un_usuario_normal_registra_consultas_pero_no_las_lee_ni_las_cambia(
         ),
         {"u": user_id},
     )
+    # La fila es de benji: desde la 0004 ana solo leería las suyas.
     visibles = conn.execute(text("SELECT count(*) FROM lookups")).scalar_one()
     cambiadas = conn.execute(text("UPDATE lookups SET status = 'invalid'")).rowcount
     borradas = conn.execute(text("DELETE FROM lookups")).rowcount

@@ -34,6 +34,7 @@ from app.adapters.health.redis_probe import RedisHealthProbe
 from app.adapters.persistence.access_repository import PostgresAccessStore
 from app.adapters.persistence.access_scope import create_api_engine
 from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
+from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
@@ -47,6 +48,7 @@ from app.application.use_cases.audit_trail import ReadAuditTrail
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.lookup import RunLookup
+from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.application.use_cases.lookup_jobs import LookupJobs
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
@@ -121,7 +123,7 @@ def _wire_lookups(
     redis: Redis,
     http_client: httpx2.AsyncClient,
 ) -> None:
-    """La consulta: fuente (según ``SOURCE_MODE``), bitácora y freno por persona."""
+    """La consulta: fuente (según ``SOURCE_MODE``), bitácora, freno e historial."""
     run_lookup = RunLookup(
         source=build_lookup_source(settings, http_client),
         log=PostgresLookupLog(engine),
@@ -129,6 +131,7 @@ def _wire_lookups(
         clock=time.monotonic,
     )
     app.state.lookup_jobs = LookupJobs(run_lookup, clock=time.monotonic)
+    app.state.lookup_history = ReadLookupHistory(PostgresLookupHistory(engine))
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

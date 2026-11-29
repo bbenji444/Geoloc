@@ -1,15 +1,24 @@
 /**
  * Cómo se lee el historial de la sesión: agrupado por número, cuánto se
  * movió el punto entre consultas del mismo número, la hora y el sitio y
- * sector de la antena.
+ * sector de la antena. Y el de todas las consultas guardadas (pestaña
+ * «Todas»): agrupado por día.
  *
  * Lo usan el historial del panel izquierdo (`components/Locate/HistoryDrawer.tsx`)
  * y la tarjeta del resultado (`LookupCard.tsx`).
  *
  * No hace: no guarda nada (el historial vive en `store/session.ts`) ni pinta.
  */
-import { hasCoordinates, type LookupResult, type LookupSource } from '../services/lookups';
+import {
+  hasCoordinates,
+  type HistoryEntry,
+  type HistoryStatus,
+  type LookupResult,
+  type LookupSource,
+} from '../services/lookups';
+import { addDays, shortDate, todayInMexico } from './calendar';
 import { distanceM, formatDistance } from './geo';
+import { TEXTS } from './texts';
 
 /** Las consultas de un mismo número, de la más nueva a la más vieja. */
 export interface HistoryGroup {
@@ -154,3 +163,62 @@ export function cellSiteText(cellId: string | null): string | null {
   const parts = cellSite(cellId);
   return parts ? `${String(parts.site)} · ${String(parts.sector)}` : null;
 }
+
+/** Las consultas guardadas de un mismo día (Ciudad de México). */
+export interface HistoryDay {
+  /** `AAAA-MM-DD`. */
+  day: string;
+  items: HistoryEntry[];
+}
+
+/**
+ * Las consultas guardadas agrupadas por día, en el orden en que llegan (de
+ * la más nueva a la más vieja).
+ */
+export function groupByDay(entries: readonly HistoryEntry[]): HistoryDay[] {
+  const days: HistoryDay[] = [];
+  for (const entry of entries) {
+    const day = todayInMexico(new Date(entry.receivedAt));
+    const last = days.at(-1);
+    if (last?.day === day) last.items.push(entry);
+    else days.push({ day, items: [entry] });
+  }
+  return days;
+}
+
+/**
+ * El título de un día: «Hoy», «Ayer» o la fecha.
+ *
+ * @example dayLabel('2026-11-28', new Date('2026-11-29T18:00:00Z')) // 'Ayer'
+ */
+export function dayLabel(day: string, now: Date = new Date()): string {
+  const today = todayInMexico(now);
+  if (day === today) return TEXTS.today;
+  if (day === addDays(today, -1)) return TEXTS.yesterday;
+  return shortDate(day);
+}
+
+/** Cómo terminó una consulta guardada, en palabras de la pantalla. */
+export function historyStatusText(status: HistoryStatus): string {
+  switch (status) {
+    case 'found':
+      return TEXTS.located;
+    case 'found_without_coordinates':
+      return TEXTS.noCoordinates;
+    case 'not_found':
+      return TEXTS.outOfRange;
+    case 'source_error':
+      return TEXTS.lookupError;
+    case 'cancelled':
+      return TEXTS.cancelled;
+  }
+}
+
+/** Qué historial se ve: el de esta pestaña o todas las consultas guardadas. */
+export type HistoryScope = 'session' | 'all';
+
+/** Las pestañas del historial, en su orden. */
+export const HISTORY_SCOPES: readonly { value: HistoryScope; label: string }[] = [
+  { value: 'session', label: TEXTS.historyThisSession },
+  { value: 'all', label: TEXTS.historyAll },
+];

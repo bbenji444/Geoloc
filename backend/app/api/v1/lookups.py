@@ -9,6 +9,8 @@ turno (``application/use_cases/lookup_jobs.py``):
 - ``GET /lookups?ids=a,b``: cómo va cada turno (la pantalla pregunta cada
   2 s). Los turnos que no existen o son de otra persona no aparecen;
 - ``DELETE /lookups/{jobId}``: cancela un turno en curso.
+- ``GET /lookups/history``: todas las consultas de la persona, de la más
+  nueva a la más vieja, por páginas (pestaña «Todas» del historial).
 
 El número viaja en el **cuerpo** del POST y en las respuestas, nunca en la
 URL: así no queda en los logs de nginx ni del gateway de Oráculo, ni en el
@@ -22,18 +24,21 @@ No hace: no aplica las reglas (``RunLookup`` y ``LookupJobs``) ni escribe
 logs con el número.
 """
 
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Request, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.api.auth import CurrentUser, client_ip, via_gateway
 from app.api.errors import error_responses
 from app.application.use_cases.lookup import LookupOutcome, LookupRequest
+from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.application.use_cases.lookup_jobs import JobState, LookupJob, LookupJobs
 from app.domain.errors import InvalidRequestError
 from app.domain.lookup import LookupSource, LookupStatus
+from app.domain.lookup_history import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, HistoryQuery, LookupRecord
 
 router = APIRouter(
     prefix="/lookups",
@@ -108,6 +113,45 @@ class LookupOut(_CamelModel):
         )
 
 
+class HistoryItemOut(LookupOut):
+    """Una consulta del historial: el resultado, cuándo terminó y cuánto tardó."""
+
+    received_at: datetime = Field(description="Cuándo terminó la consulta (UTC).")
+    elapsed_ms: int = Field(description="Cuánto tardó la compañía, en milisegundos.")
+
+    @classmethod
+    def of_record(cls, record: LookupRecord) -> "HistoryItemOut":
+        """Desde la bitácora."""
+        found = record.result
+        return cls(
+            lookup_id=record.lookup_id,
+            status=record.status,
+            query=record.query,
+            source=record.source,
+            cell_id=found.cell_id if found else None,
+            lac=found.lac if found else None,
+            mcc=found.mcc if found else None,
+            mnc=found.mnc if found else None,
+            imei=found.imei if found else None,
+            device_model=found.device_model if found else None,
+            lat=found.lat if found else None,
+            lng=found.lng if found else None,
+            radius_m=found.radius_m if found else None,
+            external_url=found.external_url if found else None,
+            received_at=record.created_at,
+            elapsed_ms=record.duration_ms,
+        )
+
+
+class HistoryPageOut(_CamelModel):
+    """Una página del historial."""
+
+    items: list[HistoryItemOut]
+    next_before: int | None = Field(
+        description="Cursor de la página siguiente (parámetro before); null si ya no hay más."
+    )
+
+
 class JobErrorOut(BaseModel):
     """Por qué falló un turno."""
 
@@ -151,6 +195,15 @@ def get_lookup_jobs(request: Request) -> LookupJobs:
 Jobs = Annotated[LookupJobs, Depends(get_lookup_jobs)]
 
 
+def get_lookup_history(request: Request) -> ReadLookupHistory:
+    """El historial armado al arrancar (las pruebas lo reemplazan)."""
+    history: ReadLookupHistory = request.app.state.lookup_history
+    return history
+
+
+History = Annotated[ReadLookupHistory, Depends(get_lookup_history)]
+
+
 @router.post(
     "",
     response_model=JobOut,
@@ -185,6 +238,33 @@ async def list_lookups(
         raise InvalidRequestError(msg)
     now = jobs.now()
     return [JobOut.of(job, now) for job in jobs.status(user, wanted)]
+
+
+@router.get("/history", response_model=HistoryPageOut, summary="Todas mis consultas")
+async def lookup_history(
+    response: Response,
+    _user: CurrentUser,
+    history: History,
+    *,
+    located: Annotated[
+        bool, Query(description="Solo las que trajeron un punto en el mapa.")
+    ] = False,
+    before: Annotated[
+        int | None, Query(ge=1, description="Cursor: nextBefore de la página anterior.")
+    ] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+) -> HistoryPageOut:
+    """Las consultas de quien pide, de la más nueva a la más vieja.
+
+    Solo las propias: la persona sale de la sesión, no de un parámetro.
+    """
+    page = await history.page(HistoryQuery(located, before, limit))
+    # Trae números y ubicaciones: que ningún intermediario la guarde.
+    response.headers["Cache-Control"] = "no-store"
+    return HistoryPageOut(
+        items=[HistoryItemOut.of_record(item) for item in page.items],
+        next_before=page.next_before,
+    )
 
 
 @router.delete(

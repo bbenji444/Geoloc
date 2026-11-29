@@ -165,3 +165,31 @@ describe('tandas', () => {
     expect(useSessionStore.getState().batch).toEqual([]);
   });
 });
+
+describe('traer una consulta guardada (pestaña «Todas»)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+  });
+
+  it('la agrega con su número de orden, sin entrar a la tanda ni elegirla sola', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().closeBatch();
+
+    const entry = useSessionStore.getState().recall(result(7));
+
+    const state = useSessionStore.getState();
+    expect(entry.seq).toBe(2);
+    expect(state.history.map((item) => item.lookupId)).toEqual([7, 1]);
+    expect(state.batch).toEqual([]);
+    expect(state.selectedId).toBe(1);
+  });
+
+  it('si ya estaba, devuelve la que hay sin duplicarla', () => {
+    const first = useSessionStore.getState().add(result(3));
+
+    const again = useSessionStore.getState().recall(result(3));
+
+    expect(again).toBe(first);
+    expect(useSessionStore.getState().history).toHaveLength(1);
+  });
+});

@@ -87,6 +87,24 @@ export const TEXTS = {
   coordinatesCopied: 'Coordenadas copiadas.',
   moreDetails: 'Más datos',
   shortcutHint: 'para escribir un número',
+  // Todas las consultas guardadas en el servidor (Benji, 29/11/2026).
+  historyScope: 'Qué consultas ver',
+  historyThisSession: 'Esta sesión',
+  historyAll: 'Todas',
+  historyAllHint: 'Todas tus consultas, guardadas en el servidor. Solo tú las ves.',
+  historyAllFilter: 'Qué resultados ver',
+  historyAllEvery: 'Todas',
+  historyAllLocated: 'Con ubicación',
+  historyAllEmpty: 'Aún no tienes consultas guardadas.',
+  historyAllEmptyLocated: 'Ninguna de tus consultas trajo ubicación todavía.',
+  historyAllLoading: 'Cargando tus consultas…',
+  historyAllFailed: 'No se pudieron cargar tus consultas.',
+  historyAllMore: 'Cargar más',
+  historyAllLoadingMore: 'Cargando…',
+  historyAllOpen: 'Ver en la ficha y en el globo',
+  today: 'Hoy',
+  yesterday: 'Ayer',
+  cancelled: 'Cancelada',
 } as const;
 
 /** Nombre de cada campo de la tarjeta (y de la ficha que se copia). */

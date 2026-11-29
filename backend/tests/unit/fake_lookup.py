@@ -1,8 +1,15 @@
-"""Fuente, bitácora, freno y reloj de la consulta, en memoria (para pruebas)."""
+"""Fuente, bitácora, historial, freno y reloj de la consulta, en memoria (para pruebas)."""
 
 import asyncio
 
-from app.domain.lookup import LookupEntry, LookupSource, SourceRecord, SourceUnavailableError
+from app.domain.lookup import (
+    LookupEntry,
+    LookupSource,
+    LookupStatus,
+    SourceRecord,
+    SourceUnavailableError,
+)
+from app.domain.lookup_history import HistoryQuery, LookupRecord
 
 
 class FakeSource:
@@ -77,3 +84,21 @@ class ScriptedSource:
         if isinstance(answer, BaseException):
             raise answer
         return answer if isinstance(answer, SourceRecord) else None
+
+
+class FakeHistory:
+    """Historial en memoria: las consultas ya ordenadas de la más nueva a la más vieja."""
+
+    def __init__(self, records: list[LookupRecord]) -> None:
+        self.records = records
+        self.asked: list[tuple[HistoryQuery, int]] = []
+
+    async def mine(self, query: HistoryQuery, limit: int) -> list[LookupRecord]:
+        self.asked.append((query, limit))
+        rows = [
+            r
+            for r in self.records
+            if (query.before is None or r.lookup_id < query.before)
+            and (not query.located or r.status is LookupStatus.FOUND)
+        ]
+        return rows[:limit]

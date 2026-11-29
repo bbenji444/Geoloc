@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import type { LookupResult } from '../services/lookups';
+import type { HistoryEntry, LookupResult } from '../services/lookups';
 import {
   cellSite,
   cellSiteText,
+  dayLabel,
   filterGroups,
   formatClock,
+  groupByDay,
   groupByNumber,
+  historyStatusText,
   movementSincePrevious,
   movementText,
   relativeTime,
@@ -109,5 +112,49 @@ describe('sitio y sector de la antena', () => {
     expect(cellSite(null)).toBeNull();
     expect(cellSite('ABC')).toBeNull();
     expect(cellSiteText('999999999')).toBeNull();
+  });
+});
+
+describe('todas las consultas, por día', () => {
+  function entry(lookupId: number, receivedAt: string): HistoryEntry {
+    return {
+      lookupId,
+      status: 'not_found',
+      query: '5550000001',
+      source: 'fuente_a',
+      receivedAt,
+      elapsedMs: 1000,
+      result: null,
+    };
+  }
+
+  it('agrupa por día de la Ciudad de México, no por día UTC', () => {
+    const days = groupByDay([
+      // 29/11 00:30 UTC todavía es 28/11 en la Ciudad de México.
+      entry(3, '2026-11-29T18:00:00Z'),
+      entry(2, '2026-11-29T00:30:00Z'),
+      entry(1, '2026-11-28T15:00:00Z'),
+    ]);
+
+    expect(days.map((day) => [day.day, day.items.map((item) => item.lookupId)])).toEqual([
+      ['2026-11-29', [3]],
+      ['2026-11-28', [2, 1]],
+    ]);
+  });
+
+  it('dice «Hoy», «Ayer» o la fecha', () => {
+    const now = new Date('2026-11-29T18:00:00Z');
+
+    expect(dayLabel('2026-11-29', now)).toBe('Hoy');
+    expect(dayLabel('2026-11-28', now)).toBe('Ayer');
+    expect(dayLabel('2026-11-20', now)).toBe('20/11/2026');
+  });
+
+  it('cada salida tiene su texto', () => {
+    expect(historyStatusText('found')).toBe('En el globo');
+    expect(historyStatusText('found_without_coordinates')).toBe('Sin coordenadas');
+    expect(historyStatusText('not_found')).toBe('Fuera de alcance');
+    expect(historyStatusText('source_error')).toBe('Error en la consulta');
+    expect(historyStatusText('cancelled')).toBe('Cancelada');
   });
 });

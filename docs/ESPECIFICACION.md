@@ -243,7 +243,7 @@ Las fechas son `timestamptz` (UTC). Las tablas copiadas conservan las columnas d
 | `client_ip` | inet | La IP real del analista (detrás del gateway, de `X-Forwarded-For`) |
 | `created_at` | timestamptz | índice (para la paginación por cursor de la bitácora) |
 
-Seguridad por filas de `lookups` (forzada también para el dueño de la tabla): cualquiera que haya entrado **inserta**; solo el superusuario y el sistema **leen**; nadie actualiza ni borra (no hay política para eso). Restricciones: `source` y `status` limitados a los valores de la tabla, `query` no vacío y `duration_ms` ≥ 0. Índices: (`user_id`, `id`), (`source`, `id`), (`status`, `id`) y `created_at`.
+Seguridad por filas de `lookups` (forzada también para el dueño de la tabla): cualquiera que haya entrado **inserta**; cada persona **lee las suyas** (migración `0004`, con `app_user_id()`) y el superusuario y el sistema leen todas; nadie actualiza ni borra (no hay política para eso). Restricciones: `source` y `status` limitados a los valores de la tabla, `query` no vacío y `duration_ms` ≥ 0. Índices: (`user_id`, `id`), (`source`, `id`), (`status`, `id`) y `created_at`.
 
 No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fuente de verdad es el servicio interno.
 
@@ -347,6 +347,7 @@ Lo que sigue sin confirmarse:
 | `POST /lookups` | Pide una consulta. Cuerpo: `{"query": "5550000001", "source": "fuente_a"}`; `source: null` = automático (las dos compañías). Responde **202** al momento con el turno (`jobId`, `state`, `query`, `source`, `elapsedMs`, `result`, `error`). Número inválido: 422; más de `LOOKUP_MAX_PER_MINUTE` por minuto o más de 50 en curso: 429. |
 | `GET /lookups?ids=<turno>,<turno>` | Cómo van hasta 100 turnos propios a la vez (los de otra persona o los olvidados no vienen). `state`: `running`, `done` (con `result`, la ubicación de la sección 7.2 con `lookupId` y `status`), `failed` (con `error`) o `cancelled`. |
 | `DELETE /lookups/{jobId}` | Cancela un turno propio en curso. Si no existe o es de otra persona: 404. |
+| `GET /lookups/history?located=<true\|false>&before=<id>&limit=<n>` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Cada una con `lookupId`, `status` (`found`, `found_without_coordinates`, `not_found`, `source_error`, `cancelled`), `query`, `source`, `receivedAt`, `elapsedMs` y la ubicación de la sección 7.2. `located=true`: solo las que trajeron punto. La persona sale de la sesión, nunca de un parámetro: ni el superusuario ve aquí las de otros. `Cache-Control: no-store`. |
 | `GET /lookups/audit?after=<id>&limit=<n>` | Bitácora de consultas, solo superusuario, paginada por cursor. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
@@ -436,12 +437,18 @@ Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la 
 - Al tocar una consulta, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
 - «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
 - Conforme llega cada resultado, la tarjeta lo muestra y el globo vuela a él (sección 9.5). Al terminar una tanda con dos o más puntos, la tarjeta muestra el último que llegó con punto.
-- **Siguiente etapa** (Benji, 27/11/2026): historial de búsquedas por persona, guardado en el servidor.
+- **«Esta sesión | Todas»** (Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas»): arriba del historial, en la computadora y en el celular. «Esta sesión» es todo lo de arriba. «Todas» son las consultas propias guardadas en el servidor (`GET /lookups/history`), también las de otros días:
+  - de la más nueva a la más vieja, agrupadas por día («Hoy», «Ayer», la fecha, en hora de la Ciudad de México), de 50 en 50 con «Cargar más»;
+  - cada una con la hora, el número, la compañía, cómo terminó (en el globo, sin coordenadas, fuera de alcance, error en la consulta o cancelada) y cuánto tardó;
+  - el filtro «Todas | Con ubicación» deja ver solo las que trajeron punto;
+  - las que trajeron datos se tocan: la ficha las muestra y el globo vuela a ellas **sin volver a consultar** (entran a «Esta sesión» con su número de orden); las que no trajeron datos no se abren;
+  - cada quien ve solo las suyas, también el superusuario;
+  - se vuelven a pedir cada vez que se abre la pestaña, para que salgan las recién terminadas.
 - **Filtros** (sobre el historial, no sobre el servicio). Hecho: con cuatro números o más, «Filtrar por número» (solo cuentan los dígitos: «55 12» encuentra 5512…). **VERIFICAR con Benji** si quiere más; la propuesta es:
   - por fuente;
   - por resultado (con ubicación, sin coordenadas).
 - **Límite:** se guardan las últimas 50 consultas de la pestaña. Es una propuesta: caben de sobra en memoria y siguen siendo legibles en una lista.
-- **Solo memoria:** al recargar o cerrar la pestaña se pierde, a propósito (sección 8 de `CLAUDE.md`).
+- **Solo memoria:** «Esta sesión» se pierde al recargar o cerrar la pestaña, a propósito (sección 8 de `CLAUDE.md`). «Todas» tampoco se guarda en el navegador: se pide al servidor cada vez y se borra al cambiar de persona.
 
 ### 9.5 Globo
 

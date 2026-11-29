@@ -5,6 +5,9 @@
  * `startLookup` la pide y recibe su turno al momento, `fetchJobs` pregunta
  * cómo van varios turnos y `cancelLookup` cancela uno.
  *
+ * `fetchHistory` trae, por páginas, todas las consultas de la persona que
+ * guardó el servidor (pestaña «Todas» del historial).
+ *
  * El número va en el **cuerpo** de la petición, nunca en la URL, para que no
  * quede en los logs de nginx ni del gateway, ni en el historial del navegador
  * (especificación, sección 8). En la URL solo va el turno, que es al azar.
@@ -269,4 +272,83 @@ export async function cancelLookup(jobId: string): Promise<LookupJob> {
   return parseJob(
     await requestJson(`${apiUrl('lookups')}/${encodeURIComponent(jobId)}`, { method: 'DELETE' }),
   );
+}
+
+/** Cómo terminó una consulta guardada: además de las de `LookupStatus`, las que fallaron. */
+export type HistoryStatus = LookupStatus | 'source_error' | 'cancelled';
+
+const HISTORY_STATUSES: readonly string[] = [...STATUSES, 'source_error', 'cancelled'];
+// Las que trajeron datos de la compañía (con o sin coordenadas).
+const WITH_DATA: readonly string[] = ['found', 'found_without_coordinates'];
+
+/** Una consulta del historial del servidor (pestaña «Todas»). */
+export interface HistoryEntry {
+  lookupId: number;
+  status: HistoryStatus;
+  query: string;
+  source: LookupSource;
+  /** Cuándo terminó (ISO 8601). */
+  receivedAt: string;
+  /** Cuánto tardó la compañía. */
+  elapsedMs: number;
+  /** Los datos, si la compañía los trajo; se abren en la ficha sin volver a consultar. */
+  result: LookupResult | null;
+}
+
+/** Una página del historial, de la más nueva a la más vieja. */
+export interface HistoryPage {
+  items: HistoryEntry[];
+  /** Cursor de la página siguiente; `null` si ya no hay más. */
+  nextBefore: number | null;
+}
+
+function parseHistoryEntry(body: unknown): HistoryEntry {
+  if (typeof body !== 'object' || body === null) throw badFormat();
+  const data = body as Record<string, unknown>;
+  const { lookupId, status, query, source, receivedAt, elapsedMs } = data;
+  if (typeof lookupId !== 'number' || typeof query !== 'string' || !isSource(source)) {
+    throw badFormat();
+  }
+  if (typeof status !== 'string' || !HISTORY_STATUSES.includes(status)) throw badFormat();
+  if (typeof receivedAt !== 'string' || Number.isNaN(Date.parse(receivedAt))) throw badFormat();
+  if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs)) throw badFormat();
+  const result = WITH_DATA.includes(status)
+    ? { ...parseLookup(body), receivedAt, elapsedMs }
+    : null;
+  return {
+    lookupId,
+    status: status as HistoryStatus,
+    query,
+    source,
+    receivedAt,
+    elapsedMs,
+    result,
+  };
+}
+
+/**
+ * Una página de todas las consultas de la persona (guardadas en el servidor).
+ *
+ * Solo van en la URL el filtro y el cursor (un id), nunca un número.
+ *
+ * @param located Solo las que trajeron un punto en el mapa.
+ * @param before Cursor (`nextBefore` de la página anterior); `null` = la primera.
+ */
+export async function fetchHistory(
+  located: boolean,
+  before: number | null,
+  signal?: AbortSignal,
+): Promise<HistoryPage> {
+  const params = new URLSearchParams();
+  if (located) params.set('located', 'true');
+  if (before !== null) params.set('before', String(before));
+  const query = params.toString();
+  const body = await requestJson(`${apiUrl('lookups/history')}${query ? `?${query}` : ''}`, {
+    signal,
+  });
+  if (typeof body !== 'object' || body === null) throw badFormat();
+  const { items, nextBefore } = body as Record<string, unknown>;
+  if (!Array.isArray(items)) throw badFormat();
+  if (nextBefore !== null && typeof nextBefore !== 'number') throw badFormat();
+  return { items: items.map(parseHistoryEntry), nextBefore };
 }

@@ -157,9 +157,11 @@ interface LookupCardProps {
   expanded?: boolean;
   /** Quita la ficha (y su zona del globo) de lo que se ve. */
   onRemove?: () => void;
+  /** El ratón entra (`true`) o sale (`false`) de la ficha: su zona late en el globo. */
+  onHover?: (hovering: boolean) => void;
 }
 
-export function LookupCard({ result, expanded = false, onRemove }: LookupCardProps) {
+export function LookupCard({ result, expanded = false, onRemove, onHover }: LookupCardProps) {
   const link = safeExternalUrl(result.externalUrl);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const point = hasCoordinates(result) ? { lat: result.lat, lng: result.lng } : null;
@@ -183,10 +185,33 @@ export function LookupCard({ result, expanded = false, onRemove }: LookupCardPro
     }
   }, [expanded]);
 
+  // Si la ficha se va con el ratón encima (su «×», o una búsqueda nueva que
+  // vacía las fichas), no llega `mouseleave`: se avisa al quitarla para que
+  // su zona no se quede dibujada en el globo.
+  const hoveringRef = useRef(false);
+  const onHoverRef = useRef(onHover);
+  useEffect(() => {
+    onHoverRef.current = onHover;
+  }, [onHover]);
+  useEffect(
+    () => () => {
+      if (hoveringRef.current) onHoverRef.current?.(false);
+    },
+    [],
+  );
+
   return (
     <article
       ref={cardRef}
       aria-label="Resultado"
+      onMouseEnter={() => {
+        hoveringRef.current = true;
+        onHover?.(true);
+      }}
+      onMouseLeave={() => {
+        hoveringRef.current = false;
+        onHover?.(false);
+      }}
       className="entrada-ficha mt-4 border-t border-sky-300/15 pt-3"
     >
       <div className="flex items-center gap-2">

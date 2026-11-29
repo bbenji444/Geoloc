@@ -5,22 +5,28 @@
  * (`components/Explore/ExploreGlobe.tsx`, de donde vienen los bloques de la
  * entrada, la aureola, el encuadre y el giro), con las piezas de `src/map/`:
  * - Tierra con texturas de la NASA (día o noche) sobre el fondo de universo.
- * - Entrada desde el espacio: llega girando y entrega su velocidad al giro
- *   lento, que sigue sin pausa. Mientras tanto cargan las texturas.
+ * - Entrada desde el espacio: llega girando y entrega su velocidad al giro,
+ *   que sigue sin pausa. Mientras tanto cargan las texturas.
+ * - El globo se ve de cerca (mide más que lo libre de pantalla, `globeZoomFor`) y
+ *   gira más rápido que en el monitor (Benji, 29/11/2026).
  * - Aureola azul y el brillo del Sol asomándose por el borde.
  * - Con el panel abierto, el centro del globo se corre a la parte libre; al
  *   ocultarlo, se centra y crece un poco.
- * - El giro se detiene al tocar el globo y vuelve tras 5 minutos sin uso
- *   (`useIdleSpin`, en `LocatePage`). En otra pestaña no gira.
+ * - El giro se detiene al tocar el globo. Si no hay una zona a la vista,
+ *   vuelve a los 8 s; viendo una zona, la cámara se queda quieta y, tras
+ *   30 s sin tocar nada, se aleja y vuelve a girar. En otra pestaña no gira.
  * - Los resultados que se ven (los elegidos, `selectedIds`) son puntos
  *   numerados con su zona, del color de la compañía (`map/targetLayer.ts`). Uno nuevo llega
- *   plano: al aterrizar la cámara en él se levanta, destella y, si es el
- *   elegido, empieza el haz del radar (`map/targetMotion.ts`), en cada zona
- *   que se ve a la vez. El que está bajo el ratón en el historial se asoma.
+ *   plano: al aterrizar la cámara en él se levanta, destella y empiezan el
+ *   haz del radar y las ondas de «gota de agua» (`map/ripples.ts`), en cada
+ *   zona que se ve a la vez. Con dos o más, una línea con su distancia las
+ *   une (`map/zoneLinks.ts`). La de la ficha o la consulta bajo el ratón late.
  * - Al mover la barrita del radio, la zona se estira suave y la cámara se
  *   aleja o se acerca para que siga cabiendo.
- * - Mientras hay consultas en curso, la cúpula de radar del monitor cubre
- *   México (`map/radar/dome.ts`), con una columna de luz por resultado.
+ * - Mientras hay consultas en curso, la cámara se aleja, el globo gira
+ *   rápido dentro de la esfera de radar del monitor (`map/radar/shell.ts`) y
+ *   por todo el mundo se encienden destellos (`map/scanSparkles.ts`). Cada
+ *   resultado con punto suelta un destello grande en su lugar al llegar.
  * - La cámara vuela a la antena elegida (`target` del store) o encuadra
  *   varias juntas (`frameRequest`).
  * - En el celular, la hoja de abajo tapa parte de la pantalla
@@ -40,6 +46,7 @@ import { smoothFlights } from '../../map/flight';
 import {
   auraOpacity,
   frameZoom,
+  GLOBE_EXPAND_ZOOM,
   GLOBE_FRAME_MS,
   globeOutline,
   type ScreenSize,
@@ -52,19 +59,33 @@ import {
   INTRO_FROM_ZOOM,
   INTRO_LNG_OFFSET_DEGREES,
   introSpin,
-  spinFactor,
+  type MotionPreset,
   spinRamp,
   SPIN_RAMP_MS,
 } from '../../map/motion';
+import { BEAM_SPEED_RAD_S } from '../../map/radar/dome';
+import { addWorldShell, type WorldShell } from '../../map/radar/shell';
+import { RIPPLE_SOURCE, rippleFeatures, rippleLayers } from '../../map/ripples';
+import {
+  impactSparkle,
+  type Sparkle,
+  SPARKLE_COUNT,
+  SPARKLE_SOURCE,
+  sparkleDone,
+  sparkleFeatures,
+  sparkleLayers,
+  spawnSparkle,
+} from '../../map/scanSparkles';
+import { capSpinStep, globeZoomFor, spinSpeed } from '../../map/globeView';
 import { setupMapLibre } from '../../map/setup';
 import {
   GLOBE_BEARING,
+  MAX_SPIN_ZOOM,
   REGION_BEARING,
   SPIN_STEP_MS,
   spinDegrees,
   spinStepMs,
 } from '../../map/spin';
-import { addDomeRadar, type Bbox, type DomeRadar } from '../../map/radar/dome';
 import { buildMapStyle } from '../../map/style';
 import {
   boundsOf,
@@ -86,7 +107,7 @@ import {
   targetLayers,
   zoomForArea,
 } from '../../map/targetLayer';
-import { BEAM_SPEED_RAD_S } from '../../map/radar/dome';
+import { LINK_SOURCE, linkFeatures, linkLayers } from '../../map/zoneLinks';
 import {
   progress,
   radiusAt,
@@ -110,10 +131,33 @@ interface LocateGlobeProps {
   insetBottom?: number;
 }
 
-// Los mismos valores que ExploreGlobe del monitor.
-const INITIAL_ZOOM = 2;
 // La entrada termina sobre el Atlántico, con México y Europa a la vista.
 const INTRO_CENTER: [number, number] = [-35, 20];
+
+// --- Cuándo vuelve a girar (Benji, 29/11/2026) -------------------------------
+// Sin zona a la vista, el globo vuelve a girar a los 8 s de soltarlo.
+const RESUME_SPIN_MS = 8000;
+// Viendo una zona, la cámara se queda quieta; a los 30 s sin tocar nada se
+// aleja y vuelve a girar (Benji eligió «Quieto en el resultado»). Leer la
+// ficha moviendo el ratón o escribir cuenta como tocar: no se va a media lectura.
+const ZONE_IDLE_MS = 30_000;
+// Cada cuánto se revisa si ya toca volver a girar.
+const IDLE_CHECK_MS = 1000;
+// Señales de que alguien está frente a la pantalla (las de `useIdleSpin`).
+const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'] as const;
+// Al buscar, la cámara se aleja un poco más que el globo normal: se ve la
+// esfera del radar alrededor de toda la Tierra.
+const SCAN_ZOOM_OUT = 0.45;
+// Latitud a la que se mira el planeta al alejarse (casi el ecuador, un poco
+// al norte: ahí vive la mayoría de la gente).
+const GLOBE_VIEW_LAT = 12;
+// Al terminar de alejarse, la cámara llegó si quedó a menos de esto del zoom
+// pedido; si no, otro vuelo la cortó (un resultado que llegó) y no se gira.
+const ARRIVED_ZOOM_TOLERANCE = 0.05;
+// Desde este zoom ya se ve un país: los destellos de las ciudades estorbarían
+// (el de un resultado que llega sí se ve, marca su antena).
+const SPARKLE_MAX_ZOOM = 5;
+
 const LABEL_FADE_MS = 120;
 const TILE_CACHE_SIZE = 400;
 const MIN_SPIN_RAMP = 0.05;
@@ -123,17 +167,6 @@ const GRAPHICS_LOST_NOTICE_MS = 6000;
 // Eventos de la persona que detienen el giro.
 const USER_EVENTS = ['mousedown', 'touchstart', 'wheel', 'dragstart'] as const;
 
-// La zona que cubre la cúpula mientras se busca: todo México (el mismo
-// rectángulo que la región «México» del monitor).
-const MEXICO_BBOX: Bbox = [-117.1, 14.5, -86.7, 32.7];
-// La capa de la cúpula (`DOME_LAYER` de map/radar/dome.ts, copia sin cambios
-// del monitor) y el zoom desde el que se esconde: a 7 ya se ve una ciudad y
-// la cámara queda dentro de la cúpula.
-const DOME_LAYER_ID = 'radar-dome';
-const DOME_MAX_ZOOM = 7;
-// Al empezar a buscar, la cámara se para frente a México, algo inclinada para
-// que la cúpula se vea en 3D.
-const SCAN_VIEW = { center: [-101.9, 22.6] as [number, number], zoom: 3.6, pitch: 35 };
 // Aire alrededor de los puntos al encuadrar varios, en pixeles.
 const FRAME_MARGIN_PX = 80;
 // Al encuadrar puntos muy juntos, no acercarse más que esto (se ven las zonas).
@@ -245,6 +278,136 @@ function freeSide(map: MapLibreMap, insetLeft: number, insetBottom: number): num
   return Math.min(screen.width - insetLeft, screen.height - top - bottom);
 }
 
+/**
+ * El zoom de la vista de globo (`globeZoomFor`) con lo libre de pantalla de ahora.
+ *
+ * @param screen Ancho y alto del mapa en pixeles.
+ * @param insetLeft Lo que tapan el panel y el historial.
+ * @param insetBottom Lo que tapa la hoja del celular.
+ * @param lat Latitud a la que se mira.
+ * @param expanded Si el globo está acercado por no tener panel (`frameZoom`).
+ */
+function globeViewZoom(
+  screen: ScreenSize,
+  insetLeft: number,
+  insetBottom: number,
+  lat: number,
+  expanded: boolean,
+): number {
+  const { top, bottom } = paddingFor(insetLeft, insetBottom);
+  const free = { width: screen.width - insetLeft, height: screen.height - top - bottom };
+  const zoom = globeZoomFor(free, lat);
+  return expanded ? zoom + GLOBE_EXPAND_ZOOM : zoom;
+}
+
+/** Los destellos de la búsqueda en todo el mundo, como los lleva el globo. */
+interface SparklesState {
+  list: Sparkle[];
+  /** Si nacen destellos nuevos (mientras hay consultas en curso). */
+  spawning: boolean;
+  /** El cuadro pedido; 0 si no se anima. */
+  frame: number;
+  /** Cuándo se dibujó el último cuadro. */
+  last: number;
+  /** Los resultados que ya soltaron su destello de llegada. */
+  landed: Set<number>;
+}
+
+function newSparklesState(): SparklesState {
+  return { list: [], spawning: false, frame: 0, last: 0, landed: new Set() };
+}
+
+/**
+ * Dibuja los destellos encendidos en `now`, quita los apagados y, mientras se
+ * busca, hace nacer los que faltan.
+ *
+ * @returns Si hay que seguir animando.
+ */
+function paintSparkles(map: MapLibreMap, state: SparklesState, now: number): boolean {
+  state.list = state.list.filter((sparkle) => !sparkleDone(sparkle, now));
+  if (state.spawning) {
+    let searching = state.list.filter((sparkle) => !sparkle.impact).length;
+    for (; searching < SPARKLE_COUNT; searching += 1) state.list.push(spawnSparkle(now));
+  }
+  const shown =
+    map.getZoom() < SPARKLE_MAX_ZOOM ? state.list : state.list.filter((sparkle) => sparkle.impact);
+  void map.getSource<GeoJSONSource>(SPARKLE_SOURCE)?.setData(sparkleFeatures(shown, now));
+  return state.spawning || state.list.length > 0;
+}
+
+/** Anima los destellos hasta que no quede ninguno (si ya se animaban, no hace nada). */
+function runSparkles(map: MapLibreMap, state: SparklesState): void {
+  if (state.frame !== 0) return;
+  const step = (time: number) => {
+    if (time - state.last >= SWEEP_FRAME_MS) {
+      state.last = time;
+      if (!paintSparkles(map, state, time)) {
+        state.frame = 0;
+        return;
+      }
+    }
+    state.frame = requestAnimationFrame(step);
+  };
+  state.frame = requestAnimationFrame(step);
+}
+
+/** Adónde y cómo se aleja la cámara para volver a ver el globo. */
+interface GlobeViewRequest {
+  zoom: number;
+  padding: ReturnType<typeof paddingFor>;
+  motion: MotionPreset;
+  /** Cuándo tocó el globo la persona por última vez (`performance.now()`). */
+  lastTouch: () => number;
+}
+
+/**
+ * Aleja la cámara a la vista de globo (enderezada, sin inclinar, con el eje
+ * de la Tierra ladeado) y, si llega, prende el giro. Si otro vuelo la corta
+ * (un resultado que llegó) o la persona toca el globo, no gira.
+ */
+function flyOutAndSpin(
+  map: MapLibreMap,
+  fly: ReturnType<typeof smoothFlights> | null,
+  { zoom, padding, motion, lastTouch }: GlobeViewRequest,
+): void {
+  const center: [number, number] = [map.getCenter().lng, GLOBE_VIEW_LAT];
+  const duration = flyDurationMs(
+    cameraOf(map),
+    { lng: center[0], lat: center[1], zoom },
+    'up',
+    motion,
+  );
+  const start = () => {
+    map.flyTo({
+      center,
+      zoom,
+      padding,
+      pitch: 0,
+      bearing: GLOBE_BEARING,
+      duration,
+      essential: false,
+    });
+  };
+  const startedAt = performance.now();
+  if (fly) fly(duration, start);
+  else start();
+  const spin = () => {
+    // Un clic sin arrastrar no corta el vuelo, pero cuenta como tocar el globo.
+    if (lastTouch() > startedAt) return;
+    if (Math.abs(map.getZoom() - zoom) > ARRIVED_ZOOM_TOLERANCE) return;
+    useGlobeStore.getState().setSpinning(true);
+  };
+  // En el cuadro siguiente: si otro vuelo cortó a este cerca del final, ese
+  // ya va en camino y no se gira.
+  const settle = () => {
+    requestAnimationFrame(() => {
+      if (!map.isMoving()) spin();
+    });
+  };
+  if (map.isMoving()) map.once('moveend', settle);
+  else spin();
+}
+
 /** Lo que el globo recuerda de los resultados para animarlos. */
 interface TargetsState {
   /** Los resultados con coordenadas, con el radio al que van. */
@@ -349,7 +512,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const selectedIds = useSessionStore((s) => s.selectedIds);
   const hoveredId = useSessionStore((s) => s.hoveredId);
   const scanning = useSessionStore((s) => runningCount(s) > 0);
-  const found = useSessionStore((s) => s.batch.length);
+  const batch = useSessionStore((s) => s.batch);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const auraRef = useRef<HTMLDivElement>(null);
@@ -375,9 +538,18 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const expandedRef = useRef(false);
   const flyRef = useRef<ReturnType<typeof smoothFlights> | null>(null);
   const finishIntroRef = useRef<() => void>(() => undefined);
-  const domeRef = useRef<DomeRadar | null>(null);
+  const shellRef = useRef<WorldShell | null>(null);
   const targetsRef = useRef<TargetsState>(newTargetsState());
+  const sparklesRef = useRef<SparklesState>(newSparklesState());
   const sweepFrameRef = useRef(0);
+  // Si hay consultas en curso (el giro va más rápido).
+  const scanningRef = useRef(scanning);
+  // Cuándo tocó el globo la persona, cuándo se asentó la cámara tras un vuelo
+  // (no tras un paso del giro) y cuándo hubo actividad en la pantalla: con
+  // eso se decide cuándo vuelve a girar.
+  const userTouchRef = useRef(-Infinity);
+  const settledRef = useRef(0);
+  const activityRef = useRef(0);
   // El resultado elegido y su radio, para saber si solo cambió el radio.
   const followRef = useRef<{ id: number; radiusM: number } | null>(null);
 
@@ -391,11 +563,19 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     if (!container) return;
     setupMapLibre();
     const intro = motionRef.current !== 'off';
+    // Donde termina la entrada (y donde arranca sin ella).
+    const introZoom = globeViewZoom(
+      { width: container.clientWidth, height: container.clientHeight },
+      insetLeftRef.current,
+      insetBottomRef.current,
+      INTRO_CENTER[1],
+      false,
+    );
     const map = new MapLibreMap({
       container,
       style: buildMapStyle(pageBase(), earthRef.current),
       center: intro ? [INTRO_CENTER[0] + INTRO_LNG_OFFSET_DEGREES, INTRO_CENTER[1]] : INTRO_CENTER,
-      zoom: intro ? INTRO_FROM_ZOOM : INITIAL_ZOOM,
+      zoom: intro ? INTRO_FROM_ZOOM : introZoom,
       bearing: GLOBE_BEARING,
       attributionControl: { compact: true },
       fadeDuration: LABEL_FADE_MS,
@@ -403,6 +583,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     });
     mapRef.current = map;
     const targets = targetsRef.current;
+    const sparkles = sparklesRef.current;
     // El encuadre del panel desde el principio: la entrada ya llega corrida.
     map.setPadding(paddingFor(insetLeftRef.current, insetBottomRef.current));
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
@@ -423,12 +604,22 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       spinAnimatingRef.current = false;
       if (!spinningRef.current || !introDone || !activeRef.current || framingRef.current) return;
       const elapsed = performance.now() - spinStartRef.current;
-      const stepMs = spinStepMs(elapsed, SPIN_RAMP_MS);
-      const degrees =
-        spinDegrees(map.getZoom(), stepMs) *
-        spinFactor(motionRef.current) *
-        Math.max(MIN_SPIN_RAMP, spinRamp(elapsed));
-      if (degrees === 0) return;
+      const fullStepMs = spinStepMs(elapsed, SPIN_RAMP_MS);
+      const { degrees, stepMs } = capSpinStep(
+        spinDegrees(map.getZoom(), fullStepMs) *
+          spinSpeed(motionRef.current, scanningRef.current) *
+          Math.max(MIN_SPIN_RAMP, spinRamp(elapsed)),
+        fullStepMs,
+      );
+      if (degrees === 0) {
+        // De cerca (zoom 4 o más) no gira: se apaga, para que el reloj de
+        // «volver a girar» cuente desde aquí. Se llega así con los botones
+        // + / −, que no cuentan como tocar el globo.
+        if (map.getZoom() >= MAX_SPIN_ZOOM) {
+          useGlobeStore.getState().setSpinning(false);
+        }
+        return;
+      }
       const center = map.getCenter();
       spinAnimatingRef.current = true;
       map.easeTo({
@@ -438,9 +629,15 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       });
     };
     spinStepRef.current = spinStep;
+    // Antes que el giro: aquí todavía se sabe si lo que terminó fue un paso
+    // del giro (no cuenta) o un vuelo (la cámara se asentó).
+    map.on('moveend', () => {
+      if (!spinAnimatingRef.current) settledRef.current = performance.now();
+    });
     map.on('moveend', spinStep);
     for (const type of USER_EVENTS) {
       map.on(type, () => {
+        userTouchRef.current = performance.now();
         // Si toca el globo durante la entrada, la entrada se detiene ahí.
         finishIntro();
         useGlobeStore.getState().setSpinning(false);
@@ -467,8 +664,16 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       // Entre la zona plana y el punto: el haz y la estructura 3D.
       map.addLayer(sweepLayer(), 'target-halo');
       for (const layer of structureLayers()) map.addLayer(layer, 'target-halo');
+      // Sobre el piso, debajo del punto: las ondas y las líneas entre zonas.
+      map.addSource(RIPPLE_SOURCE, { type: 'geojson', data: rippleFeatures([], 0) });
+      for (const layer of rippleLayers()) map.addLayer(layer, 'target-halo');
+      map.addSource(LINK_SOURCE, { type: 'geojson', data: linkFeatures([], 0) });
+      for (const layer of linkLayers()) map.addLayer(layer, 'target-halo');
       map.addSource(PULSE_SOURCE, { type: 'geojson', data: pulseFeatures([], 0) });
       map.addLayer(pulseLayer());
+      // Hasta arriba: los destellos de la búsqueda.
+      map.addSource(SPARKLE_SOURCE, { type: 'geojson', data: sparkleFeatures([], 0) });
+      for (const layer of sparkleLayers()) map.addLayer(layer);
       setReady(true);
       if (!intro) {
         setIntroFinished(true);
@@ -483,7 +688,8 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       const fromZoom = map.getZoom();
       const distance = from.lng - INTRO_CENTER[0];
       const spinPerSecond =
-        (spinDegrees(INITIAL_ZOOM) * spinFactor(motionRef.current) * MS_PER_SECOND) / SPIN_STEP_MS;
+        (spinDegrees(introZoom) * spinSpeed(motionRef.current, false) * MS_PER_SECOND) /
+        SPIN_STEP_MS;
       const endSlope = (spinPerSecond * INTRO_DURATION_MS) / MS_PER_SECOND / distance;
       const startMs = performance.now();
       const stepIntro = (now: number) => {
@@ -495,7 +701,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
             from.lng - distance * introSpin(t, endSlope),
             from.lat + (INTRO_CENTER[1] - from.lat) * settle,
           ],
-          zoom: fromZoom + (INITIAL_ZOOM - fromZoom) * settle,
+          zoom: fromZoom + (introZoom - fromZoom) * settle,
         });
         if (t < 1) {
           introFrame = requestAnimationFrame(stepIntro);
@@ -537,6 +743,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     return () => {
       cancelAnimationFrame(introFrame);
       cancelAnimationFrame(targets.frame);
+      cancelAnimationFrame(sparkles.frame);
       cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
       stopAttribution();
@@ -606,7 +813,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const turn =
       spinningRef.current && activeRef.current
         ? spinDegrees(map.getZoom()) *
-          spinFactor(motionRef.current) *
+          spinSpeed(motionRef.current, scanningRef.current) *
           (GLOBE_FRAME_MS / SPIN_STEP_MS)
         : 0;
     // Si se está viendo la zona de un resultado (al abrir o cerrar el
@@ -682,29 +889,25 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const map = mapRef.current;
     if (!map || !ready || !scanning) return undefined;
     finishIntroRef.current();
-    const dome = addDomeRadar(map, MEXICO_BBOX, motionRef.current !== 'off');
-    domeRef.current = dome;
-    // Cerca de una ciudad (al volar a un resultado mientras otros siguen en
-    // curso) se está dentro de la cúpula y todo se veía teñido de cian: se
-    // esconde ahí y vuelve al alejarse.
-    let shown = true;
-    const fitDome = () => {
-      const show = map.getZoom() < DOME_MAX_ZOOM;
-      if (show === shown || !map.getLayer(DOME_LAYER_ID)) return;
-      shown = show;
-      map.setLayoutProperty(DOME_LAYER_ID, 'visibility', show ? 'visible' : 'none');
-    };
-    fitDome();
-    map.on('zoom', fitDome);
+    const shell = addWorldShell(map, {
+      animate: motionRef.current !== 'off',
+      daylight: earth === 'day',
+    });
+    shellRef.current = shell;
+    shell.setBlips(useSessionStore.getState().batch.length);
     return () => {
-      map.off('zoom', fitDome);
-      dome.remove();
-      domeRef.current = null;
+      shellRef.current = null;
+      // Terminó la búsqueda: destella y se disuelve. Si solo cambió día/noche
+      // (sigue buscando), se quita en el acto y se vuelve a poner con el
+      // estilo nuevo, que no sabe de ella.
+      if (runningCount(useSessionStore.getState()) > 0) shell.remove();
+      else shell.dissolve();
     };
   }, [scanning, ready, earth]);
 
-  // Al empezar a buscar, la cámara se para frente a México.
+  // Al empezar a buscar, la cámara se aleja y el globo gira rápido.
   useEffect(() => {
+    scanningRef.current = scanning;
     const map = mapRef.current;
     if (!map || !ready || !scanning) return;
     // El giro se detiene aquí, antes del vuelo: si lo detuviera el efecto del
@@ -715,22 +918,61 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       map.stop();
     }
     useGlobeStore.getState().setSpinning(false);
-    const view = { lng: SCAN_VIEW.center[0], lat: SCAN_VIEW.center[1], zoom: SCAN_VIEW.zoom };
-    const duration = flyDurationMs(cameraOf(map), view, 'region', motionRef.current);
-    flyRef.current?.(duration, () => {
-      map.flyTo({
-        ...SCAN_VIEW,
-        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
-        bearing: REGION_BEARING,
-        duration,
-        essential: false,
-      });
+    const zoom =
+      globeViewZoom(
+        screenOf(map),
+        insetLeftRef.current,
+        insetBottomRef.current,
+        GLOBE_VIEW_LAT,
+        expandedRef.current,
+      ) - SCAN_ZOOM_OUT;
+    flyOutAndSpin(map, flyRef.current, {
+      zoom,
+      padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+      motion: motionRef.current,
+      lastTouch: () => userTouchRef.current,
     });
   }, [scanning, ready]);
 
   useEffect(() => {
-    domeRef.current?.setBlips(found);
-  }, [found, scanning, earth]);
+    shellRef.current?.setBlips(batch.length);
+  }, [batch, scanning, earth]);
+
+  // Los destellos de todo el mundo nacen mientras se busca; al terminar, los
+  // que quedan se apagan solos.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const state = sparklesRef.current;
+    state.spawning = scanning && active && motionRef.current !== 'off';
+    if (state.spawning) runSparkles(map, state);
+  }, [scanning, active, ready]);
+
+  // Cada resultado con punto suelta un destello grande en su lugar al llegar
+  // (idea propia, 29/11/2026): se ve dónde cayó en el planeta antes de que la
+  // cámara llegue.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const state = sparklesRef.current;
+    if (batch.length === 0) {
+      state.landed.clear();
+      return;
+    }
+    if (motionRef.current === 'off') return;
+    const now = performance.now();
+    const all = useSessionStore.getState().history;
+    let added = false;
+    for (const id of batch) {
+      if (state.landed.has(id)) continue;
+      state.landed.add(id);
+      const item = all.find((entry) => entry.lookupId === id);
+      if (!item || !hasCoordinates(item)) continue;
+      state.list.push(impactSparkle(item.lng, item.lat, now));
+      added = true;
+    }
+    if (added) runSparkles(map, state);
+  }, [batch, ready]);
 
   // --- Puntos de los resultados: subida, radio y destellos -------------------
   // Los que ya estaban al abrir se dibujan completos. Uno nuevo llega plano y
@@ -768,37 +1010,121 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     };
   }, [history, selectedIds, hoveredId, ready]);
 
-  // --- Haz del radar sobre las zonas que se ven -------------------------------
-  // Gira sobre cada zona elegida cuando terminó de levantarse, con el radio con
-  // que se está dibujando (sigue a su barrita). Todas en una sola fuente y un
-  // solo cuadro: con varias a la vez el trabajo no se multiplica. Con «Menos
-  // movimiento» no se dibuja: un haz quieto parecería otra cosa.
+  // --- La zona bajo el ratón late ---------------------------------------------
+  // Con el ratón sobre la ficha (o la consulta del historial) de una zona que
+  // se ve, esa zona suelta un destello (idea propia, 29/11/2026): con varias a
+  // la vista se sabe cuál es cuál sin leer los números.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || hoveredId === null || motionRef.current === 'off') return;
+    if (!useSessionStore.getState().selectedIds.includes(hoveredId)) return;
+    const state = targetsRef.current;
+    const zone = state.live.find((marker) => marker.id === hoveredId);
+    if (!zone || (zone.rise ?? 1) < 1) return;
+    state.pulses.push({ ...zone, startedAt: performance.now() });
+    animateTargets(map, state, true);
+  }, [hoveredId, ready]);
+
+  // --- Volver a girar ----------------------------------------------------------
+  // Benji (29/11/2026): que gire siempre que no se esté viendo algo. Tocar el
+  // globo lo detiene; sin zona a la vista vuelve a los 8 s. Viendo una zona,
+  // la cámara se queda quieta y, tras 30 s sin tocar nada (ni el ratón ni el
+  // teclado), se aleja a la vista de globo y gira.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !active || !introFinished) return undefined;
+    const onActivity = () => {
+      activityRef.current = performance.now();
+    };
+    for (const name of ACTIVITY_EVENTS) {
+      window.addEventListener(name, onActivity, { passive: true });
+    }
+    onActivity();
+    const timer = window.setInterval(() => {
+      const store = useGlobeStore.getState();
+      if (store.motion === 'off') return;
+      // Prendido de cerca no gira (spinStep lo apaga): ahí se cuenta como quieto.
+      if (store.spinning && map.getZoom() < MAX_SPIN_ZOOM) return;
+      // Un vuelo o un encuadre en curso: todavía no.
+      if ((map.isMoving() && !spinAnimatingRef.current) || framingRef.current) return;
+      const now = performance.now();
+      const still = now - Math.max(userTouchRef.current, settledRef.current);
+      if (map.getZoom() < MAX_SPIN_ZOOM) {
+        if (still >= RESUME_SPIN_MS) store.setSpinning(true);
+        return;
+      }
+      if (Math.min(still, now - activityRef.current) < ZONE_IDLE_MS) return;
+      flyOutAndSpin(map, flyRef.current, {
+        zoom: globeViewZoom(
+          screenOf(map),
+          insetLeftRef.current,
+          insetBottomRef.current,
+          GLOBE_VIEW_LAT,
+          expandedRef.current,
+        ),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        motion: store.motion,
+        lastTouch: () => userTouchRef.current,
+      });
+    }, IDLE_CHECK_MS);
+    return () => {
+      window.clearInterval(timer);
+      for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, onActivity);
+    };
+  }, [active, ready, introFinished]);
+
+  // --- Haz del radar, ondas y líneas sobre las zonas que se ven ---------------
+  // Sobre cada zona elegida, cuando terminó de levantarse y con el radio con
+  // que se está dibujando (sigue a su barrita): el haz que gira, las ondas de
+  // «gota de agua» y, entre zonas, la línea con su distancia y su chispa.
+  // Cada cosa en una sola fuente y todas en el mismo cuadro: con varias zonas
+  // a la vez el trabajo no se multiplica. Con «Menos movimiento» no hay haz
+  // ni ondas (quietos parecerían otra cosa); las líneas sí, sin chispa.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return undefined;
-    const source = () => map.getSource<GeoJSONSource>(SWEEP_SOURCE);
-    void source()?.setData(sweepFeatures(null, 0));
-    if (selectedIds.length === 0 || !active || motionRef.current === 'off') return undefined;
+    const sweep = () => map.getSource<GeoJSONSource>(SWEEP_SOURCE);
+    const ripples = () => map.getSource<GeoJSONSource>(RIPPLE_SOURCE);
+    const links = () => map.getSource<GeoJSONSource>(LINK_SOURCE);
+    const zonesNow = () =>
+      targetsRef.current.live.filter(
+        (item) => selectedIds.includes(item.id) && (item.rise ?? 1) >= 1,
+      );
+    const clear = () => {
+      void sweep()?.setData(sweepFeatures(null, 0));
+      void ripples()?.setData(rippleFeatures([], 0));
+      void links()?.setData(linkFeatures([], 0));
+    };
+    clear();
+    if (selectedIds.length === 0 || !active) return undefined;
+    if (motionRef.current === 'off') {
+      const still = linkFeatures(zonesNow(), 0);
+      void links()?.setData({
+        ...still,
+        features: still.features.filter((feature) => feature.properties.kind !== 'spark'),
+      });
+      return undefined;
+    }
     let last = 0;
     let shown = false;
     const step = (time: number) => {
       sweepFrameRef.current = requestAnimationFrame(step);
       if (time - last < SWEEP_FRAME_MS) return;
       last = time;
-      const zones = targetsRef.current.live.filter(
-        (item) => selectedIds.includes(item.id) && (item.rise ?? 1) >= 1,
-      );
+      const zones = zonesNow();
       if (zones.length === 0) {
-        if (shown) void source()?.setData(sweepFeatures(null, 0));
+        if (shown) clear();
         shown = false;
         return;
       }
       shown = true;
       const angle = (time / MS_PER_SECOND) * BEAM_SPEED_RAD_S;
-      void source()?.setData({
+      void sweep()?.setData({
         type: 'FeatureCollection',
         features: zones.flatMap((zone) => sweepFeatures(zone, angle).features),
       });
+      void ripples()?.setData(rippleFeatures(zones, time));
+      void links()?.setData(linkFeatures(zones, time));
     };
     sweepFrameRef.current = requestAnimationFrame(step);
     return () => {

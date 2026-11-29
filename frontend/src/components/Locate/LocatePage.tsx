@@ -6,7 +6,7 @@
  * - a la izquierda, el panel flotante con «Ocultar ‹»; oculto, un botón lo
  *   vuelve a abrir;
  * - abajo a la derecha, «Ver de día» / «Ver de noche»;
- * - el globo vuelve a girar tras 5 minutos sin tocar nada (`useIdleSpin`).
+ * - el globo decide solo cuándo vuelve a girar (`LocateGlobe`).
  *
  * El historial (`HistoryDrawer`) va fijo a la izquierda, abierto de entrada,
  * y se oculta con su «×» (Benji, 29/11/2026). A su derecha, el panel
@@ -27,7 +27,6 @@ import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from '../../map/framing';
 import { useGlobeStore } from '../../store/globe';
 import { leftCover } from '../../ui/panelCover';
-import { useIdleSpin } from '../Explore/useIdleSpin';
 import { GraphicsBoundary, GlobeUnavailable } from '../Explore/GraphicsBoundary';
 import { SMALL_BUTTON } from '../Explore/ui';
 import { EarthToggle } from '../GeoExplorer/EarthToggle';
@@ -65,7 +64,6 @@ export function LocatePage({ active }: LocatePageProps) {
   // Lo que tapa la hoja del celular.
   const [sheetCover, setSheetCover] = useState(0);
   const night = earth === 'night';
-  useIdleSpin(active);
 
   return (
     // data-earth: los paneles de vidrio se oscurecen en modo día (ver GLASS en Explore/ui.ts).

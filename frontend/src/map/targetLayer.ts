@@ -242,7 +242,9 @@ export function targetLayers(): (
       type: 'fill',
       source: TARGET_SOURCE,
       filter: IS_AREA,
-      paint: { 'fill-color': SOURCE_COLOR, 'fill-opacity': whenActive(0.18, 0.07) },
+      // Tenue (Benji, 29/11/2026: el radar «más tenue»): lo que se mueve son
+      // las ondas de `map/ripples.ts`, no el relleno.
+      paint: { 'fill-color': SOURCE_COLOR, 'fill-opacity': whenActive(0.09, 0.05) },
     },
     {
       id: 'target-area-line',
@@ -251,8 +253,8 @@ export function targetLayers(): (
       filter: IS_AREA,
       paint: {
         'line-color': SOURCE_COLOR,
-        'line-width': whenActive(1.8, 1.1),
-        'line-opacity': whenActive(0.95, 0.55),
+        'line-width': whenActive(1.3, 0.9),
+        'line-opacity': whenActive(0.7, 0.4),
         // Punteado = radio de referencia, no de la compañía.
         'line-dasharray': ['case', ['get', 'reference'], ['literal', [2, 2]], ['literal', [1, 0]]],
       },
@@ -265,7 +267,7 @@ export function targetLayers(): (
       paint: {
         'circle-color': SOURCE_COLOR,
         'circle-radius': whenActive(22, 16),
-        'circle-opacity': whenActive(0.3, 0.16),
+        'circle-opacity': whenActive(0.22, 0.12),
         'circle-blur': 0.6,
       },
     },
@@ -457,15 +459,15 @@ export function structureLayers(): (LineLayerSpecification | FillExtrusionLayerS
       paint: {
         'line-color': SOURCE_COLOR,
         'line-width': 0.8,
-        'line-opacity': whenActive(0.45, 0.2),
+        'line-opacity': whenActive(0.28, 0.14),
         'line-dasharray': ['literal', [1, 3]],
       },
     },
-    extrusion('target-wall', 'wall', 0.55, true),
+    extrusion('target-wall', 'wall', 0.32, true),
     // La columna antes que su resplandor: el resplandor la envuelve y, si se
     // dibujara primero, su profundidad la taparía.
-    extrusion('target-beacon', 'beacon', 0.9, false),
-    extrusion('target-beacon-glow', 'glow', 0.18, false),
+    extrusion('target-beacon', 'beacon', 0.8, false),
+    extrusion('target-beacon-glow', 'glow', 0.12, false),
   ];
 }
 
@@ -529,7 +531,7 @@ export function sweepLayer(): FillLayerSpecification {
     source: SWEEP_SOURCE,
     paint: {
       'fill-color': SOURCE_COLOR,
-      'fill-opacity': ['*', ['get', 'fade'], ['get', 'fade'], 0.32],
+      'fill-opacity': ['*', ['get', 'fade'], ['get', 'fade'], 0.14],
       'fill-antialias': false,
     },
   };
@@ -629,11 +631,21 @@ export function boundsOf(points: readonly Position[]): [number, number, number, 
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
 
+// Las fuentes de las ondas (`map/ripples.ts`), las líneas de distancia
+// (`map/zoneLinks.ts`) y los destellos de la búsqueda (`map/scanSparkles.ts`)
+// se nombran aquí para que también pasen al cambiar día/noche.
+export const RIPPLE_SOURCE = 'target-ripples';
+export const LINK_SOURCE = 'zone-links';
+export const SPARKLE_SOURCE = 'scan-sparkles';
+
 const OWN_SOURCES: readonly string[] = [
   TARGET_SOURCE,
   STRUCTURE_SOURCE,
   SWEEP_SOURCE,
   PULSE_SOURCE,
+  RIPPLE_SOURCE,
+  LINK_SOURCE,
+  SPARKLE_SOURCE,
 ];
 
 /**

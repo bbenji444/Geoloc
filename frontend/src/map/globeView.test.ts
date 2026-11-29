@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  capSpinStep,
+  globeZoomFor,
+  MAX_GLOBE_ZOOM,
+  MAX_STEP_DEGREES,
+  MIN_GLOBE_ZOOM,
+  spinSpeed,
+} from './globeView';
+
+// Pantallas libres de ejemplo: computadora con paneles y celular de pie.
+const LAPTOP = { width: 1100, height: 800 };
+const PHONE = { width: 375, height: 750 };
+
+describe('la vista de globo de cerca (Benji, 29/11/2026)', () => {
+  it('el globo mide lo mismo en cualquier pantalla: más alta, más zoom', () => {
+    expect(globeZoomFor(LAPTOP, 0)).toBeCloseTo(2.78, 2);
+    expect(globeZoomFor({ ...LAPTOP, height: 700 }, 0)).toBeLessThan(globeZoomFor(LAPTOP, 0));
+  });
+
+  it('en el celular de pie manda el ancho: el globo no crece con el alto', () => {
+    expect(globeZoomFor({ ...PHONE, height: 900 }, 0)).toBe(globeZoomFor(PHONE, 0));
+    expect(globeZoomFor(PHONE, 0)).toBeLessThan(globeZoomFor(LAPTOP, 0));
+  });
+
+  it('más cerca que el globo del monitor (zoom 2), sin pasarse de los límites', () => {
+    expect(globeZoomFor({ width: 1000, height: 300 }, 0)).toBe(MIN_GLOBE_ZOOM);
+    expect(globeZoomFor({ width: 4000, height: 4000 }, 0)).toBe(MAX_GLOBE_ZOOM);
+    expect(MIN_GLOBE_ZOOM).toBeGreaterThan(2);
+    expect(globeZoomFor({ width: 0, height: 0 }, 0)).toBe(MIN_GLOBE_ZOOM);
+  });
+
+  it('lejos del ecuador MapLibre agranda el globo: el zoom baja para que mida igual', () => {
+    expect(globeZoomFor(LAPTOP, 40)).toBeLessThan(globeZoomFor(LAPTOP, 0));
+  });
+});
+
+describe('el giro más rápido', () => {
+  it('6°/s normal y 15°/s mientras se busca, con «movimiento lento»', () => {
+    // spinDegrees (map/spin.ts) da 4°/s: por 1.5 son 6 y por 3.75 son 15.
+    expect(spinSpeed('slow', false)).toBeCloseTo(1.5);
+    expect(spinSpeed('slow', true)).toBeCloseTo(3.75);
+    expect(spinSpeed('off', true)).toBe(0);
+  });
+
+  it('un paso muy largo se acorta sin cambiar la velocidad', () => {
+    expect(capSpinStep(40, 8000)).toEqual({ degrees: 40, stepMs: 8000 });
+    const capped = capSpinStep(320, 8000);
+    expect(capped.degrees).toBe(MAX_STEP_DEGREES);
+    expect(capped.degrees / capped.stepMs).toBeCloseTo(320 / 8000);
+  });
+});

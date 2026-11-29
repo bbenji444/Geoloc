@@ -5,7 +5,8 @@
  *
  * Al buscar de nuevo se vacía (`startFollowing`): ya no se queda la ficha de
  * la búsqueda anterior debajo de «Consultas en curso». La elegida en el
- * historial sale con «Más datos» abierto.
+ * historial sale con «Más datos» abierto. Con el ratón encima de una ficha,
+ * su zona late en el globo: así se sabe cuál es cuál con varias a la vista.
  *
  * Lo usan el panel de la computadora (`LocatePanel`) y la hoja del celular
  * (`LocateSheet`).
@@ -22,6 +23,7 @@ import { LookupCard } from './LookupCard';
 export function SelectedCards() {
   const shown = useSessionStore(useShallow(selectedLookups));
   const expandedId = useSessionStore((s) => s.expandedId);
+  const hover = useSessionStore((s) => s.hover);
   if (shown.length === 0) return null;
   return (
     <>
@@ -48,6 +50,9 @@ export function SelectedCards() {
           expanded={result.lookupId === expandedId}
           onRemove={() => {
             userToggled(result);
+          }}
+          onHover={(hovering) => {
+            hover(hovering ? result.lookupId : null);
           }}
         />
       ))}

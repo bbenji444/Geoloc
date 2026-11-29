@@ -1047,6 +1047,26 @@ describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
     expect(useGlobeStore.getState().target).toMatchObject({ lng: -99.133209, lat: 19.432608 });
   });
 
+  it('con el ratón sobre una ficha su zona late; al quitarla con su «×» ya no queda asomada', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(screen.getAllByRole('article')).toHaveLength(2);
+    });
+    const remove = screen.getByRole('button', { name: 'Quitar de la vista 55 6000 0001' });
+    const card = remove.closest('article');
+    if (!card) throw new Error('la «×» va dentro de su ficha');
+
+    fireEvent.mouseEnter(card);
+    const altan = useSessionStore.getState().history.find((item) => item.query === '5560000001');
+    expect(useSessionStore.getState().hoveredId).toBe(altan?.lookupId);
+
+    // La ficha se va con el ratón encima: no llega «mouseleave».
+    fireEvent.click(remove);
+    expect(useSessionStore.getState().hoveredId).toBeNull();
+  });
+
   it('lo que llega después de elegir en el historial ya no cambia lo que se ve', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const api = fakeApi({ '5550000001': FOUND, '5560000001': 'wait' });

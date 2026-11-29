@@ -1083,7 +1083,7 @@ describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
     expect(card.querySelector('details')?.open).toBe(true);
   });
 
-  it('con las casillas se ven varias a la vez, cada una con su radio, y la cámara las encuadra', async () => {
+  it('con las casillas se ven varias a la vez, cada una con su radio, y la cámara va a la marcada', async () => {
     fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
     renderPanel();
     ask('5550000001\n5560000001');
@@ -1103,7 +1103,8 @@ describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
     expect(cards).toHaveLength(2);
     // Cada ficha con su propia barrita del radio.
     expect(screen.getAllByRole('slider', { name: /Radio de búsqueda/ })).toHaveLength(2);
-    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+    // La cámara se acerca a la zona del número que se acaba de marcar.
+    expect(useGlobeStore.getState().target).toMatchObject({ lng: -103.3475, lat: 20.6767 });
     expect(useSessionStore.getState().selectedIds).toHaveLength(2);
 
     // La «×» de una ficha la quita de la vista (y su zona del globo).

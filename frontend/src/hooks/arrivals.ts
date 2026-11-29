@@ -156,13 +156,18 @@ function showSelection(): void {
 /**
  * La casilla del historial: suma el resultado a lo que se ve, o lo quita
  * (Benji, 29/11/2026: «seleccionar varios números al mismo tiempo, aparezcan
- * sus radares… en paralelo»). La cámara encuadra lo que queda a la vista.
+ * sus radares… en paralelo»). Al marcarla, la cámara se acerca a la zona de
+ * ese número (Benji, 29/11/2026: «una animación de acercamiento dependiendo
+ * de a qué zona yo le esté haciendo la selección»); las demás siguen a la
+ * vista. Al quitarla, encuadra lo que queda.
  */
 export function userToggled(result: LookupResult): void {
   dropQueue();
   useSessionStore.getState().toggle(result.lookupId);
   useGlobeStore.getState().setPanelOpen(true);
-  showSelection();
+  const added = useSessionStore.getState().selectedIds.includes(result.lookupId);
+  if (added && hasCoordinates(result)) focusResult(result);
+  else showSelection();
 }
 
 /** «Ver todos en el mapa»: se ven todos esos y la cámara los encuadra. */

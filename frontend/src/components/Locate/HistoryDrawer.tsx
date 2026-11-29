@@ -2,8 +2,11 @@
  * El historial de la sesión en el panel izquierdo (Benji, 27/11/2026: «se
  * tiene que ver más bonito y tiene que estar en el panel izquierdo»).
  *
- * Se abre con «Historial» del menú (`HistoryDockButton`) y sale junto al
- * panel de la consulta, sin taparlo. Muestra los resultados **agrupados por
+ * Está abierto de entrada, fijo a la izquierda y junto al panel de la
+ * consulta, sin taparlo (Benji, 29/11/2026: «un historial ya abierto a la
+ * izquierda de manera fija y que tú lo puedas ocultar»); la «×» lo oculta y
+ * «Historial» del menú (`HistoryDockButton`) lo vuelve a abrir. Esc ya no lo
+ * cierra: se usa para borrar el buscador. Muestra los resultados **agrupados por
  * número**, lo más reciente arriba:
  * - cada número con su compañía, cuántas veces se consultó y «Consultar de
  *   nuevo» (a la compañía que respondió la última vez);
@@ -11,12 +14,13 @@
  *   el punto entre las dos últimas (o si es el mismo);
  * - debajo, cada consulta con su número de orden (el de su punto en el
  *   globo), la hora, hace cuánto, si quedó en el globo y cuánto tardó. Al
- *   tocarla, la tarjeta la muestra y el globo vuela a ella; al pasar el
- *   ratón, su punto se resalta.
+ *   tocarla se ve solo esa: su ficha sale con «Más datos» abierto y el globo
+ *   vuela a ella; su casilla (`ShowCheckbox`) la suma a lo que se ve, junto
+ *   con otras. Al pasar el ratón, su zona se asoma en el globo.
  * Arriba: el buscador por número (`HistorySearch`, siempre visible y para las
- * dos pestañas), «Ver todos en el mapa» y «Copiar resultados» (la tabla en texto para un informe). Esc o la
- * «×» lo cierran. En pantallas medianas sale en lugar del panel y se cierra
- * al elegir una consulta (`onPick`), para ver su ficha.
+ * dos pestañas), «Ver todos en el mapa» y «Copiar resultados» (la tabla en
+ * texto para un informe). En pantallas medianas sale en lugar del panel y se
+ * cierra al elegir una consulta (`onPick`), para ver su ficha.
  *
  * Arriba, «Esta sesión | Todas»: «Todas» son las consultas guardadas en el
  * servidor, también las de otros días (`AllLookups`, Benji, 29/11/2026).
@@ -26,11 +30,10 @@
  */
 import { useEffect, useState } from 'react';
 
-import { userPicked } from '../../hooks/arrivals';
+import { userPicked, userShowedAll } from '../../hooks/arrivals';
 import { startLookups } from '../../hooks/useLookups';
 import { SOURCE_COLORS } from '../../map/targetLayer';
 import { hasCoordinates, type LookupResult, sourceName } from '../../services/lookups';
-import { useGlobeStore } from '../../store/globe';
 import { useSessionStore } from '../../store/session';
 import { copyText } from '../../ui/copyText';
 import { formatElapsed } from '../../ui/elapsed';
@@ -55,6 +58,7 @@ import { Icon } from '../ui/Icon';
 import { AllLookups } from './AllLookups';
 import { HistorySearch } from './HistorySearch';
 import { SeqBadge } from './SeqBadge';
+import { ShowCheckbox } from './ShowCheckbox';
 
 // «hace 5 min» se actualiza cada medio minuto.
 const CLOCK_TICK_MS = 30_000;
@@ -74,11 +78,12 @@ function useNow(): number {
 }
 
 function Entry({ item, now, onPick }: { item: LookupResult; now: number; onPick?: () => void }) {
-  const selected = useSessionStore((s) => s.selectedId === item.lookupId);
+  const selected = useSessionStore((s) => s.selectedIds.includes(item.lookupId));
   const hover = useSessionStore((s) => s.hover);
   const located = hasCoordinates(item);
   return (
-    <li>
+    <li className="flex items-center gap-0.5">
+      <ShowCheckbox result={item} />
       <button
         type="button"
         aria-pressed={selected}
@@ -92,7 +97,7 @@ function Entry({ item, now, onPick }: { item: LookupResult; now: number; onPick?
         onMouseLeave={() => {
           hover(null);
         }}
-        className="recien-llegado consulta-historial flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-xs text-slate-300"
+        className="recien-llegado consulta-historial flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-xs text-slate-300"
       >
         <SeqBadge result={item} />
         <span className="min-w-0 flex-1">
@@ -194,16 +199,6 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
   const shown = filterGroups(groups, filter);
   const points = history.filter(hasCoordinates);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
-
   return (
     <section
       aria-label={TEXTS.historyNav}
@@ -255,7 +250,7 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
                   size="sm"
                   className="inline-flex items-center gap-2"
                   onClick={() => {
-                    useGlobeStore.getState().frame(points.map((item) => [item.lng, item.lat]));
+                    userShowedAll(points);
                   }}
                 >
                   <Icon name="zoom_out_map" /> {TEXTS.showAll}

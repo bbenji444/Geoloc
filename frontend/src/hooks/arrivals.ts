@@ -10,9 +10,10 @@
  * - si llegan varios a la vez, los encuadra juntos;
  * - al cerrar la tanda, con dos o más puntos, los encuadra todos.
  *
- * Si la persona elige un resultado (historial, tarjetas del celular), manda
- * ella: la fila se vacía y lo que llegue después en esa tanda ya no mueve la
- * cámara ni cambia la tarjeta. Con una tanda nueva se vuelve a seguir.
+ * Si la persona elige un resultado (historial, tarjetas del celular) o marca
+ * su casilla, manda ella: la fila se vacía y lo que llegue después en esa
+ * tanda ya no mueve la cámara ni se suma a lo que se ve (`following` de la
+ * sesión). Con una tanda nueva se vuelve a seguir y no se ve nada de antes.
  *
  * Con «Menos movimiento» no hay espera entre pasos (los vuelos son saltos).
  *
@@ -21,7 +22,7 @@
  */
 import { coverageOf, hasCoordinates, type LookupResult } from '../services/lookups';
 import { useGlobeStore } from '../store/globe';
-import { useSessionStore } from '../store/session';
+import { selectedLookups, useSessionStore } from '../store/session';
 import { formatPhone } from '../ui/phone';
 
 /**
@@ -37,7 +38,6 @@ type Step =
 let queue: Step[] = [];
 let nextAt = 0;
 let timer: number | undefined;
-let userTook = false;
 // La sesión para la que se formó la fila: si cambia (otra persona), se tira.
 let queuedEpoch = -1;
 
@@ -63,13 +63,13 @@ function clearTimer(): void {
 }
 
 function apply(step: Step): void {
-  const { select } = useSessionStore.getState();
+  const { focus } = useSessionStore.getState();
   if (step.kind === 'focus') {
-    select(step.result.lookupId);
+    focus(step.result.lookupId);
     focusResult(step.result);
     return;
   }
-  select(step.selectId);
+  focus(step.selectId);
   useGlobeStore.getState().frame(step.points);
 }
 
@@ -109,19 +109,72 @@ function push(step: Step): void {
   run();
 }
 
-/** Empieza una tanda nueva: la cámara vuelve a seguir a lo que llega. */
-export function startFollowing(): void {
-  userTook = false;
-}
-
-/** La persona eligió un resultado: manda ella hasta la siguiente tanda. */
-export function userPicked(result: LookupResult): void {
-  userTook = true;
+/** Tira lo que esperaba en la fila. */
+function dropQueue(): void {
   queue = [];
   clearTimer();
   nextAt = 0;
+}
+
+/**
+ * Empieza una tanda nueva: no se ve nada de antes, y la cámara y las fichas
+ * vuelven a seguir a lo que llega.
+ */
+export function startFollowing(): void {
+  // Un encuadre de la tanda anterior que esperaba su turno ya no cuenta.
+  dropQueue();
+  useSessionStore.getState().startBatch();
+  useGlobeStore.getState().setTarget(null);
+}
+
+/**
+ * La persona eligió un resultado (historial, «Todas», tarjetas del celular):
+ * se ve solo ese, la cámara va a él y su ficha sale con «Más datos» abierto,
+ * aunque el panel estuviera oculto (Benji, 29/11/2026: «se tiene que abrir su
+ * ficha técnica para que yo no la tenga que abrir manualmente»). Manda ella
+ * hasta la siguiente tanda.
+ */
+export function userPicked(result: LookupResult): void {
+  dropQueue();
   useSessionStore.getState().select(result.lookupId);
+  useGlobeStore.getState().setPanelOpen(true);
   focusResult(result);
+}
+
+/** La cámara a lo que se ve: a la zona si es una, a todas juntas si son varias. */
+function showSelection(): void {
+  const points = selectedLookups(useSessionStore.getState()).filter(hasCoordinates);
+  const [only] = points;
+  if (points.length > 1) {
+    useGlobeStore.getState().frame(points.map((item) => [item.lng, item.lat]));
+    return;
+  }
+  if (only) focusResult(only);
+  else useGlobeStore.getState().setTarget(null);
+}
+
+/**
+ * La casilla del historial: suma el resultado a lo que se ve, o lo quita
+ * (Benji, 29/11/2026: «seleccionar varios números al mismo tiempo, aparezcan
+ * sus radares… en paralelo»). La cámara encuadra lo que queda a la vista.
+ */
+export function userToggled(result: LookupResult): void {
+  dropQueue();
+  useSessionStore.getState().toggle(result.lookupId);
+  useGlobeStore.getState().setPanelOpen(true);
+  showSelection();
+}
+
+/** «Ver todos en el mapa»: se ven todos esos y la cámara los encuadra. */
+export function userShowedAll(results: readonly LookupResult[]): void {
+  dropQueue();
+  useSessionStore.getState().showOnly(results.map((item) => item.lookupId));
+  showSelection();
+}
+
+/** Si lo que llega se sigue (nadie ha elegido nada en esta tanda). */
+function following(): boolean {
+  return useSessionStore.getState().following;
 }
 
 /**
@@ -129,7 +182,7 @@ export function userPicked(result: LookupResult): void {
  * los puntos si llegaron varios a la vez.
  */
 export function followArrivals(results: readonly LookupResult[]): void {
-  if (userTook) return;
+  if (!following()) return;
   const points = results.filter(hasCoordinates);
   const [first] = points;
   if (!first) return;
@@ -152,7 +205,7 @@ export function followArrivals(results: readonly LookupResult[]): void {
  * @param results Los resultados de la tanda, del más nuevo al más viejo.
  */
 export function settleArrivals(results: readonly LookupResult[]): void {
-  if (userTook) return;
+  if (!following()) return;
   const points = results.filter(hasCoordinates);
   const [newest] = points;
   if (!newest || points.length < 2) return;
@@ -165,9 +218,6 @@ export function settleArrivals(results: readonly LookupResult[]): void {
 
 /** Solo para las pruebas: olvida la fila y la espera. */
 export function resetArrivalsForTests(): void {
-  queue = [];
-  clearTimer();
-  nextAt = 0;
-  userTook = false;
+  dropQueue();
   queuedEpoch = -1;
 }

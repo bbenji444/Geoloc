@@ -8,10 +8,10 @@
  * - abajo a la derecha, «Ver de día» / «Ver de noche»;
  * - el globo vuelve a girar tras 5 minutos sin tocar nada (`useIdleSpin`).
  *
- * El panel (`LocatePanel`) tiene la consulta y la tarjeta del resultado
- * elegido. El historial de la sesión (`HistoryDrawer`) se abre desde
- * «Historial» del menú y sale junto al panel; el globo se corre a lo que
- * queda libre a la derecha de los dos.
+ * El historial (`HistoryDrawer`) va fijo a la izquierda, abierto de entrada,
+ * y se oculta con su «×» (Benji, 29/11/2026). A su derecha, el panel
+ * (`LocatePanel`) con la consulta y las fichas de lo que se ve. El globo se
+ * corre a lo que queda libre a la derecha de los dos.
  *
  * En el celular (hasta 767 px de ancho) no hay panel a un lado: el globo
  * ocupa toda la pantalla y lo de la consulta va en la hoja de abajo
@@ -98,11 +98,13 @@ export function LocatePage({ active }: LocatePageProps) {
           globo, detrás de todo. */}
       {wide && (
         <div className="capa-paneles pointer-events-none absolute right-0 bottom-0 left-[var(--dock-w)] top-[var(--header-h)]">
+          {/* El panel de la consulta, a la derecha del historial (o pegado al
+              menú si el historial está oculto). */}
           <aside
             aria-label="Consulta"
-            className={`entrada-panel absolute inset-y-0 left-0 flex w-full flex-col gap-3 overflow-y-auto p-4 transition-[transform,visibility] duration-300 sm:w-[24rem] ${
-              panelShown ? 'visible translate-x-0' : 'invisible -translate-x-full'
-            }`}
+            className={`entrada-panel absolute inset-y-0 flex w-full flex-col gap-3 overflow-y-auto p-4 transition-[left,transform,visibility] duration-300 sm:w-[24rem] ${
+              historyOpen && panelShown ? 'left-[22rem]' : 'left-0'
+            } ${panelShown ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
           >
             <LocatePanel
               onHide={() => {
@@ -111,12 +113,10 @@ export function LocatePage({ active }: LocatePageProps) {
             />
           </aside>
 
-          {/* El historial, junto al panel (o en su lugar si el panel está oculto o
-              no caben los dos). */}
+          {/* El historial, fijo a la izquierda (Benji, 29/11/2026). Sin lugar
+              para los dos, sale en lugar del panel. */}
           <div
-            className={`absolute inset-y-0 flex w-[23rem] flex-col p-4 transition-[left,transform,opacity,visibility] duration-300 ${
-              panelShown ? 'left-[23rem]' : 'left-0'
-            } ${
+            className={`absolute inset-y-0 left-0 flex w-[23rem] flex-col p-4 transition-[transform,opacity,visibility] duration-300 ${
               historyOpen
                 ? 'visible translate-x-0 opacity-100'
                 : 'invisible -translate-x-6 opacity-0'

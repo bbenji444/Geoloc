@@ -52,13 +52,16 @@ export const POLL_INTERVAL_MS = 2000;
  * el último y el globo no se mueve.
  */
 function settleBatch(): void {
-  const { closeBatch, history, select } = useSessionStore.getState();
+  const { closeBatch, history, focus, following } = useSessionStore.getState();
   const batch = closeBatch();
   const results = history.filter((item) => batch.includes(item.lookupId));
-  const [last] = results;
-  if (!last) return;
+  // El más nuevo: el historial va del más nuevo al más viejo.
+  const [newest] = results;
+  if (!newest) return;
   if (!results.some(hasCoordinates)) {
-    select(last.lookupId);
+    // Si la persona ya eligió otra cosa, manda ella.
+    if (!following) return;
+    focus(newest.lookupId);
     useGlobeStore.getState().setTarget(null);
     return;
   }
@@ -143,12 +146,15 @@ export async function startLookups(
   // cuando la persona hace algo.
   askNotifyPermission();
   const { epoch } = useSessionStore.getState();
-  // Si no había nada en curso, empieza una tanda: la cámara sigue a lo que llegue.
-  if (runningCount(useSessionStore.getState()) === 0) startFollowing();
+  const newBatch = runningCount(useSessionStore.getState()) === 0;
   const answers = await Promise.allSettled(fresh.map((query) => startLookup({ source, query })));
   const session = useSessionStore.getState();
   // Si cambió la persona mientras se pedían, no se anotan en su sesión.
   if (session.epoch !== epoch) return null;
+  // Si no había nada en curso, empieza una tanda: se dejan de ver los
+  // resultados de antes y la cámara y las fichas siguen a lo que llegue. Solo
+  // si se pidió alguna: con un error (el tope por minuto) se queda lo que se veía.
+  if (newBatch && answers.some((answer) => answer.status === 'fulfilled')) startFollowing();
   // Se anotan todos juntos: si se anotaran conforme llegan, uno que responde
   // al momento cerraría la tanda antes de que entren los demás.
   for (const answer of answers) {

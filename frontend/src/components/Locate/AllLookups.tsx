@@ -23,7 +23,7 @@ import { userPicked } from '../../hooks/arrivals';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLookupHistory } from '../../hooks/useLookupHistory';
 import { SOURCE_COLORS } from '../../map/targetLayer';
-import { type HistoryEntry, sourceName } from '../../services/lookups';
+import { type HistoryEntry, type LookupResult, sourceName } from '../../services/lookups';
 import { useSessionStore } from '../../store/session';
 import { formatElapsed } from '../../ui/elapsed';
 import {
@@ -38,6 +38,7 @@ import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
+import { ShowCheckbox } from './ShowCheckbox';
 
 type Filter = 'every' | 'located';
 
@@ -60,6 +61,11 @@ const STATUS_COLOR: Record<HistoryEntry['status'], string> = {
   cancelled: 'text-slate-500',
 };
 
+/** La trae a la sesión (sin volver a consultar), con su número de orden. */
+function recallResult(result: LookupResult): LookupResult {
+  return useSessionStore.getState().recall(result);
+}
+
 function Row({
   entry,
   touch,
@@ -69,7 +75,7 @@ function Row({
   touch: boolean;
   onPick?: () => void;
 }) {
-  const selected = useSessionStore((s) => s.selectedId === entry.lookupId);
+  const selected = useSessionStore((s) => s.selectedIds.includes(entry.lookupId));
   const phone = formatPhone(entry.query);
   const content = (
     <>
@@ -93,25 +99,28 @@ function Row({
       </span>
     </>
   );
-  const layout = `flex w-full items-center gap-2.5 rounded-md px-2 text-left text-xs ${
+  const layout = `flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-xs ${
     touch ? 'min-h-11 py-2' : 'py-1.5'
   }`;
   const { result } = entry;
   if (!result) {
     return (
-      <li>
+      <li className="flex items-center gap-0.5">
+        {/* El hueco de la casilla: sin datos no hay nada que ver en el globo. */}
+        <span aria-hidden="true" className={`shrink-0 ${touch ? 'w-11' : 'w-7'}`} />
         <div className={`${layout} opacity-80`}>{content}</div>
       </li>
     );
   }
   return (
-    <li>
+    <li className="flex items-center gap-0.5">
+      <ShowCheckbox result={result} prepare={recallResult} touch={touch} />
       <button
         type="button"
         aria-pressed={selected}
         title={TEXTS.historyAllOpen}
         onClick={() => {
-          userPicked(useSessionStore.getState().recall(result));
+          userPicked(recallResult(result));
           onPick?.();
         }}
         className={`consulta-historial ${layout}`}

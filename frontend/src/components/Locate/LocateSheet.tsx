@@ -26,12 +26,12 @@
 import { useState } from 'react';
 
 import { useLookupPolling } from '../../hooks/useLookups';
-import { selectedLookup, useSessionStore } from '../../store/session';
+import { useSessionStore } from '../../store/session';
 import { TEXTS } from '../../ui/texts';
 import { PhoneSheet, type SheetSnap } from '../Explore/PhoneSheet';
-import { LookupCard } from './LookupCard';
 import { LookupForm } from './LookupForm';
 import { PendingLookups, RunningSummary } from './PendingLookups';
+import { SelectedCards } from './SelectedCards';
 import { SessionHistory } from './SessionHistory';
 
 interface LocateSheetProps {
@@ -48,7 +48,6 @@ function closeKeyboard(): void {
 
 export function LocateSheet({ active, onCoverChange }: LocateSheetProps) {
   useLookupPolling();
-  const selected = useSessionStore(selectedLookup);
   const [snap, setSnap] = useState<SheetSnap>('peek');
 
   // Cuántas cosas han llegado (resultados y avisos): si crece, la hoja sube.
@@ -81,7 +80,7 @@ export function LocateSheet({ active, onCoverChange }: LocateSheetProps) {
       }
     >
       <PendingLookups />
-      {selected && <LookupCard key={selected.lookupId} result={selected} />}
+      <SelectedCards />
       <SessionHistory
         onFocus={() => {
           setSnap('half');

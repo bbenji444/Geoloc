@@ -13,7 +13,7 @@ import { resetArrivalsForTests } from '../../hooks/arrivals';
 import { POLL_INTERVAL_MS } from '../../hooks/useLookups';
 import type { LookupResult, LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
-import { useSessionStore } from '../../store/session';
+import { selectedLookup, useSessionStore } from '../../store/session';
 import { HistoryDrawer } from './HistoryDrawer';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
@@ -385,8 +385,10 @@ describe('panel de «Localizar»', () => {
         .history.map((item) => item.seq)
         .sort(),
     ).toEqual([1, 2, 3]);
-    // La tarjeta se queda con uno que sí tiene punto.
-    expect(within(screen.getByRole('article')).queryByText('Sin coordenadas')).toBeNull();
+    // Se ven las tres de la tanda, cada una con su ficha; la principal (a la
+    // que va la cámara) es una que sí tiene punto.
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+    expect(selectedLookup(useSessionStore.getState())?.lat).not.toBeNull();
   });
 
   it('el historial vuelve a enfocar el globo al tocar una consulta', async () => {
@@ -469,7 +471,10 @@ describe('panel de «Localizar»', () => {
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
     expect(screen.queryByRole('region', { name: /Consultas en curso/ })).toBeNull();
-    expect(within(screen.getByRole('article')).getByText(/Respondió en 0:03/)).toBeTruthy();
+    // Las dos de la tanda se ven; la que tardó 3 s dice cuánto tardó.
+    const cards = screen.getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(cards.some((card) => within(card).queryByText(/Respondió en 0:03/))).toBe(true);
   });
 
   it('cancelar una la quita al momento y se lo dice al servidor; «Cancelar todas» las demás', async () => {
@@ -882,7 +887,7 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     ).toBeTruthy();
   });
 
-  it('el buscador filtra por dígitos, y Esc cierra el historial', async () => {
+  it('el buscador filtra por dígitos; Esc lo borra y ya no cierra el historial', async () => {
     const numbers = ['5550000001', '5550000002', '5550000003', '5560000001'];
     fakeApi(Object.fromEntries(numbers.map((query) => [query, { ...FOUND, query }])));
     const onClose = vi.fn();
@@ -892,18 +897,17 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     await waitFor(() => {
       expect(useSessionStore.getState().history).toHaveLength(4);
     });
-    fireEvent.change(
-      within(historyRegion()).getByRole('searchbox', { name: 'Filtrar por número' }),
-      {
-        target: { value: '60 00' },
-      },
-    );
+    const search = within(historyRegion()).getByRole('searchbox', { name: 'Filtrar por número' });
+    fireEvent.change(search, { target: { value: '60 00' } });
 
     expect(historyEntries()).toHaveLength(1);
     expect(within(historyRegion()).getByRole('list', { name: '55 6000 0001' })).toBeTruthy();
 
+    // El historial es fijo (Benji, 29/11/2026): Esc borra lo escrito, no lo cierra.
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(historyEntries()).toHaveLength(4);
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('la tecla «/» lleva al buscador, salvo que se esté escribiendo en otro campo', async () => {
@@ -958,6 +962,110 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
 
     expect(await within(card).findByText('Coordenadas copiadas.')).toBeTruthy();
     expect(copiedText).toBe('19.43261, -99.13321');
+  });
+});
+
+describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    resetArrivalsForTests();
+    useGlobeStore.setState({
+      target: null,
+      frameRequest: null,
+      spinning: true,
+      panelOpen: true,
+      lastSource: 'fuente_a',
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('una búsqueda nueva ya no deja abajo la ficha de la anterior', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+
+    ask('5550000001');
+    expect(await screen.findByRole('article')).toBeTruthy();
+    ask('5560000001');
+
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+    // getByRole falla si hay más de una: queda una sola ficha.
+    const card = screen.getByRole('article');
+    expect(within(card).getByText('55 6000 0001')).toBeTruthy();
+  });
+
+  it('elegir en el historial abre el panel y la ficha con «Más datos» abierto', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(screen.getAllByRole('article')).toHaveLength(2);
+    });
+    useGlobeStore.getState().setPanelOpen(false);
+
+    fireEvent.click(historyEntry('55 5000 0001'));
+
+    expect(useGlobeStore.getState().panelOpen).toBe(true);
+    // getByRole falla si hay más de una: queda una sola ficha.
+    const card = screen.getByRole('article');
+    expect(within(card).getByText('55 5000 0001')).toBeTruthy();
+    expect(card.querySelector('details')?.open).toBe(true);
+  });
+
+  it('con las casillas se ven varias a la vez, cada una con su radio, y la cámara las encuadra', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+    fireEvent.click(historyEntry('55 5000 0001'));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+
+    fireEvent.click(
+      within(historyRegion()).getByRole('checkbox', {
+        name: /Ver también en el globo: 55 6000 0001/,
+      }),
+    );
+
+    const cards = screen.getAllByRole('article');
+    expect(cards).toHaveLength(2);
+    // Cada ficha con su propia barrita del radio.
+    expect(screen.getAllByRole('slider', { name: /Radio de búsqueda/ })).toHaveLength(2);
+    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+    expect(useSessionStore.getState().selectedIds).toHaveLength(2);
+
+    // La «×» de una ficha la quita de la vista (y su zona del globo).
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar de la vista 55 6000 0001' }));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(useGlobeStore.getState().target).toMatchObject({ lng: -99.133209, lat: 19.432608 });
+  });
+
+  it('lo que llega después de elegir en el historial ya no cambia lo que se ve', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi({ '5550000001': FOUND, '5560000001': 'wait' });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(1);
+    });
+    fireEvent.click(historyEntry('55 5000 0001'));
+
+    api.release('5560000001', ALTAN);
+    await nextPoll();
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+
+    // getByRole falla si hay más de una: queda una sola ficha.
+    const card = screen.getByRole('article');
+    expect(within(card).getByText('55 5000 0001')).toBeTruthy();
   });
 });
 

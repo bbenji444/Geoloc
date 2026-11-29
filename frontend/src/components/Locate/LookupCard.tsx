@@ -23,12 +23,13 @@
  * Para que no se sature (Benji, 27/11/2026): la ubicación va a la vista, con
  * «Copiar coordenadas» y, si el mismo número ya se había consultado, cuánto
  * se movió el punto; la red (con el sitio y sector de la antena) y el
- * dispositivo van en «Más datos», cerrado de entrada. Con punto, la barrita
+ * dispositivo van en «Más datos», cerrado de entrada salvo cuando se elige en
+ * el historial (`expanded`). Con punto, la barrita
  * «Radio de búsqueda» ajusta el radio de su zona (`RadiusSlider`).
  *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   hasCoordinates,
@@ -50,6 +51,7 @@ import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { PANEL_TITLE } from '../Explore/ui';
 import { RadiusSlider } from './RadiusSlider';
+import { SeqBadge } from './SeqBadge';
 
 function Field({ label, value }: { label: string; value: string | null }) {
   const missingPoint = value === null && label === FIELD_LABELS.coordinates;
@@ -146,7 +148,18 @@ function DistanceFromMe({ to }: { to: { lat: number; lng: number } }) {
   );
 }
 
-export function LookupCard({ result }: { result: LookupResult }) {
+interface LookupCardProps {
+  result: LookupResult;
+  /**
+   * Abre «Más datos» y trae la ficha a la vista: se eligió en el historial
+   * (Benji, 29/11/2026: «se tiene que abrir su ficha técnica»).
+   */
+  expanded?: boolean;
+  /** Quita la ficha (y su zona del globo) de lo que se ve. */
+  onRemove?: () => void;
+}
+
+export function LookupCard({ result, expanded = false, onRemove }: LookupCardProps) {
   const link = safeExternalUrl(result.externalUrl);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const point = hasCoordinates(result) ? { lat: result.lat, lng: result.lng } : null;
@@ -155,12 +168,44 @@ export function LookupCard({ result }: { result: LookupResult }) {
   const movement = movementSincePrevious(history, result);
   const [placeGroup, ...details] = cardGroups(result);
   const coordinates = formatCoordinates(result.lat, result.lng);
+  const cardRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  const phone = formatPhone(result.query);
+
+  // Solo se abre (nunca se cierra sola): si la persona la cerró y vuelve a
+  // elegir otra, esta se queda como la dejó.
+  useEffect(() => {
+    if (!expanded) return;
+    if (moreRef.current) moreRef.current.open = true;
+    // jsdom (pruebas) no sabe desplazar.
+    if (typeof cardRef.current?.scrollIntoView === 'function') {
+      cardRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [expanded]);
 
   return (
-    <article aria-label="Resultado" className="entrada-ficha mt-4 border-t border-sky-300/15 pt-3">
-      <h3 className="numero-brota origin-left font-mono text-lg font-semibold text-slate-50 md:text-base">
-        {formatPhone(result.query)}
-      </h3>
+    <article
+      ref={cardRef}
+      aria-label="Resultado"
+      className="entrada-ficha mt-4 border-t border-sky-300/15 pt-3"
+    >
+      <div className="flex items-center gap-2">
+        <SeqBadge result={result} />
+        <h3 className="numero-brota min-w-0 flex-1 origin-left font-mono text-lg font-semibold text-slate-50 md:text-base">
+          {phone}
+        </h3>
+        {onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`${TEXTS.hideCard} ${phone}`}
+            title={TEXTS.hideCard}
+            className="hud-btn hud-btn--sm grid size-7 shrink-0 place-items-center rounded-full p-0"
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
       <p className="text-xs text-slate-400 md:text-[11px]">
         {sourceName(result.source)}
         {result.elapsedMs !== undefined &&
@@ -240,7 +285,7 @@ export function LookupCard({ result }: { result: LookupResult }) {
       </section>
       {/* Red y dispositivo, cerrados de entrada: la ficha no se satura y los
           datos siguen a un toque (y van completos en «Copiar ficha»). */}
-      <details className="mas-datos mt-3">
+      <details ref={moreRef} className="mas-datos mt-3">
         <summary className={`${PANEL_TITLE} flex cursor-pointer list-none items-center gap-1`}>
           <Icon name="expand_more" className="mas-datos__flecha" /> {TEXTS.moreDetails}
         </summary>

@@ -103,6 +103,11 @@ export const TEXTS = {
   historyAllMore: 'Cargar más',
   historyAllLoadingMore: 'Cargando…',
   historyAllOpen: 'Ver en la ficha y en el globo',
+  // Lo que se ve: fichas y zonas de los elegidos (Benji, 29/11/2026).
+  hideCard: 'Quitar de la vista',
+  shownCount: 'a la vista en el globo',
+  hideAllCards: 'Quitar todas',
+  compare: 'Ver también en el globo',
   today: 'Hoy',
   yesterday: 'Ayer',
   cancelled: 'Cancelada',

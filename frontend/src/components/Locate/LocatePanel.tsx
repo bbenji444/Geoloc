@@ -1,8 +1,7 @@
 /**
  * El panel de «Localizar»: la consulta (`LookupForm`), las consultas en
- * curso con su cronómetro (`PendingLookups`) y la tarjeta del resultado
- * elegido (`LookupCard`), con «Ocultar ‹» como el panel de Explorar del
- * monitor.
+ * curso con su cronómetro (`PendingLookups`) y las fichas de lo que se ve
+ * (`SelectedCards`), con «Ocultar ‹» como el panel de Explorar del monitor.
  *
  * El historial de la sesión va aparte, en el panel izquierdo
  * (`HistoryDrawer`), para que este no se sature (Benji, 27/11/2026). Si está
@@ -15,18 +14,17 @@
  */
 import { useLookupPolling } from '../../hooks/useLookups';
 import { useGlobeStore } from '../../store/globe';
-import { selectedLookup, useSessionStore } from '../../store/session';
+import { useSessionStore } from '../../store/session';
 import { TEXTS } from '../../ui/texts';
 import { GLASS, PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
 import { Icon } from '../ui/Icon';
-import { LookupCard } from './LookupCard';
 import { LookupForm } from './LookupForm';
 import { PendingLookups } from './PendingLookups';
+import { SelectedCards } from './SelectedCards';
 
 /** El panel de la consulta: formulario, consultas en curso y tarjeta del resultado. */
 export function LocatePanel({ onHide }: { onHide: () => void }) {
   useLookupPolling();
-  const selected = useSessionStore(selectedLookup);
   const count = useSessionStore((s) => s.history.length);
   const historyOpen = useGlobeStore((s) => s.historyOpen);
   const setHistoryOpen = useGlobeStore((s) => s.setHistoryOpen);
@@ -64,7 +62,7 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
         <LookupForm />
       </div>
       <PendingLookups />
-      {selected && <LookupCard key={selected.lookupId} result={selected} />}
+      <SelectedCards />
     </section>
   );
 }

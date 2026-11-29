@@ -99,7 +99,8 @@ export const useGlobeStore = create<GlobeState>()(
       motion: prefersReducedMotion() ? 'off' : 'slow',
       spinning: !prefersReducedMotion(),
       panelOpen: true,
-      historyOpen: false,
+      // Fijo a la izquierda de entrada (Benji, 29/11/2026).
+      historyOpen: true,
       lastSource: 'fuente_a',
       target: null,
       frameRequest: null,
@@ -129,6 +130,10 @@ export const useGlobeStore = create<GlobeState>()(
     {
       name: 'localizador:globo',
       storage: createJSONStorage(() => safeStorage),
+      // 1 (29/11/2026): el historial pasó a estar abierto de entrada; quien lo
+      // había cerrado antes lo vuelve a ver una vez.
+      version: 1,
+      migrate: (persisted) => ({ ...(persisted as object), historyOpen: true }),
       // Solo preferencias: la ubicación elegida es de la sesión y de la
       // persona (al cambiar de persona se vacía, ver useAuth).
       partialize: (state) => ({

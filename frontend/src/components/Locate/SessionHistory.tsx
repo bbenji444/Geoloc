@@ -21,8 +21,7 @@
  */
 import { useState } from 'react';
 
-import { userPicked } from '../../hooks/arrivals';
-import { useGlobeStore } from '../../store/globe';
+import { userPicked, userShowedAll } from '../../hooks/arrivals';
 import { hasCoordinates, type LookupResult, sourceName } from '../../services/lookups';
 import { useSessionStore } from '../../store/session';
 import { copyText } from '../../ui/copyText';
@@ -38,6 +37,7 @@ import { Icon } from '../ui/Icon';
 import { AllLookups } from './AllLookups';
 import { HistorySearch } from './HistorySearch';
 import { SeqBadge } from './SeqBadge';
+import { ShowCheckbox } from './ShowCheckbox';
 
 interface SessionHistoryProps {
   /** Se llama al elegir un resultado o al ver todos (la hoja se acomoda). */
@@ -46,7 +46,7 @@ interface SessionHistoryProps {
 
 export function SessionHistory({ onFocus }: SessionHistoryProps) {
   const history = useSessionStore((s) => s.history);
-  const selectedId = useSessionStore((s) => s.selectedId);
+  const selectedIds = useSessionStore((s) => s.selectedIds);
   const [scope, setScope] = useState<HistoryScope>('session');
   const [search, setSearch] = useState('');
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
@@ -87,7 +87,7 @@ export function SessionHistory({ onFocus }: SessionHistoryProps) {
                   size="sm"
                   className="buscador-boton inline-flex items-center gap-2"
                   onClick={() => {
-                    useGlobeStore.getState().frame(points.map((item) => [item.lng, item.lat]));
+                    userShowedAll(points);
                     onFocus?.();
                   }}
                 >
@@ -119,14 +119,15 @@ export function SessionHistory({ onFocus }: SessionHistoryProps) {
           ) : (
             <ul className="mt-2 space-y-2">
               {shown.map((item) => (
-                <li key={item.lookupId}>
+                <li key={item.lookupId} className="flex items-center gap-1">
+                  <ShowCheckbox result={item} touch />
                   <button
                     type="button"
-                    aria-pressed={item.lookupId === selectedId}
+                    aria-pressed={selectedIds.includes(item.lookupId)}
                     onClick={() => {
                       pick(item);
                     }}
-                    className="recien-llegado flex min-h-14 w-full items-center gap-3 rounded-lg border border-sky-300/10 bg-sky-300/[0.03] px-3 py-2 text-left text-sm text-slate-200 aria-pressed:border-sky-300/40 aria-pressed:bg-sky-300/10"
+                    className="recien-llegado flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg border border-sky-300/10 bg-sky-300/[0.03] px-3 py-2 text-left text-sm text-slate-200 aria-pressed:border-sky-300/40 aria-pressed:bg-sky-300/10"
                   >
                     <SeqBadge result={item} />
                     <span className="min-w-0 flex-1">

@@ -12,11 +12,11 @@
  *   ocultarlo, se centra y crece un poco.
  * - El giro se detiene al tocar el globo y vuelve tras 5 minutos sin uso
  *   (`useIdleSpin`, en `LocatePage`). En otra pestaña no gira.
- * - Los resultados de la sesión con coordenadas son puntos numerados con su
- *   zona, del color de la compañía (`map/targetLayer.ts`). Uno nuevo llega
+ * - Los resultados que se ven (los elegidos, `selectedIds`) son puntos
+ *   numerados con su zona, del color de la compañía (`map/targetLayer.ts`). Uno nuevo llega
  *   plano: al aterrizar la cámara en él se levanta, destella y, si es el
- *   elegido, empieza el haz del radar (`map/targetMotion.ts`). El elegido en
- *   la tarjeta o bajo el ratón en la tabla se ve más fuerte.
+ *   elegido, empieza el haz del radar (`map/targetMotion.ts`), en cada zona
+ *   que se ve a la vez. El que está bajo el ratón en el historial se asoma.
  * - Al mover la barrita del radio, la zona se estira suave y la cámara se
  *   aleja o se acerca para que siga cabiendo.
  * - Mientras hay consultas en curso, la cúpula de radar del monitor cubre
@@ -346,6 +346,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const frameRequest = useGlobeStore((s) => s.frameRequest);
   const history = useSessionStore((s) => s.history);
   const selectedId = useSessionStore((s) => s.selectedId);
+  const selectedIds = useSessionStore((s) => s.selectedIds);
   const hoveredId = useSessionStore((s) => s.hoveredId);
   const scanning = useSessionStore((s) => runningCount(s) > 0);
   const found = useSessionStore((s) => s.batch.length);
@@ -740,8 +741,12 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     if (!map || !ready) return undefined;
     const state = targetsRef.current;
     const animate = motionRef.current !== 'off';
-    state.markers = markersOf(history);
-    state.activeIds = [selectedId, hoveredId];
+    // Solo lo que se ve (Benji, 29/11/2026) y, de paso, el que está bajo el
+    // ratón en el historial: se asoma sin quedarse.
+    state.markers = markersOf(
+      history.filter((item) => selectedIds.includes(item.lookupId) || item.lookupId === hoveredId),
+    );
+    state.activeIds = [...selectedIds, hoveredId];
     const ids = new Set(state.markers.map((marker) => marker.id));
     for (const id of [...state.rises.keys()]) {
       if (ids.has(id)) continue;
@@ -761,38 +766,45 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [history, selectedId, hoveredId, ready]);
+  }, [history, selectedIds, hoveredId, ready]);
 
-  // --- Haz del radar sobre la zona elegida -----------------------------------
-  // Gira sobre la zona elegida cuando terminó de levantarse, con el radio con
-  // que se está dibujando (sigue a la barrita). Con «Menos movimiento» no se
-  // dibuja: un haz quieto parecería otra cosa.
+  // --- Haz del radar sobre las zonas que se ven -------------------------------
+  // Gira sobre cada zona elegida cuando terminó de levantarse, con el radio con
+  // que se está dibujando (sigue a su barrita). Todas en una sola fuente y un
+  // solo cuadro: con varias a la vez el trabajo no se multiplica. Con «Menos
+  // movimiento» no se dibuja: un haz quieto parecería otra cosa.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return undefined;
     const source = () => map.getSource<GeoJSONSource>(SWEEP_SOURCE);
     void source()?.setData(sweepFeatures(null, 0));
-    if (selectedId === null || !active || motionRef.current === 'off') return undefined;
+    if (selectedIds.length === 0 || !active || motionRef.current === 'off') return undefined;
     let last = 0;
     let shown = false;
     const step = (time: number) => {
       sweepFrameRef.current = requestAnimationFrame(step);
       if (time - last < SWEEP_FRAME_MS) return;
       last = time;
-      const marker = targetsRef.current.live.find((item) => item.id === selectedId);
-      if (!marker || (marker.rise ?? 1) < 1) {
+      const zones = targetsRef.current.live.filter(
+        (item) => selectedIds.includes(item.id) && (item.rise ?? 1) >= 1,
+      );
+      if (zones.length === 0) {
         if (shown) void source()?.setData(sweepFeatures(null, 0));
         shown = false;
         return;
       }
       shown = true;
-      void source()?.setData(sweepFeatures(marker, (time / MS_PER_SECOND) * BEAM_SPEED_RAD_S));
+      const angle = (time / MS_PER_SECOND) * BEAM_SPEED_RAD_S;
+      void source()?.setData({
+        type: 'FeatureCollection',
+        features: zones.flatMap((zone) => sweepFeatures(zone, angle).features),
+      });
     };
     sweepFrameRef.current = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(sweepFrameRef.current);
     };
-  }, [selectedId, active, ready, earth]);
+  }, [selectedIds, active, ready, earth]);
 
   // --- Al cambiar el tamaño de la ventana -------------------------------------
   // Si se está viendo la zona de un resultado, se vuelve a encuadrar cuando la
@@ -832,9 +844,12 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   // Al mover la barrita de la tarjeta, la zona crece o se encoge y la cámara
   // se aleja o se acerca para que siga cabiendo completa. Solo si cambió el
   // radio del mismo resultado: al elegir otro, vuela el efecto de `target`.
+  // Con varias zonas a la vista la cámara no sigue a una sola barrita: la
+  // zona crece en su lugar y las demás no se salen del cuadro.
   useEffect(() => {
     const map = mapRef.current;
-    const marker = markersOf(history).find((item) => item.id === selectedId);
+    const only = selectedIds.length === 1 ? selectedId : null;
+    const marker = markersOf(history).find((item) => item.id === only);
     const previous = followRef.current;
     followRef.current = marker ? { id: marker.id, radiusM: marker.radiusM } : null;
     if (!map || !ready || !marker || !previous) return;
@@ -854,7 +869,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
       easing: easeInOutCubic,
     });
-  }, [history, selectedId, ready]);
+  }, [history, selectedId, selectedIds, ready]);
 
   // --- Encuadrar varias antenas ----------------------------------------------
   useEffect(() => {

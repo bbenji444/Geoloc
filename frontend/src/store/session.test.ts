@@ -2,7 +2,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { LookupResult } from '../services/lookups';
-import { HISTORY_LIMIT, isRunning, runningCount, selectedLookup, useSessionStore } from './session';
+import {
+  HISTORY_LIMIT,
+  isRunning,
+  runningCount,
+  selectedLookup,
+  selectedLookups,
+  useSessionStore,
+} from './session';
 
 function result(lookupId: number): LookupResult {
   return {
@@ -191,5 +198,73 @@ describe('traer una consulta guardada (pestaña «Todas»)', () => {
 
     expect(again).toBe(first);
     expect(useSessionStore.getState().history).toHaveLength(1);
+  });
+});
+
+describe('lo que se ve: elegidos y casillas (Benji, 29/11/2026)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+  });
+
+  it('en una tanda se ve todo lo que llega; una tanda nueva empieza sin nada', () => {
+    const session = useSessionStore.getState();
+    session.add(result(1));
+    session.add(result(2));
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 2]);
+    expect(useSessionStore.getState().selectedId).toBe(1);
+
+    useSessionStore.getState().startBatch();
+
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([]);
+    expect(state.selectedId).toBeNull();
+    expect(selectedLookups(state)).toEqual([]);
+    // El historial sigue completo.
+    expect(state.history).toHaveLength(2);
+  });
+
+  it('elegir deja solo esa con «Más datos»; lo que llega después ya no se suma', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().add(result(2));
+
+    useSessionStore.getState().select(1);
+    useSessionStore.getState().add(result(3));
+
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([1]);
+    expect(state.expandedId).toBe(1);
+    expect(state.following).toBe(false);
+  });
+
+  it('la casilla suma y quita; al quitar la principal pasa a la última elegida', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().add(result(2));
+    useSessionStore.getState().add(result(3));
+    useSessionStore.getState().select(1);
+
+    useSessionStore.getState().toggle(3);
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 3, 2]);
+    expect(useSessionStore.getState().selectedId).toBe(2);
+    // De la más nueva a la más vieja, como el historial.
+    expect(selectedLookups(useSessionStore.getState()).map((item) => item.lookupId)).toEqual([
+      3, 2, 1,
+    ]);
+
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 3]);
+    expect(useSessionStore.getState().selectedId).toBe(3);
+    expect(useSessionStore.getState().expandedId).toBeNull();
+  });
+
+  it('«Ver todos» deja ver justo esos; la cámara de la tanda solo cambia la principal', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().focus(1);
+    useSessionStore.getState().showOnly([2, 3]);
+    expect(useSessionStore.getState().selectedIds).toEqual([2, 3]);
+
+    useSessionStore.getState().focus(4);
+    expect(useSessionStore.getState().selectedIds).toEqual([2, 3, 4]);
+    expect(useSessionStore.getState().selectedId).toBe(4);
   });
 });

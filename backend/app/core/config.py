@@ -66,6 +66,16 @@ _DEFAULT_SOURCE_MAX_RETRIES = 2
 _DEFAULT_SOURCE_MAX_CONCURRENCY = 10
 # Respuestas grabadas y anonimizadas (CLAUDE.md §7).
 _DEFAULT_SOURCE_FIXTURE_DIR = _REPO_ROOT / "backend" / "tests" / "fixtures" / "sources"
+# Números de prueba con la fuente real (Benji, 29/11/2026: ver la animación
+# «sin tener que gastar créditos reales»): los de las respuestas grabadas que
+# traen punto. Telcel en el Zócalo, Telcel con radio de 850 m y Altán en
+# Guadalajara; todos inventados (backend/tests/fixtures/sources/README.md).
+_DEFAULT_SOURCE_TEST_NUMBERS = "5550000001,5550000004,5560000001"
+# Lo que tarda en contestar un número de prueba: lo justo para ver el globo
+# girar buscando; una consulta real tarda de 30 s a 4 min.
+_DEFAULT_SOURCE_TEST_DELAY_SECONDS = 8.0
+# Tope de esa espera: es una prueba, no tiene caso esperar más.
+_MAX_SOURCE_TEST_DELAY_SECONDS = 120.0
 # Tope de consultas por persona y minuto (F4). Un analista que revisa a mano
 # no llega a 30 por minuto; más que eso es un script o un error en bucle.
 _DEFAULT_LOOKUP_MAX_PER_MINUTE = 30
@@ -142,6 +152,12 @@ class Settings(BaseSettings):
     )
     source_max_retries: int = Field(default=_DEFAULT_SOURCE_MAX_RETRIES, ge=0)
     source_max_concurrency: int = Field(default=_DEFAULT_SOURCE_MAX_CONCURRENCY, ge=1)
+    # Con SOURCE_MODE=http, estos números (separados por comas) no van a la
+    # compañía: contestan con su respuesta grabada tras la espera. Vacío: ninguno.
+    source_test_numbers: str = _DEFAULT_SOURCE_TEST_NUMBERS
+    source_test_delay_seconds: float = Field(
+        default=_DEFAULT_SOURCE_TEST_DELAY_SECONDS, ge=0, le=_MAX_SOURCE_TEST_DELAY_SECONDS
+    )
 
     # --- Consultas ---
     lookup_max_per_minute: int = Field(default=_DEFAULT_LOOKUP_MAX_PER_MINUTE, ge=1)

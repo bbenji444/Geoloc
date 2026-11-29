@@ -13,4 +13,8 @@ recibe la fuente (`fuente_a` o `fuente_b`) y el identificador y devuelve un
   `SOURCE_B_*`, `SOURCE_TIMEOUT_SECONDS`, `SOURCE_MAX_RETRIES` y
   `SOURCE_MAX_CONCURRENCY` del `.env`. El token y el número van en la URL del
   servicio: esa URL nunca se escribe en un log.
+- `simulated_source.py`: con `SOURCE_MODE=http`, los números de
+  `SOURCE_TEST_NUMBERS` contestan con su respuesta grabada tras
+  `SOURCE_TEST_DELAY_SECONDS`, sin ir a la compañía (para ver la animación sin
+  gastar consultas).
 - `__init__.py`: `build_lookup_source`, que elige el adaptador según `SOURCE_MODE`.

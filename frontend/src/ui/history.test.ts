@@ -8,7 +8,9 @@ import {
   formatClock,
   formatWhen,
   groupByDay,
+  historyStatusDetail,
   historyStatusText,
+  historySucceeded,
   movementSincePrevious,
   movementText,
   searchDigits,
@@ -139,11 +141,27 @@ describe('todas las consultas, por día', () => {
     expect(dayLabel('2026-11-20', now)).toBe('20/11/2026');
   });
 
-  it('cada salida tiene su texto', () => {
-    expect(historyStatusText('found')).toBe('En el globo');
-    expect(historyStatusText('found_without_coordinates')).toBe('Sin coordenadas');
-    expect(historyStatusText('not_found')).toBe('Fuera de alcance');
-    expect(historyStatusText('source_error')).toBe('Error en la consulta');
+  it('cada salida dice solo «Exitoso» o «Error» (o «Cancelada»)', () => {
+    expect(historyStatusText('found')).toBe('Exitoso');
+    expect(historyStatusText('found_without_coordinates')).toBe('Error');
+    expect(historyStatusText('not_found')).toBe('Error');
+    expect(historyStatusText('source_error')).toBe('Error');
     expect(historyStatusText('cancelled')).toBe('Cancelada');
+  });
+
+  it('solo la que trajo ubicación sale bien', () => {
+    expect(historySucceeded('found')).toBe(true);
+    expect(historySucceeded('found_without_coordinates')).toBe(false);
+    expect(historySucceeded('not_found')).toBe(false);
+    expect(historySucceeded('source_error')).toBe(false);
+    expect(historySucceeded('cancelled')).toBe(false);
+  });
+
+  it('el porqué de cada error queda para el ratón', () => {
+    expect(historyStatusDetail('found')).toBeNull();
+    expect(historyStatusDetail('found_without_coordinates')).toBe('Sin coordenadas');
+    expect(historyStatusDetail('not_found')).toBe('Fuera de alcance');
+    expect(historyStatusDetail('source_error')).toBe('Error en la consulta');
+    expect(historyStatusDetail('cancelled')).toBeNull();
   });
 });

@@ -44,7 +44,10 @@ export const TEXTS = {
   colSource: 'Compañía',
   colPoint: 'Ubicación',
   colElapsed: 'Tiempo',
-  located: 'En el globo',
+  // El historial dice solo cómo salió (Benji, 29/11/2026: «solamente pon
+  // exitoso y error»); el porqué de un error queda al pasar el ratón.
+  historySuccess: 'Exitoso',
+  historyError: 'Error',
   groupLocation: 'Ubicación de la antena',
   groupNetwork: 'Red',
   groupDevice: 'Dispositivo',

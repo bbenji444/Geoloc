@@ -420,9 +420,11 @@ describe('panel de «Localizar»', () => {
     expect(entries.map((entry) => entry.textContent)).toEqual(
       expect.arrayContaining([
         expect.stringContaining('Altán'),
-        expect.stringContaining('Sin coordenadas'),
+        expect.stringContaining('· Error'),
       ]),
     );
+    // La que llegó sin punto dice «Error» y, al pasar el ratón, por qué.
+    expect(within(historyRegion()).getByText('· Error').title).toBe('Sin coordenadas');
     // Dos con punto: la cámara los encuadra a los dos.
     await waitFor(() => {
       expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);

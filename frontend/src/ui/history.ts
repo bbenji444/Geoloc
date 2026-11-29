@@ -170,18 +170,40 @@ export function dayLabel(day: string, now: Date = new Date()): string {
   return shortDate(day);
 }
 
-/** Cómo terminó una consulta guardada, en palabras de la pantalla. */
+/**
+ * Cómo terminó una consulta guardada, en una palabra: «Exitoso» si trajo
+ * ubicación y «Error» si no (Benji, 29/11/2026: «solamente pon exitoso y
+ * error»). La cancelada lo dice, porque no falló: la quitó la persona.
+ */
 export function historyStatusText(status: HistoryStatus): string {
   switch (status) {
     case 'found':
-      return TEXTS.located;
+      return TEXTS.historySuccess;
+    case 'found_without_coordinates':
+    case 'not_found':
+    case 'source_error':
+      return TEXTS.historyError;
+    case 'cancelled':
+      return TEXTS.cancelled;
+  }
+}
+
+/** Si la consulta guardada salió bien (verde) o no (rojo). */
+export function historySucceeded(status: HistoryStatus): boolean {
+  return status === 'found';
+}
+
+/** El porqué de un «Error», para leerlo al pasar el ratón; `null` si no hay. */
+export function historyStatusDetail(status: HistoryStatus): string | null {
+  switch (status) {
     case 'found_without_coordinates':
       return TEXTS.noCoordinates;
     case 'not_found':
       return TEXTS.outOfRange;
     case 'source_error':
       return TEXTS.lookupError;
+    case 'found':
     case 'cancelled':
-      return TEXTS.cancelled;
+      return null;
   }
 }

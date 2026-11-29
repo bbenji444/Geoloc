@@ -45,7 +45,6 @@ import { userPicked, userShowedAll } from '../../hooks/arrivals';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLookupHistory } from '../../hooks/useLookupHistory';
 import { startLookups } from '../../hooks/useLookups';
-import { SOURCE_COLORS } from '../../map/targetLayer';
 import {
   hasCoordinates,
   type HistoryEntry,
@@ -59,7 +58,9 @@ import {
   dayLabel,
   formatClock,
   groupByDay,
+  historyStatusDetail,
   historyStatusText,
+  historySucceeded,
   searchDigits,
 } from '../../ui/history';
 import { resultsTable } from '../../ui/lookupFields';
@@ -77,15 +78,10 @@ const SEARCH_WAIT_MS = 300;
 /** Desde cuántas marcadas los botones actúan solo sobre ellas (Benji, 29/11/2026: «si yo tengo varios seleccionados»). */
 const MIN_CHOSEN = 2;
 
-// El color de cada salida: el de la ficha para «en el globo» y «sin
-// coordenadas», el de los avisos para las que no trajeron nada.
-const STATUS_COLOR: Record<HistoryEntry['status'], string> = {
-  found: 'text-cyan-300',
-  found_without_coordinates: 'text-amber-200',
-  not_found: 'text-slate-400',
-  source_error: 'text-rose-300',
-  cancelled: 'text-slate-500',
-};
+// Solo verde y rojo (Benji, 29/11/2026): el punto y la palabra dicen si salió
+// bien; la compañía se lee en su nombre.
+const SUCCESS_COLOR = { dot: 'bg-emerald-400', text: 'text-emerald-300' };
+const FAILURE_COLOR = { dot: 'bg-rose-400', text: 'text-rose-300' };
 
 /** La trae a la sesión (sin volver a consultar), con su número de orden. */
 function recallResult(result: LookupResult): LookupResult {
@@ -114,6 +110,7 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
     [lookupId],
   );
   const phone = formatPhone(entry.query);
+  const tone = historySucceeded(entry.status) ? SUCCESS_COLOR : FAILURE_COLOR;
   const content = (
     <>
       <span className="w-11 shrink-0 font-mono text-slate-300">
@@ -122,13 +119,11 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
       <span className="min-w-0 flex-1">
         <span className="block truncate font-mono text-slate-100">{phone}</span>
         <span className="flex items-center gap-1.5 text-[10.5px]">
-          <span
-            aria-hidden="true"
-            className="size-1.5 shrink-0 rounded-full"
-            style={{ backgroundColor: SOURCE_COLORS[entry.source] }}
-          />
+          <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
           <span className="text-slate-400">{sourceName(entry.source)}</span>
-          <span className={STATUS_COLOR[entry.status]}>· {historyStatusText(entry.status)}</span>
+          <span className={tone.text} title={historyStatusDetail(entry.status) ?? undefined}>
+            · {historyStatusText(entry.status)}
+          </span>
         </span>
       </span>
       <span className="shrink-0 font-mono text-[10.5px] text-slate-500">

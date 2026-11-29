@@ -141,6 +141,20 @@ export function userPicked(result: LookupResult): void {
   focusResult(result);
 }
 
+/**
+ * La persona tocó el centro de una zona en el globo (su número): la cámara se
+ * acerca a esa zona y queda como la principal, sin quitar las demás de la
+ * vista (Benji, 29/11/2026: «yo selecciono el número 1 y pues me tiene que
+ * acercar automáticamente y enfocarlo»). Manda ella hasta la siguiente tanda.
+ */
+export function userFocusedZone(result: LookupResult): void {
+  dropQueue();
+  useSessionStore.getState().focus(result.lookupId);
+  // Lo que llegue después en la tanda ya no le mueve la cámara.
+  useSessionStore.setState({ following: false });
+  focusResult(result);
+}
+
 /** La cámara a lo que se ve: a la zona si es una, a todas juntas si son varias. */
 function showSelection(): void {
   const points = selectedLookups(useSessionStore.getState()).filter(hasCoordinates);

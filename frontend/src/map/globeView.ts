@@ -15,8 +15,9 @@
 import { type MotionPreset, spinFactor } from './motion';
 
 // El globo mide esta parte del alto libre de la pantalla: antes, con zoom 2
-// fijo, cabía entero con aire; ahora se sale un poco por arriba y por abajo.
-export const GLOBE_FILL_SHARE = 1.4;
+// fijo, cabía entero con aire; ahora se sale por arriba y por abajo. Era 1.4;
+// Benji lo quiso «un poquito más grande» (29/11/2026, segunda vez): 1.6.
+export const GLOBE_FILL_SHARE = 1.6;
 // En una pantalla angosta (el celular de pie) manda el ancho: el lado que se
 // mide no pasa de vez y media el ancho libre. Con solo el alto, en el celular
 // el globo medía casi tres veces el ancho y ya no se veía redondo.
@@ -25,9 +26,10 @@ export const GLOBE_WIDTH_ALLOWANCE = 1.5;
 // 512 px de MapLibre). Lejos del ecuador, MapLibre lo agranda por 1 / cos(lat).
 const GLOBE_RADIUS_Z0_PX = 512 / (2 * Math.PI);
 // Ni tan lejos como el globo del monitor (2) ni tan cerca que el giro se
-// frene (desde SLOW_SPIN_ZOOM = 3 de map/spin.ts va más lento).
+// frene: desde SLOW_SPIN_ZOOM = 3 de map/spin.ts va más lento, y a 3.2 gira al
+// 80 % (era 2.95; con 1.6 una pantalla de escritorio ya pasaba de 3).
 export const MIN_GLOBE_ZOOM = 2.2;
-export const MAX_GLOBE_ZOOM = 2.95;
+export const MAX_GLOBE_ZOOM = 3.2;
 // El giro del monitor (4°/s por 0.6 con «movimiento lento») por este factor:
 // 6°/s, una vuelta por minuto.
 export const LOCATE_SPIN_FACTOR = 2.5;
@@ -48,7 +50,7 @@ const DEG = Math.PI / 180;
  * @param free Ancho y alto de la pantalla sin el encabezado, los paneles ni la hoja.
  * @param lat Latitud del centro de la cámara.
  * @returns Zoom entre `MIN_GLOBE_ZOOM` y `MAX_GLOBE_ZOOM`.
- * @example globeZoomFor({ width: 1100, height: 800 }, 0) // ≈ 2.78
+ * @example globeZoomFor({ width: 1100, height: 800 }, 0) // ≈ 2.97
  */
 export function globeZoomFor(free: { width: number; height: number }, lat: number): number {
   const side = Math.min(free.height, free.width * GLOBE_WIDTH_ALLOWANCE);

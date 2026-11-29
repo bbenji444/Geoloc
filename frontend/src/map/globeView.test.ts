@@ -15,7 +15,7 @@ const PHONE = { width: 375, height: 750 };
 
 describe('la vista de globo de cerca (Benji, 29/11/2026)', () => {
   it('el globo mide lo mismo en cualquier pantalla: más alta, más zoom', () => {
-    expect(globeZoomFor(LAPTOP, 0)).toBeCloseTo(2.78, 2);
+    expect(globeZoomFor(LAPTOP, 0)).toBeCloseTo(2.97, 2);
     expect(globeZoomFor({ ...LAPTOP, height: 700 }, 0)).toBeLessThan(globeZoomFor(LAPTOP, 0));
   });
 

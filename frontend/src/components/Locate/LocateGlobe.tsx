@@ -37,7 +37,7 @@
  */
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-import { type GeoJSONSource, Map as MapLibreMap, NavigationControl } from 'maplibre-gl';
+import { type GeoJSONSource, LngLat, Map as MapLibreMap, NavigationControl } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 
 import { pageBase } from '../../config/api';
@@ -121,6 +121,7 @@ import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lo
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
 import { runningCount, useSessionStore } from '../../store/session';
+import { userFocusedZone } from '../../hooks/arrivals';
 import { GlobeLost } from './GlobeLost';
 
 interface LocateGlobeProps {
@@ -146,13 +147,35 @@ const ZONE_IDLE_MS = 30_000;
 const IDLE_CHECK_MS = 1000;
 // Señales de que alguien está frente a la pantalla (las de `useIdleSpin`).
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'] as const;
+// Al buscar con el globo ya de lejos (Benji, 29/11/2026: «se traba un
+// poquito… que sea casi instantáneo o más natural»): en vez de frenar el giro,
+// volar y volver a arrancar con rampa, la cámara se aleja en este tiempo
+// mientras ya gira a la velocidad de la búsqueda, y el giro sigue sin pausa.
+const SCAN_EASE_MS = 900;
+// Hasta este cambio de zoom (y con la cámara casi de frente) se hace así; desde
+// más cerca, viendo una zona, sigue el vuelo de siempre.
+const SCAN_EASE_MAX_ZOOM_CHANGE = 1.2;
+const SCAN_EASE_MAX_PITCH = 10;
+// Tocar el centro de una zona (su número) acerca la cámara a ella. Se busca
+// en un cuadro alrededor del dedo: el punto mide 16 px y en el celular el dedo
+// necesita unos 44 px (como los botones), así que se dan 22 px a cada lado.
+const ZONE_TAP_PX = 22;
+const ZONE_TAP_LAYERS = ['target-label', 'target-point', 'target-halo'];
+// Si la cámara ya enfoca esa zona (zoom a menos de esto del de la zona y el
+// centro dentro de la mitad del radio), en vez de no hacer nada se acerca esto
+// más a la antena: así tocar el número siempre acerca.
+const ZONE_THERE_ZOOM = 0.35;
+const ZONE_CLOSER_ZOOM = 1.5;
+// Ni tan cerca que solo se vean calles sin contexto.
+const ZONE_MAX_ZOOM = 17;
 // Al buscar, la cámara se aleja un poco más que el globo normal: se ve la
 // esfera del radar alrededor de toda la Tierra. Era 0.45; Benji lo quiso más
-// cerca (29/11/2026: «que el zoom del globo sea un poco mayor»): con 0.2 la
-// Tierra se ve ~19 % más grande (2^0.25). Se resta del zoom del globo normal,
+// cerca (29/11/2026: «que el zoom del globo sea un poco mayor», dos veces):
+// con 0.1 la Tierra se ve ~27 % más grande (2^0.35), además de lo que creció
+// el globo normal (GLOBE_FILL_SHARE). Se resta del zoom del globo normal,
 // que ya se ajusta a la pantalla, así que en el celular crece en la misma
 // proporción.
-const SCAN_ZOOM_OUT = 0.2;
+const SCAN_ZOOM_OUT = 0.1;
 // Latitud a la que se mira el planeta al alejarse (casi el ecuador, un poco
 // al norte: ahí vive la mayoría de la gente).
 const GLOBE_VIEW_LAT = 12;
@@ -535,6 +558,8 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const insetLeftRef = useRef(insetLeft);
   const insetBottomRef = useRef(insetBottom);
   const spinStartRef = useRef(0);
+  // El siguiente arranque del giro va sin rampa (ya venía a toda velocidad).
+  const skipRampRef = useRef(false);
   const spinAnimatingRef = useRef(false);
   const spinStepRef = useRef<() => void>(() => undefined);
   // Mientras se corre el encuadre, el giro espera: el corrimiento ya lo incluye.
@@ -661,6 +686,65 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       setGraphicsLost(false);
     });
 
+    // El número de una zona bajo el dedo o el ratón (el `lookupId` que manda
+    // si varias comparten antena: la principal, o la más nueva).
+    const zoneAt = (point: { x: number; y: number }): number | null => {
+      if (!map.getLayer('target-point')) return null;
+      const [feature] = map.queryRenderedFeatures(
+        [
+          [point.x - ZONE_TAP_PX, point.y - ZONE_TAP_PX],
+          [point.x + ZONE_TAP_PX, point.y + ZONE_TAP_PX],
+        ],
+        { layers: ZONE_TAP_LAYERS },
+      );
+      const ids = String(feature?.properties.ids ?? '')
+        .split(',')
+        .map(Number)
+        .filter((id) => Number.isInteger(id) && id > 0);
+      const { selectedId } = useSessionStore.getState();
+      return selectedId !== null && ids.includes(selectedId) ? selectedId : (ids.at(-1) ?? null);
+    };
+    const focusZone = (id: number) => {
+      const marker = targetsRef.current.markers.find((item) => item.id === id);
+      const result = useSessionStore.getState().history.find((item) => item.lookupId === id);
+      if (!marker || !result) return;
+      const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+      const zoneZoom = zoomForArea(marker.lat, marker.radiusM, free);
+      const center = map.getCenter();
+      const there =
+        Math.abs(map.getZoom() - zoneZoom) < ZONE_THERE_ZOOM &&
+        center.distanceTo(new LngLat(marker.lng, marker.lat)) < marker.radiusM / 2;
+      if (!there) {
+        userFocusedZone(result);
+        return;
+      }
+      // Ya se ve la zona entera: tocarla otra vez acerca a la antena.
+      const zoom = Math.min(ZONE_MAX_ZOOM, map.getZoom() + ZONE_CLOSER_ZOOM);
+      const duration = flyDurationMs(
+        cameraOf(map),
+        { lng: marker.lng, lat: marker.lat, zoom },
+        'article',
+        motionRef.current,
+      );
+      flyRef.current?.(duration, () => {
+        map.flyTo({
+          center: [marker.lng, marker.lat],
+          zoom,
+          padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+          duration,
+          essential: false,
+        });
+      });
+    };
+    map.on('click', (event) => {
+      const id = zoneAt(event.point);
+      if (id !== null) focusZone(id);
+    });
+    // Con ratón, la manita dice que el número se puede tocar.
+    map.on('mousemove', (event) => {
+      map.getCanvas().style.cursor = zoneAt(event.point) === null ? '' : 'pointer';
+    });
+
     map.on('load', () => {
       map.addSource(TARGET_SOURCE, { type: 'geojson', data: targetFeatures([]) });
       map.addSource(STRUCTURE_SOURCE, { type: 'geojson', data: structureFeatures([]) });
@@ -779,7 +863,9 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       map.stop();
     }
     if (!spinning || !ready || !map) return;
-    spinStartRef.current = performance.now();
+    // Si ya venía girando a toda velocidad (al empezar a buscar), sin rampa.
+    spinStartRef.current = performance.now() - (skipRampRef.current ? SPIN_RAMP_MS : 0);
+    skipRampRef.current = false;
     if (!map.isMoving()) spinStepRef.current();
   }, [spinning, ready]);
 
@@ -931,11 +1017,42 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         GLOBE_VIEW_LAT,
         expandedRef.current,
       ) - SCAN_ZOOM_OUT;
-    flyOutAndSpin(map, flyRef.current, {
+    const padding = paddingFor(insetLeftRef.current, insetBottomRef.current);
+    const near =
+      Math.abs(map.getZoom() - zoom) <= SCAN_EASE_MAX_ZOOM_CHANGE &&
+      map.getPitch() <= SCAN_EASE_MAX_PITCH;
+    if (!near || motionRef.current === 'off') {
+      flyOutAndSpin(map, flyRef.current, {
+        zoom,
+        padding,
+        motion: motionRef.current,
+        lastTouch: () => userTouchRef.current,
+      });
+      return;
+    }
+    // Lo que el giro de la búsqueda avanza en ese tiempo: la Tierra no se
+    // detiene, se aleja girando.
+    const degrees =
+      ((spinDegrees(zoom, SPIN_STEP_MS) * spinSpeed(motionRef.current, true)) / SPIN_STEP_MS) *
+      SCAN_EASE_MS;
+    const center = map.getCenter();
+    const startedAt = performance.now();
+    map.easeTo({
+      center: [center.lng - degrees, GLOBE_VIEW_LAT],
       zoom,
-      padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
-      motion: motionRef.current,
-      lastTouch: () => userTouchRef.current,
+      padding,
+      pitch: 0,
+      bearing: GLOBE_BEARING,
+      duration: SCAN_EASE_MS,
+      easing: (t) => t,
+      essential: false,
+    });
+    map.once('moveend', () => {
+      // Otro vuelo lo cortó (llegó un resultado) o tocaron el globo: no se gira.
+      if (userTouchRef.current > startedAt) return;
+      if (Math.abs(map.getZoom() - zoom) > ARRIVED_ZOOM_TOLERANCE) return;
+      skipRampRef.current = true;
+      useGlobeStore.getState().setSpinning(true);
     });
   }, [scanning, ready]);
 

@@ -69,12 +69,28 @@ describe('historial de la sesión', () => {
     expect(selectedLookup(useSessionStore.getState())?.lookupId).toBe(1);
   });
 
-  it('recuerda solo las últimas', () => {
-    for (let id = 1; id <= HISTORY_LIMIT + 5; id += 1) useSessionStore.getState().add(result(id));
+  it('recuerda solo las últimas, sin soltar las que se ven', () => {
+    useSessionStore.getState().add(result(1));
+    // Elegida en el historial: se ve, aunque lleguen muchas más.
+    useSessionStore.getState().select(1);
+    for (let id = 2; id <= HISTORY_LIMIT + 5; id += 1) useSessionStore.getState().add(result(id));
 
     const { history } = useSessionStore.getState();
     expect(history).toHaveLength(HISTORY_LIMIT);
-    expect(history.at(-1)?.lookupId).toBe(6);
+    expect(history.at(-1)?.lookupId).toBe(1);
+    expect(history.at(-2)?.lookupId).toBe(7);
+    expect(selectedLookup(useSessionStore.getState())?.lookupId).toBe(1);
+  });
+
+  it('el globito cuenta lo que llegó en la pestaña, no lo que se abrió del historial', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().recall(result(7));
+    useSessionStore.getState().recallMany([result(8), result(9)]);
+    for (let id = 2; id <= HISTORY_LIMIT + 5; id += 1) useSessionStore.getState().add(result(id));
+
+    expect(useSessionStore.getState().arrived).toBe(HISTORY_LIMIT + 5);
+    useSessionStore.getState().clear();
+    expect(useSessionStore.getState().arrived).toBe(0);
   });
 
   it('al cambiar de persona se vacía', () => {
@@ -173,7 +189,7 @@ describe('tandas', () => {
   });
 });
 
-describe('traer una consulta guardada (pestaña «Todas»)', () => {
+describe('traer una consulta guardada del historial', () => {
   beforeEach(() => {
     useSessionStore.getState().clear();
   });
@@ -198,6 +214,27 @@ describe('traer una consulta guardada (pestaña «Todas»)', () => {
 
     expect(again).toBe(first);
     expect(useSessionStore.getState().history).toHaveLength(1);
+  });
+
+  it('«Ver todos» trae varias juntas: las nuevas se numeran en el orden dado y ninguna se suelta', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().select(1);
+    for (let id = 2; id <= HISTORY_LIMIT; id += 1) useSessionStore.getState().add(result(id));
+    const shown = Array.from({ length: HISTORY_LIMIT }, (_, index) => result(100 + index));
+
+    const entries = useSessionStore.getState().recallMany([result(1), ...shown]);
+
+    const { history } = useSessionStore.getState();
+    // La que ya estaba conserva su número; las nuevas siguen en el orden dado.
+    expect(entries[0]?.seq).toBe(1);
+    expect(entries.slice(1).map((item) => item.seq)).toEqual(
+      shown.map((_, index) => HISTORY_LIMIT + 1 + index),
+    );
+    // Todas las traídas y la que se veía siguen en la sesión, más nuevas arriba.
+    const ids = new Set(history.map((item) => item.lookupId));
+    expect([1, ...shown.map((item) => item.lookupId)].every((id) => ids.has(id))).toBe(true);
+    expect(history[0]?.lookupId).toBe(100 + HISTORY_LIMIT - 1);
+    expect(history).toHaveLength(HISTORY_LIMIT + 1);
   });
 });
 

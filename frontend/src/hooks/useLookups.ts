@@ -7,9 +7,12 @@
  * petición para todos (el navegador abre pocas conexiones por servidor).
  *
  * Al llegar cada resultado:
- * - con datos, pasa al historial con su número de orden (su punto en el
+ * - con datos, pasa a la sesión con su número de orden (su punto en el
  *   globo) y sale de «en curso»;
- * - sin datos («Fuera de alcance») o con error, se queda como aviso.
+ * - sin datos («Fuera de alcance») o con error, se queda como aviso;
+ * - con o sin datos, el servidor ya la guardó: el historial (`AllLookups`)
+ *   se vuelve a pedir y la muestra arriba (`historyChanged`). Al cancelar
+ *   una, igual.
  *
  * La cámara va a cada resultado con punto conforme llega, en fila
  * (`hooks/arrivals.ts`); cuando ya no queda nada en curso se cierra la tanda
@@ -40,11 +43,18 @@ import { useGlobeStore } from '../store/globe';
 import { isRunning, runningCount, useSessionStore } from '../store/session';
 import { announceResult, askNotifyPermission, tabTitle } from '../ui/notify';
 import { followArrivals, settleArrivals, startFollowing } from './arrivals';
+import { historyChanged } from './useLookupHistory';
 import { TEXTS } from '../ui/texts';
 
 // Cada cuánto se pregunta cómo van los turnos: el cronómetro avanza por su
 // cuenta, así que 2 s bastan para que el resultado aparezca casi al momento.
 export const POLL_INTERVAL_MS = 2000;
+
+// El servidor responde al cancelar y guarda la cancelada un instante después
+// (`LookupJobs.cancel` solo detiene la tarea; la fila la escribe la tarea al
+// detenerse). El historial se vuelve a pedir otra vez pasado este tiempo, con
+// margen de sobra para esa escritura.
+export const CANCEL_SAVED_MS = 1500;
 
 /**
  * Cierra la tanda: con varios puntos, la cámara los encuadra todos al final
@@ -78,6 +88,8 @@ export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]):
   const session = useSessionStore.getState();
   const byId = new Map(jobs.map((job) => [job.jobId, job]));
   const arrived: LookupResult[] = [];
+  // Si alguna terminó, el servidor ya la guardó: el historial la muestra.
+  let saved = false;
   for (const jobId of asked) {
     const item = session.pending.find((entry) => entry.jobId === jobId);
     // Ya se canceló o se vació la sesión mientras tanto: se ignora.
@@ -93,6 +105,7 @@ export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]):
       continue;
     }
     if (job.state === 'running') continue;
+    saved = true;
     if (job.state === 'cancelled') {
       session.finish(jobId);
       continue;
@@ -125,6 +138,7 @@ export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]):
     announceResult(job.query, hasCoordinates(job.result));
   }
   followArrivals(arrived);
+  if (saved) historyChanged();
 }
 
 /**
@@ -176,6 +190,10 @@ export async function cancelOne(jobId: string): Promise<void> {
   } catch {
     // Si ya había terminado o el servidor no lo conoce, no hay nada que detener.
   }
+  // El servidor la guarda como cancelada (o ya estaba guardada si había
+  // terminado): ahora y, por si aún no la escribía, otra vez en un momento.
+  historyChanged();
+  window.setTimeout(historyChanged, CANCEL_SAVED_MS);
 }
 
 /** Vuelve a lanzar un número que terminó sin datos o con error. */

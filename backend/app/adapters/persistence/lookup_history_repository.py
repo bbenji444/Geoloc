@@ -1,4 +1,4 @@
-"""Lectura del historial propio (``lookups``) para la pestaña «Todas».
+"""Lectura de las consultas propias (``lookups``) para el historial de la pantalla.
 
 Implementa ``LookupHistoryPort``. Pagina por cursor sobre ``id`` (crece con
 el tiempo), nunca con ``OFFSET`` (CLAUDE.md §6.3); el índice

@@ -4,7 +4,7 @@
   interno. Su adaptador es el único que conoce el formato crudo (CLAUDE.md
   §6.1); hoy lo resuelve uno de prueba (``adapters/sources``).
 - ``LookupLogPort``: guarda cada consulta en ``lookups``.
-- ``LookupHistoryPort``: lee las consultas de quien pide (pestaña «Todas»).
+- ``LookupHistoryPort``: lee las consultas de quien pide (el historial).
 - ``LookupLimiterPort``: cuenta las consultas de cada persona por minuto.
 
 No hace: no normaliza (``domain/lookup.py``) ni decide el orden de los pasos

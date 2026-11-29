@@ -4,7 +4,7 @@
  * varios números al mismo tiempo, aparezcan sus radares… en paralelo»).
  *
  * Tocar el renglón en sí deja ver solo ese; la casilla suma sin quitar.
- * Lo usan «Esta sesión» y «Todas», en la computadora y en el celular; `touch`
+ * Lo usa el historial (`AllLookups`), en la computadora y en el celular; `touch`
  * le da 44 px para el dedo.
  *
  * No hace: no decide qué se ve (`userToggled` de `hooks/arrivals.ts`).
@@ -17,7 +17,7 @@ import { TEXTS } from '../../ui/texts';
 
 interface ShowCheckboxProps {
   result: LookupResult;
-  /** Antes de sumarlo (por ejemplo, traerlo de «Todas» a la sesión). */
+  /** Antes de sumarlo (por ejemplo, traerlo del historial a la sesión). */
   prepare?: (result: LookupResult) => LookupResult;
   touch?: boolean;
 }

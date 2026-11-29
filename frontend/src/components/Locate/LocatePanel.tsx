@@ -3,9 +3,9 @@
  * curso con su cronómetro (`PendingLookups`) y las fichas de lo que se ve
  * (`SelectedCards`), con «Ocultar ‹» como el panel de Explorar del monitor.
  *
- * El historial de la sesión va aparte, en el panel izquierdo
- * (`HistoryDrawer`), para que este no se sature (Benji, 27/11/2026). Si está
- * cerrado y ya hay resultados, aquí sale un acceso directo a él.
+ * El historial va aparte, en el panel izquierdo (`HistoryDrawer`), para que
+ * este no se sature (Benji, 27/11/2026). Si está cerrado y ya llegaron
+ * resultados en la pestaña, aquí sale un acceso directo a él con cuántos.
  *
  * Aquí corre el seguimiento de las consultas en curso (`useLookupPolling`):
  * una sola vez, para toda la pantalla.
@@ -25,7 +25,7 @@ import { SelectedCards } from './SelectedCards';
 /** El panel de la consulta: formulario, consultas en curso y tarjeta del resultado. */
 export function LocatePanel({ onHide }: { onHide: () => void }) {
   useLookupPolling();
-  const count = useSessionStore((s) => s.history.length);
+  const count = useSessionStore((s) => s.arrived);
   const historyOpen = useGlobeStore((s) => s.historyOpen);
   const setHistoryOpen = useGlobeStore((s) => s.setHistoryOpen);
   return (

@@ -3,12 +3,12 @@
  * búsqueda para que el usuario pueda escribir el número y vayan apareciendo
  * solamente los números… con la similitud que uno escribe»).
  *
- * Siempre visible, arriba de «Esta sesión | Todas»: el mismo texto filtra las
- * dos pestañas. Solo cuentan los dígitos (`searchDigits`). Lo usan el
+ * Siempre visible, arriba de la lista (`AllLookups`), que filtra en el
+ * servidor. Solo cuentan los dígitos (`searchDigits`). Lo usan el
  * historial de la computadora (`HistoryDrawer`) y el del celular
  * (`SessionHistory`); `touch` lo hace de 44 px para el dedo.
  *
- * No hace: no filtra (cada pestaña filtra lo suyo) ni guarda lo escrito.
+ * No hace: no filtra (lo hace la lista) ni guarda lo escrito.
  */
 import { TEXTS } from '../../ui/texts';
 import { Icon } from '../ui/Icon';

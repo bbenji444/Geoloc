@@ -5,15 +5,12 @@ import {
   cellSite,
   cellSiteText,
   dayLabel,
-  filterGroups,
   formatClock,
+  formatWhen,
   groupByDay,
-  groupByNumber,
   historyStatusText,
-  matchesDigits,
   movementSincePrevious,
   movementText,
-  relativeTime,
   searchDigits,
 } from './history';
 
@@ -44,32 +41,12 @@ const FIRST = result({ lookupId: 1, seq: 1, query: '5550000001' });
 // De la más nueva a la más vieja, como la sesión.
 const HISTORY = [LATEST, OTHER_NUMBER, NO_POINT, FIRST];
 
-describe('historial agrupado por número', () => {
-  it('junta las consultas del mismo número, lo más reciente arriba', () => {
-    const groups = groupByNumber(HISTORY);
-
-    expect(groups.map((group) => group.query)).toEqual(['5550000001', '5560000001']);
-    expect(groups[0]?.items.map((item) => item.seq)).toEqual([4, 2, 1]);
-    expect(groups[1]?.sources).toEqual(['fuente_b']);
-  });
-
-  it('el filtro solo mira los dígitos', () => {
-    const groups = groupByNumber(HISTORY);
-
-    expect(filterGroups(groups, '56 00').map((group) => group.query)).toEqual(['5560000001']);
-    expect(filterGroups(groups, '')).toHaveLength(2);
-    expect(filterGroups(groups, '999')).toEqual([]);
-  });
-
-  it('el buscador quita la lada de país y compara solo dígitos, como el servidor', () => {
+describe('el buscador del historial', () => {
+  it('quita la lada de país y deja solo dígitos, como el servidor', () => {
     expect(searchDigits('+52 55 6000 0001')).toBe('5560000001');
     expect(searchDigits('+52 55 60')).toBe('5560');
     expect(searchDigits('55-60 (00)')).toBe('556000');
     expect(searchDigits('abc')).toBe('');
-    // Un número guardado con guiones también coincide a través del guion.
-    expect(matchesDigits('55-6000-0001', '5560')).toBe(true);
-    expect(matchesDigits('5560000001', '')).toBe(true);
-    expect(matchesDigits('5560000001', '999')).toBe(false);
   });
 });
 
@@ -106,11 +83,10 @@ describe('horas', () => {
     expect(formatClock('2026-11-27T20:34:00Z')).toBe('14:34');
   });
 
-  it('hace cuánto, en palabras cortas', () => {
-    const at = '2026-11-27T20:00:00Z';
-    expect(relativeTime(at, Date.parse('2026-11-27T20:00:30Z'))).toBe('hace un momento');
-    expect(relativeTime(at, Date.parse('2026-11-27T20:05:10Z'))).toBe('hace 5 min');
-    expect(relativeTime(at, Date.parse('2026-11-27T22:10:00Z'))).toBe('hace 2 h');
+  it('la fecha y la hora, para un informe de varios días', () => {
+    expect(formatWhen('2026-11-27T20:34:00Z')).toBe('27/11/2026 14:34');
+    // A las 2:00 UTC aún es el día anterior en la Ciudad de México.
+    expect(formatWhen('2026-11-28T02:10:00Z')).toBe('27/11/2026 20:10');
   });
 });
 

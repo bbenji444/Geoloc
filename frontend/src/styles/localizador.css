@@ -259,14 +259,6 @@ button.hud-dock-link {
     transform: translateX(-12px);
   }
 }
-.grupo-historial {
-  transition:
-    border-color 0.2s,
-    background-color 0.2s;
-}
-.grupo-historial:hover {
-  border-color: rgb(125 211 252 / 0.25);
-}
 .consulta-historial {
   transition: background-color 0.15s;
 }

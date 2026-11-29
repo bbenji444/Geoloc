@@ -10,8 +10,8 @@ turno (``application/use_cases/lookup_jobs.py``):
   2 s). Los turnos que no existen o son de otra persona no aparecen;
 - ``DELETE /lookups/{jobId}``: cancela un turno en curso.
 - ``POST /lookups/history``: todas las consultas de la persona, de la más
-  nueva a la más vieja, por páginas, con buscador por dígitos (pestaña
-  «Todas» del historial). Es POST porque lleva dígitos del número.
+  nueva a la más vieja, por páginas, con buscador por dígitos (el
+  historial). Es POST porque lleva dígitos del número.
 
 El número viaja en el **cuerpo** del POST y en las respuestas, nunca en la
 URL: así no queda en los logs de nginx ni del gateway de Oráculo, ni en el

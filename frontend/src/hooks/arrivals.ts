@@ -128,7 +128,7 @@ export function startFollowing(): void {
 }
 
 /**
- * La persona eligió un resultado (historial, «Todas», tarjetas del celular):
+ * La persona eligió un resultado (historial, fichas):
  * se ve solo ese, la cámara va a él y su ficha sale con «Más datos» abierto,
  * aunque el panel estuviera oculto (Benji, 29/11/2026: «se tiene que abrir su
  * ficha técnica para que yo no la tenga que abrir manualmente»). Manda ella

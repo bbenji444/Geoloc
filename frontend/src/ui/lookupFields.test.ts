@@ -77,11 +77,22 @@ describe('resultsTable', () => {
     ]);
 
     const [header, first, second] = text.split('\n').map((line) => line.split('\t'));
-    expect(header?.slice(0, 3)).toEqual(['N.º', 'Número', 'Coordenadas']);
-    expect(first?.slice(0, 3)).toEqual(['1', '55 5000 0001', 'Sin coordenadas']);
+    expect(header?.slice(0, 4)).toEqual(['N.º', 'Número', 'Fecha y hora', 'Coordenadas']);
+    expect(first?.slice(0, 4)).toEqual(['1', '55 5000 0001', '—', 'Sin coordenadas']);
     expect(second?.[0]).toBe('2');
     expect(second).toContain('Altán');
     expect(first?.length).toBe(header?.length);
+  });
+
+  it('de la más vieja a la más nueva, con fecha y hora; sin N.º si no se abrió aquí', () => {
+    const text = resultsTable([
+      { ...FOUND, lookupId: 9, query: '5560000001', receivedAt: '2026-11-29T18:05:00Z' },
+      { ...FOUND, lookupId: 3, seq: 4, receivedAt: '2026-11-20T15:00:00Z' },
+    ]);
+
+    const [, older, newer] = text.split('\n').map((line) => line.split('\t'));
+    expect(older?.slice(0, 3)).toEqual(['4', '55 5000 0001', '20/11/2026 09:00']);
+    expect(newer?.slice(0, 3)).toEqual(['', '55 6000 0001', '29/11/2026 12:05']);
   });
 
   it('sin resultados no hay nada que copiar', () => {

@@ -1,4 +1,4 @@
-"""Cómo se lee el historial de consultas de una persona (pestaña «Todas»).
+"""Cómo se lee el historial de consultas de una persona.
 
 Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas». Cada
 consulta ya quedaba en la bitácora (``lookups``); aquí se define cómo la ve

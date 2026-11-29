@@ -6,7 +6,7 @@
  * cómo van varios turnos y `cancelLookup` cancela uno.
  *
  * `fetchHistory` trae, por páginas, todas las consultas de la persona que
- * guardó el servidor (pestaña «Todas» del historial).
+ * guardó el servidor (el historial).
  *
  * El número va en el **cuerpo** de la petición, nunca en la URL, para que no
  * quede en los logs de nginx ni del gateway, ni en el historial del navegador
@@ -281,7 +281,7 @@ const HISTORY_STATUSES: readonly string[] = [...STATUSES, 'source_error', 'cance
 // Las que trajeron datos de la compañía (con o sin coordenadas).
 const WITH_DATA: readonly string[] = ['found', 'found_without_coordinates'];
 
-/** Una consulta del historial del servidor (pestaña «Todas»). */
+/** Una consulta del historial (guardada en el servidor). */
 export interface HistoryEntry {
   lookupId: number;
   status: HistoryStatus;

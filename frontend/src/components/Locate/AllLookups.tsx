@@ -1,30 +1,53 @@
 /**
- * Todas las consultas de la persona, guardadas en el servidor (pestaña
- * «Todas» del historial; Benji, 29/11/2026: «permitas ver el historial de
- * todas mis búsquedas»).
+ * El historial: todas las consultas de la persona, guardadas en el servidor
+ * (Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas»), en
+ * una sola lista en orden cronológico (Benji, 29/11/2026: sin «Esta sesión |
+ * Todas», «de arriba la más reciente y abajo la más antigua»).
  *
  * De la más nueva a la más vieja, agrupadas por día («Hoy», «Ayer», la
- * fecha), de 50 en 50 con «Cargar más». Cada consulta dice la hora, el número,
- * la compañía, cómo terminó (en el globo, sin coordenadas, fuera de alcance,
- * con error o cancelada) y cuánto tardó. Un filtro deja ver solo las que
- * trajeron ubicación, y el buscador del historial (`search`), solo los números
- * con esos dígitos; los dos filtran en el servidor, así que encuentran también
- * lo que aún no se ha cargado. Las que trajeron datos se tocan: la ficha las muestra y
- * el globo vuela a ellas, **sin volver a consultar** (`recall`).
+ * fecha), de 50 en 50 con «Cargar más». Lo que termina en esta pestaña entra
+ * arriba en cuanto el servidor lo guarda (`historyChanged`) y se ilumina un
+ * momento. Cada consulta dice la hora, el número, la compañía, cómo terminó
+ * (en el globo, sin coordenadas, fuera de alcance, con error o cancelada) y
+ * cuánto tardó, y lleva «Consultar de nuevo» (↻, a la misma compañía; con
+ * ratón aparece al pasarlo por el renglón). «Solo con ubicación» deja ver solo
+ * las que trajeron punto, y el buscador del historial (`search`), solo los
+ * números con esos dígitos; los dos filtran en el servidor, así que
+ * encuentran también lo que aún no se ha cargado.
+ *
+ * Las que trajeron datos se tocan: la ficha las muestra con «Más datos» y el
+ * globo vuela a ellas, **sin volver a consultar** (`recall`); su casilla
+ * (`ShowCheckbox`) las suma a lo que se ve, junto con otras. Al pasar el
+ * ratón, su zona se asoma en el globo si ya se abrió en esta pestaña. Arriba
+ * de la lista:
+ * - «Ver todos en el mapa»: las que tienen punto en la lista tal como se ve
+ *   (con el buscador, todas las de ese número), hasta `HISTORY_LIMIT`;
+ * - «Copiar resultados»: la tabla en texto de las que trajeron datos, para un
+ *   informe, con fecha y hora y, si ya se abrieron, su N.º y el radio
+ *   ajustado (`resultsTable`).
+ * Si al actualizarse falla, se queda la lista que ya estaba, con un aviso.
  *
  * Lo usan el historial del panel izquierdo (`HistoryDrawer`) y el del celular
  * (`SessionHistory`); `touch` agranda los renglones para el dedo (44 px).
  *
- * No hace: no guarda nada en el navegador ni consulta a las compañías.
+ * No hace: no guarda nada en el navegador ni consulta a las compañías, salvo
+ * con «Consultar de nuevo».
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { userPicked } from '../../hooks/arrivals';
+import { userPicked, userShowedAll } from '../../hooks/arrivals';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLookupHistory } from '../../hooks/useLookupHistory';
+import { startLookups } from '../../hooks/useLookups';
 import { SOURCE_COLORS } from '../../map/targetLayer';
-import { type HistoryEntry, type LookupResult, sourceName } from '../../services/lookups';
-import { useSessionStore } from '../../store/session';
+import {
+  hasCoordinates,
+  type HistoryEntry,
+  type LookupResult,
+  sourceName,
+} from '../../services/lookups';
+import { HISTORY_LIMIT, useSessionStore } from '../../store/session';
+import { copyText } from '../../ui/copyText';
 import { formatElapsed } from '../../ui/elapsed';
 import {
   dayLabel,
@@ -33,19 +56,13 @@ import {
   historyStatusText,
   searchDigits,
 } from '../../ui/history';
+import { resultsTable } from '../../ui/lookupFields';
 import { formatPhone, PHONE_DIGITS } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
-import { HudSegmented } from '../ui/HudSegmented';
+import { HudSwitch } from '../ui/HudSwitch';
 import { Icon } from '../ui/Icon';
 import { ShowCheckbox } from './ShowCheckbox';
-
-type Filter = 'every' | 'located';
-
-const FILTERS: readonly { value: Filter; label: string }[] = [
-  { value: 'every', label: TEXTS.historyAllEvery },
-  { value: 'located', label: TEXTS.historyAllLocated },
-];
 
 // Lo que se espera a que se deje de escribir antes de pedir al servidor: menos
 // que una pausa entre teclas, más que el tiempo entre dos teclas seguidas.
@@ -66,16 +83,27 @@ function recallResult(result: LookupResult): LookupResult {
   return useSessionStore.getState().recall(result);
 }
 
-function Row({
-  entry,
-  touch,
-  onPick,
-}: {
+interface RowProps {
   entry: HistoryEntry;
   touch: boolean;
   onPick?: () => void;
-}) {
+  onRerun: (entry: HistoryEntry) => void;
+}
+
+function Row({ entry, touch, onPick, onRerun }: RowProps) {
   const selected = useSessionStore((s) => s.selectedIds.includes(entry.lookupId));
+  const hover = useSessionStore((s) => s.hover);
+  const hovering = useRef(false);
+  const { lookupId } = entry;
+  // Si el renglón se va con el ratón encima (el buscador lo quitó, o se cerró
+  // el historial al elegirlo), su zona no se queda asomada.
+  useEffect(
+    () => () => {
+      const session = useSessionStore.getState();
+      if (hovering.current && session.hoveredId === lookupId) session.hover(null);
+    },
+    [lookupId],
+  );
   const phone = formatPhone(entry.query);
   const content = (
     <>
@@ -99,33 +127,61 @@ function Row({
       </span>
     </>
   );
-  const layout = `flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-xs ${
+  const layout = `recien-llegado flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-xs ${
     touch ? 'min-h-11 py-2' : 'py-1.5'
   }`;
   const { result } = entry;
-  if (!result) {
-    return (
-      <li className="flex items-center gap-0.5">
-        {/* El hueco de la casilla: sin datos no hay nada que ver en el globo. */}
-        <span aria-hidden="true" className={`shrink-0 ${touch ? 'w-11' : 'w-7'}`} />
-        <div className={`${layout} opacity-80`}>{content}</div>
-      </li>
-    );
-  }
+  const peek = result
+    ? {
+        onMouseEnter: () => {
+          hovering.current = true;
+          hover(lookupId);
+        },
+        onMouseLeave: () => {
+          hovering.current = false;
+          hover(null);
+        },
+      }
+    : {};
   return (
-    <li className="flex items-center gap-0.5">
-      <ShowCheckbox result={result} prepare={recallResult} touch={touch} />
+    <li className="group flex items-center gap-0.5" {...peek}>
+      {result ? (
+        <ShowCheckbox result={result} prepare={recallResult} touch={touch} />
+      ) : (
+        // El hueco de la casilla: sin datos no hay nada que ver en el globo.
+        <span aria-hidden="true" className={`shrink-0 ${touch ? 'w-11' : 'w-7'}`} />
+      )}
+      {result ? (
+        <button
+          type="button"
+          aria-pressed={selected}
+          title={TEXTS.historyAllOpen}
+          onClick={() => {
+            userPicked(recallResult(result));
+            onPick?.();
+          }}
+          className={`consulta-historial ${layout}`}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={`${layout} opacity-80`}>{content}</div>
+      )}
       <button
         type="button"
-        aria-pressed={selected}
-        title={TEXTS.historyAllOpen}
+        aria-label={`${TEXTS.rerun} ${phone}`}
+        title={TEXTS.rerun}
         onClick={() => {
-          userPicked(recallResult(result));
-          onPick?.();
+          onRerun(entry);
         }}
-        className={`consulta-historial ${layout}`}
+        className={`hud-btn hud-btn--sm grid shrink-0 place-items-center rounded-full p-0 ${
+          touch
+            ? 'size-11'
+            : // Sin ratón (tableta) no hay «pasar el ratón»: se ve siempre.
+              'size-7 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+        }`}
       >
-        {content}
+        <Icon name="refresh" />
       </button>
     </li>
   );
@@ -138,11 +194,14 @@ interface AllLookupsProps {
   touch?: boolean;
   /** Se llama al elegir una consulta (para ver su ficha). */
   onPick?: () => void;
+  /** Se llama al ver todos en el mapa (en el celular, la hoja se acomoda). */
+  onShowAll?: () => void;
 }
 
-export function AllLookups({ search = '', touch = false, onPick }: AllLookupsProps) {
-  const [filter, setFilter] = useState<Filter>('every');
-  const located = filter === 'located';
+export function AllLookups({ search = '', touch = false, onPick, onShowAll }: AllLookupsProps) {
+  const [located, setLocated] = useState(false);
+  const [copied, setCopied] = useState<'si' | 'no' | null>(null);
+  const [rerunError, setRerunError] = useState<string | null>(null);
   const digits = useDebouncedValue(searchDigits(search), SEARCH_WAIT_MS);
   // Con más dígitos de los que tiene un número nada puede coincidir: no se
   // pregunta al servidor (respondería que es un error).
@@ -151,18 +210,90 @@ export function AllLookups({ search = '', touch = false, onPick }: AllLookupsPro
   const entries = impossible ? [] : (history.data?.pages.flatMap((page) => page.items) ?? []);
   const days = groupByDay(entries);
   const searching = digits !== '';
+  const withData = entries.flatMap((entry) => (entry.result ? [entry.result] : []));
+  const points = withData.filter(hasCoordinates);
+  const buttonClass = touch ? 'buscador-boton' : '';
+
+  const showAll = () => {
+    // De la más vieja a la más nueva: así las que aún no tienen número lo
+    // reciben como el tiempo (las que ya lo tienen lo conservan: es el de su
+    // punto en el globo). Juntas, para que el tope de la sesión no suelte
+    // ninguna de las que se van a ver.
+    const shown = useSessionStore.getState().recallMany(points.slice(0, HISTORY_LIMIT).reverse());
+    userShowedAll(shown);
+    onShowAll?.();
+  };
+
+  const copy = () => {
+    // Si ya se abrió en la pestaña, la de la sesión: lleva su N.º (el de su
+    // punto en el globo) y el radio ajustado con la barrita, como la ficha.
+    const { history: session } = useSessionStore.getState();
+    const opened = new Map(session.map((item) => [item.lookupId, item]));
+    const rows = withData.map((result) => opened.get(result.lookupId) ?? result);
+    void copyText(resultsTable(rows)).then((ok) => {
+      setCopied(ok ? 'si' : 'no');
+    });
+  };
+
+  const rerun = (entry: HistoryEntry) => {
+    setRerunError(null);
+    void startLookups([entry.query], entry.source).then((error) => {
+      setRerunError(error ? error.message : null);
+    });
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="text-[11px] text-slate-500">{TEXTS.historyAllHint}</p>
-      <div className="mt-2">
-        <HudSegmented
-          label={TEXTS.historyAllFilter}
-          options={FILTERS}
-          value={filter}
-          onChange={setFilter}
-        />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <label
+          className={`inline-flex cursor-pointer items-center gap-2 text-[11px] text-slate-400 ${
+            touch ? 'min-h-11' : ''
+          }`}
+        >
+          <HudSwitch checked={located} onChange={setLocated} label={TEXTS.historyAllLocated} />
+          <span aria-hidden="true">{TEXTS.historyAllLocated}</span>
+        </label>
+        {withData.length > 0 && (
+          <span className="ml-auto flex flex-wrap gap-2">
+            {points.length > 1 && (
+              <HudButton
+                size="sm"
+                className={`${buttonClass} inline-flex items-center gap-2`}
+                onClick={showAll}
+              >
+                <Icon name="zoom_out_map" /> {TEXTS.showAll}
+              </HudButton>
+            )}
+            <HudButton size="sm" variant="ghost" className={buttonClass} onClick={copy}>
+              {TEXTS.copyResults}
+            </HudButton>
+          </span>
+        )}
       </div>
+      {copied === 'si' && <p className="mt-1 text-xs text-emerald-300">{TEXTS.copied}</p>}
+      {copied === 'no' && <p className="mt-1 text-xs text-rose-300">{TEXTS.copyFailed}</p>}
+      {rerunError && (
+        <p role="alert" className="mt-1 text-[11px] text-rose-300">
+          {rerunError}
+        </p>
+      )}
+      {history.isError && history.data !== undefined && (
+        // Falló al actualizarse (por ejemplo, al terminar una consulta): se
+        // queda la lista que ya estaba, con el aviso.
+        <p role="alert" className="mt-1 flex items-center gap-2 text-[11px] text-rose-300">
+          {TEXTS.historyAllStale}
+          <HudButton
+            size="sm"
+            variant="ghost"
+            className={buttonClass}
+            onClick={() => {
+              void history.refetch();
+            }}
+          >
+            {TEXTS.retry}
+          </HudButton>
+        </p>
+      )}
 
       <div
         aria-busy={history.isPlaceholderData}
@@ -176,7 +307,7 @@ export function AllLookups({ search = '', touch = false, onPick }: AllLookupsPro
           <p role="status" className="py-6 text-center text-xs text-slate-500">
             {TEXTS.historyAllLoading}
           </p>
-        ) : history.isError ? (
+        ) : history.isError && history.data === undefined ? (
           <div className="grid place-items-center gap-2 py-6 text-center">
             <p role="alert" className="text-xs text-rose-300">
               {TEXTS.historyAllFailed}
@@ -206,9 +337,15 @@ export function AllLookups({ search = '', touch = false, onPick }: AllLookupsPro
                 <h3 className="sticky top-0 z-10 bg-[#07141c]/95 py-1 text-[10.5px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
                   {dayLabel(group.day)}
                 </h3>
-                <ol className="space-y-0.5">
+                <ol className="lista-escalonada space-y-0.5">
                   {group.items.map((entry) => (
-                    <Row key={entry.lookupId} entry={entry} touch={touch} onPick={onPick} />
+                    <Row
+                      key={entry.lookupId}
+                      entry={entry}
+                      touch={touch}
+                      onPick={onPick}
+                      onRerun={rerun}
+                    />
                   ))}
                 </ol>
               </section>

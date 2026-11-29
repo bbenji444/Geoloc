@@ -43,7 +43,8 @@ Todo esto dentro de Oráculo, con el mismo aspecto que el Monitor de Noticias.
 | **Ubicación** (*location*) | La respuesta normalizada del adaptador (sección 7.2): etiqueta, códigos y coordenadas. |
 | **Adaptador** | La pieza del backend que habla con una fuente y traduce su respuesta cruda a una ubicación. |
 | **Tarjeta** | El bloque del panel izquierdo que muestra una ubicación. |
-| **Historial de sesión** | Las consultas recientes de la pestaña abierta. Se borra al cerrarla. |
+| **Historial** | Todas las consultas propias, guardadas en el servidor, de la más nueva a la más vieja (sección 9.4). |
+| **Sesión** | Lo que llegó o se abrió en la pestaña, con su número de orden (el de su punto en el globo). Se borra al cerrarla. |
 | **Pieza copiada** | Archivo traído del monitor sin cambios (ADR-0001). |
 
 ---
@@ -88,8 +89,8 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 - Consulta bajo demanda, con estado de carga y manejo de errores (H3, H4 y H5).
 - Tarjeta de detalle con todos los campos de la ubicación.
 - Vuelo del globo al punto y marcador animado.
-- Historial de la sesión: alternar entre consultas recientes sin volver a consultar.
-- Filtros sobre el historial de la sesión (sección 9.4).
+- Historial: todas las consultas propias, de la más nueva a la más vieja; se abren sin volver a consultar.
+- Filtros sobre el historial (sección 9.4).
 - Acceso por llave y gateway de Oráculo, igual que el monitor.
 - Bitácora de auditoría de cada consulta.
 - Despliegue en una VM de Proxmox con systemd.
@@ -97,7 +98,7 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 **No entra (por ahora):**
 
 - Consultas en lote (varios identificadores de una vez).
-- Historial persistente entre sesiones para el analista. La bitácora sí persiste, pero solo la ve el superusuario.
+- ~~Historial persistente entre sesiones para el analista.~~ Entró el 29/11/2026 (Benji: «permitas ver el historial de todas mis búsquedas»): cada quien ve sus consultas guardadas (sección 9.4); la bitácora completa la sigue viendo solo el superusuario.
 - Reportes PDF o exportación.
 - Capas geográficas de INEGI (estados, municipios). Si hace falta mostrar en qué municipio cae el punto, se decide después con un ADR.
 - Consultar el servicio de forma automática o programada.
@@ -387,7 +388,7 @@ Lo que sigue sin confirmarse:
 └───┴────────────────────────────────────────────────────────────┘
 ```
 
-- **Barra de secciones (izquierda):** el `HudDock` del monitor: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Secciones «Localizar» y «Accesos» (esta última solo para superusuario) y, debajo, el botón «Historial» con un globito que cuenta los resultados (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»; única adaptación del dock, anotada en `docs/piezas-del-monitor.md`). Desde «Accesos», «Historial» lleva primero a «Localizar».
+- **Barra de secciones (izquierda):** el `HudDock` del monitor: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Secciones «Localizar» y «Accesos» (esta última solo para superusuario) y, debajo, el botón «Historial» con un globito que cuenta los resultados que llegaron en la pestaña (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»; única adaptación del dock, anotada en `docs/piezas-del-monitor.md`). Desde «Accesos», «Historial» lleva primero a «Localizar».
 - **Panel flotante:** pegado a la barra y hecho con `HudPanel`, con la estética oscura y los acentos cian de `hud.css` / `mando.css`. En pantallas angostas se pliega igual que los paneles del monitor.
 - **Globo:** ocupa el resto de la pantalla, con el fondo espacial y la rotación lenta del monitor.
 - **En el celular** el diseño es otro, pensado para el teléfono y no encogido (sección 9.6).
@@ -426,34 +427,32 @@ Lo que sigue sin confirmarse:
 
 Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la del monitor.
 
-### 9.4 Historial de la sesión y filtros
+### 9.4 Historial y filtros
 
-- **Dónde:** en la computadora, **fijo a la izquierda y abierto de entrada** (Benji, 29/11/2026: «un historial ya abierto a la izquierda de manera fija y que tú lo puedas ocultar»), pegado a la barra de secciones; el panel de la consulta va a su derecha. «×» lo oculta; «Historial» de la barra de secciones (o el botón del panel con el ícono del historial y cuántas hay, «Historial (N)» para el lector de pantalla) lo vuelve a abrir. Esc ya no lo cierra: borra el buscador. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo como tarjetas (sección 9.6).
-- **Agrupado por número**, el de la consulta más nueva arriba. Al abrirlo, los números entran uno tras otro. Cada número lleva:
-  - la compañía que respondió (con su color) y cuántas veces se consultó;
-  - «Consultar de nuevo» (↻): lo pide otra vez a la compañía que respondió la última vez y pasa a «Consultas en curso»;
-  - si se consultó dos o más veces con punto, cuánto se movió entre las dos últimas («Se movió 345 m desde la N.º 1» o «Mismo punto…»), dato útil para el plan de precisión;
-  - debajo, cada consulta: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), hora (Ciudad de México), hace cuánto («hace 5 min»), «En el globo» o «Sin coordenadas», y tiempo.
+- **Dónde:** en la computadora, **fijo a la izquierda y abierto de entrada** (Benji, 29/11/2026: «un historial ya abierto a la izquierda de manera fija y que tú lo puedas ocultar»), pegado a la barra de secciones; el panel de la consulta va a su derecha. «×» lo oculta; «Historial» de la barra de secciones (o el botón del panel con el ícono del historial y cuántos resultados han llegado en la pestaña, «Historial (N)» para el lector de pantalla) lo vuelve a abrir. Esc ya no lo cierra: borra el buscador. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo, con renglones para el dedo (sección 9.6).
+- **Una sola lista, en orden cronológico** (Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas»; luego, sin «Esta sesión | Todas»: «de arriba la más reciente y abajo la más antigua»). Son todas las consultas propias guardadas en el servidor (`POST /lookups/history`), también las de otros días:
+  - de la más nueva a la más vieja, agrupadas por día («Hoy», «Ayer», la fecha, en hora de la Ciudad de México), de 50 en 50 con «Cargar más»;
+  - cada una con la hora, el número, la compañía (con su color), cómo terminó (en el globo, sin coordenadas, fuera de alcance, error en la consulta o cancelada) y cuánto tardó;
+  - «Consultar de nuevo» (↻) en cada una: la pide otra vez a la misma compañía y pasa a «Consultas en curso». En la computadora aparece al pasar el ratón por el renglón (o al llegar con el teclado); en el celular y en pantallas sin ratón (tableta) siempre se ve;
+  - lo que termina en la pestaña (con o sin datos, con error o cancelado) entra arriba en cuanto el servidor lo guarda, sin cerrar ni abrir el historial, y se ilumina un momento; también se vuelve a pedir cada vez que se abre;
+  - cada quien ve solo las suyas, también el superusuario;
+  - si al actualizarse falla (por ejemplo, mientras se reinicia el servidor), se queda la lista que ya estaba con «No se pudo actualizar el historial.» y «Reintentar»; si falla al abrirlo, «No se pudieron cargar tus consultas.».
+- **Ya no se agrupa por número** (antes: el número con sus consultas debajo). Cuánto se movió el punto entre dos consultas del mismo número («Se movió 345 m desde la N.º 1» o «Mismo punto…») sigue en la ficha.
 - **Solo se ve lo elegido** (Benji, 29/11/2026: «solamente te dé las animaciones… de la búsqueda que esté seleccionada»): el panel muestra solo las fichas de lo elegido y el globo dibuja solo sus zonas.
-  - Al tocar una consulta se ve solo esa, **sin volver a consultar**: el panel se abre si estaba oculto, su ficha sale con «Más datos» abierto y el globo vuela al punto.
-  - Cada consulta tiene una **casilla** para verla junto con otras: sus fichas salen una debajo de otra, cada una con su barrita del radio, y en el globo sus zonas con su radar, en paralelo; la cámara las encuadra juntas. Con varias, la cámara ya no sigue a una sola barrita: la zona crece en su lugar.
+  - Al tocar una consulta con datos se ve solo esa, **sin volver a consultar**: el panel se abre si estaba oculto, su ficha sale con «Más datos» abierto y el globo vuela al punto. Entra a la sesión con su número de orden (1, 2, 3…, el de su punto en el globo). Las que no trajeron datos no se abren.
+  - Cada consulta con datos tiene una **casilla** para verla junto con otras: sus fichas salen una debajo de otra, cada una con su barrita del radio, y en el globo sus zonas con su radar, en paralelo; la cámara las encuadra juntas. Con varias, la cámara ya no sigue a una sola barrita: la zona crece en su lugar.
   - La «×» de una ficha la quita de la vista (y su zona del globo); con varias, «Quitar todas».
-  - Al pasar el ratón por una consulta, su zona se asoma en el globo.
+  - Al pasar el ratón por una consulta que ya se abrió en la pestaña, su zona se asoma en el globo (y no se queda si el renglón desaparece con el ratón encima).
   - Una búsqueda nueva empieza sin nada a la vista: ya no se queda abajo la ficha de la anterior.
 - Conforme llega cada resultado de la tanda, su ficha sale y el globo vuela a él (sección 9.5); al terminar una tanda con dos o más puntos, la cámara los encuadra. Si la persona elige algo en el historial mientras tanto, manda ella: lo que llegue después entra al historial sin cambiar lo que se ve.
-- «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
-- **«Esta sesión | Todas»** (Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas»): arriba del historial, en la computadora y en el celular. «Esta sesión» es todo lo de arriba. «Todas» son las consultas propias guardadas en el servidor (`POST /lookups/history`), también las de otros días:
-  - de la más nueva a la más vieja, agrupadas por día («Hoy», «Ayer», la fecha, en hora de la Ciudad de México), de 50 en 50 con «Cargar más»;
-  - cada una con la hora, el número, la compañía, cómo terminó (en el globo, sin coordenadas, fuera de alcance, error en la consulta o cancelada) y cuánto tardó;
-  - el filtro «Todas | Con ubicación» deja ver solo las que trajeron punto;
-  - las que trajeron datos se tocan: la ficha las muestra y el globo vuela a ellas **sin volver a consultar** (entran a «Esta sesión» con su número de orden); las que no trajeron datos no se abren;
-  - cada quien ve solo las suyas, también el superusuario;
-  - se vuelven a pedir cada vez que se abre la pestaña, para que salgan las recién terminadas.
-- **Filtros** (sobre el historial, no sobre el servicio). Hecho (Benji, 29/11/2026: «un recuadro de búsqueda para que el usuario pueda escribir el número»): un buscador siempre visible arriba de «Esta sesión | Todas», en la computadora y en el celular; el mismo texto filtra las dos pestañas. Solo cuentan los dígitos («55 12» encuentra 5512…; «+52» se ignora). En «Esta sesión» filtra en la pantalla; en «Todas» pregunta al servidor, así que encuentra también lo que aún no se ha cargado, sin importar cuántas consultas haya. En «Todas» además: «Con ubicación». **VERIFICAR con Benji** si quiere más; la propuesta es:
+- Arriba de la lista, sobre lo que la lista muestra (con el buscador y el filtro):
+  - «Ver todos en el mapa» (con dos o más puntos): los muestra y los encuadra juntos, hasta 50 (el tope de la sesión). Las que aún no tienen número de orden lo reciben de la más vieja a la más nueva; las que ya se abrieron conservan el suyo (el de su punto en el globo);
+  - «Copiar resultados»: la tabla de las que trajeron datos (todos los campos de la tarjeta, con fecha y hora, de la más vieja a la más nueva) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. El N.º va vacío en las que no se han abierto en la pestaña.
+- **Filtros** (sobre el historial, no sobre el servicio). Hecho (Benji, 29/11/2026: «un recuadro de búsqueda para que el usuario pueda escribir el número»): un buscador siempre visible arriba de la lista, en la computadora y en el celular. Solo cuentan los dígitos («55 12» encuentra 5512…; «+52» se ignora). Pregunta al servidor, así que encuentra también lo que aún no se ha cargado, sin importar cuántas consultas haya. Además, el interruptor «Solo con ubicación» deja ver solo las que trajeron punto. **VERIFICAR con Benji** si quiere más; la propuesta es:
   - por fuente;
   - por resultado (con ubicación, sin coordenadas).
-- **Límite:** se guardan las últimas 50 consultas de la pestaña. Es una propuesta: caben de sobra en memoria y siguen siendo legibles en una lista.
-- **Solo memoria:** «Esta sesión» se pierde al recargar o cerrar la pestaña, a propósito (sección 8 de `CLAUDE.md`). «Todas» tampoco se guarda en el navegador: se pide al servidor cada vez y se borra al cambiar de persona.
+- **Límite de la sesión:** la pestaña guarda en memoria hasta 50 resultados abiertos (los que llegaron o se abrieron del historial), con su número de orden; se van primero los más viejos, pero nunca uno que se esté viendo (si no, su ficha y su zona desaparecerían con la casilla marcada). Es una propuesta: caben de sobra en memoria.
+- **Nada en el navegador:** la sesión se pierde al recargar o cerrar la pestaña, a propósito (sección 8 de `CLAUDE.md`). El historial tampoco se guarda en el navegador: se pide al servidor cada vez y se borra al cambiar de persona.
 
 ### 9.5 Globo
 
@@ -485,9 +484,9 @@ Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Has
 - **Globo en toda la pantalla.** Sin los botones de acercar y alejar (se usa el dedo); «de día / de noche» es un botón redondo arriba a la derecha.
 - **Hoja de abajo** (`PhoneSheet` del monitor, adaptada), con tres alturas:
   - **baja:** solo el buscador y, mientras hay consultas, un renglón con su anillo («2 consultas en curso 0:42 · Preguntando a Telcel y Altán…»);
-  - **media:** la mitad de la pantalla, con los avisos, las consultas en curso, la ficha y los resultados como tarjetas (no tabla);
+  - **media:** la mitad de la pantalla, con los avisos, las consultas en curso, la ficha y el historial (renglones, no tabla);
   - **alta:** casi toda la pantalla, para leer la ficha.
-- **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo girar con su radar); al llegar un resultado o un aviso sube a la mitad; al tocar una tarjeta o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
+- **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo girar con su radar); al llegar un resultado o un aviso sube a la mitad; al tocar una consulta del historial o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
 - **Medidas:** espacios de 4, 8, 12, 16 y 24 px; letra de 12, 14 y 16 px; el campo mide 48 px con letra de 16 px (con menos, el iPhone acerca la página al tocarlo) y abre el teclado de números; todo lo que se toca mide al menos 44 px (también la barrita del radio).
 - **Animaciones** (en el celular y en la computadora; `styles/localizador.css`), una por momento:
   - al abrir, mientras el globo llega desde el espacio, baja el encabezado y entra el panel por la izquierda (la hoja sube en el celular);

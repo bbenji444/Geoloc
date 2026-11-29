@@ -3,7 +3,7 @@
  * compañía: el mismo número y color de su punto en el globo. Gris si no quedó
  * en el globo (sin coordenadas).
  *
- * Lo usan el historial del panel izquierdo y las tarjetas del celular.
+ * Lo usa la ficha del resultado (`LookupCard`).
  */
 import { SOURCE_COLORS } from '../../map/targetLayer';
 import { hasCoordinates, type LookupResult } from '../../services/lookups';

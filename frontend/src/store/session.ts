@@ -4,8 +4,10 @@
  * - `pending`: los turnos que se están esperando (pueden ser muchos a la vez:
  *   una consulta tarda hasta unos 4 minutos) y los que terminaron sin datos
  *   («Fuera de alcance» o un error), hasta que la persona quita el aviso.
- * - `history`: las que trajeron datos, de la más nueva a la más vieja, cada
- *   una con su número de orden (`seq`: 1, 2, 3…), el de su punto en el globo.
+ * - `history`: las que trajeron datos en la pestaña o se abrieron del
+ *   historial, de la más nueva a la más vieja, cada una con su número de
+ *   orden (`seq`: 1, 2, 3…), el de su punto en el globo. Hasta
+ *   `HISTORY_LIMIT`, sin soltar las que se ven.
  * - `batch`: los resultados de la tanda en curso. Una tanda empieza cuando no
  *   había nada en curso y termina cuando ya no queda nada: entonces el globo
  *   vuela al resultado o encuadra todos (`useLookups`).
@@ -25,7 +27,7 @@ import { create } from 'zustand';
 
 import type { LookupResult, LookupSource } from '../services/lookups';
 
-/** Cuántas consultas se recuerdan; las más viejas se van. */
+/** Cuántas consultas se recuerdan; las más viejas se van (salvo las que se ven). */
 export const HISTORY_LIMIT = 50;
 
 /** Cómo terminó una consulta que no trajo datos. */
@@ -67,6 +69,11 @@ export interface SessionState {
   /** `lookupId` de los resultados de la tanda en curso. */
   batch: number[];
   /**
+   * Cuántos resultados con datos llegaron en la pestaña (el globito del
+   * historial). No cuenta los que se abren del historial.
+   */
+  arrived: number;
+  /**
    * Cambia cada vez que se vacía la sesión: lo que se pidió antes (otra
    * persona) ya no se anota al llegar.
    */
@@ -86,12 +93,18 @@ export interface SessionState {
   /** Agrega un resultado (con su `seq`) a la tanda y al historial. */
   add: (result: LookupResult) => LookupResult;
   /**
-   * Trae a la sesión una consulta guardada en el servidor (pestaña «Todas»)
+   * Trae a la sesión una consulta guardada en el servidor (el historial)
    * para verla en la ficha y en el globo, sin volver a consultar. No entra a
    * la tanda (no mueve la cámara por su cuenta). Si ya estaba, devuelve la
    * que hay, con su número de orden.
    */
   recall: (result: LookupResult) => LookupResult;
+  /**
+   * Como `recall`, varias a la vez («Ver todos en el mapa»): las nuevas
+   * reciben su número de orden en el orden dado y ninguna de ellas se suelta
+   * por el tope, aunque pasen de `HISTORY_LIMIT`.
+   */
+  recallMany: (results: readonly LookupResult[]) => LookupResult[];
   /** Cierra la tanda: devuelve sus resultados y la vacía. */
   closeBatch: () => number[];
   /**
@@ -120,6 +133,22 @@ export interface SessionState {
 
 let nextSeq = 1;
 
+/**
+ * Las más nuevas hasta `HISTORY_LIMIT`, sin soltar las de `keep` (las que se
+ * ven): si se fueran, su ficha y su zona desaparecerían con la casilla aún
+ * marcada. Se van primero las más viejas.
+ */
+function keepRecent(history: readonly LookupResult[], keep: readonly number[]): LookupResult[] {
+  const extra = history.length - HISTORY_LIMIT;
+  if (extra <= 0) return [...history];
+  const dropped = new Set<number>();
+  for (let index = history.length - 1; index >= 0 && dropped.size < extra; index -= 1) {
+    const item = history[index];
+    if (item && !keep.includes(item.lookupId)) dropped.add(item.lookupId);
+  }
+  return history.filter((item) => !dropped.has(item.lookupId));
+}
+
 export const useSessionStore = create<SessionState>()((set, get) => ({
   pending: [],
   history: [],
@@ -129,6 +158,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   following: true,
   hoveredId: null,
   batch: [],
+  arrived: 0,
   epoch: 0,
   start: (jobId, source, query, startedAt) => {
     set((state) => ({
@@ -154,25 +184,48 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   add: (result) => {
     const entry = { ...result, seq: nextSeq };
     nextSeq += 1;
-    set((state) => ({
-      history: [entry, ...state.history].slice(0, HISTORY_LIMIT),
-      batch: [...state.batch, entry.lookupId],
+    set((state) => {
       // Mientras se sigue la tanda, lo que llega se ve; el principal es lo
       // primero que llegó.
-      ...(state.following && {
-        selectedIds: [...state.selectedIds, entry.lookupId],
-        selectedId: state.selectedId ?? entry.lookupId,
-      }),
-    }));
+      const selectedIds = state.following
+        ? [...state.selectedIds, entry.lookupId]
+        : state.selectedIds;
+      return {
+        history: keepRecent([entry, ...state.history], selectedIds),
+        batch: [...state.batch, entry.lookupId],
+        arrived: state.arrived + 1,
+        ...(state.following && {
+          selectedIds,
+          selectedId: state.selectedId ?? entry.lookupId,
+        }),
+      };
+    });
     return entry;
   },
-  recall: (result) => {
-    const known = get().history.find((item) => item.lookupId === result.lookupId);
-    if (known) return known;
-    const entry = { ...result, seq: nextSeq };
-    nextSeq += 1;
-    set((state) => ({ history: [entry, ...state.history].slice(0, HISTORY_LIMIT) }));
-    return entry;
+  recall: (result) => get().recallMany([result])[0] ?? result,
+  recallMany: (results) => {
+    const known = new Map(get().history.map((item) => [item.lookupId, item]));
+    const fresh: LookupResult[] = [];
+    const entries = results.map((result) => {
+      const found = known.get(result.lookupId);
+      if (found) return found;
+      const entry = { ...result, seq: nextSeq };
+      nextSeq += 1;
+      known.set(entry.lookupId, entry);
+      fresh.push(entry);
+      return entry;
+    });
+    if (fresh.length > 0) {
+      const keep = entries.map((item) => item.lookupId);
+      set((state) => ({
+        // La de número más alto queda arriba, como si hubiera llegado al último.
+        history: keepRecent(
+          [...fresh.reverse(), ...state.history],
+          [...state.selectedIds, ...keep],
+        ),
+      }));
+    }
+    return entries;
   },
   closeBatch: () => {
     const { batch } = get();
@@ -246,6 +299,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       following: true,
       hoveredId: null,
       batch: [],
+      arrived: 0,
       epoch: state.epoch + 1,
     }));
   },

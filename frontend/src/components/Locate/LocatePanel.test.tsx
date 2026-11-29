@@ -239,9 +239,16 @@ function field() {
   return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Números' });
 }
 
+/** «Confirmar» en la ventana que pregunta antes de cada búsqueda. */
+function confirmSearch() {
+  const dialog = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
+}
+
 function ask(text: string) {
   fireEvent.change(field(), { target: { value: text } });
   fireEvent.submit(screen.getByRole('search'));
+  confirmSearch();
 }
 
 /** Deja pasar un ciclo de preguntas. */
@@ -347,6 +354,38 @@ describe('panel de «Localizar»', () => {
     expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
   });
 
+  it('antes de buscar pregunta por el número; «Cancelar» no consulta y deja lo escrito', async () => {
+    const api = fakeApi({ '5550000001': FOUND });
+    renderPanel();
+
+    fireEvent.change(field(), { target: { value: '55 5000 0001' } });
+    fireEvent.submit(screen.getByRole('search'));
+    const dialog = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
+    expect(dialog.textContent).toContain('¿Estás seguro de que el número es 55 5000 0001?');
+    expect(dialog.textContent).toContain('Compañía: Telcel');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(field().value).toBe('55 5000 0001');
+    expect(api.posts()).toEqual([]);
+
+    // Una lista: dice cuántos y cuáles; al confirmar se buscan y el campo se vacía.
+    fireEvent.change(field(), { target: { value: '5550000001\n5560000001' } });
+    fireEvent.submit(screen.getByRole('search'));
+    const list = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
+    expect(list.textContent).toContain('¿Estás seguro de buscar estos 2 números?');
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['55 5000 0001', '55 6000 0001']);
+    confirmSearch();
+    await waitFor(() => {
+      expect(api.posts()).toHaveLength(2);
+    });
+    expect(field().value).toBe('');
+  });
+
   it('se elige Telcel o Altán (nunca las dos) y se recuerda la última', async () => {
     const api = fakeApi({ '5560000001': ALTAN, '5550000001': FOUND });
     renderPanel();
@@ -407,6 +446,7 @@ describe('panel de «Localizar»', () => {
     });
     expect(screen.getByText(/3 válidos · 1 no son números a 10 dígitos \(123\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Buscar 3 números' }));
+    confirmSearch();
 
     await waitFor(() => {
       expect(useSessionStore.getState().history).toHaveLength(3);
@@ -802,6 +842,7 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
 
     answers['5550000002'] = FOUND;
     fireEvent.click(within(running).getByRole('button', { name: 'Reintentar: 55 5000 0002' }));
+    confirmSearch();
 
     expect(await screen.findByRole('article', { name: 'Resultado' })).toBeTruthy();
     expect(api.posts()).toHaveLength(2);
@@ -943,6 +984,7 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     fireEvent.click(
       within(historyRegion()).getByRole('button', { name: 'Consultar de nuevo 55 5000 0001' }),
     );
+    confirmSearch();
     const [newest] = await historyShows(2);
 
     expect(api.posts().at(-1)?.body).toEqual({ source: 'fuente_a', query: '5550000001' });

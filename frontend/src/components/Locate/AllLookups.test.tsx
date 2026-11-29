@@ -212,6 +212,11 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(openRow('55 5000 0004')).toBeUndefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Consultar de nuevo 55 5000 0004' }));
+    // Primero pregunta; nada sale hasta confirmar.
+    const dialog = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
+    expect(dialog.textContent).toContain('55 5000 0004');
+    expect(api.lookups).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
 
     // A la misma compañía; el número solo en el cuerpo.
     await waitFor(() => {

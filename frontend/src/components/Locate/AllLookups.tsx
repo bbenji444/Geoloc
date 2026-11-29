@@ -69,6 +69,7 @@ import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudSwitch } from '../ui/HudSwitch';
 import { Icon } from '../ui/Icon';
+import { ConfirmLookups } from './ConfirmLookups';
 import { ShowCheckbox } from './ShowCheckbox';
 
 // Lo que se espera a que se deje de escribir antes de pedir al servidor: menos
@@ -206,6 +207,8 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
   const [located, setLocated] = useState(false);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const [rerunError, setRerunError] = useState<string | null>(null);
+  // La consulta que se va a repetir mientras se confirma.
+  const [asking, setAsking] = useState<HistoryEntry | null>(null);
   const digits = useDebouncedValue(searchDigits(search), SEARCH_WAIT_MS);
   // Con más dígitos de los que tiene un número nada puede coincidir: no se
   // pregunta al servidor (respondería que es un error).
@@ -254,6 +257,7 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
   };
 
   const rerun = (entry: HistoryEntry) => {
+    setAsking(null);
     setRerunError(null);
     void startLookups([entry.query], entry.source).then((error) => {
       setRerunError(error ? error.message : null);
@@ -363,7 +367,7 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
                       entry={entry}
                       touch={touch}
                       onPick={onPick}
-                      onRerun={rerun}
+                      onRerun={setAsking}
                     />
                   ))}
                 </ol>
@@ -386,6 +390,18 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
           </>
         )}
       </div>
+      {asking && (
+        <ConfirmLookups
+          queries={[asking.query]}
+          source={asking.source}
+          onConfirm={() => {
+            rerun(asking);
+          }}
+          onCancel={() => {
+            setAsking(null);
+          }}
+        />
+      )}
     </div>
   );
 }

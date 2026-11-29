@@ -487,3 +487,11 @@ button.hud-dock-link {
     transition: none;
   }
 }
+
+/* ── Ventanas (Deliveries/Modal) ─────────────────────────────────────────────
+   Sus corchetes salen 1 px por fuera (inset: -1px de .hud-panel::after) y,
+   como la ventana desplaza hacia abajo, ese pixel sacaba una barra en una
+   ventana corta como «Confirmar búsqueda». Aquí van justo en la orilla. */
+.mando-modal::after {
+  inset: 0;
+}

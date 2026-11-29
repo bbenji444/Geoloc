@@ -631,6 +631,32 @@ export function boundsOf(points: readonly Position[]): [number, number, number, 
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
 
+/** Márgenes de la cámara, en pixeles. */
+export interface Padding {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Lo que hay que pedirle a `cameraForBounds` para que los puntos queden
+ * dentro de `wanted`. MapLibre le suma el margen que ya tiene la cámara
+ * (`getPadding`), así que se pide solo lo que falta (nunca menos de 0).
+ *
+ * @param wanted Margen total que debe quedar libre en cada lado.
+ * @param current Margen que ya tiene la cámara (un lado que no viene es 0).
+ * @example extraPadding({ left: 540, right: 80, top: 142, bottom: 80 }, { left: 460, right: 0, top: 62, bottom: 0 }) // 80 en cada lado
+ */
+export function extraPadding(wanted: Padding, current: Partial<Padding>): Padding {
+  return {
+    left: Math.max(0, wanted.left - (current.left ?? 0)),
+    right: Math.max(0, wanted.right - (current.right ?? 0)),
+    top: Math.max(0, wanted.top - (current.top ?? 0)),
+    bottom: Math.max(0, wanted.bottom - (current.bottom ?? 0)),
+  };
+}
+
 // Las fuentes de las ondas (`map/ripples.ts`), las líneas de distancia
 // (`map/zoneLinks.ts`) y los destellos de la búsqueda (`map/scanSparkles.ts`)
 // se nombran aquí para que también pasen al cambiar día/noche.

@@ -89,6 +89,7 @@ import {
 import { buildMapStyle } from '../../map/style';
 import {
   boundsOf,
+  extraPadding,
   type GlobeMarker,
   keepTargetLayers,
   type Pulse,
@@ -1203,13 +1204,23 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const bounds = frameRequest ? boundsOf(frameRequest.points) : null;
     if (!map || !ready || !bounds) return;
     finishIntroRef.current();
+    // MapLibre suma el margen de la cámara (el panel, el encabezado y la hoja,
+    // `paddingFor`): se pide solo lo que falta. Antes se pedía todo y, con el
+    // historial abierto en una pantalla de ~1000 px, no cabía y no encuadraba.
+    // Se mide contra el margen con el que va a quedar, no contra el de este
+    // instante: si la hoja del celular está cambiando de alto, su animación
+    // de margen la corta este vuelo y el globo quedaba descentrado.
+    const padding = paddingFor(insetLeftRef.current, insetBottomRef.current);
     const camera = map.cameraForBounds(bounds, {
-      padding: {
-        left: insetLeftRef.current + FRAME_MARGIN_PX,
-        right: FRAME_MARGIN_PX,
-        top: headerInset() + FRAME_MARGIN_PX,
-        bottom: insetBottomRef.current + FRAME_MARGIN_PX,
-      },
+      padding: extraPadding(
+        {
+          left: insetLeftRef.current + FRAME_MARGIN_PX,
+          right: FRAME_MARGIN_PX,
+          top: headerInset() + FRAME_MARGIN_PX,
+          bottom: insetBottomRef.current + FRAME_MARGIN_PX,
+        },
+        padding,
+      ),
       maxZoom: FRAME_MAX_ZOOM,
     });
     if (!camera?.center) return;
@@ -1220,8 +1231,8 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       map.flyTo({
         center: [center.lng, center.lat],
         zoom,
-        // cameraForBounds ya descontó el panel y la hoja: el centro va sin corrimiento.
-        padding: { left: 0, right: 0, top: 0, bottom: 0 },
+        // Lo que falta se pidió encima de este margen: el centro va con él.
+        padding,
         pitch: 0,
         bearing: REGION_BEARING,
         duration,

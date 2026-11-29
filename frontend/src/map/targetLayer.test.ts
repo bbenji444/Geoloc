@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   boundsOf,
   coverageRing,
+  extraPadding,
   type GlobeMarker,
   keepTargetLayers,
   PULSE_MS,
@@ -277,5 +278,23 @@ describe('cambiar día/noche conserva los resultados', () => {
   it('si el estilo anterior no la tenía, deja el nuevo igual', () => {
     expect(keepTargetLayers(BASE, BASE)).toBe(BASE);
     expect(keepTargetLayers(undefined, BASE)).toBe(BASE);
+  });
+});
+
+describe('el margen al encuadrar varias zonas', () => {
+  // MapLibre le suma a cameraForBounds el margen que ya tiene la cámara. Con
+  // el historial abierto en una pantalla de ~1000 px se pedían 540 px a la
+  // izquierda encima de los 460 que ya tenía: no cabía, cameraForBounds no
+  // daba cámara y «Ver todos» o las casillas no movían el globo.
+  it('pide solo lo que falta encima del margen de la cámara', () => {
+    const wanted = { left: 540, right: 80, top: 142, bottom: 80 };
+    const current = { left: 460, right: 0, top: 62, bottom: 0 };
+    expect(extraPadding(wanted, current)).toEqual({ left: 80, right: 80, top: 80, bottom: 80 });
+  });
+
+  it('sin margen en la cámara pide todo, y nunca un margen negativo', () => {
+    const wanted = { left: 540, right: 80, top: 142, bottom: 80 };
+    expect(extraPadding(wanted, { left: 0, right: 0, top: 0, bottom: 0 })).toEqual(wanted);
+    expect(extraPadding(wanted, { left: 900, right: 0, top: 0, bottom: 0 }).left).toBe(0);
   });
 });

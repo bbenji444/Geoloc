@@ -37,6 +37,7 @@ export const TEXTS = {
   noCoordinatesDetail: 'La compañía respondió, pero sin ubicación: el globo no se mueve.',
   openExternal: 'Abrir en Google Maps',
   copyResults: 'Copiar resultados',
+  copyChosen: (count: number) => `Copiar seleccionados (${String(count)})`,
   colSeq: 'N.º',
   colWhen: 'Fecha y hora',
   colPhone: 'Número',
@@ -70,6 +71,7 @@ export const TEXTS = {
   distanceFailed: 'No se pudo saber dónde estás. Intenta de nuevo.',
   queriedAt: 'Consultado',
   showAll: 'Ver todos en el mapa',
+  showChosen: (count: number) => `Ver seleccionados en el mapa (${String(count)})`,
   // Historial en el panel izquierdo y ayudas de la ficha (Benji, 27/11/2026).
   historyNav: 'Historial',
   historyNavLabel: 'Historial de consultas',

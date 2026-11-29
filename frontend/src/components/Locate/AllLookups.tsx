@@ -25,6 +25,11 @@
  * - «Copiar resultados»: la tabla en texto de las que trajeron datos, para un
  *   informe, con fecha y hora y, si ya se abrieron, su N.º y el radio
  *   ajustado (`resultsTable`).
+ * Con dos o más casillas marcadas, los dos botones actúan solo sobre las
+ * marcadas y lo dicen («Ver seleccionados en el mapa (3)»); sin casillas, o
+ * con una sola (la del renglón que se tocó), sobre toda la lista (Benji,
+ * 29/11/2026: «si no tengo nada seleccionado, se selecciona todo por
+ * defecto»).
  * Si al actualizarse falla, se queda la lista que ya estaba, con un aviso.
  *
  * Lo usan el historial del panel izquierdo (`HistoryDrawer`) y el del celular
@@ -34,6 +39,7 @@
  * con «Consultar de nuevo».
  */
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { userPicked, userShowedAll } from '../../hooks/arrivals';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -46,7 +52,7 @@ import {
   type LookupResult,
   sourceName,
 } from '../../services/lookups';
-import { HISTORY_LIMIT, useSessionStore } from '../../store/session';
+import { HISTORY_LIMIT, selectedLookups, useSessionStore } from '../../store/session';
 import { copyText } from '../../ui/copyText';
 import { formatElapsed } from '../../ui/elapsed';
 import {
@@ -67,6 +73,9 @@ import { ShowCheckbox } from './ShowCheckbox';
 // Lo que se espera a que se deje de escribir antes de pedir al servidor: menos
 // que una pausa entre teclas, más que el tiempo entre dos teclas seguidas.
 const SEARCH_WAIT_MS = 300;
+
+/** Desde cuántas marcadas los botones actúan solo sobre ellas (Benji, 29/11/2026: «si yo tengo varios seleccionados»). */
+const MIN_CHOSEN = 2;
 
 // El color de cada salida: el de la ficha para «en el globo» y «sin
 // coordenadas», el de los avisos para las que no trajeron nada.
@@ -212,9 +221,21 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
   const searching = digits !== '';
   const withData = entries.flatMap((entry) => (entry.result ? [entry.result] : []));
   const points = withData.filter(hasCoordinates);
+  // Las marcadas: con dos o más, los botones actúan solo sobre ellas. Con una
+  // sola no: tocar un renglón marca el suyo, y entonces no habría cómo ver
+  // todas sin desmarcarlo.
+  const chosen = useSessionStore(useShallow(selectedLookups));
+  const onlyChosen = chosen.length >= MIN_CHOSEN;
+  const chosenPoints = chosen.filter(hasCoordinates);
   const buttonClass = touch ? 'buscador-boton' : '';
 
   const showAll = () => {
+    if (onlyChosen) {
+      // Ya están en la sesión, con su número: se ven justo esas.
+      userShowedAll(chosen);
+      onShowAll?.();
+      return;
+    }
     // De la más vieja a la más nueva: así las que aún no tienen número lo
     // reciben como el tiempo (las que ya lo tienen lo conservan: es el de su
     // punto en el globo). Juntas, para que el tope de la sesión no suelte
@@ -229,7 +250,9 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
     // punto en el globo) y el radio ajustado con la barrita, como la ficha.
     const { history: session } = useSessionStore.getState();
     const opened = new Map(session.map((item) => [item.lookupId, item]));
-    const rows = withData.map((result) => opened.get(result.lookupId) ?? result);
+    const rows = onlyChosen
+      ? chosen
+      : withData.map((result) => opened.get(result.lookupId) ?? result);
     void copyText(resultsTable(rows)).then((ok) => {
       setCopied(ok ? 'si' : 'no');
     });
@@ -253,19 +276,20 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
           <HudSwitch checked={located} onChange={setLocated} label={TEXTS.historyAllLocated} />
           <span aria-hidden="true">{TEXTS.historyAllLocated}</span>
         </label>
-        {withData.length > 0 && (
+        {(withData.length > 0 || onlyChosen) && (
           <span className="ml-auto flex flex-wrap gap-2">
-            {points.length > 1 && (
+            {(onlyChosen ? chosenPoints.length > 0 : points.length > 1) && (
               <HudButton
                 size="sm"
                 className={`${buttonClass} inline-flex items-center gap-2`}
                 onClick={showAll}
               >
-                <Icon name="zoom_out_map" /> {TEXTS.showAll}
+                <Icon name="zoom_out_map" />{' '}
+                {onlyChosen ? TEXTS.showChosen(chosenPoints.length) : TEXTS.showAll}
               </HudButton>
             )}
             <HudButton size="sm" variant="ghost" className={buttonClass} onClick={copy}>
-              {TEXTS.copyResults}
+              {onlyChosen ? TEXTS.copyChosen(chosen.length) : TEXTS.copyResults}
             </HudButton>
           </span>
         )}

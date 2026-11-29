@@ -468,7 +468,7 @@ describe('panel de «Localizar»', () => {
     expect(useSessionStore.getState().hoveredId).toBeNull();
   });
 
-  it('«Copiar resultados» copia la tabla en texto, con encabezado', async () => {
+  it('al terminar una tanda, «Copiar seleccionados» copia la tabla en texto, con encabezado', async () => {
     let copiedText = '';
     Object.defineProperty(document, 'execCommand', {
       value: vi.fn(() => {
@@ -482,7 +482,8 @@ describe('panel de «Localizar»', () => {
 
     ask('5550000001\n5560000001');
     await historyShows(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar resultados' }));
+    // Las dos que llegaron quedan marcadas: el botón copia esas.
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar seleccionados (2)' }));
 
     await waitFor(() => {
       expect(copiedText).not.toBe('');
@@ -893,7 +894,7 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(distance?.textContent).toBe('Desde donde estás: a 3 km, al norte');
   });
 
-  it('con dos o más puntos, «Ver todos en el mapa» los encuadra', async () => {
+  it('con dos o más puntos marcados, «Ver seleccionados en el mapa» los encuadra', async () => {
     fakeApi({ '5550000001': FOUND, '5560000001': ALTAN, '5550000002': WITHOUT_POINT });
     renderPanel();
 
@@ -901,7 +902,10 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     await historyShows(3);
     useGlobeStore.setState({ frameRequest: null });
 
-    fireEvent.click(within(historyRegion()).getByRole('button', { name: /Ver todos en el mapa/ }));
+    // Las dos con datos quedaron marcadas al llegar; la sin punto no.
+    fireEvent.click(
+      within(historyRegion()).getByRole('button', { name: 'Ver seleccionados en el mapa (2)' }),
+    );
 
     expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
   });

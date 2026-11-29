@@ -395,6 +395,55 @@ describe('historial: todas mis consultas en una sola lista', () => {
     });
   });
 
+  it('con varias marcadas, los dos botones actúan solo sobre ellas; con una, sobre toda la lista', async () => {
+    let copiedText = '';
+    Object.defineProperty(document, 'execCommand', {
+      value: vi.fn(() => {
+        copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
+        return true;
+      }),
+      configurable: true,
+    });
+    const api = fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    await screen.findByText('55 5000 0004');
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    await screen.findByText('55 6000 0001');
+
+    // Una sola marcada (el renglón que se tocó): todo sigue siendo «todos».
+    const row = openRow('55 5000 0001');
+    if (!row) throw new Error('Sin el renglón');
+    fireEvent.click(row);
+    expect(screen.getByRole('button', { name: /Ver todos en el mapa/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copiar resultados' })).toBeTruthy();
+
+    // Dos marcadas, y llega una tercera con datos que no se marca.
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: /Ver también en el globo: 55 6000 0001/ }),
+    );
+    api.arrive(JUST_NOW);
+    act(() => {
+      historyChanged();
+    });
+    await screen.findByText('55 5000 0009');
+    expect(screen.queryByRole('button', { name: /Ver todos en el mapa/ })).toBeNull();
+
+    useGlobeStore.setState({ frameRequest: null });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver seleccionados en el mapa (2)' }));
+    expect([...useSessionStore.getState().selectedIds].sort()).toEqual([12, 30]);
+    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar seleccionados (2)' }));
+    await waitFor(() => {
+      expect(copiedText).not.toBe('');
+    });
+    const numbers = copiedText
+      .split('\n')
+      .slice(1)
+      .map((line) => line.split('\t')[1]);
+    expect(numbers.sort()).toEqual(['55 5000 0001', '55 6000 0001']);
+  });
+
   it('si al actualizarse falla, la lista que ya estaba se queda y lo avisa', async () => {
     const api = fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));

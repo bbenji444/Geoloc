@@ -147,8 +147,12 @@ const IDLE_CHECK_MS = 1000;
 // Señales de que alguien está frente a la pantalla (las de `useIdleSpin`).
 const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart'] as const;
 // Al buscar, la cámara se aleja un poco más que el globo normal: se ve la
-// esfera del radar alrededor de toda la Tierra.
-const SCAN_ZOOM_OUT = 0.45;
+// esfera del radar alrededor de toda la Tierra. Era 0.45; Benji lo quiso más
+// cerca (29/11/2026: «que el zoom del globo sea un poco mayor»): con 0.2 la
+// Tierra se ve ~19 % más grande (2^0.25). Se resta del zoom del globo normal,
+// que ya se ajusta a la pantalla, así que en el celular crece en la misma
+// proporción.
+const SCAN_ZOOM_OUT = 0.2;
 // Latitud a la que se mira el planeta al alejarse (casi el ecuador, un poco
 // al norte: ahí vive la mayoría de la gente).
 const GLOBE_VIEW_LAT = 12;

@@ -121,7 +121,7 @@ import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lo
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
 import { runningCount, useSessionStore } from '../../store/session';
-import { userFocusedZone } from '../../hooks/arrivals';
+import { focusResult, userFocusedZone } from '../../hooks/arrivals';
 import { GlobeLost } from './GlobeLost';
 
 interface LocateGlobeProps {
@@ -161,13 +161,15 @@ const SCAN_EASE_MAX_PITCH = 10;
 // necesita unos 44 px (como los botones), así que se dan 22 px a cada lado.
 const ZONE_TAP_PX = 22;
 const ZONE_TAP_LAYERS = ['target-label', 'target-point', 'target-halo'];
-// Si la cámara ya enfoca esa zona (zoom a menos de esto del de la zona y el
-// centro dentro de la mitad del radio), en vez de no hacer nada se acerca esto
-// más a la antena: así tocar el número siempre acerca.
+// Si la cámara ya está a menos de esto del zoom de la zona entera, tocar el
+// número no la aleja; y si la antena ya está al centro, se acerca esto más:
+// así tocar el número siempre acerca y nunca hace un «zoom inverso».
 const ZONE_THERE_ZOOM = 0.35;
 const ZONE_CLOSER_ZOOM = 1.5;
 // Ni tan cerca que solo se vean calles sin contexto.
 const ZONE_MAX_ZOOM = 17;
+// Desde este zoom (una ciudad) `nearScreen` mide en pantalla.
+const NEAR_SCREEN_MIN_ZOOM = 6;
 // Al buscar, la cámara se aleja un poco más que el globo normal: se ve la
 // esfera del radar alrededor de toda la Tierra. Era 0.45; Benji lo quiso más
 // cerca (29/11/2026: «que el zoom del globo sea un poco mayor», dos veces):
@@ -434,6 +436,16 @@ function flyOutAndSpin(
   };
   if (map.isMoving()) map.once('moveend', settle);
   else spin();
+}
+
+/** Si el punto está en pantalla o a menos de una pantalla de su orilla. */
+function nearScreen(map: MapLibreMap, lng: number, lat: number): boolean {
+  if (map.getBounds().contains([lng, lat])) return true;
+  // De lejos, el globo curva las distancias: solo cuenta lo que ya se ve.
+  if (map.getZoom() < NEAR_SCREEN_MIN_ZOOM) return false;
+  const { width, height } = map.getCanvas().getBoundingClientRect();
+  const { x, y } = map.project([lng, lat]);
+  return x > -width && x < 2 * width && y > -height && y < 2 * height;
 }
 
 /** Lo que el globo recuerda de los resultados para animarlos. */
@@ -708,18 +720,21 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       const marker = targetsRef.current.markers.find((item) => item.id === id);
       const result = useSessionStore.getState().history.find((item) => item.lookupId === id);
       if (!marker || !result) return;
+      userFocusedZone(result);
       const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
       const zoneZoom = zoomForArea(marker.lat, marker.radiusM, free);
-      const center = map.getCenter();
-      const there =
-        Math.abs(map.getZoom() - zoneZoom) < ZONE_THERE_ZOOM &&
-        center.distanceTo(new LngLat(marker.lng, marker.lat)) < marker.radiusM / 2;
-      if (!there) {
-        userFocusedZone(result);
+      const current = map.getZoom();
+      // De lejos: vuela a la zona entera (como al elegirla en el historial).
+      if (current < zoneZoom - ZONE_THERE_ZOOM) {
+        focusResult(result);
         return;
       }
-      // Ya se ve la zona entera: tocarla otra vez acerca a la antena.
-      const zoom = Math.min(ZONE_MAX_ZOOM, map.getZoom() + ZONE_CLOSER_ZOOM);
+      // Ya de cerca, la cámara nunca se aleja (Benji, 29/11/2026: «se debería
+      // quedar con el zoom cuando selecciono el número»): si la antena ya está
+      // al centro, se acerca más; si no, se centra en ella con el mismo zoom.
+      const centered =
+        map.getCenter().distanceTo(new LngLat(marker.lng, marker.lat)) < marker.radiusM / 2;
+      const zoom = centered ? Math.min(ZONE_MAX_ZOOM, current + ZONE_CLOSER_ZOOM) : current;
       const duration = flyDurationMs(
         cameraOf(map),
         { lng: marker.lng, lat: marker.lat, zoom },
@@ -727,10 +742,11 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         motionRef.current,
       );
       flyRef.current?.(duration, () => {
-        map.flyTo({
+        map.easeTo({
           center: [marker.lng, marker.lat],
           zoom,
           padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+          easing: easeInOutCubic,
           duration,
           essential: false,
         });
@@ -1373,8 +1389,13 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
     const zoom = zoomForArea(lat, target.radiusM, free);
     const duration = flyDurationMs(cameraOf(map), { lng, lat, zoom }, 'article', motionRef.current);
+    // Si el destino está cerca (a menos de una pantalla de la orilla), se
+    // desliza directo: el vuelo hace un arco que primero se aleja y luego se
+    // acerca, y entre dos zonas de la misma ciudad se veía como un «zoom
+    // inverso» (Benji, 29/11/2026). De lejos sí vuela, para ver el camino.
+    const move = nearScreen(map, lng, lat) ? map.easeTo.bind(map) : map.flyTo.bind(map);
     flyRef.current?.(duration, () => {
-      map.flyTo({
+      move({
         center: [lng, lat],
         zoom,
         padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
@@ -1385,6 +1406,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         pitch: RESULT_PITCH,
         bearing: REGION_BEARING,
         curve: ARTICLE_FLY_CURVE,
+        easing: easeInOutCubic,
         duration,
         essential: false,
       });

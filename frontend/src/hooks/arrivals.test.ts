@@ -158,14 +158,16 @@ describe('tocar el número de una zona en el globo (Benji, 29/11/2026)', () => {
     vi.useRealTimers();
   });
 
-  it('la cámara va a esa zona y queda como principal, sin quitar las demás', () => {
+  it('queda como principal, sin quitar las demás, y lo que llega ya no mueve la cámara', () => {
     useSessionStore.getState().add(CDMX);
     const entry = useSessionStore.getState().add(GDL);
     followArrivals([CDMX, GDL]);
 
+    vi.advanceTimersByTime(60_000);
+    const before = target();
+
     userFocusedZone(entry);
 
-    expect(target()).toMatchObject({ lat: GDL.lat, lng: GDL.lng });
     const state = useSessionStore.getState();
     expect(state.selectedId).toBe(GDL.lookupId);
     expect([...state.selectedIds].sort()).toEqual([CDMX.lookupId, GDL.lookupId]);
@@ -173,6 +175,7 @@ describe('tocar el número de una zona en el globo (Benji, 29/11/2026)', () => {
     expect(state.following).toBe(false);
     followArrivals([{ ...CDMX, lookupId: 9 }]);
     vi.advanceTimersByTime(60_000);
-    expect(target()).toMatchObject({ lat: GDL.lat });
+    // La cámara la mueve el globo, no la fila de lo que llega.
+    expect(target()).toBe(before);
   });
 });

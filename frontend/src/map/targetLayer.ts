@@ -1,51 +1,118 @@
 /**
- * La ubicación elegida en el globo: la antena y su zona de cobertura, su
- * fuente GeoJSON, sus capas y cómo conservarlas al cambiar entre día y noche.
+ * Los resultados en el globo: un punto numerado por antena con su zona de
+ * cobertura, su fuente GeoJSON, sus capas y cómo conservarlas al cambiar
+ * entre día y noche.
  *
- * Es el punto de conexión con el resultado de la consulta (F4): el globo
- * recibe un `GlobeTarget` (`store/globe.ts`) y lo dibuja aquí:
+ * Recibe los resultados con coordenadas de la sesión (`GlobeMarker`) y los
+ * dibuja así:
  * - un **círculo** semitransparente con el radio de cobertura: el dispositivo
  *   está en algún lugar adentro, no en el punto. Si el radio es de referencia
  *   (la compañía no lo envía), el borde va punteado;
  * - el **punto** de la antena encima, con el aspecto de los puntos precisos
- *   del monitor (`news-point` en su `map/newsLayers.ts`), en el cian de Oráculo.
+ *   del monitor (`news-point` en su `map/newsLayers.ts`), con el número de
+ *   orden de la consulta (1, 2, 3…) adentro;
+ * - el **color** dice la compañía: cian de Oráculo para Telcel, violeta para
+ *   Altán;
+ * - si varios números se conectan a la **misma antena**, es un solo punto con
+ *   todos sus números («1·4»);
+ * - el elegido en la tarjeta o bajo el ratón en la tabla se ve más fuerte;
+ * - al llegar un resultado, un **destello**: dos ondas que se abren desde la
+ *   antena (`pulseFeatures`);
+ * - en **3D** (`structureFeatures`): un muro de luz en el borde de la zona,
+ *   una columna que sale de la antena y anillos de distancia; sobre la zona
+ *   elegida gira el haz de un radar (`sweepFeatures`). Un resultado nuevo
+ *   llega plano y se levanta cuando la cámara aterriza en él (`rise`, ver
+ *   `map/targetMotion.ts`).
  *
  * No hace: no mueve la cámara (eso lo hace el globo).
  */
 import type {
   CircleLayerSpecification,
+  DataDrivenPropertyValueSpecification,
+  ExpressionSpecification,
+  FillExtrusionLayerSpecification,
   FillLayerSpecification,
   FilterSpecification,
   LineLayerSpecification,
   StyleSpecification,
+  SymbolLayerSpecification,
 } from 'maplibre-gl';
 
-import type { GlobeTarget } from '../store/globe';
+import type { LookupSource } from '../services/lookups';
+import { riseHeights } from './targetMotion';
 
 export const TARGET_SOURCE = 'target';
-// Cian de Oráculo (--hud-cyan) y el borde claro de los puntos del monitor.
-const TARGET_COLOR = '#00d2ff';
+export const PULSE_SOURCE = 'target-pulse';
+// Cian de Oráculo (--hud-cyan) para Telcel y un violeta que se distingue de
+// él a simple vista, también de noche, para Altán.
+export const SOURCE_COLORS: Record<LookupSource, string> = {
+  fuente_a: '#00d2ff',
+  fuente_b: '#c084fc',
+};
+const DEFAULT_COLOR = SOURCE_COLORS.fuente_a;
+// El borde claro de los puntos del monitor y el número oscuro encima del color.
 const TARGET_STROKE = '#F8FAFC';
+const LABEL_COLOR = '#03141c';
+// La fuente del mapa base (protomaps): la única con glifos servidos.
+const LABEL_FONT = 'Noto Sans Medium';
 // Vértices del círculo: con 96 se ve redondo aun de cerca.
 const RING_STEPS = 96;
 // Radio medio de la Tierra (WGS84), en metros.
 const EARTH_RADIUS_M = 6_371_008.8;
+// Dos resultados son la misma antena si coinciden en 6 decimales (~10 cm).
+const SAME_ANTENNA_DECIMALS = 6;
+// Separa los números de una misma antena: «1·4».
+const SEQ_SEPARATOR = '·';
+/** Cuánto dura el destello de un resultado nuevo. */
+export const PULSE_MS = 1600;
+// La segunda onda sale un poco después que la primera.
+const PULSE_ECHO_DELAY = 0.3;
 
 type Position = [number, number];
+
+/** Un resultado con coordenadas, como lo dibuja el globo. */
+export interface GlobeMarker {
+  /** `lookupId` del resultado. */
+  id: number;
+  /** Número de orden en la sesión. */
+  seq: number;
+  lng: number;
+  lat: number;
+  /** La compañía que respondió. */
+  source: LookupSource | null;
+  radiusM: number;
+  radiusIsReference: boolean;
+  /**
+   * Cuánto se ha levantado su estructura 3D, de 0 (plana, esperando a que
+   * llegue la cámara) a 1 (completa, el valor si no se dice).
+   */
+  rise?: number;
+}
+
+interface MarkerProperties {
+  source: LookupSource | 'none';
+  /** Elegido o bajo el ratón. */
+  active: boolean;
+}
 
 interface PointFeature {
   type: 'Feature';
   geometry: { type: 'Point'; coordinates: Position };
-  properties: { label: string };
+  properties: MarkerProperties & {
+    /** Los números de orden de la antena («1·4»). */
+    label: string;
+    /** Los `lookupId` de la antena (para saber cuál se tocó). */
+    ids: string;
+  };
 }
 
 interface AreaFeature {
   type: 'Feature';
   geometry: { type: 'Polygon'; coordinates: Position[][] };
-  properties: { reference: boolean };
+  properties: MarkerProperties & { reference: boolean };
 }
 
-/** La antena y su zona como GeoJSON. */
+/** Las antenas y sus zonas como GeoJSON. */
 export interface TargetFeatureCollection {
   type: 'FeatureCollection';
   features: (PointFeature | AreaFeature)[];
@@ -53,6 +120,22 @@ export interface TargetFeatureCollection {
 
 const IS_AREA: FilterSpecification = ['==', ['geometry-type'], 'Polygon'];
 const IS_POINT: FilterSpecification = ['==', ['geometry-type'], 'Point'];
+
+/** El color de la compañía de cada elemento. */
+const SOURCE_COLOR: ExpressionSpecification = [
+  'match',
+  ['get', 'source'],
+  'fuente_b',
+  SOURCE_COLORS.fuente_b,
+  'fuente_a',
+  SOURCE_COLORS.fuente_a,
+  DEFAULT_COLOR,
+];
+
+/** Un valor si el elemento está elegido y otro si no. */
+function whenActive(on: number, off: number): DataDrivenPropertyValueSpecification<number> {
+  return ['case', ['get', 'active'], on, off];
+}
 
 /**
  * Los vértices de un círculo de `radiusM` metros alrededor de un punto,
@@ -82,32 +165,76 @@ export function coverageRing(lng: number, lat: number, radiusM: number): Positio
   return ring;
 }
 
-/** La antena y su zona como GeoJSON (vacío si no hay ubicación). */
-export function targetFeatures(target: GlobeTarget | null): TargetFeatureCollection {
-  if (!target) return { type: 'FeatureCollection', features: [] };
+/** La llave de una antena: el mismo punto, la misma llave. */
+function antennaKey(marker: Pick<GlobeMarker, 'lng' | 'lat'>): string {
+  return `${marker.lng.toFixed(SAME_ANTENNA_DECIMALS)},${marker.lat.toFixed(SAME_ANTENNA_DECIMALS)}`;
+}
+
+/** Los resultados agrupados por antena, en el orden en que llegaron. */
+export function groupByAntenna(markers: readonly GlobeMarker[]): GlobeMarker[][] {
+  const groups = new Map<string, GlobeMarker[]>();
+  for (const marker of [...markers].sort((a, b) => a.seq - b.seq)) {
+    const key = antennaKey(marker);
+    const group = groups.get(key);
+    if (group) group.push(marker);
+    else groups.set(key, [marker]);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Las antenas y sus zonas como GeoJSON (vacío si no hay resultados).
+ *
+ * @param markers Los resultados con coordenadas.
+ * @param activeIds Los `lookupId` que se ven más fuertes (elegido y bajo el ratón).
+ */
+export function targetFeatures(
+  markers: readonly GlobeMarker[],
+  activeIds: readonly (number | null)[] = [],
+): TargetFeatureCollection {
+  const areas: AreaFeature[] = [];
+  const points: PointFeature[] = [];
+  for (const group of groupByAntenna(markers)) {
+    const [first] = group;
+    if (!first) continue;
+    const widest = group.reduce((a, b) => (b.radiusM > a.radiusM ? b : a));
+    const base: MarkerProperties = {
+      source: first.source ?? 'none',
+      active: group.some((marker) => activeIds.includes(marker.id)),
+    };
+    areas.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [coverageRing(first.lng, first.lat, widest.radiusM)],
+      },
+      properties: { ...base, reference: widest.radiusIsReference },
+    });
+    points.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [first.lng, first.lat] },
+      properties: {
+        ...base,
+        label: group.map((marker) => String(marker.seq)).join(SEQ_SEPARATOR),
+        ids: group.map((marker) => String(marker.id)).join(','),
+      },
+    });
+  }
+  // Las zonas abajo y los puntos arriba; los elegidos al final, encima de los demás.
+  const byActive = <T extends { properties: MarkerProperties }>(a: T, b: T) =>
+    Number(a.properties.active) - Number(b.properties.active);
   return {
     type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        geometry: {
-          type: 'Polygon',
-          coordinates: [coverageRing(target.lng, target.lat, target.radiusM)],
-        },
-        properties: { reference: target.radiusIsReference },
-      },
-      {
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [target.lng, target.lat] },
-        properties: { label: target.label },
-      },
-    ],
+    features: [...areas.sort(byActive), ...points.sort(byActive)],
   };
 }
 
-/** La zona (relleno y borde) y, encima, el halo y el punto de la antena. */
+/** La zona (relleno y borde) y, encima, el halo, el punto y su número. */
 export function targetLayers(): (
-  FillLayerSpecification | LineLayerSpecification | CircleLayerSpecification
+  | FillLayerSpecification
+  | LineLayerSpecification
+  | CircleLayerSpecification
+  | SymbolLayerSpecification
 )[] {
   return [
     {
@@ -115,7 +242,7 @@ export function targetLayers(): (
       type: 'fill',
       source: TARGET_SOURCE,
       filter: IS_AREA,
-      paint: { 'fill-color': TARGET_COLOR, 'fill-opacity': 0.12 },
+      paint: { 'fill-color': SOURCE_COLOR, 'fill-opacity': whenActive(0.18, 0.07) },
     },
     {
       id: 'target-area-line',
@@ -123,9 +250,9 @@ export function targetLayers(): (
       source: TARGET_SOURCE,
       filter: IS_AREA,
       paint: {
-        'line-color': TARGET_COLOR,
-        'line-width': 1.5,
-        'line-opacity': 0.85,
+        'line-color': SOURCE_COLOR,
+        'line-width': whenActive(1.8, 1.1),
+        'line-opacity': whenActive(0.95, 0.55),
         // Punteado = radio de referencia, no de la compañía.
         'line-dasharray': ['case', ['get', 'reference'], ['literal', [2, 2]], ['literal', [1, 0]]],
       },
@@ -136,9 +263,9 @@ export function targetLayers(): (
       source: TARGET_SOURCE,
       filter: IS_POINT,
       paint: {
-        'circle-color': TARGET_COLOR,
-        'circle-radius': 16,
-        'circle-opacity': 0.18,
+        'circle-color': SOURCE_COLOR,
+        'circle-radius': whenActive(22, 16),
+        'circle-opacity': whenActive(0.3, 0.16),
         'circle-blur': 0.6,
       },
     },
@@ -148,13 +275,324 @@ export function targetLayers(): (
       source: TARGET_SOURCE,
       filter: IS_POINT,
       paint: {
-        'circle-color': TARGET_COLOR,
-        'circle-radius': 6.5,
+        'circle-color': SOURCE_COLOR,
+        // Crece con los números que lleva adentro («1» o «1·4·7»).
+        'circle-radius': ['interpolate', ['linear'], ['length', ['get', 'label']], 1, 8, 7, 15],
         'circle-stroke-color': TARGET_STROKE,
-        'circle-stroke-width': 1.2,
+        'circle-stroke-width': whenActive(2, 1.2),
       },
     },
+    {
+      id: 'target-label',
+      type: 'symbol',
+      source: TARGET_SOURCE,
+      filter: IS_POINT,
+      layout: {
+        'text-field': ['get', 'label'],
+        'text-font': [LABEL_FONT],
+        'text-size': 10,
+        // El número va siempre, aunque choque con los nombres del mapa.
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: { 'text-color': LABEL_COLOR },
+    },
   ];
+}
+
+// --- En 3D (Benji, 27/11/2026: «el círculo 2D se me hace muy básico») ------
+//
+// Sobre la zona plana se levanta una estructura con capas nativas de MapLibre
+// (`fill-extrusion`, que también se dibuja sobre el globo), sin dependencias:
+// - un **muro** bajo de luz en el borde de la zona, para que se lea como un
+//   área y no como un dibujo en el piso;
+// - una **columna** de luz que sale de la antena, con un resplandor más
+//   ancho y tenue alrededor;
+// - **anillos** de distancia adentro (a un tercio y dos tercios del radio);
+// - en la zona elegida, el **haz** del radar que la recorre girando, a la
+//   misma velocidad que el de la cúpula de búsqueda (`map/radar/dome.ts`).
+// Las medidas son proporción del radio: se ven igual con 300 m o con 3 km.
+
+export const STRUCTURE_SOURCE = 'target-3d';
+export const SWEEP_SOURCE = 'target-sweep';
+// Ancho del muro (parte del radio) y su altura (parte del radio): 1 km de
+// radio da un muro de 90 m, que con la cámara inclinada se ve sin tapar.
+const WALL_WIDTH_SHARE = 0.015;
+const WALL_HEIGHT_SHARE = 0.09;
+// Columna: 2 % del radio de grueso y 70 % de alto; el resplandor, 3 veces
+// más ancho. Las zonas no elegidas, más bajas, para que la elegida destaque.
+const BEACON_RADIUS_SHARE = 0.02;
+const BEACON_HEIGHT_SHARE = 0.7;
+const BEACON_GLOW_FACTOR = 3;
+const IDLE_HEIGHT_FACTOR = 0.55;
+// Vértices de la columna: es delgada, con 24 ya se ve redonda.
+const BEACON_STEPS = 24;
+// Los anillos de distancia, como parte del radio.
+const GRID_SHARES = [1 / 3, 2 / 3] as const;
+// El haz: abarca 50° y se dibuja en rebanadas que se apagan hacia atrás.
+const SWEEP_SPAN_RAD = (50 * Math.PI) / 180;
+const SWEEP_SLICES = 10;
+// Vértices del arco de cada rebanada.
+const SWEEP_ARC_STEPS = 4;
+
+type StructurePart = 'wall' | 'beacon' | 'glow' | 'grid';
+
+interface StructureFeature {
+  type: 'Feature';
+  geometry:
+    | { type: 'Polygon'; coordinates: Position[][] }
+    | { type: 'LineString'; coordinates: Position[] };
+  properties: MarkerProperties & { part: StructurePart; height: number };
+}
+
+/** El muro, la columna y los anillos de cada zona, como GeoJSON. */
+export interface StructureFeatureCollection {
+  type: 'FeatureCollection';
+  features: StructureFeature[];
+}
+
+/** Un círculo de `steps` vértices (para la columna, que es delgada). */
+function smallRing(lng: number, lat: number, radiusM: number, steps: number): Position[] {
+  const full = coverageRing(lng, lat, radiusM);
+  const stride = RING_STEPS / steps;
+  return full.filter((_, index) => index % stride === 0);
+}
+
+/**
+ * La estructura 3D de cada antena: muro en el borde de la zona, columna con
+ * su resplandor y anillos de distancia.
+ *
+ * @param markers Los resultados con coordenadas.
+ * @param activeIds Los `lookupId` que se ven más fuertes.
+ */
+export function structureFeatures(
+  markers: readonly GlobeMarker[],
+  activeIds: readonly (number | null)[] = [],
+): StructureFeatureCollection {
+  const features: StructureFeature[] = [];
+  for (const group of groupByAntenna(markers)) {
+    const [first] = group;
+    if (!first) continue;
+    // Si otro número de la misma antena ya se levantó, la estructura está arriba.
+    const rise = Math.max(...group.map((marker) => marker.rise ?? 1));
+    if (rise <= 0) continue;
+    const heights = riseHeights(rise);
+    const radius = group.reduce((a, b) => (b.radiusM > a.radiusM ? b : a)).radiusM;
+    const active = group.some((marker) => activeIds.includes(marker.id));
+    const base: MarkerProperties = { source: first.source ?? 'none', active };
+    const scale = active ? 1 : IDLE_HEIGHT_FACTOR;
+    const { lng, lat } = first;
+    // El muro es un anillo: el círculo de afuera y, como hueco, el de adentro.
+    const inner = coverageRing(lng, lat, radius * (1 - WALL_WIDTH_SHARE)).reverse();
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [coverageRing(lng, lat, radius), inner] },
+      properties: {
+        ...base,
+        part: 'wall',
+        height: radius * WALL_HEIGHT_SHARE * scale * heights.wall,
+      },
+    });
+    const beaconHeight = radius * BEACON_HEIGHT_SHARE * scale * heights.beacon;
+    const beaconRadius = radius * BEACON_RADIUS_SHARE;
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [smallRing(lng, lat, beaconRadius * BEACON_GLOW_FACTOR, BEACON_STEPS)],
+      },
+      properties: { ...base, part: 'glow', height: beaconHeight },
+    });
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [smallRing(lng, lat, beaconRadius, BEACON_STEPS)] },
+      properties: { ...base, part: 'beacon', height: beaconHeight },
+    });
+    for (const share of GRID_SHARES) {
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: coverageRing(lng, lat, radius * share) },
+        properties: { ...base, part: 'grid', height: 0 },
+      });
+    }
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Las partes de la estructura, cada una con su capa. */
+function isPart(part: StructurePart): FilterSpecification {
+  return ['==', ['get', 'part'], part];
+}
+
+/** Las capas 3D: anillos en el piso, muro, columna y su resplandor. */
+export function structureLayers(): (LineLayerSpecification | FillExtrusionLayerSpecification)[] {
+  const extrusion = (
+    id: string,
+    part: StructurePart,
+    opacity: number,
+    gradient: boolean,
+  ): FillExtrusionLayerSpecification => ({
+    id,
+    type: 'fill-extrusion',
+    source: STRUCTURE_SOURCE,
+    filter: isPart(part),
+    paint: {
+      'fill-extrusion-color': SOURCE_COLOR,
+      'fill-extrusion-height': ['get', 'height'],
+      'fill-extrusion-base': 0,
+      // La opacidad de una extrusión no puede cambiar por elemento: la
+      // elegida destaca por su altura (ver IDLE_HEIGHT_FACTOR).
+      'fill-extrusion-opacity': opacity,
+      // Con degradado la base se oscurece: bien para el muro, pero la columna
+      // se perdía contra el mapa de noche.
+      'fill-extrusion-vertical-gradient': gradient,
+    },
+  });
+  return [
+    {
+      id: 'target-grid',
+      type: 'line',
+      source: STRUCTURE_SOURCE,
+      filter: isPart('grid'),
+      paint: {
+        'line-color': SOURCE_COLOR,
+        'line-width': 0.8,
+        'line-opacity': whenActive(0.45, 0.2),
+        'line-dasharray': ['literal', [1, 3]],
+      },
+    },
+    extrusion('target-wall', 'wall', 0.55, true),
+    // La columna antes que su resplandor: el resplandor la envuelve y, si se
+    // dibujara primero, su profundidad la taparía.
+    extrusion('target-beacon', 'beacon', 0.9, false),
+    extrusion('target-beacon-glow', 'glow', 0.18, false),
+  ];
+}
+
+interface SweepFeature {
+  type: 'Feature';
+  geometry: { type: 'Polygon'; coordinates: Position[][] };
+  properties: { source: LookupSource | 'none'; fade: number };
+}
+
+/**
+ * El haz del radar sobre una zona en el ángulo `angle` (radianes, 0 = norte,
+ * en el sentido del reloj): rebanadas de pastel que se apagan hacia atrás.
+ *
+ * @returns Vacío si no hay zona.
+ */
+export function sweepFeatures(
+  marker: GlobeMarker | null,
+  angle: number,
+): { type: 'FeatureCollection'; features: SweepFeature[] } {
+  if (!marker) return { type: 'FeatureCollection', features: [] };
+  const center: Position = [marker.lng, marker.lat];
+  const sliceRad = SWEEP_SPAN_RAD / SWEEP_SLICES;
+  const features: SweepFeature[] = [];
+  for (let slice = 0; slice < SWEEP_SLICES; slice += 1) {
+    const end = angle - slice * sliceRad;
+    const arc: Position[] = [];
+    for (let step = 0; step <= SWEEP_ARC_STEPS; step += 1) {
+      arc.push(pointAt(marker, end - (sliceRad * step) / SWEEP_ARC_STEPS));
+    }
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [[center, ...arc, center]] },
+      properties: { source: marker.source ?? 'none', fade: 1 - slice / SWEEP_SLICES },
+    });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** El punto del borde de la zona en un rumbo (radianes, 0 = norte). */
+function pointAt(marker: GlobeMarker, bearing: number): Position {
+  const angular = marker.radiusM / EARTH_RADIUS_M;
+  const lat1 = (marker.lat * Math.PI) / 180;
+  const lng1 = (marker.lng * Math.PI) / 180;
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(angular) + Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing),
+  );
+  const lng2 =
+    lng1 +
+    Math.atan2(
+      Math.sin(bearing) * Math.sin(angular) * Math.cos(lat1),
+      Math.cos(angular) - Math.sin(lat1) * Math.sin(lat2),
+    );
+  return [(lng2 * 180) / Math.PI, (lat2 * 180) / Math.PI];
+}
+
+/** El haz: más fuerte en el frente, se apaga hacia la cola. */
+export function sweepLayer(): FillLayerSpecification {
+  return {
+    id: 'target-sweep',
+    type: 'fill',
+    source: SWEEP_SOURCE,
+    paint: {
+      'fill-color': SOURCE_COLOR,
+      'fill-opacity': ['*', ['get', 'fade'], ['get', 'fade'], 0.32],
+      'fill-antialias': false,
+    },
+  };
+}
+
+/** Un destello en curso: dónde, de qué compañía y cuándo empezó. */
+export interface Pulse {
+  lng: number;
+  lat: number;
+  source: LookupSource | null;
+  /** `performance.now()` al empezar. */
+  startedAt: number;
+}
+
+interface PulseFeature {
+  type: 'Feature';
+  geometry: { type: 'Point'; coordinates: Position };
+  properties: { source: LookupSource | 'none'; progress: number };
+}
+
+/**
+ * Las ondas de los destellos en `now`: dos por destello, la segunda un poco
+ * después. Las que ya terminaron no van.
+ */
+export function pulseFeatures(
+  pulses: readonly Pulse[],
+  now: number,
+): { type: 'FeatureCollection'; features: PulseFeature[] } {
+  const features: PulseFeature[] = [];
+  for (const pulse of pulses) {
+    const t = (now - pulse.startedAt) / PULSE_MS;
+    for (const delay of [0, PULSE_ECHO_DELAY]) {
+      const progress = (t - delay) / (1 - PULSE_ECHO_DELAY);
+      if (progress < 0 || progress >= 1) continue;
+      features.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [pulse.lng, pulse.lat] },
+        properties: { source: pulse.source ?? 'none', progress },
+      });
+    }
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/** Si a un destello todavía le falta. */
+export function pulseAlive(pulse: Pulse, now: number): boolean {
+  return now - pulse.startedAt < PULSE_MS;
+}
+
+/** La onda del destello: un anillo que crece y se apaga. */
+export function pulseLayer(): CircleLayerSpecification {
+  return {
+    id: 'target-pulse',
+    type: 'circle',
+    source: PULSE_SOURCE,
+    paint: {
+      'circle-color': 'rgba(0, 0, 0, 0)',
+      'circle-stroke-color': SOURCE_COLOR,
+      'circle-radius': ['interpolate', ['linear'], ['get', 'progress'], 0, 6, 1, 56],
+      'circle-stroke-width': ['interpolate', ['linear'], ['get', 'progress'], 0, 3, 1, 0.5],
+      'circle-stroke-opacity': ['interpolate', ['linear'], ['get', 'progress'], 0, 0.95, 1, 0],
+    },
+  };
 }
 
 // Metros por pixel en el ecuador a zoom 0 (teselas de 512 px de MapLibre).
@@ -179,25 +617,50 @@ export function zoomForArea(lat: number, radiusM: number, freePx: number): numbe
 }
 
 /**
- * Pasa la ubicación del estilo anterior al nuevo al cambiar día/noche, igual
- * que `keepNewsLayers` del monitor: el estilo nuevo no sabe de ella.
+ * El rectángulo que abarca varios puntos, `[oeste, sur, este, norte]`, para
+ * encuadrarlos todos.
+ *
+ * @returns `null` si no hay puntos.
+ */
+export function boundsOf(points: readonly Position[]): [number, number, number, number] | null {
+  if (points.length === 0) return null;
+  const lngs = points.map(([lng]) => lng);
+  const lats = points.map(([, lat]) => lat);
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
+}
+
+const OWN_SOURCES: readonly string[] = [
+  TARGET_SOURCE,
+  STRUCTURE_SOURCE,
+  SWEEP_SOURCE,
+  PULSE_SOURCE,
+];
+
+/**
+ * Pasa los resultados del estilo anterior al nuevo al cambiar día/noche,
+ * igual que `keepNewsLayers` del monitor: el estilo nuevo no sabe de ellos.
  *
  * @param previous Estilo actual (serializado por MapLibre), si hay.
  * @param next Estilo nuevo de `buildMapStyle`.
- * @returns El estilo nuevo con la fuente y las capas de la ubicación al final.
+ * @returns El estilo nuevo con las fuentes y las capas de los resultados al final.
  */
 export function keepTargetLayers(
   previous: StyleSpecification | undefined,
   next: StyleSpecification,
 ): StyleSpecification {
-  const source = previous?.sources[TARGET_SOURCE];
-  if (!previous || !source) return next;
+  const kept = OWN_SOURCES.filter((name) => previous?.sources[name]);
+  if (!previous || kept.length === 0) return next;
+  const sources = { ...next.sources };
+  for (const name of kept) {
+    const source = previous.sources[name];
+    if (source) sources[name] = source;
+  }
   return {
     ...next,
-    sources: { ...next.sources, [TARGET_SOURCE]: source },
+    sources,
     layers: [
       ...next.layers,
-      ...previous.layers.filter((layer) => 'source' in layer && layer.source === TARGET_SOURCE),
+      ...previous.layers.filter((layer) => 'source' in layer && kept.includes(layer.source)),
     ],
   };
 }

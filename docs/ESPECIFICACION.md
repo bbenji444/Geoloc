@@ -243,7 +243,7 @@ Las fechas son `timestamptz` (UTC). Las tablas copiadas conservan las columnas d
 | `client_ip` | inet | La IP real del analista (detrás del gateway, de `X-Forwarded-For`) |
 | `created_at` | timestamptz | índice (para la paginación por cursor de la bitácora) |
 
-Seguridad por filas de `lookups` (forzada también para el dueño de la tabla): cualquiera que haya entrado **inserta**; solo el superusuario y el sistema **leen**; nadie actualiza ni borra (no hay política para eso). Restricciones: `source` y `status` limitados a los valores de la tabla, `query` no vacío y `duration_ms` ≥ 0. Índices: (`user_id`, `id`), (`source`, `id`), (`status`, `id`) y `created_at`.
+Seguridad por filas de `lookups` (forzada también para el dueño de la tabla): cualquiera que haya entrado **inserta**; cada persona **lee las suyas** (migración `0004`, con `app_user_id()`) y el superusuario y el sistema leen todas; nadie actualiza ni borra (no hay política para eso). Restricciones: `source` y `status` limitados a los valores de la tabla, `query` no vacío y `duration_ms` ≥ 0. Índices: (`user_id`, `id`), (`source`, `id`), (`status`, `id`) y `created_at`.
 
 No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fuente de verdad es el servicio interno.
 
@@ -313,18 +313,27 @@ Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, 
 - **`externalUrl`.** Si la fuente no lo trae, el backend lo arma con las coordenadas. Solo se aceptan URLs `https://`, y la pantalla las abre en otra pestaña con `rel="noopener noreferrer"`.
 - **Respuesta en la API.** Se agregan `lookupId` (el `id` de la bitácora) y `status` (`found`, `found_without_coordinates` o `not_found`). Si la fuente no conoce el identificador, responde 200 con `status: "not_found"` y los demás campos en `null`.
 
-### 7.3 Lo que falta saber (bloquea la F3)
+### 7.3 El servicio real (F3)
 
-> **VERIFICAR:** todo lo de esta lista se confirma con una respuesta real y anonimizada antes de escribir el adaptador.
+Confirmado con Benji el 26/11/2026 (`backend/app/adapters/sources/http_source.py`):
 
-1. **Ruta y parámetro** del GET. ¿`/<algo>?q=REF-1001`, `/<algo>/REF-1001`…?
-2. **Formato crudo.** ¿Ya viene con estos nombres de campo o el adaptador tiene que traducir? ¿Las coordenadas llegan como número o como texto?
-3. **Autenticación.** ¿Token Bearer, encabezado propio, usuario y contraseña, o lista de IP?
-4. **«No encontrado».** ¿Es un 404, un 200 con cuerpo vacío o un 200 con un campo de error?
-5. **¿Puede devolver varios resultados** para un mismo identificador? El contrato de arriba asume uno.
-6. **Formato válido del identificador.** ¿`REF-` y dígitos? Sirve para validar antes de gastar una consulta.
-7. **Tiempo de respuesta típico** y si hay un límite de consultas por minuto.
-8. **Red:** ¿se llega por ZeroTier, por la red de la oficina o por las dos? Esto importa para la VM.
+- **Ruta y parámetros.** Un GET por consulta al mismo servidor interno, por `http`. Telcel: `token` y `number`. Altán: `token`, `numero_a_marcar` (siempre el mismo) y `numero_objetivo`. La ruta, el token y el número a marcar van solo en `.env` (`SOURCE_A_*`, `SOURCE_B_*`).
+- **Formato crudo.** El de la sección 7.2; todo llega como texto. Altán no trae `IMEI`.
+- **«No tengo ese número».** Confirmado el 27/11/2026 con una consulta de diagnóstico autorizada por Benji (un número de Telcel): Altán respondió **HTTP 500** con `{"status": "error", "error_code": "NO_CELL"}` a los 40 s, y Telcel, 200 con los datos a los 55 s. `NO_CELL` se toma como «Fuera de alcance», no como error, en las dos compañías. **VERIFICAR:** si Telcel usa el mismo código. Con cualquier otro error, el log guarda el código HTTP y el `error_code` del servicio (solo si es una palabra corta en mayúsculas), para saber qué pasó sin guardar el número.
+- **Autenticación.** El `token` va en la URL. Por eso httpx2 queda en WARNING y los errores no encadenan la excepción original: esa URL nunca llega a un log.
+- **Tiempo de respuesta.** Hasta unos 4 minutos en los casos más lentos. La API espera hasta 300 s por compañía (`SOURCE_TIMEOUT_SECONDS`). Un tiempo agotado no se repite (la de Altán hace una llamada); solo se reintenta si no se pudo conectar.
+- **Consultas en segundo plano (turnos).** Para no tener una conexión abierta 4 minutos (el navegador solo abre unas 6 por servidor y el gateway de Oráculo corta a los 300 s), cada consulta es un turno: `POST /lookups` responde al momento con su turno, la pantalla pregunta cada 2 s cómo van todos sus turnos con **una sola** petición y puede cancelar cualquiera (sección 8). Los turnos viven en la memoria del proceso de la API (`LookupJobs`), media hora después de terminar; si la API se reinicia, los que estaban en curso se pierden y la pantalla lo avisa. **VERIFICAR antes de producción:** la API corre con un solo proceso de uvicorn; con varios, cada uno tendría sus propios turnos.
+- **Automático** (Benji, 27/11/2026: muchas veces no se sabe la compañía). **La pantalla ya no lo usa** (Benji, 27/11/2026, segunda ronda: «de 3 peticiones realmente se están haciendo 6»): la persona elige Telcel o Altán (sección 9.2). La API lo conserva por si se vuelve a necesitar. Sin compañía elegida, se pregunta a Telcel y a Altán a la vez; la primera que trae ubicación gana y la otra se cancela. Si ninguna la trae, es `not_found` sin compañía; si las dos fallan, el error de la primera. **VERIFICAR con Benji:** la consulta de Altán (`volte_replay`) hace una llamada; en automático, todo número se manda también a Altán.
+- **Cancelar.** Cancela la tarea de la consulta; cada pregunta en curso queda en la bitácora como `cancelled`.
+- **Varias a la vez.** Hasta 10 consultas simultáneas por compañía (`SOURCE_MAX_CONCURRENCY`) y 50 turnos en curso por persona. La pantalla no se bloquea: cada consulta tiene su cronómetro (sección 9.2).
+
+Lo que sigue sin confirmarse:
+
+1. **«No encontrado».** ¿Es un 404, un 200 con cuerpo vacío o un 200 con un campo de error? Hoy el adaptador toma como «no encontrado» un 404 o una respuesta sin ninguno de los campos conocidos, y la pantalla dice «Fuera de alcance» con una frase formal.
+2. **¿Puede devolver varios resultados** para un mismo identificador? El contrato de arriba asume uno.
+3. **Formato válido del identificador.** ¿`REF-` y dígitos? Sirve para validar antes de gastar una consulta.
+4. **Límite de consultas** por minuto o simultáneas del lado del servicio.
+5. **Red:** ¿se llega por ZeroTier, por la red de la oficina o por las dos? Esto importa para la VM.
 
 ---
 
@@ -335,11 +344,14 @@ Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, 
 | `GET /health` | Salud: base, Redis y alcance de cada fuente (sin consultar un identificador). Responde `auth_mode`, igual que el monitor. |
 | `GET /app-config` | Configuración de la pantalla: fuentes activas, `via_gateway` y URL de regreso a Oráculo. |
 | `GET /auth/me` | Quién soy (copiado del monitor). |
-| `POST /lookups` | Consulta. Cuerpo: `{"query": "REF-1001", "source": "fuente_a"}`. Responde la ubicación (sección 7.2) con `lookupId` y `status`. Fuente caída: 503; más de `LOOKUP_MAX_PER_MINUTE` consultas por minuto: 429. |
+| `POST /lookups` | Pide una consulta. Cuerpo: `{"query": "5550000001", "source": "fuente_a"}`; `source: null` = automático (las dos compañías). Responde **202** al momento con el turno (`jobId`, `state`, `query`, `source`, `elapsedMs`, `result`, `error`). Número inválido: 422; más de `LOOKUP_MAX_PER_MINUTE` por minuto o más de 50 en curso: 429. |
+| `GET /lookups?ids=<turno>,<turno>` | Cómo van hasta 100 turnos propios a la vez (los de otra persona o los olvidados no vienen). `state`: `running`, `done` (con `result`, la ubicación de la sección 7.2 con `lookupId` y `status`), `failed` (con `error`) o `cancelled`. |
+| `DELETE /lookups/{jobId}` | Cancela un turno propio en curso. Si no existe o es de otra persona: 404. |
+| `GET /lookups/history?located=<true\|false>&before=<id>&limit=<n>` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Cada una con `lookupId`, `status` (`found`, `found_without_coordinates`, `not_found`, `source_error`, `cancelled`), `query`, `source`, `receivedAt`, `elapsedMs` y la ubicación de la sección 7.2. `located=true`: solo las que trajeron punto. La persona sale de la sesión, nunca de un parámetro: ni el superusuario ve aquí las de otros. `Cache-Control: no-store`. |
 | `GET /lookups/audit?after=<id>&limit=<n>` | Bitácora de consultas, solo superusuario, paginada por cursor. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
-**¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
+**¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. En la URL solo viaja el turno: 32 caracteres al azar que no dicen nada del número. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
 
 **Errores** (mismo formato que el monitor):
 
@@ -375,56 +387,109 @@ Los campos salen de una respuesta real de Telcel (Benji, 26/11/2026): `CELLID`, 
 └───┴────────────────────────────────────────────────────────────┘
 ```
 
-- **Barra de secciones (izquierda):** el `HudDock` del monitor, intacto: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Por ahora, secciones «Localizar» y «Accesos» (esta última solo para superusuario).
+- **Barra de secciones (izquierda):** el `HudDock` del monitor: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Secciones «Localizar» y «Accesos» (esta última solo para superusuario) y, debajo, el botón «Historial» con un globito que cuenta los resultados (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»; única adaptación del dock, anotada en `docs/piezas-del-monitor.md`). Desde «Accesos», «Historial» lleva primero a «Localizar».
 - **Panel flotante:** pegado a la barra y hecho con `HudPanel`, con la estética oscura y los acentos cian de `hud.css` / `mando.css`. En pantallas angostas se pliega igual que los paneles del monitor.
 - **Globo:** ocupa el resto de la pantalla, con el fondo espacial y la rotación lenta del monitor.
+- **En el celular** el diseño es otro, pensado para el teléfono y no encogido (sección 9.6).
 
 ### 9.2 Panel: buscador
 
-- **Fuente:** `HudSegmented` con «Fuente A · Fuente B». Los nombres reales se definen en la sección 15.
-- **Identificador:** campo de texto y botón `HudButton` «Localizar». Enter también consulta.
-- **Mientras consulta:**
-  - el botón dice «Consultando…» y no se puede presionar dos veces;
-  - el globo deja de girar.
-- **Errores:** debajo del campo, con los textos de la sección 8 y «Reintentar» cuando aplique.
+- **Compañía: `[Telcel | Altán]`** (Benji, 27/11/2026, segunda ronda: preguntar a las dos «sobresatura el sistema», porque cada número eran dos consultas). El selector del monitor (`HudSegmented`), sin opción «las dos». Vale para toda la lista pegada. Empieza en la última que se usó (se recuerda en el navegador; es una preferencia, no un dato); la primera vez, Telcel. «Reintentar» y «Consultar de nuevo» van a la compañía de la consulta original.
+- **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números» (en el celular, «Buscar» con el 3 en un círculo). Enter busca; Shift+Enter agrega un renglón.
+- **«Pegar»:** con el campo vacío, un botón dentro del campo trae lo copiado (un número de un mensaje, por ejemplo). Solo si el navegador lo permite (https o localhost).
+- **Atajo:** en la computadora, la tecla `/` lleva al campo desde cualquier parte de la pantalla (no si se está escribiendo en otro campo). Debajo del campo vacío se ve «[/] para escribir un número».
+- **Varias a la vez** (Benji, 26 y 27/11/2026: una consulta tarda hasta unos 4 minutos):
+  - al buscar, los números pasan a «Consultas en curso» con un cronómetro, y el campo se vacía para agregar más mientras tanto;
+  - entra a la lista deslizándose; lleva un anillo que se llena en 4 minutos (en ámbar si pasa de ahí) y lo que está pasando: «Preguntando a Telcel…» (o a Altán; con varias en curso a las dos compañías, «Preguntando a Telcel y Altán…»); desde el minuto, «Sigue buscando: puede tardar hasta 4 minutos.»; pasados los 4, «Está tardando más de lo normal…»;
+  - el título de la pestaña las cuenta: «(2) Localizador»;
+  - los que ya se están consultando se saltan;
+  - cada una tiene su botón para cancelarla y, con dos o más, «Cancelar todas»;
+  - al responder con datos sale de la lista y pasa al historial (sección 9.4) y a la tarjeta («Respondió en 3:42»).
+- **Al llegar cada respuesta:** el teléfono vibra un instante si se encontró la ubicación (no con «Reducir movimiento»). Si la pestaña está en segundo plano y la persona dio permiso (se pide al buscar por primera vez), sale un aviso del navegador: «Ubicación encontrada» o «Consulta terminada», con el número tapado (`55 •••• 5678`), porque el aviso puede verse en la pantalla bloqueada.
+- **Sin datos o con error:** se queda en la lista como aviso, que entra con una sacudida breve, con el tiempo que tardó y «Reintentar», hasta que la persona lo quita (con dos o más, «Quitar avisos»):
+  - «Fuera de alcance. La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.»;
+  - (con una consulta automática de la API: «Fuera de alcance. Ni Telcel ni Altán proporcionaron la ubicación…»; la pantalla ya no las pide);
+  - «Error en la consulta.» con el mensaje de la API;
+  - si el servidor ya no conoce el turno (se reinició): «Se perdió el seguimiento de esta consulta…».
+- Si el servidor no acepta la consulta (por ejemplo, el tope por minuto), el mensaje sale debajo del formulario.
+- Si la sesión se vacía mientras se espera (cambia la persona), las respuestas se descartan y los turnos que se estaban pidiendo no se anotan.
 
 ### 9.3 Panel: tarjeta de detalle
 
 | Renglón | Contenido |
 |---|---|
-| Título | `query` como número (`55 5000 0001`) y, debajo, la compañía |
-| **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía) |
-| **Red** | Compañía, `mcc-mnc` (`334-20`), `lac` y `cellId` |
-| **Dispositivo** | `deviceModel` e `imei` |
-| Acciones | «Abrir en Google Maps» → `externalUrl`, en otra pestaña; «Copiar ficha» copia todos los datos en texto (`copyText` del monitor) para un informe |
+| Título | `query` como número (`55 5000 0001`) y, debajo, la compañía que respondió, cuánto tardó y a qué hora se consultó (hora de la Ciudad de México) |
+| Para salir a buscar | Con coordenadas: «Cómo llegar» (la ruta en Google Maps hasta la antena), «Compartir» (el menú del teléfono, con la ficha en texto; solo si el navegador lo tiene) y «¿A qué distancia estoy?», que pide la ubicación del teléfono y dice «a 3.2 km, al noreste». La ubicación propia no sale del teléfono. Las tres solo existen en https o en localhost |
+| **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía). **«Radio de búsqueda»** (Benji, 27/11/2026: «ajustar el radio… 1 kilómetro, 2 kilómetros, 3… con una barrita»): una barrita de 0.5 a 5 km en pasos de 0.5 km, que empieza en el radio de la compañía o en el de referencia. Al moverla, la zona del globo se estira suave y la cámara se aleja o acerca para que siga cabiendo; el radio dice `≈ 3 km (ajustado)`, también en «Copiar ficha» y en «Copiar resultados». «Restablecer» vuelve al de la compañía. Es por resultado (una zona puede ser urbana y otra rural) y vive solo en la memoria de la pestaña. «Copiar coordenadas» copia solo `lat, lng`. Si el mismo número ya se había consultado con punto en la sesión: «Se movió 345 m desde la N.º 1» o «Mismo punto que la N.º 1» (menos de 15 m) |
+| **Más datos** (cerrado de entrada, para que la ficha no se sature) | **Red:** compañía, `mcc-mnc` (`334-20`), `lac`, `cellId` y «Sitio · sector» (`101610 · 4`): en LTE el Cell ID es sitio × 256 + sector (3GPP TS 36.413), dato del plan de precisión (`docs/plan-precision.md`); no sale con un Cell ID de 2G/3G. **Dispositivo:** `deviceModel` e `imei` |
+| Acciones | «Abrir en Google Maps» → `externalUrl`, en otra pestaña; «Copiar ficha» copia todos los datos en texto (`copyText` del monitor) para un informe, también los de «Más datos» |
 
 Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la del monitor.
 
-### 9.4 Panel: historial de sesión y filtros
+### 9.4 Historial de la sesión y filtros
 
-- **Consultas recientes:** lista de las consultas de la pestaña, la más reciente arriba, con etiqueta, identificador, fuente y hora. Usa el mismo patrón que «consultas recientes» de la consola del monitor (`Mando/mission.ts`).
-  - Al tocar una, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**.
-  - Un botón «Volver a consultar» la pide de nuevo a la fuente.
-- **Filtros** (sobre el historial, no sobre el servicio). **VERIFICAR con Benji** cuáles quiere; la propuesta es:
+- **Dónde:** en la computadora, en el panel izquierdo (Benji, 27/11/2026): se abre y cierra con «Historial» de la barra de secciones (o con el botón del panel con el ícono del historial y cuántas hay, «Historial (N)» para el lector de pantalla; la palabra no cabía junto a «Ocultar») y sale junto al panel de la consulta. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Esc o «×» lo cierran. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo como tarjetas (sección 9.6).
+- **Agrupado por número**, el de la consulta más nueva arriba. Al abrirlo, los números entran uno tras otro. Cada número lleva:
+  - la compañía que respondió (con su color) y cuántas veces se consultó;
+  - «Consultar de nuevo» (↻): lo pide otra vez a la compañía que respondió la última vez y pasa a «Consultas en curso»;
+  - si se consultó dos o más veces con punto, cuánto se movió entre las dos últimas («Se movió 345 m desde la N.º 1» o «Mismo punto…»), dato útil para el plan de precisión;
+  - debajo, cada consulta: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), hora (Ciudad de México), hace cuánto («hace 5 min»), «En el globo» o «Sin coordenadas», y tiempo.
+- Al tocar una consulta, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
+- «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
+- Conforme llega cada resultado, la tarjeta lo muestra y el globo vuela a él (sección 9.5). Al terminar una tanda con dos o más puntos, la tarjeta muestra el último que llegó con punto.
+- **«Esta sesión | Todas»** (Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas»): arriba del historial, en la computadora y en el celular. «Esta sesión» es todo lo de arriba. «Todas» son las consultas propias guardadas en el servidor (`GET /lookups/history`), también las de otros días:
+  - de la más nueva a la más vieja, agrupadas por día («Hoy», «Ayer», la fecha, en hora de la Ciudad de México), de 50 en 50 con «Cargar más»;
+  - cada una con la hora, el número, la compañía, cómo terminó (en el globo, sin coordenadas, fuera de alcance, error en la consulta o cancelada) y cuánto tardó;
+  - el filtro «Todas | Con ubicación» deja ver solo las que trajeron punto;
+  - las que trajeron datos se tocan: la ficha las muestra y el globo vuela a ellas **sin volver a consultar** (entran a «Esta sesión» con su número de orden); las que no trajeron datos no se abren;
+  - cada quien ve solo las suyas, también el superusuario;
+  - se vuelven a pedir cada vez que se abre la pestaña, para que salgan las recién terminadas.
+- **Filtros** (sobre el historial, no sobre el servicio). Hecho: con cuatro números o más, «Filtrar por número» (solo cuentan los dígitos: «55 12» encuentra 5512…). **VERIFICAR con Benji** si quiere más; la propuesta es:
   - por fuente;
-  - por resultado (con ubicación, sin coordenadas, no encontrado, error);
-  - por texto, sobre la etiqueta o el identificador.
+  - por resultado (con ubicación, sin coordenadas).
 - **Límite:** se guardan las últimas 50 consultas de la pestaña. Es una propuesta: caben de sobra en memoria y siguen siendo legibles en una lista.
-- **Solo memoria:** al recargar o cerrar la pestaña se pierde, a propósito (sección 8 de `CLAUDE.md`).
+- **Solo memoria:** «Esta sesión» se pierde al recargar o cerrar la pestaña, a propósito (sección 8 de `CLAUDE.md`). «Todas» tampoco se guarda en el navegador: se pide al servidor cada vez y se borra al cambiar de persona.
 
 ### 9.5 Globo
 
 - **Vuelo:** `map/flight.ts` del monitor (el mismo vuelo que lleva el globo a una noticia), con el encuadre de `map/framing.ts`.
-- **Punto de conexión (desde la F1):** el resultado entra al globo como `target` (`lng`, `lat`, `label`, `radiusM`, `radiusIsReference`) en `store/globe.ts`. El globo vuela a esa ubicación y la dibuja con `map/targetLayer.ts`.
-- **Antena y zona (F4):** un punto cian en la antena y, alrededor, un círculo semitransparente con el radio de cobertura, medido en metros sobre la Tierra: el dispositivo está dentro, no en el punto. Borde continuo si el radio es de la compañía; punteado si es el de referencia (1 km). El zoom se ajusta para que quepa toda la zona junto al panel.
-- **Marcador:**
-  - capa de MapLibre en `map/targetLayer.ts` (F1: un punto cian con halo; F4: pulso e historial);
-  - la animación sigue el estilo de las de `map/motion.ts`;
-  - los marcadores de todo el historial quedan visibles y el de la consulta activa resalta;
-  - al tocar un marcador se abre su tarjeta.
+- **A dónde va la cámara** (`store/globe.ts`): `target` (`lng`, `lat`, `label`, `radiusM`, `radiusIsReference`) para volar a una antena, o `frameRequest` (varios `[lng, lat]`) para encuadrar varias.
+- **Antenas y zonas (F4, `map/targetLayer.ts`):** todos los resultados de la sesión con coordenadas quedan en el globo:
+  - un punto en la antena con el número de orden adentro y, alrededor, un círculo semitransparente con el radio de cobertura, medido en metros sobre la Tierra: el dispositivo está dentro, no en el punto. Borde continuo si el radio es de la compañía; punteado si es el de referencia (1 km);
+  - el color dice la compañía: cian de Oráculo para Telcel, violeta para Altán;
+  - varios números en la misma antena son un solo punto con todos sus números («1·4»);
+  - el resultado de la tarjeta, o el que está bajo el ratón en el historial, se ve más fuerte y va encima;
+  - **cada resultado llega plano y se levanta al aterrizar la cámara en él** (Benji, 27/11/2026: animaciones «más puntuales para cada cosa», `map/targetMotion.ts`): el muro sube del piso con un pequeño rebote, la columna sale disparada un instante después, dos ondas se abren desde la antena y, ya completa, empieza el haz del radar. Solo se levanta si se ve (a zoom 8 o más y dentro de la pantalla); si no, espera a que la cámara pase por ahí. Los que ya estaban se dibujan completos. Con «Menos movimiento», todo aparece de una vez;
+  - **en 3D** (Benji, 27/11/2026: el círculo plano «se me hace muy básico»), con capas `fill-extrusion` de MapLibre, sin dependencias: un muro de luz bajo en el borde de la zona (9 % del radio de alto), una columna de luz que sale de la antena (70 % del radio) con un resplandor alrededor, y anillos de distancia a un tercio y dos tercios del radio. Las medidas son proporción del radio. La zona elegida es más alta que las demás y sobre ella gira el haz de un radar, a la velocidad del de la cúpula (no con «Menos movimiento»). Al volar a una antena la cámara se inclina 55° (el monitor usa 45° para una nota) para que se lea el relieve.
+- **Mientras se busca:** la cúpula de radar del monitor (`map/radar/dome.ts`, sin cambios) cubre México y la cámara se para frente a ella, algo inclinada; una columna de luz por cada resultado de la tanda. Al terminar se quita.
+- **Conforme llega cada resultado** (Benji, 27/11/2026: «conforme se vaya terminando un número, se vaya haciendo el acercamiento»), aunque otros sigan en curso, el globo vuela a él con el zoom que deja ver toda la zona junto al panel (`hooks/arrivals.ts`). Los vuelos van en fila, uno cada 4.5 s (el vuelo y un par de segundos para ver dónde cayó), para no brincar entre dos que llegan casi juntos; si llegan varios en la misma respuesta, los encuadra juntos. Si la persona elige un resultado, manda ella: lo que llegue después en esa tanda ya no mueve la cámara. Con «Menos movimiento» no hay espera.
+- **Al terminar una tanda:** con dos o más puntos, al final de la fila la cámara los encuadra todos.
 - **Sin coordenadas:** no hay vuelo ni marcador.
+- **Que nada tape la zona:** la cámara se centra en lo que queda libre debajo del encabezado y a la derecha del menú, el panel y el historial. Al abrir o cerrar el panel o el historial, o al cambiar el tamaño de la ventana, se recentra en la zona elegida con el zoom que la deja caber. Con la ciudad de cerca (zoom 7 o más) la cúpula de radar se esconde, porque teñía de cian todo el mapa.
+- **Con la hoja del celular** (sección 9.6), los vuelos y encuadres se centran en lo que queda libre arriba de ella; si la hoja cambia de altura mientras el globo vuela, se recentra al terminar.
 - **Rotación:** `map/spin.ts`. Gira en reposo y se detiene al consultar o al tocar el globo, igual que en el monitor.
-- **Radar (opcional):** la cúpula de `map/radar/` podría usarse como animación de «Consultando…» sobre el último punto. Se decide en la F4 viéndolo.
+- Pendiente: tocar un punto en el globo para abrir su tarjeta.
+
+### 9.6 En el celular
+
+Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Hasta 767 px de ancho (el ancho del panel del monitor), como en las aplicaciones de mapas:
+
+- **Encabezado en un renglón:** logo, «Localizador», las secciones solo con su ícono (el nombre queda para el lector de pantalla) y la sesión solo con su ícono. Respeta la muesca del teléfono.
+- **Globo en toda la pantalla.** Sin los botones de acercar y alejar (se usa el dedo); «de día / de noche» es un botón redondo arriba a la derecha.
+- **Hoja de abajo** (`PhoneSheet` del monitor, adaptada), con tres alturas:
+  - **baja:** solo el buscador y, mientras hay consultas, un renglón con su anillo («2 consultas en curso 0:42 · Preguntando a Telcel y Altán…»);
+  - **media:** la mitad de la pantalla, con los avisos, las consultas en curso, la ficha y los resultados como tarjetas (no tabla);
+  - **alta:** casi toda la pantalla, para leer la ficha.
+- **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo volar a México con su cúpula); al llegar un resultado o un aviso sube a la mitad; al tocar una tarjeta o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
+- **Medidas:** espacios de 4, 8, 12, 16 y 24 px; letra de 12, 14 y 16 px; el campo mide 48 px con letra de 16 px (con menos, el iPhone acerca la página al tocarlo) y abre el teclado de números; todo lo que se toca mide al menos 44 px (también la barrita del radio).
+- **Animaciones** (en el celular y en la computadora; `styles/localizador.css`), una por momento:
+  - al abrir, mientras el globo llega desde el espacio, baja el encabezado y entra el panel por la izquierda (la hoja sube en el celular);
+  - con un número completo, el campo brilla en verde con una ✓; al intentar buscar sin uno que sirva, el campo se sacude;
+  - el número que se manda entra a «Consultas en curso»; un aviso entra con una sacudida breve;
+  - la ficha aparece deslizándose, el número de orden «brota» y lo nuevo se ilumina un momento;
+  - el historial entra renglón por renglón; la barrita del radio estira la zona y la cámara la acompaña.
+  Con «Reducir movimiento» del sistema, nada se anima.
+- Revisado a 360, 375, 390 y 412 px de ancho, en horizontal (844 × 390, que ya usa el diseño de computadora), en tableta (768 × 1024) y en computadora (986, 1280, 1366 y 1440 px), sin textos cortados ni piezas encimadas: los títulos largos («Consultas en curso» con sus botones) pasan al renglón de abajo en vez de salirse, y «de día / de noche» queda arriba de los créditos del mapa.
 
 ---
 
@@ -437,7 +502,7 @@ Igual que el monitor (`../monitor-noticias/docs/gateway-oraculo.md`):
 - **Encabezados:** `X-Oraculo-User`, `X-Oraculo-User-Id` y `X-Oraculo-Module` llegan para la bitácora; quién es la persona lo dice solo la llave.
 - **nginx:** confía solo en las IP del gateway (`ORACULO_GATEWAY_IPS`) y en la VM se usa `GATEWAY_ONLY=si`.
 - **Rutas relativas:** la misma compilación sirve en la raíz y detrás del gateway.
-- **Tiempo de espera:** las consultas tardan segundos, así que basta el de 60 s de `/api`. No hacen falta las rutas largas de 240 s del monitor.
+- **Tiempo de espera:** las consultas tardan hasta unos 4 minutos, pero son turnos (sección 7.3): cada petición responde al momento, así que basta el de 60 s de `/api`. No hacen falta las rutas largas de 240 s del monitor.
 - **Entrega:** al final, un `docs/gateway-oraculo.md` propio para el programador del core, con el mismo formato que el del monitor.
 
 ---

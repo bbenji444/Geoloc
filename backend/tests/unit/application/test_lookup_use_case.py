@@ -1,5 +1,6 @@
 """Hacer una consulta (``RunLookup``) con la fuente, la bitácora y el freno en memoria."""
 
+import asyncio
 import logging
 
 import pytest
@@ -14,7 +15,7 @@ from app.domain.lookup import (
     SourceUnavailableError,
     TooManyLookupsError,
 )
-from tests.unit.fake_lookup import FakeClock, FakeLimiter, FakeLog, FakeSource
+from tests.unit.fake_lookup import FakeClock, FakeLimiter, FakeLog, FakeSource, ScriptedSource
 
 pytestmark = pytest.mark.anyio
 
@@ -119,3 +120,95 @@ async def test_el_identificador_nunca_va_al_log(caplog: pytest.LogCaptureFixture
     for record in caplog.records:
         assert SECRET_QUERY not in record.getMessage()
         assert SECRET_QUERY not in str(record.__dict__)
+
+
+# --- Modo automático: Telcel y Altán a la vez -------------------------------
+
+POINT = SourceRecord(cell_id="10000001", lat="19.4234", lng="-99.1252")
+
+
+def _auto(answers: dict[LookupSource, object]) -> tuple[RunLookup, ScriptedSource, FakeLog]:
+    source = ScriptedSource(answers)
+    log = FakeLog()
+    return RunLookup(source, log, FakeLimiter(), FakeClock()), source, log
+
+
+async def test_automatico_pregunta_a_las_dos_y_gana_la_que_trae_datos() -> None:
+    run, source, log = _auto({LookupSource.A: None, LookupSource.B: POINT})
+
+    outcome = await run.run(ANA, LookupRequest(None, "5560000001"))
+
+    assert outcome.source is LookupSource.B
+    assert outcome.status is LookupStatus.FOUND
+    assert sorted(source.asked) == [LookupSource.A, LookupSource.B]
+    # Las dos preguntas quedan en la bitácora, cada una con su compañía.
+    assert {(e.source, e.status) for e in log.entries} == {
+        (LookupSource.A, LookupStatus.NOT_FOUND),
+        (LookupSource.B, LookupStatus.FOUND),
+    }
+
+
+async def test_automatico_deja_de_esperar_a_la_otra_y_la_registra_cancelada() -> None:
+    run, source, log = _auto({LookupSource.A: POINT, LookupSource.B: "wait"})
+
+    outcome = await run.run(ANA, LookupRequest(None, "5550000001"))
+
+    assert outcome.source is LookupSource.A
+    assert source.cancelled == [LookupSource.B]
+    assert {(e.source, e.status) for e in log.entries} == {
+        (LookupSource.A, LookupStatus.FOUND),
+        (LookupSource.B, LookupStatus.CANCELLED),
+    }
+
+
+async def test_automatico_sin_datos_en_ninguna_es_no_encontrado_sin_compania() -> None:
+    run, _, log = _auto({LookupSource.A: None, LookupSource.B: None})
+
+    outcome = await run.run(ANA, LookupRequest(None, "5550009999"))
+
+    assert outcome.status is LookupStatus.NOT_FOUND
+    assert outcome.source is None
+    assert len(log.entries) == 2
+
+
+async def test_automatico_una_falla_y_la_otra_trae_datos_gana_la_de_datos() -> None:
+    error = SourceUnavailableError("No respondió.", source=LookupSource.A)
+    run, _, _ = _auto({LookupSource.A: error, LookupSource.B: POINT})
+
+    outcome = await run.run(ANA, LookupRequest(None, "5560000001"))
+
+    assert outcome.source is LookupSource.B
+
+
+async def test_automatico_una_falla_y_la_otra_no_lo_tiene_avisa_el_error() -> None:
+    error = SourceUnavailableError("No respondió.", source=LookupSource.B)
+    run, _, _ = _auto({LookupSource.A: None, LookupSource.B: error})
+
+    with pytest.raises(SourceUnavailableError) as caught:
+        await run.run(ANA, LookupRequest(None, "5550009999"))
+
+    assert caught.value.source is LookupSource.B
+
+
+async def test_automatico_cuenta_una_sola_vez_en_el_freno() -> None:
+    source = ScriptedSource({LookupSource.A: POINT, LookupSource.B: None})
+    limiter = FakeLimiter()
+    run = RunLookup(source, FakeLog(), limiter, FakeClock())
+
+    await run.run(ANA, LookupRequest(None, "5550000001"))
+
+    assert limiter.counted == ["ana"]
+
+
+async def test_cancelar_deja_las_preguntas_en_curso_como_canceladas() -> None:
+    run, source, log = _auto({LookupSource.A: "wait", LookupSource.B: "wait"})
+
+    task = asyncio.create_task(run.run(ANA, LookupRequest(None, "5550000001")))
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert sorted(source.cancelled) == [LookupSource.A, LookupSource.B]
+    assert sorted(e.status for e in log.entries) == [LookupStatus.CANCELLED] * 2

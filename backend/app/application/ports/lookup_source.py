@@ -4,6 +4,7 @@
   interno. Su adaptador es el único que conoce el formato crudo (CLAUDE.md
   §6.1); hoy lo resuelve uno de prueba (``adapters/sources``).
 - ``LookupLogPort``: guarda cada consulta en ``lookups``.
+- ``LookupHistoryPort``: lee las consultas de quien pide (pestaña «Todas»).
 - ``LookupLimiterPort``: cuenta las consultas de cada persona por minuto.
 
 No hace: no normaliza (``domain/lookup.py``) ni decide el orden de los pasos
@@ -13,6 +14,7 @@ No hace: no normaliza (``domain/lookup.py``) ni decide el orden de los pasos
 from typing import Protocol
 
 from app.domain.lookup import LookupEntry, LookupSource, SourceRecord
+from app.domain.lookup_history import HistoryQuery, LookupRecord
 
 
 class LookupSourcePort(Protocol):
@@ -47,6 +49,26 @@ class LookupLogPort(Protocol):
 
         Returns:
             El id de la fila (el ``lookupId`` que ve la pantalla).
+        """
+        ...
+
+
+class LookupHistoryPort(Protocol):
+    """Las consultas de quien pide, para leerlas."""
+
+    async def mine(self, query: HistoryQuery, limit: int) -> list[LookupRecord]:
+        """Consultas de la persona de la petición, del id más alto al más bajo.
+
+        La persona sale del contexto de la petición (``access_scope``), no de
+        un parámetro: así nadie puede pedir las de otro.
+
+        Args:
+            query: Filtro y cursor (``before``).
+            limit: Cuántas como máximo (puede ser una más que la página, para
+                saber si hay otra).
+
+        Returns:
+            Hasta ``limit`` consultas.
         """
         ...
 

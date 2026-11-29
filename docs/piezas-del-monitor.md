@@ -5,7 +5,7 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 ## Copia inicial (F0, 25/11/2026)
 
 - **Origen:** `monitor-noticias@a745797` (rama `feat/f12-gateway-oraculo`), extraído con `git archive`. Ni la rama ni los archivos del monitor cambiaron.
-- **Archivos:** 222. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1). Cada uno conserva la ruta que tenía en el monitor.
+- **Archivos:** 223. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1), y `PhoneSheet.tsx` (F4). Cada uno conserva la ruta que tenía en el monitor.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `a745797` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
 
 ### Sustitución de IP internas
@@ -82,7 +82,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/application/use_cases/check_health.py` | `d0c222d43f08` | `d0c222d43f08` | idéntico | |
 | `backend/app/application/use_cases/login.py` | `28277de9e561` | `28277de9e561` | idéntico | |
 | `backend/app/core/__init__.py` | `704af0cffb31` | `704af0cffb31` | idéntico | |
-| `backend/app/core/logging.py` | `8283f95ba707` | `8283f95ba707` | idéntico | |
+| `backend/app/core/logging.py` | `8283f95ba707` | `8283f95ba707` | idéntico | F3: httpx2 en WARNING, porque su log de cada petición llevaría la URL con el token y el número |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
 | `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | |
@@ -118,7 +118,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
 | `frontend/.prettierrc.json` | `733f4d43cd40` | `733f4d43cd40` | idéntico | |
 | `frontend/eslint.config.js` | `a80213dc4a8d` | `a80213dc4a8d` | idéntico | |
-| `frontend/index.html` | `4db2eef94065` | `4db2eef94065` | idéntico | F0, commit 2: título del módulo |
+| `frontend/index.html` | `4db2eef94065` | `4db2eef94065` | idéntico | F0, commit 2: título del módulo. F4: `viewport-fit=cover` (la página llega a la muesca y la barra de abajo del teléfono; se respetan con `safe-area`) e `interactive-widget=resizes-content` (en Android el teclado encoge la página) |
 | `frontend/package-lock.json` | `fc9e07091340` | `fc9e07091340` | idéntico | F0, commit 2: nombre del módulo (las versiones no cambian) |
 | `frontend/package.json` | `a9067c5af842` | `a9067c5af842` | idéntico | F0, commit 2: nombre y descripción del módulo |
 | `frontend/public/globo.svg` | `e72e507ac918` | `e72e507ac918` | idéntico | |
@@ -165,6 +165,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | |
 | `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |
+| `frontend/src/components/Explore/PhoneSheet.tsx` | `59e4af9e167a` | `59e4af9e167a` | idéntico | F4: de hoja que se abre y se cierra a hoja fija con tres alturas (baja, media y alta), como en las aplicaciones de mapas; sube con el teclado, avisa cuánto tapa para centrar el globo y se arrastra también desde el contenido. Estilos propios en `styles/localizador.css` (`.hoja-localizar`) |
 | `frontend/src/components/Explore/ui.ts` | `edf71feb5cce` | `edf71feb5cce` | idéntico | |
 | `frontend/src/components/Explore/useIdleSpin.test.ts` | `6250f2a60500` | `6250f2a60500` | idéntico |  F1: store del globo y prueba de la consulta nueva |
 | `frontend/src/components/Explore/useIdleSpin.ts` | `7aff9dc61c30` | `7aff9dc61c30` | idéntico |  F1: usa el store del globo; «consulta nueva» = sin ubicación elegida |
@@ -181,7 +182,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/ui/HudDatePicker.test.tsx` | `d1425bfe0b3f` | `d1425bfe0b3f` | idéntico | |
 | `frontend/src/components/ui/HudDatePicker.tsx` | `6e250ba98134` | `6e250ba98134` | idéntico | |
 | `frontend/src/components/ui/HudDock.test.tsx` | `4621e68ac8ff` | `28dd35307c62` | IP sustituidas | |
-| `frontend/src/components/ui/HudDock.tsx` | `97d6cb8ada2e` | `97d6cb8ada2e` | idéntico | |
+| `frontend/src/components/ui/HudDock.tsx` | `97d6cb8ada2e` | `97d6cb8ada2e` | idéntico | F4: `children` para botones propios de la pantalla entre las secciones y «Salir» («Historial» de Localizar) |
 | `frontend/src/components/ui/HudPanel.tsx` | `1244f2a269b8` | `1244f2a269b8` | idéntico | |
 | `frontend/src/components/ui/HudSegmented.tsx` | `5bef95c6509a` | `5bef95c6509a` | idéntico | |
 | `frontend/src/components/ui/HudSelect.test.tsx` | `3eaf99762674` | `3eaf99762674` | idéntico | |
@@ -189,7 +190,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/ui/HudSwitch.tsx` | `d31399de09e5` | `d31399de09e5` | idéntico | |
 | `frontend/src/components/ui/HudTabs.tsx` | `7762b8306bcc` | `7762b8306bcc` | idéntico | |
 | `frontend/src/components/ui/Icon.test.tsx` | `2156368d4c9f` | `2156368d4c9f` | idéntico | |
-| `frontend/src/components/ui/Icon.tsx` | `fd888f7f30ba` | `fd888f7f30ba` | idéntico | |
+| `frontend/src/components/ui/Icon.tsx` | `fd888f7f30ba` | `fd888f7f30ba` | idéntico | F4: siete íconos más (`content_copy`, `content_paste`, `directions`, `my_location`, `refresh`, `share`, `zoom_out_map`), revisados en la letra autoalojada |
 | `frontend/src/components/ui/README.md` | `75e2b3883315` | `75e2b3883315` | idéntico | |
 | `frontend/src/components/ui/SectionHeading.tsx` | `aff4db30a967` | `aff4db30a967` | idéntico | |
 | `frontend/src/components/ui/Sparkline.tsx` | `dc659f7b2c5a` | `dc659f7b2c5a` | idéntico | |
@@ -200,7 +201,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió); F1: al cambiar de persona quita la ubicación del globo; F4: también vacía el historial de consultas de la sesión |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
-| `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | |
+| `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | F4: carga `styles/localizador.css` (lo propio del módulo) después de las hojas copiadas |
 | `frontend/src/map/attribution.test.ts` | `1757de78b1b7` | `1757de78b1b7` | idéntico | |
 | `frontend/src/map/attribution.ts` | `27ca8ae9d38c` | `27ca8ae9d38c` | idéntico | |
 | `frontend/src/map/flight.test.ts` | `10c035c632d1` | `10c035c632d1` | idéntico | |
@@ -254,7 +255,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081); commit 5: puerto de nginx con valor por omisión (regla de ESLint) |
 | `nginx/README.md` | `c6756af9d646` | `c6756af9d646` | idéntico | F0, commit 2: reescrito para el nginx propio |
 | `nginx/encabezados-seguridad.conf` | `f25e1e302fe2` | `f25e1e302fe2` | idéntico | F0, commit 2: renombrado a .template (se genera con los demás); sin otros cambios de reglas |
-| `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada |
+| `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada. |
 | `nginx/proxy-api.conf` | `cf29541cdbaa` | `cf29541cdbaa` | idéntico | F0, commit 2: renombrado a proxy-api.conf.template; el puerto de la API sale del .env |
 | `scripts/dev/base_datos.sh` | `a02cf77898a0` | `a02cf77898a0` | idéntico | F0, commit 2: sin la excepción de PostGIS en el respaldo |
 | `scripts/dev/comun.sh` | `620e75d161d9` | `620e75d161d9` | idéntico | F0, commit 2: carpetas y PostgreSQL propios (dueño postgres si se corre como root); genera los secretos vacíos de .env |

@@ -96,8 +96,8 @@ __GATEWAY_REAL_IP__
 
     location /api/ {
         include __CONF_DIR__/proxy-api.conf;
-        # Una consulta a las fuentes tarda segundos (especificación, sección
-        # 10): no hacen falta las rutas largas de 240 s del monitor.
+        # Todo responde en segundos: las consultas a las compañías corren en
+        # segundo plano y la pantalla solo pregunta cómo van.
         proxy_read_timeout 60s;
     }
 

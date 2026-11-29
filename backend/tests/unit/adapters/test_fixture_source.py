@@ -91,6 +91,8 @@ async def test_un_archivo_que_no_es_objeto_no_sirve(tmp_path: Path) -> None:
 
 
 async def test_la_configuracion_elige_la_fuente_de_prueba() -> None:
-    built = build_lookup_source(Settings(auth_mode="dev", source_fixture_dir=FIXTURES))
+    built = build_lookup_source(
+        Settings(auth_mode="dev", source_mode="fixture", source_fixture_dir=FIXTURES)
+    )
 
     assert await built.fetch(LookupSource.A, "5550000001") is not None

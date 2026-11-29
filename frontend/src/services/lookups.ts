@@ -1,11 +1,18 @@
 /**
- * Consultas (`POST /api/v1/lookups`): ubicar un identificador en una fuente.
+ * Consultas (`/api/v1/lookups`): ubicar un número en Telcel, Altán o las dos.
  *
- * El identificador va en el **cuerpo** de la petición, nunca en la URL, para
- * que no quede en los logs de nginx ni del gateway, ni en el historial del
- * navegador (especificación, sección 8).
+ * Una consulta tarda hasta unos 4 minutos, así que funciona como un turno:
+ * `startLookup` la pide y recibe su turno al momento, `fetchJobs` pregunta
+ * cómo van varios turnos y `cancelLookup` cancela uno.
  *
- * La respuesta es el formato normalizado (especificación, sección 7.2). Si la
+ * `fetchHistory` trae, por páginas, todas las consultas de la persona que
+ * guardó el servidor (pestaña «Todas» del historial).
+ *
+ * El número va en el **cuerpo** de la petición, nunca en la URL, para que no
+ * quede en los logs de nginx ni del gateway, ni en el historial del navegador
+ * (especificación, sección 8). En la URL solo va el turno, que es al azar.
+ *
+ * El resultado es el formato normalizado (especificación, sección 7.2). Si la
  * fuente no trae coordenadas válidas, `lat` y `lng` llegan en `null` (nunca
  * 0, 0); aquí se revisa que lleguen las dos o ninguna. Las coordenadas son
  * las de la **antena**: el dispositivo está dentro de su radio.
@@ -29,8 +36,9 @@ export const LOOKUP_SOURCES: readonly { value: LookupSource; label: string }[] =
   { value: 'fuente_b', label: 'Altán' },
 ];
 
-/** El nombre de la compañía (`fuente_a` → «Telcel»). */
-export function sourceName(source: LookupSource): string {
+/** El nombre de la compañía (`fuente_a` → «Telcel»; `null` → «Automático»). */
+export function sourceName(source: LookupSource | null): string {
+  if (source === null) return 'Automático';
   return LOOKUP_SOURCES.find((option) => option.value === source)?.label ?? source;
 }
 
@@ -39,7 +47,8 @@ export interface LookupResult {
   lookupId: number;
   status: LookupStatus;
   query: string;
-  source: LookupSource;
+  /** La compañía que respondió; `null` si en automático ninguna lo tenía. */
+  source: LookupSource | null;
   /** Identificador de la celda (antena). */
   cellId: string | null;
   /** Código de área de la celda. */
@@ -57,11 +66,46 @@ export interface LookupResult {
   /** Radio de cobertura en metros, si la compañía lo envía. */
   radiusM: number | null;
   externalUrl: string | null;
+  /**
+   * Cuánto tardó la consulta, medido en la pantalla (no viene de la API):
+   * lo agrega `useLookups` al recibirla.
+   */
+  elapsedMs?: number;
+  /**
+   * Número de orden en la sesión (1, 2, 3…), el que lleva su punto en el
+   * globo. Lo pone el historial (`store/session.ts`).
+   */
+  seq?: number;
+  /** Cuándo llegó (ISO 8601), para la ficha y el informe. Lo pone la pantalla. */
+  receivedAt?: string;
+  /**
+   * El radio que eligió la persona con la barrita de la tarjeta, en metros
+   * (Benji, 27/11/2026). Manda sobre el de la compañía. Lo pone la pantalla.
+   */
+  chosenRadiusM?: number;
 }
 
 export interface LookupInput {
-  source: LookupSource;
+  /** `null` = automático. */
+  source: LookupSource | null;
   query: string;
+}
+
+export type JobState = 'running' | 'done' | 'failed' | 'cancelled';
+
+/** Un turno de consulta y cómo va. */
+export interface LookupJob {
+  jobId: string;
+  state: JobState;
+  query: string;
+  /** La compañía pedida; `null` = automático. */
+  source: LookupSource | null;
+  /** Cuánto lleva, o cuánto tardó si ya terminó. */
+  elapsedMs: number;
+  /** El resultado, cuando `state` es `done`. */
+  result: LookupResult | null;
+  /** Por qué falló, cuando `state` es `failed`. */
+  error: { code: string; message: string } | null;
 }
 
 const STATUSES: readonly string[] = ['found', 'found_without_coordinates', 'not_found'];
@@ -76,6 +120,10 @@ export const REFERENCE_RADIUS_M = 1000;
 
 function isSource(value: unknown): value is LookupSource {
   return LOOKUP_SOURCES.some((option) => option.value === value);
+}
+
+function isNullableSource(value: unknown): value is LookupSource | null {
+  return value === null || isSource(value);
 }
 
 function isNullableText(value: unknown): value is string | null {
@@ -96,7 +144,7 @@ export function parseLookup(body: unknown): LookupResult {
   if (typeof body !== 'object' || body === null) throw badFormat();
   const data = body as Record<string, unknown>;
   const { lookupId, status, query, source, lat, lng, radiusM } = data;
-  if (typeof lookupId !== 'number' || typeof query !== 'string' || !isSource(source)) {
+  if (typeof lookupId !== 'number' || typeof query !== 'string' || !isNullableSource(source)) {
     throw badFormat();
   }
   if (typeof status !== 'string' || !STATUSES.includes(status)) throw badFormat();
@@ -130,11 +178,26 @@ export function hasCoordinates(
   return result.lat !== null && result.lng !== null;
 }
 
-/** El radio de la zona: el de la compañía o, si no lo manda, el de referencia. */
-export function coverageOf(result: LookupResult): { radiusM: number; isReference: boolean } {
+/** Cómo se dibuja la zona: su radio y de dónde salió. */
+export interface Coverage {
+  radiusM: number;
+  /** La compañía no mandó radio: es el de referencia (1 km). */
+  isReference: boolean;
+  /** Lo eligió la persona con la barrita. */
+  isChosen: boolean;
+}
+
+/**
+ * El radio de la zona: el que eligió la persona; si no, el de la compañía;
+ * si no lo manda, el de referencia.
+ */
+export function coverageOf(result: LookupResult): Coverage {
+  if (result.chosenRadiusM !== undefined) {
+    return { radiusM: result.chosenRadiusM, isReference: false, isChosen: true };
+  }
   return result.radiusM === null
-    ? { radiusM: REFERENCE_RADIUS_M, isReference: true }
-    : { radiusM: result.radiusM, isReference: false };
+    ? { radiusM: REFERENCE_RADIUS_M, isReference: true, isChosen: false }
+    : { radiusM: result.radiusM, isReference: false, isChosen: false };
 }
 
 /**
@@ -152,12 +215,140 @@ export function safeExternalUrl(url: string | null): string | null {
   }
 }
 
-/** Hace una consulta. */
-export async function postLookup(input: LookupInput): Promise<LookupResult> {
-  return parseLookup(
+const JOB_STATES: readonly string[] = ['running', 'done', 'failed', 'cancelled'];
+
+/**
+ * Revisa la forma de un turno.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseJob(body: unknown): LookupJob {
+  if (typeof body !== 'object' || body === null) throw badFormat();
+  const data = body as Record<string, unknown>;
+  const { jobId, state, query, source, elapsedMs, result, error } = data;
+  if (typeof jobId !== 'string' || typeof query !== 'string' || !isNullableSource(source)) {
+    throw badFormat();
+  }
+  if (typeof state !== 'string' || !JOB_STATES.includes(state)) throw badFormat();
+  if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs)) throw badFormat();
+  let parsedError: LookupJob['error'] = null;
+  if (error !== null && error !== undefined) {
+    const { code, message } = error as Record<string, unknown>;
+    if (typeof code !== 'string' || typeof message !== 'string') throw badFormat();
+    parsedError = { code, message };
+  }
+  return {
+    jobId,
+    state: state as JobState,
+    query,
+    source,
+    elapsedMs,
+    result: result === null || result === undefined ? null : parseLookup(result),
+    error: parsedError,
+  };
+}
+
+/** Pide una consulta y devuelve su turno (sin esperar el resultado). */
+export async function startLookup(input: LookupInput): Promise<LookupJob> {
+  return parseJob(
     await requestJson(apiUrl('lookups'), {
       method: 'POST',
       body: { source: input.source, query: input.query },
     }),
   );
+}
+
+/** Cómo van varios turnos (los que ya no existen no vienen). */
+export async function fetchJobs(jobIds: readonly string[]): Promise<LookupJob[]> {
+  const body = await requestJson(
+    `${apiUrl('lookups')}?ids=${encodeURIComponent(jobIds.join(','))}`,
+  );
+  if (!Array.isArray(body)) throw badFormat();
+  return body.map(parseJob);
+}
+
+/** Cancela un turno en curso. */
+export async function cancelLookup(jobId: string): Promise<LookupJob> {
+  return parseJob(
+    await requestJson(`${apiUrl('lookups')}/${encodeURIComponent(jobId)}`, { method: 'DELETE' }),
+  );
+}
+
+/** Cómo terminó una consulta guardada: además de las de `LookupStatus`, las que fallaron. */
+export type HistoryStatus = LookupStatus | 'source_error' | 'cancelled';
+
+const HISTORY_STATUSES: readonly string[] = [...STATUSES, 'source_error', 'cancelled'];
+// Las que trajeron datos de la compañía (con o sin coordenadas).
+const WITH_DATA: readonly string[] = ['found', 'found_without_coordinates'];
+
+/** Una consulta del historial del servidor (pestaña «Todas»). */
+export interface HistoryEntry {
+  lookupId: number;
+  status: HistoryStatus;
+  query: string;
+  source: LookupSource;
+  /** Cuándo terminó (ISO 8601). */
+  receivedAt: string;
+  /** Cuánto tardó la compañía. */
+  elapsedMs: number;
+  /** Los datos, si la compañía los trajo; se abren en la ficha sin volver a consultar. */
+  result: LookupResult | null;
+}
+
+/** Una página del historial, de la más nueva a la más vieja. */
+export interface HistoryPage {
+  items: HistoryEntry[];
+  /** Cursor de la página siguiente; `null` si ya no hay más. */
+  nextBefore: number | null;
+}
+
+function parseHistoryEntry(body: unknown): HistoryEntry {
+  if (typeof body !== 'object' || body === null) throw badFormat();
+  const data = body as Record<string, unknown>;
+  const { lookupId, status, query, source, receivedAt, elapsedMs } = data;
+  if (typeof lookupId !== 'number' || typeof query !== 'string' || !isSource(source)) {
+    throw badFormat();
+  }
+  if (typeof status !== 'string' || !HISTORY_STATUSES.includes(status)) throw badFormat();
+  if (typeof receivedAt !== 'string' || Number.isNaN(Date.parse(receivedAt))) throw badFormat();
+  if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs)) throw badFormat();
+  const result = WITH_DATA.includes(status)
+    ? { ...parseLookup(body), receivedAt, elapsedMs }
+    : null;
+  return {
+    lookupId,
+    status: status as HistoryStatus,
+    query,
+    source,
+    receivedAt,
+    elapsedMs,
+    result,
+  };
+}
+
+/**
+ * Una página de todas las consultas de la persona (guardadas en el servidor).
+ *
+ * Solo van en la URL el filtro y el cursor (un id), nunca un número.
+ *
+ * @param located Solo las que trajeron un punto en el mapa.
+ * @param before Cursor (`nextBefore` de la página anterior); `null` = la primera.
+ */
+export async function fetchHistory(
+  located: boolean,
+  before: number | null,
+  signal?: AbortSignal,
+): Promise<HistoryPage> {
+  const params = new URLSearchParams();
+  if (located) params.set('located', 'true');
+  if (before !== null) params.set('before', String(before));
+  const query = params.toString();
+  const body = await requestJson(`${apiUrl('lookups/history')}${query ? `?${query}` : ''}`, {
+    signal,
+  });
+  if (typeof body !== 'object' || body === null) throw badFormat();
+  const { items, nextBefore } = body as Record<string, unknown>;
+  if (!Array.isArray(items)) throw badFormat();
+  if (nextBefore !== null && typeof nextBefore !== 'number') throw badFormat();
+  return { items: items.map(parseHistoryEntry), nextBefore };
 }

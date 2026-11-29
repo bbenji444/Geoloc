@@ -23,12 +23,15 @@ import { GatewayNotice } from './components/Auth/GatewayNotice';
 import { LoginScreen } from './components/Auth/LoginScreen';
 import { UserCapsule } from './components/Auth/UserCapsule';
 import { GraphicsBoundary } from './components/Explore/GraphicsBoundary';
+import { HistoryDockButton } from './components/Locate/HistoryDockButton';
 import { LocatePage } from './components/Locate/LocatePage';
 import { Constellation } from './components/Space/Constellation';
 import { SpaceBackground } from './components/Space/SpaceBackground';
 import { HudDock, type HudDockItem } from './components/ui/HudDock';
 import { useAppConfig } from './hooks/useAppConfig';
 import { useMe } from './hooks/useAuth';
+import { useMediaQuery } from './hooks/useMediaQuery';
+import { NARROW_MAX_WIDTH } from './map/framing';
 import { safeOraculoUrl } from './services/appConfig';
 import type { Me, Section } from './services/auth';
 
@@ -136,6 +139,8 @@ export function App() {
 function Localizador({ me }: { me: Me }) {
   const oraculoUrl = safeOraculoUrl(useAppConfig().data?.oraculo_url);
   const tabs = tabsFor(me);
+  // «Historial» va en el menú solo en pantallas anchas: en el celular está en la hoja.
+  const wide = useMediaQuery(`(min-width: ${String(NARROW_MAX_WIDTH + 1)}px)`, true);
   const [tab, setTab] = useState<Section>(() => tabFromHash(tabs.map((t) => t.id)));
   // Como Explorar en el monitor: el globo se monta la primera vez que se
   // visita «Localizar» y ya no se desmonta (cada montaje crea contextos 3D).
@@ -172,18 +177,22 @@ function Localizador({ me }: { me: Me }) {
       </div>
       {/* El encabezado de Oráculo, igual que en el monitor: la marca a la
           izquierda, la sesión a la derecha y el menú de secciones (HudDock). */}
-      <header className="encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5">
-        <div className="flex w-full min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-5">
-          <div className="flex w-full min-w-0 items-center justify-between gap-2 sm:contents">
-            <div className="pointer-events-auto min-w-0 shrink sm:order-1">
-              <OraculoBrand />
-            </div>
-            <div className="pointer-events-auto shrink-0 sm:order-3">
-              <UserCapsule me={me} />
-            </div>
+      <header className="encabezado entrada-encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5">
+        {/* Un solo renglón también en el celular (localizador.css): la marca,
+            las secciones solo con su ícono y la sesión. */}
+        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-5">
+          <div className="pointer-events-auto min-w-0 shrink">
+            <OraculoBrand />
           </div>
-          <div className="flex w-full min-w-0 justify-center *:pointer-events-auto sm:order-2 sm:flex-1">
-            <HudDock items={tabs} active={tab} label="Secciones" exitHref={oraculoUrl} />
+          <div className="flex min-w-0 flex-1 justify-center *:pointer-events-auto">
+            <HudDock items={tabs} active={tab} label="Secciones" exitHref={oraculoUrl}>
+              {wide && tabs.some((t) => t.id === 'localizar') && (
+                <HistoryDockButton onLocate={tab === 'localizar'} />
+              )}
+            </HudDock>
+          </div>
+          <div className="pointer-events-auto shrink-0">
+            <UserCapsule me={me} />
           </div>
         </div>
       </header>

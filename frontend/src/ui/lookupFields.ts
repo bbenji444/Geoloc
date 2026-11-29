@@ -1,8 +1,9 @@
 /**
- * Cómo se leen los campos de un resultado: el radio, la red y la ficha en
- * texto que se copia para un informe.
+ * Cómo se leen los campos de un resultado: el radio, la red, y la ficha y la
+ * tabla de resultados en texto que se copian para un informe.
  *
- * Lo usan la tarjeta (`components/Locate/LookupCard.tsx`) y sus pruebas.
+ * Lo usan la tarjeta (`components/Locate/LookupCard.tsx`), la tabla de
+ * resultados (`HistoryDrawer.tsx`, `SessionHistory.tsx`) y sus pruebas.
  *
  * No hace: no revisa la respuesta (`services/lookups.ts`) ni pinta nada.
  */
@@ -14,6 +15,7 @@ import {
   sourceName,
 } from '../services/lookups';
 import { formatCoordinates } from './coordinates';
+import { cellSiteText } from './history';
 import { formatPhone } from './phone';
 import { FIELD_LABELS, TEXTS } from './texts';
 
@@ -32,11 +34,15 @@ export function formatRadius(radiusM: number): string {
   return `≈ ${String(km)} km`;
 }
 
-/** El radio del resultado, con «(referencia)» si la compañía no lo envió. */
+/**
+ * El radio del resultado, con «(referencia)» si la compañía no lo envió o
+ * «(ajustado)» si lo eligió la persona con la barrita.
+ */
 export function radiusText(result: LookupResult): string | null {
   if (!hasCoordinates(result)) return null;
-  const { radiusM, isReference } = coverageOf(result);
+  const { radiusM, isReference, isChosen } = coverageOf(result);
   const text = formatRadius(radiusM);
+  if (isChosen) return `${text} (${TEXTS.chosenRadius})`;
   return isReference ? `${text} (${TEXTS.referenceRadius})` : text;
 }
 
@@ -67,6 +73,8 @@ export function cardGroups(result: LookupResult) {
         [FIELD_LABELS.network, networkCode(result)],
         [FIELD_LABELS.lac, result.lac],
         [FIELD_LABELS.cellId, result.cellId],
+        // La torre y cuál de sus antenas (plan de precisión, docs/plan-precision.md).
+        [FIELD_LABELS.cellSite, cellSiteText(result.cellId)],
       ],
     },
     {
@@ -95,4 +103,33 @@ export function summaryText(result: LookupResult): string {
   const link = safeExternalUrl(result.externalUrl);
   if (link) lines.push(link);
   return lines.join('\n');
+}
+
+/**
+ * Los resultados como tabla de texto (separada por tabuladores, con
+ * encabezado), en el orden de sus números, para pegarla en una hoja de
+ * cálculo o en un informe.
+ */
+export function resultsTable(results: readonly LookupResult[]): string {
+  const ordered = [...results].sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+  const [first] = ordered;
+  if (!first) return '';
+  const header = [
+    TEXTS.colSeq,
+    FIELD_LABELS.query,
+    ...cardGroups(first).flatMap((group) => group.fields.map(([label]) => label)),
+    TEXTS.openExternal,
+  ];
+  const rows = ordered.map((result) => [
+    String(result.seq ?? ''),
+    formatPhone(result.query),
+    ...cardGroups(result).flatMap((group) =>
+      group.fields.map(
+        ([label, value]) =>
+          value ?? (label === FIELD_LABELS.coordinates ? TEXTS.noCoordinates : '—'),
+      ),
+    ),
+    safeExternalUrl(result.externalUrl) ?? '—',
+  ]);
+  return [header, ...rows].map((row) => row.join('\t')).join('\n');
 }

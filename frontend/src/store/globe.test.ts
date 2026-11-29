@@ -14,7 +14,13 @@ const NODO = {
 describe('estado del globo', () => {
   beforeEach(() => {
     window.localStorage.clear();
-    useGlobeStore.setState({ spinning: true, target: null, earth: 'night', panelOpen: true });
+    useGlobeStore.setState({
+      spinning: true,
+      target: null,
+      frameRequest: null,
+      earth: 'night',
+      panelOpen: true,
+    });
   });
 
   it('elegir una ubicación detiene el giro', () => {
@@ -33,14 +39,45 @@ describe('estado del globo', () => {
     expect(useGlobeStore.getState().spinning).toBe(false);
   });
 
-  it('solo recuerda las preferencias, no la ubicación', () => {
+  it('encuadrar varios puntos detiene el giro y deja de lado la antena elegida', () => {
+    useGlobeStore.getState().setTarget(NODO);
+    useGlobeStore.setState({ spinning: true });
+
+    useGlobeStore.getState().frame([
+      [-99.1, 19.4],
+      [-103.3, 20.7],
+    ]);
+
+    const state = useGlobeStore.getState();
+    expect(state.frameRequest?.points).toHaveLength(2);
+    expect(state.target).toBeNull();
+    expect(state.spinning).toBe(false);
+  });
+
+  it('pedir el mismo encuadre otra vez es una petición nueva (la cámara vuelve)', () => {
+    const points: [number, number][] = [[-99.1, 19.4]];
+    useGlobeStore.getState().frame(points);
+    const first = useGlobeStore.getState().frameRequest;
+    useGlobeStore.getState().frame(points);
+
+    expect(useGlobeStore.getState().frameRequest).not.toBe(first);
+  });
+
+  it('solo recuerda las preferencias (también la última compañía), no la ubicación', () => {
     useGlobeStore.getState().setEarth('day');
     useGlobeStore.getState().setPanelOpen(false);
+    useGlobeStore.getState().setHistoryOpen(true);
+    useGlobeStore.getState().setLastSource('fuente_b');
     useGlobeStore.getState().setTarget(NODO);
 
     const saved = JSON.parse(window.localStorage.getItem('localizador:globo') ?? '{}') as {
       state?: Record<string, unknown>;
     };
-    expect(saved.state).toEqual({ earth: 'day', panelOpen: false });
+    expect(saved.state).toEqual({
+      earth: 'day',
+      panelOpen: false,
+      historyOpen: true,
+      lastSource: 'fuente_b',
+    });
   });
 });

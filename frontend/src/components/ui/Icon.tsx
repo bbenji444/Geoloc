@@ -25,6 +25,11 @@
  * fontTools. La letra no trae X, YouTube ni Instagram: X va como letra y los
  * otros dos con un dibujo parecido (`Explore/platforms.ts`). `logout` («Salir»
  * del menú) se revisó igual el 20/11/2026.
+ *
+ * En «Localizar» (27/11/2026) se agregaron `content_paste`, `directions`,
+ * `my_location`, `refresh`, `share` y `zoom_out_map`, revisados en el
+ * navegador: cada uno se dibuja como un solo ícono cuadrado. Después, igual,
+ * `content_copy` («Copiar coordenadas» de la ficha).
  */
 export type IconName =
   | 'account_circle'
@@ -34,7 +39,10 @@ export type IconName =
   | 'chevron_left'
   | 'chevron_right'
   | 'close'
+  | 'content_copy'
+  | 'content_paste'
   | 'description'
+  | 'directions'
   | 'download'
   | 'dark_mode'
   | 'expand_less'
@@ -51,6 +59,7 @@ export type IconName =
   | 'logout'
   | 'manage_accounts'
   | 'monitor_heart'
+  | 'my_location'
   | 'newspaper'
   | 'open_in_new'
   | 'palette'
@@ -59,14 +68,17 @@ export type IconName =
   | 'public'
   | 'radar'
   | 'reddit'
+  | 'refresh'
   | 'science'
   | 'search'
   | 'send'
+  | 'share'
   | 'smart_display'
   | 'telegram'
   | 'tiktok'
   | 'tune'
-  | 'warning';
+  | 'warning'
+  | 'zoom_out_map';
 
 interface IconProps {
   name: IconName;

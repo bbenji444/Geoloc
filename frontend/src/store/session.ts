@@ -1,5 +1,14 @@
 /**
- * Historial de consultas de la sesión: lo último que consultó la persona.
+ * La sesión de consultas: lo que está en curso y lo que ya respondió.
+ *
+ * - `pending`: los turnos que se están esperando (pueden ser muchos a la vez:
+ *   una consulta tarda hasta unos 4 minutos) y los que terminaron sin datos
+ *   («Fuera de alcance» o un error), hasta que la persona quita el aviso.
+ * - `history`: las que trajeron datos, de la más nueva a la más vieja, cada
+ *   una con su número de orden (`seq`: 1, 2, 3…), el de su punto en el globo.
+ * - `batch`: los resultados de la tanda en curso. Una tanda empieza cuando no
+ *   había nada en curso y termina cuando ya no queda nada: entonces el globo
+ *   vuela al resultado o encuadra todos (`useLookups`).
  *
  * Vive **solo en memoria** de la pestaña (CLAUDE.md §8): no se guarda en
  * `localStorage` ni en cookies, y se vacía al cambiar de persona (ver
@@ -9,42 +18,181 @@
  */
 import { create } from 'zustand';
 
-import type { LookupResult } from '../services/lookups';
+import type { LookupResult, LookupSource } from '../services/lookups';
 
 /** Cuántas consultas se recuerdan; las más viejas se van. */
-export const HISTORY_LIMIT = 20;
+export const HISTORY_LIMIT = 50;
+
+/** Cómo terminó una consulta que no trajo datos. */
+export interface PendingOutcome {
+  kind: 'not_found' | 'error';
+  message: string;
+  elapsedMs: number;
+}
+
+/** Un turno en curso, o uno que terminó sin datos. */
+export interface PendingLookup {
+  jobId: string;
+  /** La compañía pedida; `null` = automático. */
+  source: LookupSource | null;
+  query: string;
+  /** Cuándo empezó (`Date.now()`), para el cronómetro. */
+  startedAt: number;
+  /** `null` mientras se espera. */
+  outcome: PendingOutcome | null;
+}
 
 export interface SessionState {
+  pending: PendingLookup[];
   /** De la más nueva a la más vieja. */
   history: LookupResult[];
   /** El resultado que muestra la tarjeta (`lookupId`), o `null`. */
   selectedId: number | null;
-  /** Agrega una consulta al principio y la deja elegida. */
-  add: (result: LookupResult) => void;
-  /** Elige una consulta del historial para la tarjeta. */
+  /** El resultado bajo el ratón en la tabla (se resalta en el globo). */
+  hoveredId: number | null;
+  /** `lookupId` de los resultados de la tanda en curso. */
+  batch: number[];
+  /**
+   * Cambia cada vez que se vacía la sesión: lo que se pidió antes (otra
+   * persona) ya no se anota al llegar.
+   */
+  epoch: number;
+  /** Anota un turno que empieza (si no había nada en curso, abre una tanda). */
+  start: (jobId: string, source: LookupSource | null, query: string, startedAt: number) => void;
+  /** Quita un turno (respondió con datos o se canceló). */
+  finish: (jobId: string) => void;
+  /** Deja el aviso de un turno que terminó sin datos. */
+  fail: (jobId: string, outcome: PendingOutcome) => void;
+  /** Quita un aviso. */
+  dismiss: (jobId: string) => void;
+  /** Quita todos los avisos. */
+  dismissAll: () => void;
+  /** Si el turno sigue en curso (no se vació la sesión mientras tanto). */
+  isPending: (jobId: string) => boolean;
+  /** Agrega un resultado (con su `seq`) a la tanda y al historial. */
+  add: (result: LookupResult) => LookupResult;
+  /**
+   * Trae a la sesión una consulta guardada en el servidor (pestaña «Todas»)
+   * para verla en la ficha y en el globo, sin volver a consultar. No entra a
+   * la tanda (no mueve la cámara por su cuenta). Si ya estaba, devuelve la
+   * que hay, con su número de orden.
+   */
+  recall: (result: LookupResult) => LookupResult;
+  /** Cierra la tanda: devuelve sus resultados y la vacía. */
+  closeBatch: () => number[];
+  /** Elige un resultado para la tarjeta. */
   select: (lookupId: number) => void;
+  hover: (lookupId: number | null) => void;
+  /**
+   * Cambia el radio de la zona de un resultado (la barrita de la tarjeta), en
+   * metros; `null` vuelve al de la compañía o al de referencia.
+   */
+  setRadius: (lookupId: number, radiusM: number | null) => void;
   /** Olvida todo (al cambiar de persona). */
   clear: () => void;
 }
 
-export const useSessionStore = create<SessionState>()((set) => ({
+let nextSeq = 1;
+
+export const useSessionStore = create<SessionState>()((set, get) => ({
+  pending: [],
   history: [],
   selectedId: null,
-  add: (result) => {
+  hoveredId: null,
+  batch: [],
+  epoch: 0,
+  start: (jobId, source, query, startedAt) => {
     set((state) => ({
-      history: [result, ...state.history].slice(0, HISTORY_LIMIT),
-      selectedId: result.lookupId,
+      pending: [...state.pending, { jobId, source, query, startedAt, outcome: null }],
+      batch: state.pending.some((item) => item.outcome === null) ? state.batch : [],
     }));
+  },
+  finish: (jobId) => {
+    set((state) => ({ pending: state.pending.filter((item) => item.jobId !== jobId) }));
+  },
+  fail: (jobId, outcome) => {
+    set((state) => ({
+      pending: state.pending.map((item) => (item.jobId === jobId ? { ...item, outcome } : item)),
+    }));
+  },
+  dismiss: (jobId) => {
+    set((state) => ({ pending: state.pending.filter((item) => item.jobId !== jobId) }));
+  },
+  dismissAll: () => {
+    set((state) => ({ pending: state.pending.filter((item) => item.outcome === null) }));
+  },
+  isPending: (jobId) => get().pending.some((item) => item.jobId === jobId && item.outcome === null),
+  add: (result) => {
+    const entry = { ...result, seq: nextSeq };
+    nextSeq += 1;
+    set((state) => ({
+      history: [entry, ...state.history].slice(0, HISTORY_LIMIT),
+      batch: [...state.batch, entry.lookupId],
+      // Si no había nada elegido, la tarjeta muestra lo primero que llega.
+      selectedId: state.selectedId ?? entry.lookupId,
+    }));
+    return entry;
+  },
+  recall: (result) => {
+    const known = get().history.find((item) => item.lookupId === result.lookupId);
+    if (known) return known;
+    const entry = { ...result, seq: nextSeq };
+    nextSeq += 1;
+    set((state) => ({ history: [entry, ...state.history].slice(0, HISTORY_LIMIT) }));
+    return entry;
+  },
+  closeBatch: () => {
+    const { batch } = get();
+    set({ batch: [] });
+    return batch;
   },
   select: (lookupId) => {
     set({ selectedId: lookupId });
   },
+  hover: (lookupId) => {
+    set({ hoveredId: lookupId });
+  },
+  setRadius: (lookupId, radiusM) => {
+    set((state) => ({
+      history: state.history.map((item) => {
+        if (item.lookupId !== lookupId) return item;
+        // Sin `chosenRadiusM`, `coverageOf` vuelve al radio de la compañía.
+        return radiusM === null
+          ? { ...item, chosenRadiusM: undefined }
+          : { ...item, chosenRadiusM: radiusM };
+      }),
+    }));
+  },
   clear: () => {
-    set({ history: [], selectedId: null });
+    nextSeq = 1;
+    set((state) => ({
+      pending: [],
+      history: [],
+      selectedId: null,
+      hoveredId: null,
+      batch: [],
+      epoch: state.epoch + 1,
+    }));
   },
 }));
 
 /** La consulta que muestra la tarjeta, o `null`. */
 export function selectedLookup(state: SessionState): LookupResult | null {
   return state.history.find((item) => item.lookupId === state.selectedId) ?? null;
+}
+
+/** Cuántos turnos siguen en curso. */
+export function runningCount(state: SessionState): number {
+  return state.pending.filter((item) => item.outcome === null).length;
+}
+
+/** Si ese número ya se está consultando con esa compañía (o en automático). */
+export function isRunning(
+  state: SessionState,
+  source: LookupSource | null,
+  query: string,
+): boolean {
+  return state.pending.some(
+    (item) => item.outcome === null && item.source === source && item.query === query,
+  );
 }

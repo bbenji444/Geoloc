@@ -5,9 +5,7 @@ Implementa ``LookupSourcePort`` sin llamar al servicio interno. Lee
 ver su README): cada llave es un identificador de ejemplo y su valor, lo que
 respondería la fuente.
 
-Es el único lugar, junto con el futuro adaptador HTTP, que conoce los
-nombres de campo crudos (CLAUDE.md §6.1). ``NUMERO_OBJETIVO`` no se copia:
-el número ya es la consulta.
+Traduce con ``raw_format.py``, igual que la fuente real.
 
 No hace: no limpia los valores (``domain/lookup.py``) ni guarda nada.
 """
@@ -15,6 +13,7 @@ No hace: no limpia los valores (``domain/lookup.py``) ni guarda nada.
 import json
 from pathlib import Path
 
+from app.adapters.sources.raw_format import to_record
 from app.domain.lookup import (
     LookupSource,
     SourceNotConfiguredError,
@@ -22,22 +21,6 @@ from app.domain.lookup import (
     SourceUnavailableError,
 )
 
-# Nombre en SourceRecord → nombre crudo en la respuesta. Confirmados con una
-# respuesta real de Telcel y otra de Altán (Benji, 26/11/2026). Todos llegan
-# como texto. Altán no trae IMEI: la llave que falta queda en None.
-# VERIFICAR: cómo llegaría el radio (hoy no viene en ninguna).
-_RAW_FIELDS = {
-    "cell_id": "CELLID",
-    "lac": "LAC",
-    "mcc": "MCC",
-    "mnc": "MNC",
-    "imei": "IMEI",
-    "device_model": "MODELO",
-    "lat": "LATITUD",
-    "lng": "LONGITUD",
-    "radius_m": "RADIO",
-    "external_url": "GOOGLE_MAPS",
-}
 # Valor grabado que simula una fuente caída.
 UNAVAILABLE = "unavailable"
 _NOT_CONFIGURED = "Falta la respuesta grabada de la fuente."
@@ -79,4 +62,4 @@ class FixtureLookupSource:
             return None
         if answer == UNAVAILABLE or not isinstance(answer, dict):
             raise SourceUnavailableError(_UNAVAILABLE, source=source)
-        return SourceRecord(**{field: answer.get(raw) for field, raw in _RAW_FIELDS.items()})
+        return to_record(answer)

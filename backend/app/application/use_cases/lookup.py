@@ -1,19 +1,28 @@
-"""Hacer una consulta: freno, fuente, normalización y bitácora.
+"""Hacer una consulta: freno, fuente(s), normalización y bitácora.
 
 Es el flujo de «Localizar» (especificación, historias H1 a H4):
 
-1. limpia el identificador (vacío o demasiado largo no se consulta);
+1. limpia el número (vacío o demasiado largo no se consulta);
 2. revisa el freno de la persona (tope de consultas por minuto);
-3. pregunta a la fuente y normaliza lo que traiga (sin coordenadas válidas,
-   ``lat`` y ``lng`` quedan en ``None``; nunca 0, 0);
-4. guarda la consulta en la bitácora, **también si la fuente falló**.
+3. pregunta a la compañía elegida o, en **modo automático**, a Telcel y
+   Altán a la vez: la primera que traiga datos gana y la otra se deja de
+   esperar (Benji, 27/11/2026: muchas veces no se sabe la compañía);
+4. normaliza lo que traiga (sin coordenadas válidas, ``lat`` y ``lng``
+   quedan en ``None``; nunca 0, 0);
+5. guarda en la bitácora **cada pregunta a cada compañía**, también si falló
+   o se canceló (``cancelled``).
+
+Los pasos 1 y 2 (``prepare``) van aparte del resto (``execute``) para que
+una consulta en segundo plano (``lookup_jobs.py``) avise de inmediato si el
+número no sirve o la persona pasó el tope.
 
 El log solo lleva el id de la bitácora, la fuente, el estado y el tiempo;
-**nunca el identificador** (CLAUDE.md §6.1 y §8).
+**nunca el número** (CLAUDE.md §6.1 y §8).
 
 No hace: no conoce HTTP, ni la base, ni el formato crudo de la fuente.
 """
 
+import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -47,13 +56,13 @@ class LookupRequest:
     """Lo que pide la pantalla.
 
     Attributes:
-        source: Fuente a consultar.
-        query: El identificador tal como lo escribió el analista.
+        source: Compañía a consultar, o ``None`` para el modo automático.
+        query: El número tal como lo escribió el analista.
         via_gateway: Si se entró por Oráculo (va a la bitácora).
         client_ip: IP de quien pide, si se conoce.
     """
 
-    source: LookupSource
+    source: LookupSource | None
     query: str
     via_gateway: bool = False
     client_ip: str | None = None
@@ -66,15 +75,16 @@ class LookupOutcome:
     Attributes:
         lookup_id: Id de la fila en la bitácora.
         status: Cómo terminó.
-        query: El identificador limpio.
-        source: La fuente consultada.
-        location: El resultado, o ``None`` si la fuente no lo conoce.
+        query: El número limpio.
+        source: La compañía que respondió; ``None`` si en modo automático
+            ninguna tenía el número.
+        location: El resultado, o ``None`` si nadie lo conoce.
     """
 
     lookup_id: int
     status: LookupStatus
     query: str
-    source: LookupSource
+    source: LookupSource | None
     location: Location | None
 
 
@@ -100,30 +110,81 @@ class RunLookup:
         self._limiter = limiter
         self._clock = clock
 
-    async def run(self, user: AuthUser, request: LookupRequest) -> LookupOutcome:
-        """Consulta un identificador.
-
-        Args:
-            user: Quién consulta.
-            request: Fuente, identificador y datos para la bitácora.
+    async def prepare(self, user: AuthUser, request: LookupRequest) -> str:
+        """Limpia el número y revisa el freno, sin consultar a nadie.
 
         Returns:
-            El resultado con su id de bitácora.
+            El número limpio.
 
         Raises:
-            InvalidRequestError: Si el identificador queda vacío o es
-                demasiado largo (no se consulta ni se guarda).
+            InvalidRequestError: Si el número queda vacío o es demasiado
+                largo (no se consulta ni se guarda).
             TooManyLookupsError: Si la persona pasó el tope por minuto.
-            SourceError: Si la fuente falló (la consulta sí se guarda, como
-                ``source_error``).
         """
         query = normalized_query(request.query)
         if not await self._limiter.allow(user.username):
             raise TooManyLookupsError(_TOO_MANY)
+        return query
+
+    async def execute(self, user: AuthUser, request: LookupRequest, query: str) -> LookupOutcome:
+        """Consulta un número ya preparado (``prepare``).
+
+        Si la tarea se cancela, las preguntas en curso quedan en la bitácora
+        como ``cancelled`` y la cancelación sigue su camino.
+
+        Raises:
+            SourceError: Si la compañía elegida falló o, en modo automático,
+                si ninguna trajo datos y alguna falló.
+        """
+        if request.source is not None:
+            return await self._ask(user, request, query, request.source)
+        return await self._ask_both(user, request, query)
+
+    async def run(self, user: AuthUser, request: LookupRequest) -> LookupOutcome:
+        """``prepare`` y ``execute`` de una vez (ver los dos)."""
+        return await self.execute(user, request, await self.prepare(user, request))
+
+    async def _ask_both(self, user: AuthUser, request: LookupRequest, query: str) -> LookupOutcome:
+        tasks = [
+            asyncio.create_task(self._ask(user, request, query, source)) for source in LookupSource
+        ]
+        pending = set(tasks)
+        not_found: LookupOutcome | None = None
+        errors: list[SourceError] = []
+        try:
+            while pending:
+                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    try:
+                        outcome = task.result()
+                    except SourceError as error:
+                        errors.append(error)
+                        continue
+                    if outcome.location is not None:
+                        # Gana la que trajo datos; la otra se cancela abajo.
+                        return outcome
+                    not_found = not_found or outcome
+        finally:
+            for task in pending:
+                task.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
+        if errors:
+            # Una no lo tiene y la otra falló: no se puede decir que esté
+            # fuera de alcance.
+            raise errors[0]
+        if not_found is None:  # pragma: no cover — siempre hay dos respuestas
+            msg = "El modo automático terminó sin respuestas."
+            raise RuntimeError(msg)
+        return replace(not_found, source=None)
+
+    async def _ask(
+        self, user: AuthUser, request: LookupRequest, query: str, source: LookupSource
+    ) -> LookupOutcome:
         # La fila base de la bitácora; cada salida pone su estado y duración.
         entry = LookupEntry(
             user=user,
-            source=request.source,
+            source=source,
             query=query,
             status=LookupStatus.SOURCE_ERROR,
             result=None,
@@ -133,22 +194,28 @@ class RunLookup:
         )
         started = self._clock()
         try:
-            record = await self._source.fetch(request.source, query)
+            record = await self._source.fetch(source, query)
         except SourceError as error:
             lookup_id = await self._save(entry, started)
             logger.warning(
                 "La fuente no respondió la consulta",
-                extra={"lookup_id": lookup_id, "source": request.source.value, "error": error.code},
+                extra={"lookup_id": lookup_id, "source": source.value, "error": error.code},
             )
             raise
-        location = normalize(query, request.source, record) if record is not None else None
+        except asyncio.CancelledError:
+            lookup_id = await self._save(replace(entry, status=LookupStatus.CANCELLED), started)
+            logger.info(
+                "Consulta cancelada", extra={"lookup_id": lookup_id, "source": source.value}
+            )
+            raise
+        location = normalize(query, source, record) if record is not None else None
         status = status_of(location)
         lookup_id = await self._save(replace(entry, status=status, result=location), started)
         logger.info(
             "Consulta terminada",
-            extra={"lookup_id": lookup_id, "source": request.source.value, "status": status.value},
+            extra={"lookup_id": lookup_id, "source": source.value, "status": status.value},
         )
-        return LookupOutcome(lookup_id, status, query, request.source, location)
+        return LookupOutcome(lookup_id, status, query, source, location)
 
     async def _save(self, entry: LookupEntry, started: float) -> int:
         duration_ms = max(0, round((self._clock() - started) * _MS_PER_SECOND))

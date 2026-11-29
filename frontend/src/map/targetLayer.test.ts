@@ -2,20 +2,44 @@ import type { StyleSpecification } from 'maplibre-gl';
 import { describe, expect, it } from 'vitest';
 
 import {
+  boundsOf,
   coverageRing,
+  type GlobeMarker,
   keepTargetLayers,
+  PULSE_MS,
+  PULSE_SOURCE,
+  pulseAlive,
+  pulseFeatures,
+  pulseLayer,
+  STRUCTURE_SOURCE,
+  structureFeatures,
+  structureLayers,
+  SWEEP_SOURCE,
+  sweepFeatures,
+  sweepLayer,
   TARGET_SOURCE,
   targetFeatures,
   targetLayers,
   zoomForArea,
 } from './targetLayer';
 
-const TARGET = {
+const TARGET: GlobeMarker = {
+  id: 7,
+  seq: 1,
   lng: -99.133209,
   lat: 19.432608,
-  label: 'Ejemplo',
+  source: 'fuente_a',
   radiusM: 1000,
   radiusIsReference: true,
+};
+const ALTAN: GlobeMarker = {
+  id: 8,
+  seq: 2,
+  lng: -103.3475,
+  lat: 20.6767,
+  source: 'fuente_b',
+  radiusM: 850,
+  radiusIsReference: false,
 };
 
 // Distancia sobre la esfera (haversine), en metros.
@@ -33,18 +57,54 @@ const BASE: StyleSpecification = {
   layers: [{ id: 'fondo', type: 'background' }],
 };
 
-describe('la ubicación elegida en el globo', () => {
-  it('sin ubicación no dibuja nada', () => {
-    expect(targetFeatures(null).features).toEqual([]);
+describe('los resultados en el globo', () => {
+  it('sin resultados no dibuja nada', () => {
+    expect(targetFeatures([]).features).toEqual([]);
   });
 
-  it('dibuja la zona y, encima, el punto de la antena en lng, lat (como GeoJSON)', () => {
-    const [area, point] = targetFeatures(TARGET).features;
+  it('dibuja la zona y, encima, el punto numerado de la antena en lng, lat (como GeoJSON)', () => {
+    const [area, point] = targetFeatures([TARGET]).features;
 
     expect(area?.geometry.type).toBe('Polygon');
-    expect(area?.properties).toEqual({ reference: true });
+    expect(area?.properties).toEqual({ source: 'fuente_a', active: false, reference: true });
     expect(point?.geometry).toEqual({ type: 'Point', coordinates: [-99.133209, 19.432608] });
-    expect(point?.properties).toEqual({ label: 'Ejemplo' });
+    expect(point?.properties).toEqual({
+      source: 'fuente_a',
+      active: false,
+      label: '1',
+      ids: '7',
+    });
+  });
+
+  it('varios resultados: primero todas las zonas y luego todos los puntos, cada uno con su compañía', () => {
+    const features = targetFeatures([ALTAN, TARGET]).features;
+
+    expect(features.map((f) => f.geometry.type)).toEqual(['Polygon', 'Polygon', 'Point', 'Point']);
+    expect(features.map((f) => f.properties.source)).toEqual([
+      'fuente_a',
+      'fuente_b',
+      'fuente_a',
+      'fuente_b',
+    ]);
+  });
+
+  it('la misma antena es un solo punto con todos sus números', () => {
+    const again = { ...TARGET, id: 9, seq: 4 };
+
+    const points = targetFeatures([again, TARGET]).features.filter(
+      (f) => f.geometry.type === 'Point',
+    );
+
+    expect(points).toHaveLength(1);
+    expect(points[0]?.properties).toMatchObject({ label: '1·4', ids: '7,9' });
+  });
+
+  it('el elegido se marca y va encima de los demás', () => {
+    const features = targetFeatures([TARGET, ALTAN], [7, null]).features;
+
+    const points = features.filter((f) => f.geometry.type === 'Point');
+    expect(points.map((f) => f.properties.active)).toEqual([false, true]);
+    expect(points.at(-1)?.properties).toMatchObject({ ids: '7' });
   });
 
   it('el círculo está a la distancia del radio en todas direcciones y cierra', () => {
@@ -67,30 +127,150 @@ describe('la ubicación elegida en el globo', () => {
 
   it('todas sus capas usan su fuente', () => {
     expect(targetLayers().every((layer) => layer.source === TARGET_SOURCE)).toBe(true);
+    expect(pulseLayer().source).toBe(PULSE_SOURCE);
+  });
+
+  it('encuadrar varios puntos abarca a todos', () => {
+    expect(
+      boundsOf([
+        [-99.1, 19.4],
+        [-103.3, 20.7],
+        [-86.8, 21.2],
+      ]),
+    ).toEqual([-103.3, 19.4, -86.8, 21.2]);
+    expect(boundsOf([])).toBeNull();
   });
 });
 
-describe('cambiar día/noche conserva la ubicación', () => {
+describe('en 3D: muro, columna, anillos y haz', () => {
+  it('cada antena lleva muro, columna con resplandor y dos anillos, medidos por su radio', () => {
+    const features = structureFeatures([TARGET]).features;
+
+    expect(features.map((f) => f.properties.part)).toEqual([
+      'wall',
+      'glow',
+      'beacon',
+      'grid',
+      'grid',
+    ]);
+    const [wall, , beacon, inner] = features;
+    // El muro es un anillo (círculo con hueco) en el borde de la zona.
+    expect(wall?.geometry.coordinates).toHaveLength(2);
+    expect(wall?.properties.height).toBeCloseTo(1000 * 0.09 * 0.55);
+    expect(beacon?.properties.height).toBeCloseTo(1000 * 0.7 * 0.55);
+    if (inner?.geometry.type !== 'LineString') throw new Error('el anillo es una línea');
+    expect(meters([TARGET.lng, TARGET.lat], inner.geometry.coordinates[0] ?? [0, 0])).toBeCloseTo(
+      1000 / 3,
+      3,
+    );
+  });
+
+  it('la elegida es más alta que las demás', () => {
+    const heights = (active: number | null) =>
+      structureFeatures([TARGET], [active]).features.map((f) => f.properties.height);
+
+    expect(heights(7)[2]).toBeGreaterThan(heights(null)[2] ?? Infinity);
+    expect(structureFeatures([TARGET], [7]).features[0]?.properties.active).toBe(true);
+  });
+
+  it('la misma antena es una sola estructura', () => {
+    const again = { ...TARGET, id: 9, seq: 4 };
+    expect(structureFeatures([TARGET, again]).features).toHaveLength(5);
+    expect(structureFeatures([]).features).toEqual([]);
+  });
+
+  it('llega plana y se levanta: primero el muro, luego la columna', () => {
+    expect(structureFeatures([{ ...TARGET, rise: 0 }]).features).toEqual([]);
+    const height = (rise: number, part: string) =>
+      structureFeatures([{ ...TARGET, rise }]).features.find((f) => f.properties.part === part)
+        ?.properties.height ?? NaN;
+    const full = (part: string) => height(1, part);
+    expect(height(0.2, 'wall')).toBeGreaterThan(0);
+    expect(height(0.2, 'wall')).toBeLessThan(full('wall'));
+    expect(height(0.2, 'beacon')).toBe(0);
+    expect(height(1, 'beacon')).toBeCloseTo(1000 * 0.7 * 0.55);
+    // Si otro número de la misma antena ya se levantó, la estructura está arriba.
+    const risen = { ...TARGET, id: 9, seq: 4, rise: 1 };
+    expect(structureFeatures([{ ...TARGET, rise: 0 }, risen]).features).toHaveLength(5);
+  });
+
+  it('el haz son rebanadas que salen del centro al borde y se apagan hacia atrás', () => {
+    const slices = sweepFeatures(TARGET, Math.PI / 2).features;
+
+    expect(slices.length).toBeGreaterThan(1);
+    const fades = slices.map((f) => f.properties.fade);
+    expect(fades[0]).toBe(1);
+    expect([...fades].sort((a, b) => b - a)).toEqual(fades);
+    const [first] = slices;
+    const ring = first?.geometry.coordinates[0] ?? [];
+    expect(ring[0]).toEqual([TARGET.lng, TARGET.lat]);
+    expect(ring.at(-1)).toEqual([TARGET.lng, TARGET.lat]);
+    // El frente del haz apunta al este (90°), en el borde de la zona.
+    const tip = ring[1] ?? [0, 0];
+    expect(meters([TARGET.lng, TARGET.lat], tip)).toBeCloseTo(1000, 3);
+    expect(tip[0]).toBeGreaterThan(TARGET.lng);
+    expect(sweepFeatures(null, 0).features).toEqual([]);
+  });
+
+  it('sus capas usan sus fuentes; la columna va antes que su resplandor', () => {
+    const layers = structureLayers();
+    expect(layers.every((layer) => layer.source === STRUCTURE_SOURCE)).toBe(true);
+    expect(sweepLayer().source).toBe(SWEEP_SOURCE);
+    const ids = layers.map((layer) => layer.id);
+    expect(ids.indexOf('target-beacon')).toBeLessThan(ids.indexOf('target-beacon-glow'));
+  });
+});
+
+describe('destello al llegar un resultado', () => {
+  const pulse = { lng: -99.1, lat: 19.4, source: 'fuente_b' as const, startedAt: 1000 };
+
+  it('al empezar sale una onda; a la mitad ya van las dos', () => {
+    expect(pulseFeatures([pulse], 1000).features).toHaveLength(1);
+    const middle = pulseFeatures([pulse], 1000 + PULSE_MS / 2).features;
+    expect(middle).toHaveLength(2);
+    expect(middle.every((f) => f.properties.source === 'fuente_b')).toBe(true);
+  });
+
+  it('al terminar no queda nada', () => {
+    expect(pulseFeatures([pulse], 1000 + PULSE_MS).features).toEqual([]);
+    expect(pulseAlive(pulse, 1000 + PULSE_MS - 1)).toBe(true);
+    expect(pulseAlive(pulse, 1000 + PULSE_MS)).toBe(false);
+  });
+});
+
+describe('cambiar día/noche conserva los resultados', () => {
   it('pasa la fuente y las capas de la ubicación al estilo nuevo', () => {
     const previous: StyleSpecification = {
       ...BASE,
       sources: {
         ...BASE.sources,
-        [TARGET_SOURCE]: { type: 'geojson', data: targetFeatures(null) },
+        [TARGET_SOURCE]: { type: 'geojson', data: targetFeatures([]) },
+        [STRUCTURE_SOURCE]: { type: 'geojson', data: structureFeatures([]) },
+        [SWEEP_SOURCE]: { type: 'geojson', data: sweepFeatures(null, 0) },
+        [PULSE_SOURCE]: { type: 'geojson', data: pulseFeatures([], 0) },
       },
-      layers: [...BASE.layers, ...targetLayers()],
+      layers: [...BASE.layers, ...targetLayers(), sweepLayer(), ...structureLayers(), pulseLayer()],
     };
     const next: StyleSpecification = { ...BASE, layers: [{ id: 'otro', type: 'background' }] };
 
     const kept = keepTargetLayers(previous, next);
 
-    expect(Object.keys(kept.sources)).toContain(TARGET_SOURCE);
+    expect(Object.keys(kept.sources)).toEqual(
+      expect.arrayContaining([TARGET_SOURCE, STRUCTURE_SOURCE, SWEEP_SOURCE, PULSE_SOURCE]),
+    );
     expect(kept.layers.map((layer) => layer.id)).toEqual([
       'otro',
       'target-area',
       'target-area-line',
       'target-halo',
       'target-point',
+      'target-label',
+      'target-sweep',
+      'target-grid',
+      'target-wall',
+      'target-beacon',
+      'target-beacon-glow',
+      'target-pulse',
     ]);
   });
 

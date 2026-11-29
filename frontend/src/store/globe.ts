@@ -4,10 +4,13 @@
  *
  * Toma del store de Explorar del monitor (`store/explorer.ts`) solo lo del
  * globo: día/noche, la animación (siempre lenta; «Menos movimiento» del
- * sistema la apaga) y si gira. Agrega `target`, la ubicación que el globo
- * debe mostrar: el punto donde se conecta el resultado de la consulta (F4).
+ * sistema la apaga) y si gira. Agrega a dónde debe ir la cámara: `target`,
+ * la antena de un resultado (vuela a ella), o `frameRequest`, varias antenas
+ * a la vez (las encuadra todas). Los puntos que se dibujan salen del
+ * historial de la sesión (`store/session.ts`).
  *
- * Día/noche y el panel abierto o cerrado se recuerdan en el navegador (si el
+ * Día/noche, el panel y el historial abiertos o cerrados y la última compañía
+ * elegida en el buscador se recuerdan en el navegador (si el
  * navegador no deja guardar, simplemente no se recuerdan).
  *
  * No hace: no pide datos a la API.
@@ -16,6 +19,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 
 import type { MotionPreset } from '../map/motion';
+import type { LookupSource } from '../services/lookups';
 import { prefersReducedMotion } from '../map/spin';
 import type { EarthMode } from '../map/style';
 
@@ -31,19 +35,34 @@ export interface GlobeTarget {
   radiusIsReference: boolean;
 }
 
+/** Una petición de encuadrar varios puntos (`[lng, lat]`). */
+export interface FrameRequest {
+  points: [number, number][];
+}
+
 export interface GlobeState {
   earth: EarthMode;
   motion: MotionPreset;
   spinning: boolean;
   /** Si el panel de la izquierda está abierto. */
   panelOpen: boolean;
-  /** La ubicación elegida, o `null` en una consulta nueva (el globo gira). */
+  /** Si el historial de la sesión (junto al panel, desde el menú) está abierto. */
+  historyOpen: boolean;
+  /** La compañía elegida en el buscador: se recuerda la última usada (Benji, 27/11/2026). */
+  lastSource: LookupSource;
+  /** La antena a la que vuela la cámara, o `null`. */
   target: GlobeTarget | null;
+  /** Las antenas que la cámara encuadra juntas, o `null`. */
+  frameRequest: FrameRequest | null;
   setEarth: (earth: EarthMode) => void;
   setSpinning: (spinning: boolean) => void;
   setPanelOpen: (open: boolean) => void;
+  setHistoryOpen: (open: boolean) => void;
+  setLastSource: (source: LookupSource) => void;
   /** Elige una ubicación (el globo deja de girar y vuela a ella) o la quita. */
   setTarget: (target: GlobeTarget | null) => void;
+  /** Encuadra varios puntos (el globo deja de girar). */
+  frame: (points: [number, number][]) => void;
 }
 
 // Si el navegador no deja usar localStorage (modo privado estricto, cookies
@@ -80,7 +99,10 @@ export const useGlobeStore = create<GlobeState>()(
       motion: prefersReducedMotion() ? 'off' : 'slow',
       spinning: !prefersReducedMotion(),
       panelOpen: true,
+      historyOpen: false,
+      lastSource: 'fuente_a',
       target: null,
+      frameRequest: null,
       setEarth: (earth) => {
         set({ earth });
       },
@@ -90,8 +112,18 @@ export const useGlobeStore = create<GlobeState>()(
       setPanelOpen: (panelOpen) => {
         set({ panelOpen });
       },
+      setHistoryOpen: (historyOpen) => {
+        set({ historyOpen });
+      },
+      setLastSource: (lastSource) => {
+        set({ lastSource });
+      },
       setTarget: (target) => {
         set(target ? { target, spinning: false } : { target });
+      },
+      frame: (points) => {
+        // Siempre un objeto nuevo: pedir el mismo encuadre otra vez también mueve la cámara.
+        set({ frameRequest: { points }, target: null, spinning: false });
       },
     }),
     {
@@ -99,7 +131,12 @@ export const useGlobeStore = create<GlobeState>()(
       storage: createJSONStorage(() => safeStorage),
       // Solo preferencias: la ubicación elegida es de la sesión y de la
       // persona (al cambiar de persona se vacía, ver useAuth).
-      partialize: (state) => ({ earth: state.earth, panelOpen: state.panelOpen }),
+      partialize: (state) => ({
+        earth: state.earth,
+        panelOpen: state.panelOpen,
+        historyOpen: state.historyOpen,
+        lastSource: state.lastSource,
+      }),
     },
   ),
 );

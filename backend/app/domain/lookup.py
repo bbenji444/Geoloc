@@ -55,6 +55,8 @@ class LookupStatus(StrEnum):
     FOUND_WITHOUT_COORDINATES = "found_without_coordinates"
     NOT_FOUND = "not_found"
     SOURCE_ERROR = "source_error"
+    # La persona la canceló, o en modo automático ganó la otra compañía.
+    CANCELLED = "cancelled"
 
 
 class TooManyLookupsError(TooManyAttemptsError):

@@ -52,8 +52,18 @@ _MIN_PEPPER_CHARS = 32
 
 # Fuentes del servicio interno (especificación, sección 7.1). VERIFICAR: los
 # 10 s y 2 reintentos son un borrador hasta medir el servicio real.
-_DEFAULT_SOURCE_TIMEOUT_SECONDS = 10.0
+# Una consulta tarda hasta unos 4 min en los casos más lentos (Benji,
+# 26/11/2026): 5 min deja margen. Corre en segundo plano (lookup_jobs.py),
+# así que el corte de 300 s del gateway de Oráculo ya no la limita; el tope
+# de 15 min evita que una consulta colgada se quede para siempre.
+_DEFAULT_SOURCE_TIMEOUT_SECONDS = 300.0
+_MAX_SOURCE_TIMEOUT_SECONDS = 900.0
+# Reintentos solo si no se pudo conectar (la consulta no llegó). Ante un
+# tiempo agotado no se repite: la de Altán hace una llamada.
 _DEFAULT_SOURCE_MAX_RETRIES = 2
+# Consultas simultáneas por compañía: el equipo consulta varios números a la
+# vez sin esperar a que termine cada uno (Benji, 26/11/2026).
+_DEFAULT_SOURCE_MAX_CONCURRENCY = 10
 # Respuestas grabadas y anonimizadas (CLAUDE.md §7).
 _DEFAULT_SOURCE_FIXTURE_DIR = _REPO_ROOT / "backend" / "tests" / "fixtures" / "sources"
 # Tope de consultas por persona y minuto (F4). Un analista que revisa a mano
@@ -117,19 +127,45 @@ class Settings(BaseSettings):
     oraculo_url: str | None = None
 
     # --- Fuentes del servicio interno (especificación, sección 7) ---
-    # fixture: respuestas grabadas; el adaptador HTTP llega cuando se confirme
-    # el contrato real (sección 7.3).
-    source_mode: Literal["fixture"] = "fixture"
+    # fixture: respuestas grabadas; http: el servicio real de Telcel (A) y
+    # Altán (B). Las URL, el token y el número a marcar van solo en .env.
+    source_mode: Literal["fixture", "http"] = "fixture"
     source_fixture_dir: Path = _DEFAULT_SOURCE_FIXTURE_DIR
     source_a_base_url: str | None = None
     source_a_token: SecretStr | None = None
     source_b_base_url: str | None = None
     source_b_token: SecretStr | None = None
-    source_timeout_seconds: float = Field(default=_DEFAULT_SOURCE_TIMEOUT_SECONDS, gt=0)
+    # Número fijo desde el que el servicio de Altán hace su consulta.
+    source_b_dial_number: SecretStr | None = None
+    source_timeout_seconds: float = Field(
+        default=_DEFAULT_SOURCE_TIMEOUT_SECONDS, gt=0, le=_MAX_SOURCE_TIMEOUT_SECONDS
+    )
     source_max_retries: int = Field(default=_DEFAULT_SOURCE_MAX_RETRIES, ge=0)
+    source_max_concurrency: int = Field(default=_DEFAULT_SOURCE_MAX_CONCURRENCY, ge=1)
 
     # --- Consultas ---
     lookup_max_per_minute: int = Field(default=_DEFAULT_LOOKUP_MAX_PER_MINUTE, ge=1)
+
+    @model_validator(mode="after")
+    def _http_sources_complete(self) -> Self:
+        """En modo ``http`` exige URL y token de las dos fuentes y el número a marcar."""
+        if self.source_mode != "http":
+            return self
+        missing = [
+            name
+            for name, value in (
+                ("SOURCE_A_BASE_URL", self.source_a_base_url),
+                ("SOURCE_A_TOKEN", self.source_a_token),
+                ("SOURCE_B_BASE_URL", self.source_b_base_url),
+                ("SOURCE_B_TOKEN", self.source_b_token),
+                ("SOURCE_B_DIAL_NUMBER", self.source_b_dial_number),
+            )
+            if not value
+        ]
+        if missing:
+            msg = f"Con SOURCE_MODE=http falta en .env: {', '.join(missing)}."
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _pepper_for_keys(self) -> Self:

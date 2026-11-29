@@ -882,7 +882,7 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     ).toBeTruthy();
   });
 
-  it('con cuatro números o más sale el filtro, y Esc cierra el historial', async () => {
+  it('el buscador filtra por dígitos, y Esc cierra el historial', async () => {
     const numbers = ['5550000001', '5550000002', '5550000003', '5560000001'];
     fakeApi(Object.fromEntries(numbers.map((query) => [query, { ...FOUND, query }])));
     const onClose = vi.fn();

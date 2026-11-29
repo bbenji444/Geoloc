@@ -233,7 +233,7 @@ describe('historial guardado en el servidor', () => {
   it('trae la página con su cursor; las que trajeron datos se pueden abrir en la ficha', async () => {
     const fetchMock = answer({ items: [SAVED, OUT_OF_RANGE], nextBefore: 6 });
 
-    const page = await fetchHistory(false, null);
+    const page = await fetchHistory({ located: false, digits: null, before: null });
 
     const [url] = fetchMock.mock.calls[0] ?? [];
     expect(url).toMatch(/api\/v1\/lookups\/history$/);
@@ -245,13 +245,16 @@ describe('historial guardado en el servidor', () => {
     expect(outOfRange?.result).toBeNull();
   });
 
-  it('en la URL solo van el filtro y el cursor, nunca un número', async () => {
+  it('el buscador, el filtro y el cursor van en el cuerpo, nunca en la URL', async () => {
     const fetchMock = answer({ items: [], nextBefore: null });
 
-    await fetchHistory(true, 42);
+    await fetchHistory({ located: true, digits: '5512', before: 42 });
 
-    const [url] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toMatch(/api\/v1\/lookups\/history\?located=true&before=42$/);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toMatch(/api\/v1\/lookups\/history$/);
+    expect(url).not.toContain('5512');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(init?.body as string)).toEqual({ located: true, digits: '5512', before: 42 });
   });
 
   it('acepta las que fallaron o se cancelaron, y rechaza un estado desconocido', async () => {
@@ -262,10 +265,12 @@ describe('historial guardado en el servidor', () => {
       ],
       nextBefore: null,
     });
-    const page = await fetchHistory(false, null);
+    const page = await fetchHistory({ located: false, digits: null, before: null });
     expect(page.items.map((item) => item.status)).toEqual(['source_error', 'cancelled']);
 
     answer({ items: [{ ...OUT_OF_RANGE, status: 'invalid' }], nextBefore: null });
-    await expect(fetchHistory(false, null)).rejects.toMatchObject({ code: 'bad_format' });
+    await expect(
+      fetchHistory({ located: false, digits: null, before: null }),
+    ).rejects.toMatchObject({ code: 'bad_format' });
   });
 });

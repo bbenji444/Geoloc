@@ -10,9 +10,11 @@ import {
   groupByDay,
   groupByNumber,
   historyStatusText,
+  matchesDigits,
   movementSincePrevious,
   movementText,
   relativeTime,
+  searchDigits,
 } from './history';
 
 function result(overrides: Partial<LookupResult>): LookupResult {
@@ -57,6 +59,17 @@ describe('historial agrupado por número', () => {
     expect(filterGroups(groups, '56 00').map((group) => group.query)).toEqual(['5560000001']);
     expect(filterGroups(groups, '')).toHaveLength(2);
     expect(filterGroups(groups, '999')).toEqual([]);
+  });
+
+  it('el buscador quita la lada de país y compara solo dígitos, como el servidor', () => {
+    expect(searchDigits('+52 55 6000 0001')).toBe('5560000001');
+    expect(searchDigits('+52 55 60')).toBe('5560');
+    expect(searchDigits('55-60 (00)')).toBe('556000');
+    expect(searchDigits('abc')).toBe('');
+    // Un número guardado con guiones también coincide a través del guion.
+    expect(matchesDigits('55-6000-0001', '5560')).toBe(true);
+    expect(matchesDigits('5560000001', '')).toBe(true);
+    expect(matchesDigits('5560000001', '999')).toBe(false);
   });
 });
 

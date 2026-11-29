@@ -63,7 +63,8 @@ class LookupHistoryPort(Protocol):
         un parámetro: así nadie puede pedir las de otro.
 
         Args:
-            query: Filtro y cursor (``before``).
+            query: Filtro (``located``), buscador (``digits``) y cursor
+                (``before``).
             limit: Cuántas como máximo (puede ser una más que la página, para
                 saber si hay otra).
 

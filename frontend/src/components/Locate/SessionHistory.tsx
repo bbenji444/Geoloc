@@ -10,7 +10,8 @@
  * resultados» deja la tabla completa en texto para un informe; con dos o más
  * puntos, «Ver todos en el mapa» los encuadra juntos.
  *
- * Arriba, «Esta sesión | Todas»: «Todas» son las consultas guardadas en el
+ * Arriba, el buscador por número (`HistorySearch`, para las dos pestañas) y
+ * «Esta sesión | Todas»: «Todas» son las consultas guardadas en el
  * servidor, también las de otros días (`AllLookups`, Benji, 29/11/2026).
  *
  * En la computadora el historial va en el panel izquierdo (`HistoryDrawer`).
@@ -26,7 +27,7 @@ import { hasCoordinates, type LookupResult, sourceName } from '../../services/lo
 import { useSessionStore } from '../../store/session';
 import { copyText } from '../../ui/copyText';
 import { formatElapsed } from '../../ui/elapsed';
-import { HISTORY_SCOPES, type HistoryScope } from '../../ui/history';
+import { HISTORY_SCOPES, type HistoryScope, matchesDigits, searchDigits } from '../../ui/history';
 import { resultsTable } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
@@ -35,6 +36,7 @@ import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 import { AllLookups } from './AllLookups';
+import { HistorySearch } from './HistorySearch';
 import { SeqBadge } from './SeqBadge';
 
 interface SessionHistoryProps {
@@ -46,8 +48,11 @@ export function SessionHistory({ onFocus }: SessionHistoryProps) {
   const history = useSessionStore((s) => s.history);
   const selectedId = useSessionStore((s) => s.selectedId);
   const [scope, setScope] = useState<HistoryScope>('session');
+  const [search, setSearch] = useState('');
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const points = history.filter(hasCoordinates);
+  const digits = searchDigits(search);
+  const shown = history.filter((item) => matchesDigits(item.query, digits));
 
   const pick = (item: LookupResult) => {
     userPicked(item);
@@ -59,15 +64,18 @@ export function SessionHistory({ onFocus }: SessionHistoryProps) {
       aria-label={scope === 'session' ? TEXTS.historyTitle : TEXTS.historyNav}
       className="mt-4 border-t border-sky-300/15 pt-3"
     >
-      <HudSegmented
-        label={TEXTS.historyScope}
-        options={HISTORY_SCOPES}
-        value={scope}
-        onChange={setScope}
-      />
+      <HistorySearch value={search} onChange={setSearch} touch />
+      <div className="mt-2">
+        <HudSegmented
+          label={TEXTS.historyScope}
+          options={HISTORY_SCOPES}
+          value={scope}
+          onChange={setScope}
+        />
+      </div>
       {scope === 'all' ? (
         <div className="mt-3">
-          <AllLookups touch onPick={onFocus} />
+          <AllLookups search={search} touch onPick={onFocus} />
         </div>
       ) : (
         <>
@@ -106,9 +114,11 @@ export function SessionHistory({ onFocus }: SessionHistoryProps) {
           {copied === 'no' && <p className="mt-1 text-xs text-rose-300">{TEXTS.copyFailed}</p>}
           {history.length === 0 ? (
             <p className="mt-2 text-xs text-slate-500">{TEXTS.historyEmpty}</p>
+          ) : shown.length === 0 ? (
+            <p className="mt-2 text-center text-xs text-slate-500">{TEXTS.historyNoMatch}</p>
           ) : (
             <ul className="mt-2 space-y-2">
-              {history.map((item) => (
+              {shown.map((item) => (
                 <li key={item.lookupId}>
                   <button
                     type="button"

@@ -13,8 +13,8 @@
  *   globo), la hora, hace cuánto, si quedó en el globo y cuánto tardó. Al
  *   tocarla, la tarjeta la muestra y el globo vuela a ella; al pasar el
  *   ratón, su punto se resalta.
- * Arriba: un filtro por número (con cuatro números o más), «Ver todos en el
- * mapa» y «Copiar resultados» (la tabla en texto para un informe). Esc o la
+ * Arriba: el buscador por número (`HistorySearch`, siempre visible y para las
+ * dos pestañas), «Ver todos en el mapa» y «Copiar resultados» (la tabla en texto para un informe). Esc o la
  * «×» lo cierran. En pantallas medianas sale en lugar del panel y se cierra
  * al elegir una consulta (`onPick`), para ver su ficha.
  *
@@ -53,10 +53,9 @@ import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 import { AllLookups } from './AllLookups';
+import { HistorySearch } from './HistorySearch';
 import { SeqBadge } from './SeqBadge';
 
-// Con menos números que esto el filtro estorba más de lo que ayuda.
-const FILTER_FROM = 4;
 // «hace 5 min» se actualiza cada medio minuto.
 const CLOCK_TICK_MS = 30_000;
 
@@ -230,6 +229,9 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
         </button>
       </div>
       <div className="mt-3">
+        <HistorySearch value={filter} onChange={setFilter} />
+      </div>
+      <div className="mt-2">
         <HudSegmented
           label={TEXTS.historyScope}
           options={HISTORY_SCOPES}
@@ -240,28 +242,11 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
 
       {scope === 'all' ? (
         <div className="mt-2 flex min-h-0 flex-1 flex-col">
-          <AllLookups onPick={onPick} />
+          <AllLookups search={filter} onPick={onPick} />
         </div>
       ) : (
         <>
           <p className="mt-1 text-[11px] text-slate-500">{TEXTS.historyHint}</p>
-
-          {groups.length >= FILTER_FROM && (
-            <label className="buscador-campo mt-3 flex items-center gap-2 px-2.5 py-1.5">
-              <Icon name="search" className="text-slate-500" />
-              <input
-                type="search"
-                inputMode="numeric"
-                value={filter}
-                onChange={(event) => {
-                  setFilter(event.target.value);
-                }}
-                aria-label={TEXTS.historyFilter}
-                placeholder={TEXTS.historyFilter}
-                className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 outline-none placeholder:text-slate-500"
-              />
-            </label>
-          )}
 
           {history.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">

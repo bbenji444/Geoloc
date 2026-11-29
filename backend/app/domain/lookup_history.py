@@ -4,7 +4,8 @@ Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas». Cada
 consulta ya quedaba en la bitácora (``lookups``); aquí se define cómo la ve
 quien la hizo: de la más nueva a la más vieja, por páginas, con todas sus
 salidas (con ubicación, sin coordenadas, fuera de alcance, con error o
-cancelada) y un filtro para ver solo las que trajeron un punto.
+cancelada), un filtro para ver solo las que trajeron un punto y un buscador
+por número (solo las que contienen los dígitos escritos).
 
 No hace: no lee la base ni decide quién puede verla (eso es de
 ``app.application.use_cases.lookup_history`` y de la migración 0004).
@@ -13,12 +14,15 @@ No hace: no lee la base ni decide quién puede verla (eso es de
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.domain.errors import InvalidRequestError
 from app.domain.lookup import Location, LookupSource, LookupStatus
 
 # Las mismas medidas que la bitácora de «Accesos» (``domain/audit_trail.py``):
 # 50 llenan la lista sin hacerla pesada; el tope evita pedir la tabla entera.
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
+# Un número tiene 10 dígitos: buscar más no encontraría nada.
+MAX_DIGITS = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,11 +54,15 @@ class HistoryQuery:
 
     Attributes:
         located: Solo las que trajeron un punto (``found``).
+        digits: Solo los números que contienen estos dígitos (Benji,
+            29/11/2026: «un recuadro de búsqueda para que el usuario pueda
+            escribir el número»); ``None`` es sin filtro.
         before: Solo consultas con id menor (la página siguiente).
         limit: Cuántas como máximo.
     """
 
     located: bool = False
+    digits: str | None = None
     before: int | None = None
     limit: int = DEFAULT_PAGE_SIZE
 
@@ -75,3 +83,29 @@ class HistoryPage:
 
     items: tuple[LookupRecord, ...]
     next_before: int | None
+
+
+def digits_filter(raw: str | None) -> str | None:
+    """Los dígitos que escribió la persona en el buscador del historial.
+
+    Solo cuentan los dígitos: «55 12-34» busca ``551234``. Así el filtro
+    nunca lleva comodines ni nada que no sea un número.
+
+    Args:
+        raw: Lo que escribió, tal cual (puede traer espacios o guiones).
+
+    Returns:
+        Los dígitos, o ``None`` si no escribió ninguno (sin filtro).
+
+    Raises:
+        InvalidRequestError: Si pasa de ``MAX_DIGITS`` dígitos.
+
+    Example:
+        >>> digits_filter(" 55 12-34 ")
+        '551234'
+    """
+    digits = "".join(ch for ch in raw or "" if "0" <= ch <= "9")
+    if len(digits) > MAX_DIGITS:
+        msg = f"Un número tiene {MAX_DIGITS} dígitos; escribiste {len(digits)}."
+        raise InvalidRequestError(msg)
+    return digits or None

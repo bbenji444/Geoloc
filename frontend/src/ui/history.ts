@@ -18,6 +18,7 @@ import {
 } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
 import { distanceM, formatDistance } from './geo';
+import { normalizePhone } from './phone';
 import { TEXTS } from './texts';
 
 /** Las consultas de un mismo número, de la más nueva a la más vieja. */
@@ -52,14 +53,35 @@ export function groupByNumber(history: readonly LookupResult[]): HistoryGroup[] 
   return [...groups.values()];
 }
 
+// «+52» delante de un número a medio escribir es la lada de país, no parte
+// del número (`normalizePhone` lo quita en un número completo).
+const COUNTRY_PREFIX = /^\s*\+\s*52/;
+
 /**
- * Los grupos cuyo número contiene lo escrito (solo cuentan los dígitos:
- * «55 12» encuentra 5512…).
+ * Los dígitos que se buscan en el historial: solo cuentan los dígitos
+ * («55 12» busca 5512) y sin la lada de país.
+ *
+ * @example searchDigits('+52 55 1234 5678') // '5512345678'
+ * @example searchDigits('55-12') // '5512'
  */
+export function searchDigits(text: string): string {
+  return normalizePhone(text) ?? text.replace(COUNTRY_PREFIX, '').replace(/\D/g, '');
+}
+
+/**
+ * Si el número contiene esos dígitos. Compara solo dígitos de los dos lados,
+ * igual que el servidor en «Todas» (`lookup_history_repository.py`).
+ *
+ * @param digits Lo que da `searchDigits`; vacío = todos coinciden.
+ */
+export function matchesDigits(query: string, digits: string): boolean {
+  return digits === '' || query.replace(/\D/g, '').includes(digits);
+}
+
+/** Los grupos cuyo número contiene lo escrito (ver `searchDigits`). */
 export function filterGroups(groups: readonly HistoryGroup[], text: string): HistoryGroup[] {
-  const digits = text.replace(/\D/g, '');
-  if (digits === '') return [...groups];
-  return groups.filter((group) => group.query.includes(digits));
+  const digits = searchDigits(text);
+  return groups.filter((group) => matchesDigits(group.query, digits));
 }
 
 // Menos que esto es el mismo punto: las antenas se dan con 4 decimales (~11 m).

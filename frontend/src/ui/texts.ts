@@ -79,6 +79,7 @@ export const TEXTS = {
   historyClose: 'Cerrar el historial',
   historyFilter: 'Filtrar por número',
   historyNoMatch: 'Ningún número coincide.',
+  historySearchPlaceholder: 'Buscar por número…',
   historyEmptyShort: 'Aún no hay resultados. Cada número que encuentres queda aquí.',
   historyOpen: 'Historial',
   rerun: 'Consultar de nuevo',

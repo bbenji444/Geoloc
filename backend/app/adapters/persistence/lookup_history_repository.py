@@ -31,6 +31,10 @@ from app.domain.lookup_history import HistoryQuery, LookupRecord
 # (migración 0001), que la pantalla nunca guardó.
 _KNOWN_STATUSES = [status.value for status in LookupStatus]
 
+# El buscador compara solo dígitos (``digits_filter``) con ``strpos`` y no con
+# LIKE: así ningún ``%`` o ``_`` se vuelve comodín. Recorre las filas de la
+# persona por el índice ``(user_id, id)``; para el volumen de una persona
+# basta (una búsqueda por cada consulta que hizo).
 _MINE = text(
     """
     SELECT id, created_at, source, query, status, result, duration_ms
@@ -38,6 +42,8 @@ _MINE = text(
     WHERE user_id = app_user_id()
       AND status = ANY(CAST(:statuses AS text[]))
       AND (CAST(:before AS bigint) IS NULL OR id < CAST(:before AS bigint))
+      AND (CAST(:digits AS text) IS NULL
+           OR strpos(regexp_replace(query, '[^0-9]', '', 'g'), CAST(:digits AS text)) > 0)
     ORDER BY id DESC
     LIMIT :n
     """
@@ -105,6 +111,12 @@ class PostgresLookupHistory:
         statuses = [LookupStatus.FOUND.value] if query.located else _KNOWN_STATUSES
         async with self._engine.connect() as conn:
             rows = await conn.execute(
-                _MINE, {"statuses": statuses, "before": query.before, "n": limit}
+                _MINE,
+                {
+                    "statuses": statuses,
+                    "digits": query.digits,
+                    "before": query.before,
+                    "n": limit,
+                },
             )
             return [record_of(row) for row in rows.mappings()]

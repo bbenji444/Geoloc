@@ -326,24 +326,29 @@ function parseHistoryEntry(body: unknown): HistoryEntry {
   };
 }
 
+/** Qué parte del historial pedir (`fetchHistory`). */
+export interface HistoryRequest {
+  /** Solo las que trajeron un punto en el mapa. */
+  located: boolean;
+  /** Solo los números que contienen estos dígitos; `null` = sin buscador. */
+  digits: string | null;
+  /** Cursor (`nextBefore` de la página anterior); `null` = la primera. */
+  before: number | null;
+}
+
 /**
  * Una página de todas las consultas de la persona (guardadas en el servidor).
  *
- * Solo van en la URL el filtro y el cursor (un id), nunca un número.
- *
- * @param located Solo las que trajeron un punto en el mapa.
- * @param before Cursor (`nextBefore` de la página anterior); `null` = la primera.
+ * Va por POST: los dígitos del buscador son parte de un número y viajan en el
+ * cuerpo, nunca en la URL (no quedan en los logs de nginx ni del gateway).
  */
 export async function fetchHistory(
-  located: boolean,
-  before: number | null,
+  request: HistoryRequest,
   signal?: AbortSignal,
 ): Promise<HistoryPage> {
-  const params = new URLSearchParams();
-  if (located) params.set('located', 'true');
-  if (before !== null) params.set('before', String(before));
-  const query = params.toString();
-  const body = await requestJson(`${apiUrl('lookups/history')}${query ? `?${query}` : ''}`, {
+  const body = await requestJson(apiUrl('lookups/history'), {
+    method: 'POST',
+    body: { located: request.located, digits: request.digits, before: request.before },
     signal,
   });
   if (typeof body !== 'object' || body === null) throw badFormat();

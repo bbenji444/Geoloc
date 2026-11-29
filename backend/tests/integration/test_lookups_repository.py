@@ -94,12 +94,14 @@ async def api_engine(settings: Settings, sync_engine: Engine) -> AsyncIterator[A
     await engine.dispose()
 
 
-def _entry(user: AuthUser, status: LookupStatus, record: SourceRecord | None) -> LookupEntry:
-    location = normalize(QUERY, LookupSource.B, record) if record else None
+def _entry(
+    user: AuthUser, status: LookupStatus, record: SourceRecord | None, query: str = QUERY
+) -> LookupEntry:
+    location = normalize(query, LookupSource.B, record) if record else None
     return LookupEntry(
         user=user,
         source=LookupSource.B,
-        query=QUERY,
+        query=query,
         status=status,
         result=location,
         duration_ms=42,
@@ -244,6 +246,31 @@ async def test_el_historial_filtra_por_ubicacion_y_pagina_por_cursor(
 
     assert [item.lookup_id for item in located] == [ids[2], ids[0]]
     assert [item.lookup_id for item in older] == [ids[1], ids[0]]
+
+
+async def test_el_buscador_solo_mira_los_digitos_y_pagina_con_el_filtro(
+    api_engine: AsyncEngine, ana: AuthUser, pepe: AuthUser
+) -> None:
+    log = PostgresLookupLog(api_engine)
+    history = PostgresLookupHistory(api_engine)
+    # Todas empiezan con «REF-PRUEBA-» para que la limpieza las borre.
+    dashed, plain = "REF-PRUEBA-55-1234-5678", "REF-PRUEBA-5560000001"
+    with as_user(pepe):
+        await log.record(_entry(pepe, LookupStatus.NOT_FOUND, None, dashed))
+    with as_user(ana):
+        ids = [
+            await log.record(_entry(ana, LookupStatus.NOT_FOUND, None, dashed)),
+            await log.record(_entry(ana, LookupStatus.NOT_FOUND, None, plain)),
+            await log.record(_entry(ana, LookupStatus.NOT_FOUND, None, dashed)),
+        ]
+        # «5512» cruza el guion: se compara contra los dígitos del número.
+        found = await history.mine(HistoryQuery(digits="5512"), 10)
+        older = await history.mine(HistoryQuery(digits="5512", before=ids[2]), 10)
+        none = await history.mine(HistoryQuery(digits="999"), 10)
+
+    assert [item.lookup_id for item in found] == [ids[2], ids[0]]
+    assert [item.lookup_id for item in older] == [ids[0]]
+    assert none == []
 
 
 async def test_el_superusuario_en_su_historial_ve_solo_las_suyas(

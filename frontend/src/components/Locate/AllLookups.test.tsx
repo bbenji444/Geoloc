@@ -46,24 +46,35 @@ const OUT_OF_RANGE = {
 };
 const OLDER = { ...FOUND, lookupId: 12, query: '5560000001', source: 'fuente_b' };
 
-/** La API falsa del historial: responde por cursor y guarda las URLs. */
+interface HistoryBody {
+  located: boolean;
+  digits: string | null;
+  before: number | null;
+}
+
+/**
+ * La API falsa del historial: responde por cursor, con el filtro y el
+ * buscador del cuerpo, y guarda las URLs y los cuerpos que recibió.
+ */
 function fakeHistory() {
   const urls: string[] = [];
-  const fetchMock = vi.fn((input: string) => {
+  const bodies: HistoryBody[] = [];
+  const fetchMock = vi.fn((input: string, init?: RequestInit) => {
     urls.push(input);
-    const url = new URL(input, 'http://localhost');
-    const before = url.searchParams.get('before');
-    const located = url.searchParams.get('located') === 'true';
-    const body =
-      before === '29'
-        ? { items: [OLDER], nextBefore: null }
-        : { items: located ? [FOUND] : [FOUND, OUT_OF_RANGE], nextBefore: located ? null : 29 };
+    const request = JSON.parse(init?.body as string) as HistoryBody;
+    bodies.push(request);
+    const { before, located, digits } = request;
+    const all = before === 29 ? [OLDER] : located ? [FOUND] : [FOUND, OUT_OF_RANGE];
+    const items = all.filter((item) => digits === null || item.query.includes(digits));
+    const nextBefore = before === null && !located && digits === null ? 29 : null;
     return Promise.resolve(
-      new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
+      new Response(JSON.stringify({ items, nextBefore }), {
+        headers: { 'Content-Type': 'application/json' },
+      }),
     );
   });
   vi.stubGlobal('fetch', fetchMock);
-  return urls;
+  return { urls, bodies };
 }
 
 function withClient(children: React.ReactNode) {
@@ -84,7 +95,7 @@ describe('historial: todas mis consultas', () => {
   });
 
   it('no pide nada hasta abrir «Todas»; luego las muestra por día con su salida', async () => {
-    const urls = fakeHistory();
+    const { urls } = fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
 
     expect(urls).toEqual([]);
@@ -99,7 +110,7 @@ describe('historial: todas mis consultas', () => {
   });
 
   it('al tocar una con ubicación la abre en la ficha y vuela, sin volver a consultar', async () => {
-    const urls = fakeHistory();
+    const { urls } = fakeHistory();
     const onPick = vi.fn();
     render(withClient(<HistoryDrawer onClose={() => undefined} onPick={onPick} />));
     fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
@@ -126,20 +137,73 @@ describe('historial: todas mis consultas', () => {
   });
 
   it('«Con ubicación» filtra en el servidor y «Cargar más» pide la página siguiente', async () => {
-    const urls = fakeHistory();
+    const { urls, bodies } = fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
     fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }));
     expect(await screen.findByText('55 6000 0001')).toBeTruthy();
-    expect(urls).toContainEqual(expect.stringMatching(/history\?before=29$/));
+    expect(bodies).toContainEqual({ located: false, digits: null, before: 29 });
 
     fireEvent.click(screen.getByRole('button', { name: 'Con ubicación' }));
     await waitFor(() => {
-      expect(urls).toContainEqual(expect.stringMatching(/history\?located=true$/));
+      expect(bodies).toContainEqual({ located: true, digits: null, before: null });
     });
-    // Ningún número viaja en la URL.
-    expect(urls.some((url) => /\d{10}/.test(url))).toBe(false);
+    expect(urls.every((url) => url.endsWith('/lookups/history'))).toBe(true);
+  });
+
+  it('el buscador pregunta al servidor por los dígitos, en el cuerpo y no en la URL', async () => {
+    const { urls, bodies } = fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
+    await screen.findByText('55 5000 0004');
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filtrar por número' }), {
+      target: { value: '+52 55 5000 0004' },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('55 5000 0001')).toBeNull();
+    });
+    expect(screen.getByText('55 5000 0004')).toBeTruthy();
+    expect(bodies).toContainEqual({ located: false, digits: '5550000004', before: null });
+    // Ni lo escrito ni un número entero viajan en la URL.
+    expect(urls.some((url) => /\d{4}/.test(url))).toBe(false);
+  });
+
+  it('sin coincidencias lo dice, y con más de diez dígitos ni pregunta', async () => {
+    const { bodies } = fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
+    await screen.findByText('55 5000 0004');
+    const search = screen.getByRole('searchbox', { name: 'Filtrar por número' });
+
+    fireEvent.change(search, { target: { value: '999' } });
+    expect(await screen.findByText('Ningún número coincide.')).toBeTruthy();
+
+    const asked = bodies.length;
+    fireEvent.change(search, { target: { value: '55500000041234' } });
+    await waitFor(() => {
+      expect(screen.getByText('Ningún número coincide.')).toBeTruthy();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(bodies).toHaveLength(asked);
+  });
+
+  it('el mismo buscador filtra «Esta sesión» desde el primer número', async () => {
+    fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    // Un solo número en la sesión: el que se abre desde «Todas».
+    fireEvent.click(screen.getByRole('button', { name: 'Todas' }));
+    fireEvent.click(await screen.findByRole('button', { name: /55 5000 0001/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Esta sesión' }));
+
+    const search = screen.getByRole('searchbox', { name: 'Filtrar por número' });
+    fireEvent.change(search, { target: { value: '999' } });
+    expect(screen.getByText('Ningún número coincide.')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: '5000 00' } });
+    expect(screen.getByText('55 5000 0001')).toBeTruthy();
   });
 
   it('en el celular también está la pestaña, con renglones para el dedo', async () => {

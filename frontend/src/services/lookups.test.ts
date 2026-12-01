@@ -273,4 +273,15 @@ describe('historial guardado en el servidor', () => {
       fetchHistory({ located: false, digits: null, before: null }),
     ).rejects.toMatchObject({ code: 'bad_format' });
   });
+
+  it('dice cuáles hizo una búsqueda automática (F6); sin el dato, son a mano', async () => {
+    answer({ items: [{ ...SAVED, automatic: true }, OUT_OF_RANGE], nextBefore: null });
+    const page = await fetchHistory({ located: false, digits: null, before: null });
+    expect(page.items.map((item) => item.automatic)).toEqual([true, false]);
+
+    answer({ items: [{ ...SAVED, automatic: 'si' }], nextBefore: null });
+    await expect(
+      fetchHistory({ located: false, digits: null, before: null }),
+    ).rejects.toMatchObject({ code: 'bad_format' });
+  });
 });

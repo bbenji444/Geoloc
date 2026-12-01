@@ -45,6 +45,9 @@ const OUT_OF_RANGE = {
   lat: null,
   lng: null,
   receivedAt: '2026-11-20T15:00:00Z',
+  // La hizo una búsqueda automática (F6); las demás no lo dicen, como un
+  // servidor de antes de la F6.
+  automatic: true,
 };
 const OLDER = {
   ...FOUND,
@@ -168,6 +171,16 @@ describe('historial: todas mis consultas en una sola lista', () => {
     // Benji, 29/11/2026: «no quiero que venga esta sesión y todas».
     expect(screen.queryByRole('button', { name: 'Esta sesión' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Todas' })).toBeNull();
+  });
+
+  it('las que hizo una búsqueda automática llevan «Automática» (F6)', async () => {
+    fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+
+    const older = await screen.findByRole('region', { name: '20/11/2026' });
+    expect(within(older).getByText('Automática')).toBeTruthy();
+    // Solo esa: la de a mano no la lleva.
+    expect(screen.getAllByText('Automática')).toHaveLength(1);
   });
 
   it('lo que termina con el historial abierto entra arriba sin cerrarlo ni abrirlo', async () => {

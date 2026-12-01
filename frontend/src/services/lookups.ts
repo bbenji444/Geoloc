@@ -293,6 +293,8 @@ export interface HistoryEntry {
   elapsedMs: number;
   /** Los datos, si la compañía los trajo; se abren en la ficha sin volver a consultar. */
   result: LookupResult | null;
+  /** La hizo una búsqueda automática (F6), no la persona a mano. */
+  automatic: boolean;
 }
 
 /** Una página del historial, de la más nueva a la más vieja. */
@@ -305,13 +307,15 @@ export interface HistoryPage {
 function parseHistoryEntry(body: unknown): HistoryEntry {
   if (typeof body !== 'object' || body === null) throw badFormat();
   const data = body as Record<string, unknown>;
-  const { lookupId, status, query, source, receivedAt, elapsedMs } = data;
+  const { lookupId, status, query, source, receivedAt, elapsedMs, automatic } = data;
   if (typeof lookupId !== 'number' || typeof query !== 'string' || !isSource(source)) {
     throw badFormat();
   }
   if (typeof status !== 'string' || !HISTORY_STATUSES.includes(status)) throw badFormat();
   if (typeof receivedAt !== 'string' || Number.isNaN(Date.parse(receivedAt))) throw badFormat();
   if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs)) throw badFormat();
+  // Un servidor de antes de la F6 no lo manda: entonces todas son a mano.
+  if (automatic !== undefined && typeof automatic !== 'boolean') throw badFormat();
   const result = WITH_DATA.includes(status)
     ? { ...parseLookup(body), receivedAt, elapsedMs }
     : null;
@@ -323,6 +327,7 @@ function parseHistoryEntry(body: unknown): HistoryEntry {
     receivedAt,
     elapsedMs,
     result,
+    automatic: automatic === true,
   };
 }
 

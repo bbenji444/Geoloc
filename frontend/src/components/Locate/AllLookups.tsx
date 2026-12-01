@@ -31,6 +31,7 @@
  * 29/11/2026: «si no tengo nada seleccionado, se selecciona todo por
  * defecto»).
  * Si al actualizarse falla, se queda la lista que ya estaba, con un aviso.
+ * Las que hizo una búsqueda automática (F6) llevan la etiqueta «Automática».
  *
  * Lo usan el historial del panel izquierdo (`HistoryDrawer`) y el del celular
  * (`SessionHistory`); `touch` agranda los renglones para el dedo (44 px).
@@ -67,6 +68,7 @@ import { resultsTable } from '../../ui/lookupFields';
 import { formatPhone, PHONE_DIGITS } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
+import { HudChip } from '../ui/HudChip';
 import { HudSwitch } from '../ui/HudSwitch';
 import { Icon } from '../ui/Icon';
 import { ConfirmLookups } from './ConfirmLookups';
@@ -125,6 +127,13 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           <span className={tone.text} title={historyStatusDetail(entry.status) ?? undefined}>
             · {historyStatusText(entry.status)}
           </span>
+          {entry.automatic && (
+            <span title={TEXTS.automaticChipHint}>
+              <HudChip tone="violet" className="text-[9.5px]">
+                {TEXTS.automaticChip}
+              </HudChip>
+            </span>
+          )}
         </span>
       </span>
       <span className="shrink-0 font-mono text-[10.5px] text-slate-500">

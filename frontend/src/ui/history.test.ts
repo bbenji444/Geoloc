@@ -116,6 +116,7 @@ describe('todas las consultas, por día', () => {
       receivedAt,
       elapsedMs: 1000,
       result: null,
+      automatic: false,
     };
   }
 

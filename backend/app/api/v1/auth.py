@@ -41,7 +41,7 @@ router = APIRouter(prefix="/auth", tags=["acceso"], responses=ERROR_RESPONSES)
 
 # Secciones de la pantalla por rol (especificación, sección 9.1): todos
 # localizan; «Accesos» (personas, llaves y bitácora) es solo del superusuario.
-_USER_SECTIONS = ["localizar"]
+_USER_SECTIONS = ["localizar", "automaticas"]
 _SUPERUSER_SECTIONS = [*_USER_SECTIONS, "accesos"]
 # Topes de tamaño de lo que llega (un usuario mide 60; un ticket, 43).
 _MAX_USERNAME = 60

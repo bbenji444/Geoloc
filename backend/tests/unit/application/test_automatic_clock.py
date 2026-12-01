@@ -7,14 +7,18 @@ from datetime import date, datetime
 import pytest
 
 from app.application.clock import MEXICO_CITY
-from app.application.use_cases.automatic_clock import RunAutomaticLookups
+from app.application.ports.automatic_lookups import QueuedNotice
+from app.application.use_cases.automatic_clock import ClockLoop, RunAutomaticLookups
+from app.application.use_cases.automatic_notices import SendAutomaticNotices
 from app.application.use_cases.lookup import RunLookup
 from app.domain.access import AuthUser, Role
 from app.domain.automatic_lookups import RunStatus, ScheduledLookup
+from app.domain.automatic_notices import NoticeContent
 from app.domain.lookup import LookupSource, SourceRecord
 from app.domain.schedule import RunSchedule
 from tests.unit.fake_automatic import FakeRuns, FakeScope
 from tests.unit.fake_lookup import FakeClock, FakeLimiter, FakeLog, FakeSource
+from tests.unit.fake_mail import FakeMailSender
 
 pytestmark = pytest.mark.anyio
 
@@ -174,3 +178,84 @@ async def test_al_arrancar_cancela_las_que_quedaron_a_la_mitad() -> None:
 
     assert await setup.clock.recover() == 2
     assert setup.scope.seen == ["system"]
+
+
+async def test_con_el_correo_apagado_no_junta_avisos() -> None:
+    setup = Setup()
+    setup.clock = RunAutomaticLookups(
+        setup.runs,
+        RunLookup(setup.source, setup.log, FakeLimiter(), FakeClock()),
+        setup.scope,
+        lambda: setup.now,
+        send_notices=False,
+    )
+
+    await setup.tick()
+
+    assert setup.runs.finished[1].status is RunStatus.FOUND
+    assert setup.runs.notices == []
+
+
+async def test_el_ciclo_espera_al_siguiente_minuto_y_manda_los_avisos() -> None:
+    setup = Setup()
+    setup.runs.abandoned = 1
+    waits: list[float] = []
+    mail = FakeMailSender()
+    notices = SendAutomaticNotices(setup.runs, mail, setup.scope, lambda: setup.now)
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) > 1:
+            raise asyncio.CancelledError
+
+    loop = ClockLoop(setup.clock, notices, wall=lambda: 1_000_040.0, sleep=sleep)
+    setup.runs.queued = [QueuedNotice(9, "ana@ejemplo.test", NoticeContent("Asunto", "<p/>"), 0)]
+    with pytest.raises(asyncio.CancelledError):
+        await loop.run()
+
+    # 1 000 040 s es el segundo 20 de un minuto: faltan 40 s y 1 de margen.
+    assert waits == [41.0, 41.0]
+    assert setup.runs.claimed == {"7|2026-12-01T15:00": (1, RunStatus.RUNNING)}
+    assert setup.runs.sent == {9: "fake-1"}
+
+
+async def test_una_vuelta_que_falla_no_detiene_el_reloj() -> None:
+    setup = Setup()
+
+    async def broken(today: date) -> list[ScheduledLookup]:
+        raise RuntimeError
+
+    setup.runs.active = broken  # type: ignore[method-assign]  # la base se cae en esta vuelta
+    loop = ClockLoop(setup.clock, None, wall=lambda: 0.0, sleep=asyncio.sleep)
+
+    await loop.step()
+
+    assert setup.log.entries == []
+
+
+async def test_al_apagarse_cancela_las_corridas_en_curso() -> None:
+    setup = Setup()
+    gate = asyncio.Event()
+
+    async def stuck(source: LookupSource, query: str) -> SourceRecord | None:
+        await gate.wait()
+        return None
+
+    setup.source.fetch = stuck  # type: ignore[method-assign]  # una fuente que no contesta
+    started = asyncio.Event()
+
+    async def sleep(seconds: float) -> None:
+        if started.is_set():
+            await asyncio.Event().wait()
+        started.set()
+
+    loop = ClockLoop(setup.clock, None, wall=lambda: 0.0, sleep=sleep)
+    runner = asyncio.create_task(loop.run())
+    await started.wait()
+    for _ in range(5):
+        await asyncio.sleep(0)
+    runner.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await runner
+
+    assert setup.runs.finished[1].status is RunStatus.CANCELLED

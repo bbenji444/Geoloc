@@ -11,6 +11,7 @@ from fastapi import APIRouter
 from app.api.v1.access import router as access_router
 from app.api.v1.app_config import router as app_config_router
 from app.api.v1.auth import router as auth_router
+from app.api.v1.automatic_lookups import router as automatic_lookups_router
 from app.api.v1.health import router as health_router
 from app.api.v1.lookups import router as lookups_router
 
@@ -20,6 +21,7 @@ api_router.include_router(app_config_router)
 api_router.include_router(auth_router)
 api_router.include_router(access_router)
 api_router.include_router(lookups_router)
+api_router.include_router(automatic_lookups_router)
 
 # Etiquetas de OpenAPI, en el orden en que se muestran en /api/v1/docs.
 OPENAPI_TAGS = [
@@ -36,6 +38,13 @@ OPENAPI_TAGS = [
         "description": (
             "Ubicar un identificador en una fuente del servicio interno. El identificador "
             "va en el cuerpo, nunca en la URL; cada consulta queda en la bitácora."
+        ),
+    },
+    {
+        "name": "búsquedas automáticas",
+        "description": (
+            "Repetir la consulta de un número a horas fijas hasta una fecha de fin, con "
+            "tope diario y aviso por correo sin ubicación (F6, ADR-0002)."
         ),
     },
 ]

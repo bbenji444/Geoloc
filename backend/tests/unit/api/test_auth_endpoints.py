@@ -219,7 +219,7 @@ def test_un_usuario_normal_no_abre_lo_del_superusuario(
 
     assert me["role"] == "user"
     # Localiza, pero no abre «Accesos»: ni personas, ni bitácora, ni ajustes.
-    assert me["sections"] == ["localizar"]
+    assert me["sections"] == ["localizar", "automaticas"]
     for path in (USERS, AUDIT, "/api/v1/access/settings"):
         assert client.get(path).status_code == 403, path
     put_settings = client.put(
@@ -319,7 +319,7 @@ def test_en_modo_dev_se_entra_sin_contrasena_como_superusuario() -> None:
     me = client.get(ME).json()
 
     assert (me["username"], me["role"], me["auth_mode"]) == ("benji", "superuser", "dev")
-    assert me["sections"] == ["localizar", "accesos"]
+    assert me["sections"] == ["localizar", "automaticas", "accesos"]
     assert client.post(LOGIN, json={"username": "x", "password": "y"}).status_code == 409
 
 

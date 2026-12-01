@@ -80,6 +80,12 @@ _MAX_SOURCE_TEST_DELAY_SECONDS = 120.0
 # no llega a 30 por minuto; más que eso es un script o un error en bucle.
 _DEFAULT_LOOKUP_MAX_PER_MINUTE = 30
 
+# Búsquedas automáticas y su correo (F6, ADR-0002). El reloj vive en la API y
+# arranca apagado: prenderlo hace consultas reales a las horas programadas.
+# El correo sale por Composio con la cuenta conectada del monitor; apagado
+# por omisión hasta que Benji ponga la llave en .env.
+_DEFAULT_MAIL_PROVIDER: Literal["outlook", "gmail"] = "outlook"
+
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
 APP_VERSION = "0.0.0"
@@ -162,6 +168,16 @@ class Settings(BaseSettings):
     # --- Consultas ---
     lookup_max_per_minute: int = Field(default=_DEFAULT_LOOKUP_MAX_PER_MINUTE, ge=1)
 
+    # --- Búsquedas automáticas (F6) ---
+    automatic_lookups_enabled: bool = False
+    mail_enabled: bool = False
+    mail_provider: Literal["outlook", "gmail"] = _DEFAULT_MAIL_PROVIDER
+    composio_api_key: SecretStr | None = None
+    composio_user_id: str | None = None
+    mail_account_id: str | None = None
+    # Dirección del localizador que lleva el correo. Solo en .env (es interna).
+    localizador_url: str | None = None
+
     @model_validator(mode="after")
     def _http_sources_complete(self) -> Self:
         """En modo ``http`` exige URL y token de las dos fuentes y el número a marcar."""
@@ -180,6 +196,25 @@ class Settings(BaseSettings):
         ]
         if missing:
             msg = f"Con SOURCE_MODE=http falta en .env: {', '.join(missing)}."
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _mail_complete(self) -> Self:
+        """Con ``MAIL_ENABLED`` exige la llave de Composio, su usuario y la cuenta."""
+        if not self.mail_enabled:
+            return self
+        missing = [
+            name
+            for name, value in (
+                ("COMPOSIO_API_KEY", self.composio_api_key),
+                ("COMPOSIO_USER_ID", self.composio_user_id),
+                ("MAIL_ACCOUNT_ID", self.mail_account_id),
+            )
+            if not value
+        ]
+        if missing:
+            msg = f"Con MAIL_ENABLED=true falta en .env: {', '.join(missing)}."
             raise ValueError(msg)
         return self
 

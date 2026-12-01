@@ -81,6 +81,9 @@ class FakeRuns:
     finished: dict[int, FinishedRun] = field(default_factory=dict)
     notices: list[tuple[int, int, str, NoticeContent]] = field(default_factory=list)
     abandoned: int = 0
+    queued: list[QueuedNotice] = field(default_factory=list)
+    sent: dict[int, str] = field(default_factory=dict)
+    failed: dict[int, tuple[str, datetime | None]] = field(default_factory=dict)
 
     async def active(self, today: date) -> list[ScheduledLookup]:
         return [item for item in self.scheduled if item.ends_on >= today]
@@ -112,15 +115,16 @@ class FakeRuns:
         self.notices.append((run_id, user_id, destination, content))
 
     async def due_notices(self, now: datetime, limit: int) -> list[QueuedNotice]:
-        return []
+        taken, self.queued = self.queued[:limit], self.queued[limit:]
+        return taken
 
     async def notice_sent(self, notice_id: int, provider_ref: str) -> None:
-        return None
+        self.sent[notice_id] = provider_ref
 
     async def notice_failed(
         self, notice_id: int, error: str, next_attempt_at: datetime | None
     ) -> None:
-        return None
+        self.failed[notice_id] = (error, next_attempt_at)
 
 
 class FakeScope:

@@ -172,6 +172,11 @@ class RunLookup:
                 task.cancel()
             if pending:
                 await asyncio.gather(*pending, return_exceptions=True)
+            # La que falló y no se revisó porque la otra ganó primero: se
+            # recoge su error para que asyncio no avise «never retrieved».
+            for task in tasks:
+                if task.done() and not task.cancelled():
+                    task.exception()
         if errors:
             # Una no lo tiene y la otra falló: no se puede decir que esté
             # fuera de alcance.

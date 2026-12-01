@@ -124,7 +124,7 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           <span className="truncate font-mono text-slate-100">{phone}</span>
           {entry.automatic && (
             // Ícono y no chip: con Orbitron el chip cortaba el número.
-            <span className="flex shrink-0 text-violet-300" title={TEXTS.automaticChipHint}>
+            <span className="flex shrink-0 text-cyan-300" title={TEXTS.automaticChipHint}>
               <Icon name="calendar_today" className="text-[13px]" />
               <span className="sr-only">{TEXTS.automaticChip}</span>
             </span>

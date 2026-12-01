@@ -95,7 +95,7 @@ function UserItem({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <HudChip tone={user.role === 'superuser' ? 'violet' : 'cyan'}>
+            <HudChip tone={user.role === 'superuser' ? 'cyan' : 'slate'}>
               {user.role === 'superuser' ? 'Superusuario' : 'Usuario'}
             </HudChip>
             <HudChip tone={user.is_active ? 'green' : 'slate'} dot>

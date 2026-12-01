@@ -5,7 +5,7 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 ## Copia inicial (F0, 25/11/2026)
 
 - **Origen:** `monitor-noticias@a745797` (rama `feat/f12-gateway-oraculo`), extraído con `git archive`. Ni la rama ni los archivos del monitor cambiaron.
-- **Archivos:** 223. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1), y `PhoneSheet.tsx` (F4). Cada uno conserva la ruta que tenía en el monitor.
+- **Archivos:** 223. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1), y `PhoneSheet.tsx` (F4), y `application/clock.py`, `domain/schedule.py` y su prueba (F6, el horario de las búsquedas automáticas, ADR-0002). Cada uno conserva la ruta que tenía en el monitor.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `a745797` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
 
 ### Sustitución de IP internas
@@ -80,6 +80,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/api/v1/schemas/health.py` | `32d5ac65dc70` | `32d5ac65dc70` | idéntico | |
 | `backend/app/application/__init__.py` | `71d1a8acaf5a` | `71d1a8acaf5a` | idéntico | |
 | `backend/app/application/audit.py` | `9b68c2ee233a` | `9b68c2ee233a` | idéntico | F0, commit 4: sin las acciones ni la foto de conceptos, búsquedas, reportes y horarios |
+| `backend/app/application/clock.py` | `df73818f178a` | `df73818f178a` | idéntico | |
 | `backend/app/application/ports/__init__.py` | `15c1b499d4cb` | `15c1b499d4cb` | idéntico | |
 | `backend/app/application/ports/access.py` | `278b2f466d7e` | `278b2f466d7e` | idéntico | F0, commit 4: docstring de `delete_user` sin envíos programados |
 | `backend/app/application/ports/audit_trail.py` | `79082f75adee` | `79082f75adee` | idéntico | |
@@ -97,6 +98,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/domain/credentials.py` | `8cb43edcff49` | `8cb43edcff49` | idéntico |  F1: nombre en Authenticator «Oráculo Localizador» |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
+| `backend/app/domain/schedule.py` | `dd8fb69960cf` | `dd8fb69960cf` | idéntico | |
 | `backend/pyproject.toml` | `5a376239b3ac` | `5a376239b3ac` | idéntico | F0, commit 2: nombre propio; sin Celery, IA, extracción, PDF ni RSS |
 | `backend/tests/__init__.py` | `01115a388431` | `01115a388431` | idéntico | |
 | `backend/tests/conftest.py` | `f54ef4b17ffe` | `f54ef4b17ffe` | idéntico | |
@@ -118,6 +120,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/tests/unit/domain/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/domain/test_access.py` | `f0ce04e036e2` | `f0ce04e036e2` | idéntico | |
 | `backend/tests/unit/domain/test_audit_trail.py` | `a32f147e26c1` | `a32f147e26c1` | idéntico | |
+| `backend/tests/unit/domain/test_schedule.py` | `d45eafe89e36` | `d45eafe89e36` | idéntico | |
 | `backend/tests/unit/domain/test_credentials.py` | `7b310ca8cbac` | `7b310ca8cbac` | idéntico |  F1: el QR lleva «Oráculo Localizador» |
 | `backend/tests/unit/fake_access.py` | `bf3141cea540` | `bf3141cea540` | idéntico | |
 | `backend/tests/unit/test_adapters_health.py` | `5d5a4906fb9f` | `5d5a4906fb9f` | idéntico | F0, commit 4: sin las pruebas del revisor de Celery (no se copió) |

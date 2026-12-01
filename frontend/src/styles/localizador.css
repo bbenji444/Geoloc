@@ -540,6 +540,8 @@ body {
 .bg-rose-400.rounded-full {
   box-shadow: 0 0 6px 1px rgb(255 36 87 / 0.9);
 }
+/* El punto late despacio, como un led encendido (2.4 s se ve vivo sin
+   distraer de la lista). */
 @media (prefers-reduced-motion: no-preference) {
   .bg-emerald-400.rounded-full,
   .bg-rose-400.rounded-full {
@@ -550,6 +552,12 @@ body {
   50% {
     opacity: 0.6;
   }
+}
+
+/* «Automáticas» es la etiqueta más larga del menú y con 0.5 px entre letras
+   (hud.css) se salía 1 px de cada lado de la cápsula; con 0.3 px cabe. */
+.hud-dock-label {
+  letter-spacing: 0.3px;
 }
 
 /* ── Menú de secciones en 3D ─────────────────────────────────────────────────

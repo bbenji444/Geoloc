@@ -68,7 +68,6 @@ import { resultsTable } from '../../ui/lookupFields';
 import { formatPhone, PHONE_DIGITS } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
-import { HudChip } from '../ui/HudChip';
 import { HudSwitch } from '../ui/HudSwitch';
 import { Icon } from '../ui/Icon';
 import { ConfirmLookups } from './ConfirmLookups';
@@ -82,7 +81,8 @@ const SEARCH_WAIT_MS = 300;
 const MIN_CHOSEN = 2;
 
 // Solo verde y rojo (Benji, 29/11/2026): el punto y la palabra dicen si salió
-// bien; la compañía se lee en su nombre.
+// bien; la compañía se lee en su nombre. El brillo de neón está en
+// localizador.css (01/12/2026).
 const SUCCESS_COLOR = { dot: 'bg-emerald-400', text: 'text-emerald-300' };
 const FAILURE_COLOR = { dot: 'bg-rose-400', text: 'text-rose-300' };
 
@@ -120,20 +120,25 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
         {formatClock(entry.receivedAt)}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-mono text-slate-100">{phone}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-mono text-slate-100">{phone}</span>
+          {entry.automatic && (
+            // Ícono y no chip: con Orbitron el chip cortaba el número.
+            <span className="flex shrink-0 text-violet-300" title={TEXTS.automaticChipHint}>
+              <Icon name="calendar_today" className="text-[13px]" />
+              <span className="sr-only">{TEXTS.automaticChip}</span>
+            </span>
+          )}
+        </span>
         <span className="flex items-center gap-1.5 text-[10.5px]">
           <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
           <span className="text-slate-400">{sourceName(entry.source)}</span>
-          <span className={tone.text} title={historyStatusDetail(entry.status) ?? undefined}>
+          <span
+            className={`whitespace-nowrap uppercase tracking-wider ${tone.text}`}
+            title={historyStatusDetail(entry.status) ?? undefined}
+          >
             · {historyStatusText(entry.status)}
           </span>
-          {entry.automatic && (
-            <span title={TEXTS.automaticChipHint}>
-              <HudChip tone="violet" className="text-[9.5px]">
-                {TEXTS.automaticChip}
-              </HudChip>
-            </span>
-          )}
         </span>
       </span>
       <span className="shrink-0 font-mono text-[10.5px] text-slate-500">

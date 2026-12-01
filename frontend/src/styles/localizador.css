@@ -5,7 +5,8 @@
    - el encabezado del celular en un solo renglón;
    - la hoja de abajo del celular (PhoneSheet adaptado);
    - el historial en el panel izquierdo y su botón en el menú;
-   - las animaciones de la búsqueda (anillo de espera, ficha, destellos).
+   - las animaciones de la búsqueda (anillo de espera, ficha, destellos);
+   - el movimiento en 3D del menú de secciones.
 
    Escala de espacios: 4, 8, 12, 16 y 24 px. Letra: 12, 14 y 16 px. Todo lo
    que se toca mide al menos 44 px de alto en el celular (lo cómodo para el
@@ -494,4 +495,149 @@ button.hud-dock-link {
    ventana corta como «Confirmar búsqueda». Aquí van justo en la orilla. */
 .mando-modal::after {
   inset: 0;
+}
+
+/* ── Letra y colores de consola en toda la pantalla ─────────────────────────
+   Benji, 01/12/2026, con lo que pidió su jefe: «que en ningún lado vengan
+   letras así normales, ni números» (Roboto y la monoespaciada se veían
+   «muy de Word») y el verde y el rojo «un poquito más neón, más futurista».
+   index.css es copia del monitor: aquí se redefinen sus fuentes para que
+   todo, también los campos, los números y las confirmaciones, use Orbitron
+   como los botones; y los tonos de «Exitoso» y «Error» brillan. */
+:root {
+  --font-sans: 'Orbitron', system-ui, sans-serif;
+  --font-mono: 'Orbitron', ui-monospace, monospace;
+  /* Verde y rojo de neón: más saturados que los del tema copiado. */
+  --color-emerald-300: #3dff9a;
+  --color-emerald-400: #14ff85;
+  --color-rose-300: #ff4d7a;
+  --color-rose-400: #ff2457;
+}
+
+/* Orbitron es más ancha que Roboto: un poco de aire entre letras y cifras
+   alineadas para que los números se lean igual de rápido. */
+body {
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* El brillo del neón: texto y puntos de estado verdes y rojos. */
+.text-emerald-300,
+.text-emerald-400 {
+  text-shadow:
+    0 0 4px rgb(20 255 133 / 0.8),
+    0 0 12px rgb(20 255 133 / 0.4);
+}
+.text-rose-300,
+.text-rose-400 {
+  text-shadow:
+    0 0 4px rgb(255 36 87 / 0.8),
+    0 0 12px rgb(255 36 87 / 0.4);
+}
+.bg-emerald-400.rounded-full {
+  box-shadow: 0 0 6px 1px rgb(20 255 133 / 0.9);
+}
+.bg-rose-400.rounded-full {
+  box-shadow: 0 0 6px 1px rgb(255 36 87 / 0.9);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bg-emerald-400.rounded-full,
+  .bg-rose-400.rounded-full {
+    animation: neon-pulso 2.4s ease-in-out infinite;
+  }
+}
+@keyframes neon-pulso {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* ── Menú de secciones en 3D ─────────────────────────────────────────────────
+   Benji (01/12/2026): «dale un poco de movimiento a los ítems de una manera
+   tridimensional». Solo en la barra vertical (desde 640 px) y solo si el
+   sistema no pide reducir movimiento:
+   - cada ícono flota y se mece en el espacio, desfasado del de al lado, como
+     una ola que baja por la barra;
+   - al pasar el ratón (o con el teclado) el ícono sale hacia quien mira y da
+     una vuelta completa, como una moneda;
+   - la sección elegida (y «Historial» abierto) lleva un anillo inclinado que
+     gira a su alrededor, como una órbita.
+   Lo copiado del dock (hud.css) no cambia: esto solo se suma encima. */
+@media (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .hud-dock {
+    /* Profundidad de la escena: con menos, el giro se deforma de más. */
+    perspective: 520px;
+  }
+  .hud-dock-link,
+  .hud-dock-icon {
+    transform-style: preserve-3d;
+  }
+  .hud-dock-link {
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .hud-dock-icon {
+    position: relative;
+    animation: dock-flota 6s ease-in-out infinite alternate;
+  }
+  /* El desfase de la ola: cada ícono empieza 0.8 s después que el anterior. */
+  .hud-dock > :nth-child(2) .hud-dock-icon {
+    animation-delay: -0.8s;
+  }
+  .hud-dock > :nth-child(3) .hud-dock-icon {
+    animation-delay: -1.6s;
+  }
+  .hud-dock > :nth-child(4) .hud-dock-icon {
+    animation-delay: -2.4s;
+  }
+  .hud-dock > :nth-child(5) .hud-dock-icon {
+    animation-delay: -3.2s;
+  }
+  .hud-dock-link:hover,
+  .hud-dock-link:focus-visible {
+    transform: translateZ(18px);
+  }
+  .hud-dock-link:hover .hud-dock-icon,
+  .hud-dock-link:focus-visible .hud-dock-icon {
+    animation: dock-moneda 0.9s cubic-bezier(0.3, 0.7, 0.3, 1);
+  }
+  /* El globito del historial flota un poco delante de su ícono. */
+  .globito-historial {
+    transform: translateZ(10px);
+  }
+  .hud-dock-link[aria-current='page'] .hud-dock-icon::after,
+  .boton-historial[aria-pressed='true'] .hud-dock-icon::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px solid rgb(0 210 255 / 0.55);
+    border-top-color: rgb(0 210 255 / 0.95);
+    box-shadow: 0 0 8px rgb(0 210 255 / 0.35);
+    pointer-events: none;
+    animation: dock-orbita 5s linear infinite;
+  }
+}
+@keyframes dock-flota {
+  from {
+    transform: translateZ(0) rotateX(8deg) rotateY(-16deg);
+  }
+  to {
+    transform: translateZ(8px) rotateX(-8deg) rotateY(16deg);
+  }
+}
+@keyframes dock-moneda {
+  from {
+    transform: translateZ(0) rotateY(0);
+  }
+  to {
+    transform: translateZ(6px) rotateY(360deg);
+  }
+}
+@keyframes dock-orbita {
+  from {
+    transform: rotateX(68deg) rotateZ(0);
+  }
+  to {
+    transform: rotateX(68deg) rotateZ(360deg);
+  }
 }

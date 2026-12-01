@@ -125,6 +125,7 @@ class HistoryItemOut(LookupOut):
 
     received_at: datetime = Field(description="Cuándo terminó la consulta (UTC).")
     elapsed_ms: int = Field(description="Cuánto tardó la compañía, en milisegundos.")
+    automatic: bool = Field(description="Si la hizo una búsqueda automática.")
 
     @classmethod
     def of_record(cls, record: LookupRecord) -> "HistoryItemOut":
@@ -147,6 +148,7 @@ class HistoryItemOut(LookupOut):
             external_url=found.external_url if found else None,
             received_at=record.created_at,
             elapsed_ms=record.duration_ms,
+            automatic=record.automatic,
         )
 
 

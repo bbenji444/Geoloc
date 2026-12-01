@@ -54,6 +54,7 @@ NOT_FOUND = LookupRecord(
     status=LookupStatus.NOT_FOUND,
     result=None,
     duration_ms=140000,
+    automatic=True,
 )
 
 
@@ -90,6 +91,7 @@ async def test_responde_las_consultas_con_su_resultado_en_camel_case(
     assert found["receivedAt"].startswith("2026-11-29T18:05:00")
     assert not_found["status"] == "not_found"
     assert (not_found["lat"], not_found["cellId"]) == (None, None)
+    assert (found["automatic"], not_found["automatic"]) == (False, True)
 
 
 async def test_no_se_guarda_en_ningun_intermediario(client: httpx2.AsyncClient) -> None:

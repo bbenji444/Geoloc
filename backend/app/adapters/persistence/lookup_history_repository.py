@@ -37,7 +37,8 @@ _KNOWN_STATUSES = [status.value for status in LookupStatus]
 # basta (una búsqueda por cada consulta que hizo).
 _MINE = text(
     """
-    SELECT id, created_at, source, query, status, result, duration_ms
+    SELECT id, created_at, source, query, status, result, duration_ms,
+           automatic_lookup_id IS NOT NULL AS automatic
     FROM lookups
     WHERE user_id = app_user_id()
       AND status = ANY(CAST(:statuses AS text[]))
@@ -93,6 +94,7 @@ def record_of(row: RowMapping | Mapping[str, Any]) -> LookupRecord:
         status=LookupStatus(row["status"]),
         result=_location(source, row["query"], data) if data else None,
         duration_ms=row["duration_ms"],
+        automatic=bool(row.get("automatic", False)),
     )
 
 

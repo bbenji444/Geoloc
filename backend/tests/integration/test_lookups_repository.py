@@ -7,6 +7,7 @@ nombre de su usuario, y que el freno corte pasado el tope.
 """
 
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -227,6 +228,20 @@ async def test_el_historial_trae_solo_las_propias_de_la_mas_nueva_a_la_mas_vieja
     assert items[1].result is None
     assert len(of_pepe) == 1
     assert of_pepe[0].lookup_id not in {first, second}
+
+
+async def test_el_historial_marca_las_consultas_de_una_busqueda_automatica(
+    api_engine: AsyncEngine, ana: AuthUser
+) -> None:
+    log = PostgresLookupLog(api_engine)
+    automatic = replace(_entry(ana, LookupStatus.NOT_FOUND, None), automatic_lookup_id=7)
+    with as_user(ana):
+        by_hand = await log.record(_entry(ana, LookupStatus.NOT_FOUND, None))
+        by_clock = await log.record(automatic)
+        items = await PostgresLookupHistory(api_engine).mine(HistoryQuery(), 10)
+
+    marks = {item.lookup_id: item.automatic for item in items}
+    assert marks == {by_hand: False, by_clock: True}
 
 
 async def test_el_historial_filtra_por_ubicacion_y_pagina_por_cursor(

@@ -37,6 +37,7 @@ class LookupRecord:
         status: Cómo terminó.
         result: El resultado normalizado, si la compañía trajo datos.
         duration_ms: Cuánto tardó, en milisegundos.
+        automatic: Si la hizo una búsqueda automática (F6).
     """
 
     lookup_id: int
@@ -46,6 +47,7 @@ class LookupRecord:
     status: LookupStatus
     result: Location | None
     duration_ms: int
+    automatic: bool = False
 
 
 @dataclass(frozen=True, slots=True)

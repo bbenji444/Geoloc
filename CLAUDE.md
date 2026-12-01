@@ -4,7 +4,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** F4, el panel de consulta con la fuente de prueba (`docs/ESPECIFICACION.md`, sección 13). F0 y F1 terminadas el 26/11/2026; el adaptador HTTP real espera el contrato del servicio (sección 7.3).
+**Fase activa:** F6, búsquedas automáticas (`docs/ESPECIFICACION.md`, sección 13; ADR-0002), aprobada el 01/12/2026 en la rama `feat/f6-busquedas-automaticas`. La F4 (panel de consulta y globo) sigue abierta en `feat/f4-ronda3` hasta su cierre. F0 y F1 terminadas el 26/11/2026.
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 ---

@@ -101,7 +101,7 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 - ~~Historial persistente entre sesiones para el analista.~~ Entró el 29/11/2026 (Benji: «permitas ver el historial de todas mis búsquedas»): cada quien ve sus consultas guardadas (sección 9.4); la bitácora completa la sigue viendo solo el superusuario.
 - Reportes PDF o exportación.
 - Capas geográficas de INEGI (estados, municipios). Si hace falta mostrar en qué municipio cae el punto, se decide después con un ADR.
-- Consultar el servicio de forma automática o programada.
+- ~~Consultar el servicio de forma automática o programada.~~ Entró el 01/12/2026 (F6, ADR-0002; Benji: «automatizar mis búsquedas… cada cierto tiempo que yo ponga»): búsquedas automáticas a horas fijas, con fecha de fin y tope diario (sección 9.7).
 - Cualquier cambio al Monitor de Noticias.
 
 ---
@@ -138,6 +138,7 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 
 - **No hay worker de Celery.** Una consulta es un solo GET de segundos y se responde en la misma petición. En el monitor, una búsqueda tarda decenas de segundos; aquí no.
 - **No hay IA, ni geocodificación, ni PostGIS.** Las coordenadas llegan hechas.
+- **Las búsquedas automáticas (F6) usan un reloj dentro de la API** (ADR-0002), no Celery: una tarea de asyncio que nace en el `lifespan` revisa cada minuto qué toca, reserva cada corrida en `automatic_lookup_runs` (llave única: búsqueda y hora programada) y la consulta con `RunLookup` a nombre de quien la creó. Los avisos por correo salen de una bandeja con reintentos (`automatic_notices`) por Composio, con la cuenta conectada del monitor.
 - **Redis se queda** porque el freno de intentos fallidos de llave que se copia del monitor guarda ahí sus contadores (ADR-0125 del monitor).
 
 ### 5.2 Capas del backend (hexagonal, igual que el monitor)
@@ -216,6 +217,7 @@ Es el mismo stack del monitor, **menos** lo que este módulo no usa. Cualquier c
 | Teselas | PMTiles autoalojados (mapa base Protomaps) | Igual que el monitor; sin servidores de mapas externos. |
 | Estado UI | Zustand + TanStack Query | Igual que el monitor. |
 | Estilos | Tailwind CSS + `hud.css` y `mando.css` copiados | Homologación visual. |
+| Correo (F6) | Composio (`composio>=0.31,<0.32`) | El mismo del monitor (su ADR-0039) y la misma cuenta conectada: los avisos de las búsquedas automáticas sin otra credencial (ADR-0002). |
 
 **No se incluye:** Celery, PostGIS, trafilatura, LLM, Jinja2 y WeasyPrint.
 
@@ -249,6 +251,13 @@ Seguridad por filas de `lookups` (forzada también para el dueño de la tabla): 
 No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fuente de verdad es el servicio interno.
 
 ---
+
+**Búsquedas automáticas (F6, migración `0005`, ADR-0002)** — cada quien ve y cambia solo las suyas (seguridad por filas con `app_user_id()`); el superusuario y el sistema, todas:
+
+- `automatic_lookups`: `user_id`, `query`, `source`, `note` (nota libre, hasta 80 caracteres), `times smallint[]` (minutos del día, 07:00 = 420), `days smallint[]` (días ISO; vacío = todos), `ends_on date`, `notify_email`, `is_active`, `created_at`, `updated_at`, `deleted_at` (borrar no quita la historia).
+- `automatic_lookup_runs`: una fila por corrida programada: `run_key` única (búsqueda y hora), `slot`, `status` (`running`, el estado de la consulta, `failed`, `missed` o `cancelled`), `lookup_id`, `error`, `started_at`, `finished_at`. Es el candado contra corridas dobles y el historial de la búsqueda.
+- `automatic_notices`: los correos por mandar (`pending`, `sending`, `sent`, `failed`), con `idempotency_key` única, `attempts`, `next_attempt_at` y `last_error`. Solo los lee el sistema.
+- `lookups.automatic_lookup_id`: de qué búsqueda automática salió la consulta (`null` = a mano).
 
 ## 7. Contrato con el servicio interno
 
@@ -351,6 +360,10 @@ Lo que sigue sin confirmarse:
 | `DELETE /lookups/{jobId}` | Cancela un turno propio en curso. Si no existe o es de otra persona: 404. |
 | `POST /lookups/history` con `{located, digits, before, limit}` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Es POST porque `digits` (el buscador) es parte de un número: va en el cuerpo, como el número al consultar. `digits`: solo cuentan los dígitos, hasta 10; encuentra los números que los contienen (también a través de guiones); `null` = sin buscador; más de 10 es un 422 con un mensaje claro.|false>&before=<id>&limit=<n>` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Cada una con `lookupId`, `status` (`found`, `found_without_coordinates`, `not_found`, `source_error`, `cancelled`), `query`, `source`, `receivedAt`, `elapsedMs` y la ubicación de la sección 7.2. `located=true`: solo las que trajeron punto. La persona sale de la sesión, nunca de un parámetro: ni el superusuario ve aquí las de otros. `Cache-Control: no-store`. |
 | `GET /lookups/audit?after=<id>&limit=<n>` | Bitácora de consultas, solo superusuario, paginada por cursor. |
+| `GET /automatic-lookups` | Las búsquedas automáticas propias (F6) con `dailyRuns` y `dailyLimit`. Cada una: `id`, `query`, `source`, `note`, `times` («HH:MM»), `days`, `endsOn`, `notifyEmail`, `isActive`, `expired`, `runsPerDay`, `totalRuns` (lo que falta hasta la fecha de fin), `upcoming` (las 3 siguientes) y `lastRun`. |
+| `POST /automatic-lookups` | Crea una (201). Cuerpo: `{query, source, note, times, days, endsOn, notifyEmail, isActive}`. Si no cumple las reglas (sección 9.7): 422 `invalid_schedule` con `details.problemas[{campo, mensaje}]`. |
+| `PUT /automatic-lookups/{id}` · `DELETE /automatic-lookups/{id}` | Cambia (también pausar: `isActive=false`) o borra (204) una propia. De otra persona o inexistente: 404. |
+| `GET /automatic-lookups/{id}/runs` | Sus últimas 50 corridas: hora programada, estado y `lookupId`. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
 **¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. En la URL solo viaja el turno: 32 caracteres al azar que no dicen nada del número. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
@@ -503,6 +516,37 @@ Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Has
 - Revisado a 360, 375, 390 y 412 px de ancho, en horizontal (844 × 390, que ya usa el diseño de computadora), en tableta (768 × 1024) y en computadora (986, 1280, 1366 y 1440 px), sin textos cortados ni piezas encimadas: los títulos largos («Consultas en curso» con sus botones) pasan al renglón de abajo en vez de salirse, y «de día / de noche» queda arriba de los créditos del mapa.
 
 ---
+
+### 9.7 Búsquedas automáticas (F6)
+
+Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo quiero y pues se va a estar haciendo el rastreo cada cierto tiempo». Como los envíos programados del monitor (su ADR-0046), con lo que Benji eligió el 01/12/2026 (ADR-0002).
+
+- **Dónde:** la sección «Automáticas» del menú (para todos), y «Automatizar» en la ficha de un resultado, que abre el formulario con su número y su compañía.
+- **El formulario:**
+  - número y compañía;
+  - nota opcional («Caso 123»);
+  - las horas, en hora de la Ciudad de México: hasta 8 al día, con al menos 60 minutos entre ellas, como en el monitor;
+  - los días (L M X J V S D; ninguno = todos);
+  - la fecha de fin: obligatoria, a 30 días o menos de hoy;
+  - avisar por correo (sí/no).
+
+  Dice en vivo cuánto suma al tope diario («9 de 12 consultas al día»).
+- **Antes de guardar se confirma** con el gasto a la vista: «Se consultará 55 •••• 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total».
+- **Tope diario:** 12 corridas al día por usuario y 48 por superusuario, sumando todas las propias en el día de la semana con más corridas.
+- **Cada búsqueda** muestra:
+  - las horas, los días y «Próxima: hoy 15:00»;
+  - la última corrida, con «Exitoso» o «Error»;
+  - «Pausada» o «Terminó», según el caso;
+  - «Pausar», «Editar» y «Borrar», este último con confirmación.
+
+  Al pasar la fecha de fin se apaga sola.
+- **Cada corrida:**
+  - consulta a la compañía elegida a nombre de quien la creó: queda en la bitácora, en el historial con «Automática» y se ve en el globo como cualquier otra;
+  - si el reloj llega más de 10 minutos tarde (la API estaba apagada), queda «Omitida» y no se repite.
+- **Correo** (si se pidió y la cuenta tiene correo en «Accesos»):
+  - asunto «Búsqueda automática: 55 •••• 5088 · Exitoso», más la hora y la nota;
+  - nunca lleva la ubicación, la antena ni el IMEI;
+  - sin correo en la cuenta, el formulario lo avisa.
 
 ## 10. Integración con Oráculo
 
@@ -667,6 +711,22 @@ El monitor usa 5432, 6379, 8000, 8080 y 5173.
 - Abrir la IP de la VM directo responde 403.
 - Al reiniciar la VM, el módulo arranca solo.
 
+### F6 — Búsquedas automáticas
+
+Benji, 30/11/2026, aprobada el 01/12/2026 (ADR-0002).
+
+**Tareas**
+- Reglas del horario (`domain/schedule.py` copiado del monitor) y de las búsquedas automáticas: fecha de fin, tope diario y corridas que tocan.
+- Migración `0005`: `automatic_lookups`, `automatic_lookup_runs`, `automatic_notices` y `lookups.automatic_lookup_id`, con seguridad por filas.
+- El reloj dentro de la API (`AUTOMATIC_LOOKUPS_ENABLED`) y `/automatic-lookups`.
+- Avisos por correo con Composio (`MAIL_ENABLED`).
+- Sección «Automáticas», «Automatizar» en la ficha y «Automática» en el historial.
+
+**Criterios de aceptación**
+- Con un número de prueba programado a la hora siguiente, la corrida aparece sola en el historial y en el globo, y su correo llega sin ubicación.
+- Nunca se lanza dos veces la misma corrida, aunque haya dos procesos de la API.
+- El tope diario, las 8 horas y la fecha de fin se respetan en la API, no solo en la pantalla.
+
 ---
 
 ## 14. ADRs iniciales
@@ -727,3 +787,4 @@ Si alguna se aparta, se escribe un ADR aquí.
 | 0.2 | 25/11/2026 | ADR-0001 aceptado (copiar de `a745797`, `Origen:` en commits e inventario). La copia y los procesos propios pasan a la F0. |
 | 0.3 | 25/11/2026 | Sección 6: esquema real de la migración `0001` (tablas copiadas, seguridad por filas, `lookups` de solo inserción; las bitácoras solo llevan `created_at`). |
 | 0.4 | 26/11/2026 | Sección 9.5: el punto de conexión del globo (`target` en `store/globe.ts`, `map/targetLayer.ts`). |
+| 0.5 | 01/12/2026 | F6, búsquedas automáticas (ADR-0002): secciones 4, 5.1, 5.4, 6, 8, 9.7 y 13. |

@@ -27,16 +27,22 @@
  * el historial (`expanded`). Con punto, la barrita
  * «Radio de búsqueda» ajusta el radio de su zona (`RadiusSlider`).
  *
+ * «Automatizar» (F6, solo si el rol tiene la sección «Automáticas») lleva el
+ * número y su compañía al formulario de una búsqueda automática.
+ *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
 import { useEffect, useRef, useState } from 'react';
 
+import { useHasSection } from '../../hooks/useAuth';
 import {
   hasCoordinates,
+  LOOKUP_SOURCES,
   type LookupResult,
   safeExternalUrl,
   sourceName,
 } from '../../services/lookups';
+import { AUTOMATIC_HASH, useAutomaticDraftStore } from '../../store/automaticDraft';
 import { useSessionStore } from '../../store/session';
 import { formatCoordinates } from '../../ui/coordinates';
 import { copyText } from '../../ui/copyText';
@@ -148,6 +154,17 @@ function DistanceFromMe({ to }: { to: { lat: number; lng: number } }) {
   );
 }
 
+/**
+ * «Automatizar» (F6, especificación 9.7): lleva el número y su compañía a la
+ * sección «Automáticas», que abre el formulario con ellos. Si en automático
+ * ninguna compañía lo tenía, se propone Telcel (la primera del selector).
+ */
+function automate(result: LookupResult): void {
+  const source = result.source ?? LOOKUP_SOURCES[0]?.value ?? 'fuente_a';
+  useAutomaticDraftStore.getState().offer({ query: result.query, source });
+  window.location.hash = AUTOMATIC_HASH;
+}
+
 interface LookupCardProps {
   result: LookupResult;
   /**
@@ -173,6 +190,7 @@ export function LookupCard({ result, expanded = false, onRemove, onHover }: Look
   const cardRef = useRef<HTMLElement>(null);
   const moreRef = useRef<HTMLDetailsElement>(null);
   const phone = formatPhone(result.query);
+  const canAutomate = useHasSection('automaticas');
 
   // Solo se abre (nunca se cierra sola): si la persona la cerró y vuelve a
   // elegir otra, esta se queda como la dejó.
@@ -350,6 +368,19 @@ export function LookupCard({ result, expanded = false, onRemove, onHover }: Look
         >
           {TEXTS.copySummary}
         </HudButton>
+        {canAutomate && (
+          <HudButton
+            size="sm"
+            variant="ghost"
+            className={ACTION}
+            title={TEXTS.automateHint}
+            onClick={() => {
+              automate(result);
+            }}
+          >
+            <Icon name="calendar_today" /> {TEXTS.automate}
+          </HudButton>
+        )}
         {copied === 'si' && <span className="text-xs text-emerald-300">{TEXTS.copied}</span>}
         {copied === 'no' && <span className="text-xs text-rose-300">{TEXTS.copyFailed}</span>}
       </div>

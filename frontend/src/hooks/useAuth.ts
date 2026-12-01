@@ -9,7 +9,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { type Me, changePassword, getMe, logout } from '../services/auth';
+import { type Me, type Section, changePassword, getMe, logout } from '../services/auth';
 import { ApiError, isSessionHeld, SESSION_EXPIRED_EVENT } from '../services/http';
 import { useGlobeStore } from '../store/globe';
 import { useSessionStore } from '../store/session';
@@ -79,6 +79,18 @@ export function useMe() {
  */
 export function useSignedInUsername(): string | null {
   return useQueryClient().getQueryData<Me>(ME_KEY)?.username ?? null;
+}
+
+/**
+ * Si el rol de quien usa la pantalla tiene una sección, leído de lo ya
+ * cargado (sin pedirlo). Al cambiar de persona se monta todo de nuevo
+ * (`App.tsx`), así que no hace falta escuchar cambios.
+ *
+ * Returns:
+ *   `false` también si todavía no se sabe quién entró.
+ */
+export function useHasSection(section: Section): boolean {
+  return useQueryClient().getQueryData<Me>(ME_KEY)?.sections.includes(section) ?? false;
 }
 
 export function useOpenSession(): (me: Me) => void {

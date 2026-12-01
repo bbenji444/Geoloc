@@ -7,6 +7,7 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 - **Origen:** `monitor-noticias@a745797` (rama `feat/f12-gateway-oraculo`), extraído con `git archive`. Ni la rama ni los archivos del monitor cambiaron.
 - **Archivos:** 223. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1), y `PhoneSheet.tsx` (F4), y `application/clock.py`, `domain/schedule.py` y su prueba (F6, el horario de las búsquedas automáticas, ADR-0002), y `components/Deliveries/schedule.ts` (F6, el mismo horario en la pantalla). Cada uno conserva la ruta que tenía en el monitor.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `a745797` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
+- **Adaptada en otra ruta (F6, ADR-0002):** `backend/app/adapters/delivery/composio_channels.py` dio `backend/app/adapters/mail/composio_mail.py`, escrito en su propio commit y no copiado tal cual: el original importa los puertos de envíos del monitor, que este módulo no tiene. Su fila dice «adaptado» y su «Local» es el archivo nuevo al entrar.
 
 ### Sustitución de IP internas
 
@@ -58,6 +59,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/adapters/__init__.py` | `39ba3c8efd93` | `39ba3c8efd93` | idéntico | |
 | `backend/app/adapters/cache/__init__.py` | `407690fd82cc` | `407690fd82cc` | idéntico | |
 | `backend/app/adapters/cache/redis_sessions.py` | `c6c084fe3df4` | `c6c084fe3df4` | idéntico | F0, commit 4: prefijo de llaves `localizador:` en vez de `monitor:` (sesiones, ingresos y freno de intentos) |
+| `backend/app/adapters/delivery/composio_channels.py` | `ecb1e85e2c74` | `0813136a5f9c` | adaptado | F6: en `backend/app/adapters/mail/composio_mail.py`. Solo `ComposioEmailSender` (sin adjuntos, conexión de cuentas ni WhatsApp), con una sola cuenta fija, errores como `MailSendError` y el destinatario tapado en el log. Herramienta, argumentos y reintentables, iguales |
 | `backend/app/adapters/health/__init__.py` | `d8f6324246da` | `d8f6324246da` | idéntico | |
 | `backend/app/adapters/health/app_probe.py` | `58c43f7be32e` | `58c43f7be32e` | idéntico | |
 | `backend/app/adapters/health/postgres_probe.py` | `0cacae6651b0` | `0cacae6651b0` | idéntico | F0, commit 2: no exige PostGIS, pg_trgm ni unaccent (el módulo no los usa) |
@@ -99,7 +101,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
 | `backend/app/domain/schedule.py` | `dd8fb69960cf` | `dd8fb69960cf` | idéntico | |
-| `backend/pyproject.toml` | `5a376239b3ac` | `5a376239b3ac` | idéntico | F0, commit 2: nombre propio; sin Celery, IA, extracción, PDF ni RSS |
+| `backend/pyproject.toml` | `5a376239b3ac` | `5a376239b3ac` | idéntico | F0, commit 2: nombre propio; sin Celery, IA, extracción, PDF ni RSS. F6: `composio` (correo de las búsquedas automáticas) |
 | `backend/tests/__init__.py` | `01115a388431` | `01115a388431` | idéntico | |
 | `backend/tests/conftest.py` | `f54ef4b17ffe` | `f54ef4b17ffe` | idéntico | |
 | `backend/tests/integration/__init__.py` | `28f19ad18d96` | `28f19ad18d96` | idéntico | |
@@ -125,7 +127,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/tests/unit/fake_access.py` | `bf3141cea540` | `bf3141cea540` | idéntico | |
 | `backend/tests/unit/test_adapters_health.py` | `5d5a4906fb9f` | `5d5a4906fb9f` | idéntico | F0, commit 4: sin las pruebas del revisor de Celery (no se copió) |
 | `backend/tests/unit/test_security_adapters.py` | `45295772f26c` | `45295772f26c` | idéntico | |
-| `backend/uv.lock` | `cc7255362303` | `cc7255362303` | idéntico | F0, commit 2: regenerado con uv lock: solo quita los paquetes que ya no se piden (ninguna versión cambió) |
+| `backend/uv.lock` | `cc7255362303` | `cc7255362303` | idéntico | F0, commit 2: regenerado con uv lock: solo quita los paquetes que ya no se piden (ninguna versión cambió). F6: agrega `composio` 0.31 y lo que arrastra |
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
 | `frontend/.prettierrc.json` | `733f4d43cd40` | `733f4d43cd40` | idéntico | |
 | `frontend/eslint.config.js` | `a80213dc4a8d` | `a80213dc4a8d` | idéntico | |

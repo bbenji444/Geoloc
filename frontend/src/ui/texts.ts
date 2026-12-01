@@ -122,6 +122,72 @@ export const TEXTS = {
   today: 'Hoy',
   yesterday: 'Ayer',
   cancelled: 'Cancelada',
+  // Búsquedas automáticas (F6, ADR-0002; Benji, 30/11/2026 y 01/12/2026).
+  automaticSection: 'Automáticas',
+  automaticTitle: 'Búsquedas automáticas',
+  automaticDescription:
+    'Consulta un número a una compañía a horas fijas hasta el día que elijas. Cada corrida es una consulta real: queda en la bitácora, en el historial y en el globo.',
+  automaticNew: '+ Nueva búsqueda',
+  automaticNewTitle: 'Nueva búsqueda automática',
+  automaticEditTitle: 'Editar búsqueda automática',
+  automaticUsage: (runs: number, limit: number) =>
+    `Usas ${String(runs)} de ${String(limit)} consultas al día.`,
+  automaticLoading: 'Cargando tus búsquedas automáticas…',
+  automaticEmpty:
+    'Todavía no tienes búsquedas automáticas. Crea la primera con «+ Nueva búsqueda» o con «Automatizar» en la ficha de un resultado.',
+  automaticPhone: 'Número',
+  automaticNote: 'Nota (opcional)',
+  automaticNotePlaceholder: 'Por ejemplo: Caso 123',
+  automaticTimes: '¿A qué horas? (hora de la Ciudad de México)',
+  automaticNewTime: 'Hora nueva',
+  automaticAddTime: '+ Agregar hora',
+  automaticRemoveTime: (time: string) => `Quitar las ${time}`,
+  automaticMaxTimes: (max: number) => `Máximo ${String(max)} horas al día.`,
+  automaticDays: '¿Qué días?',
+  automaticAllDays: 'Todos los días.',
+  automaticSomeDays: 'Solo los días marcados.',
+  automaticEndsOn: '¿Hasta qué día?',
+  automaticEndsOnHint: (maxDays: number) =>
+    `A ${String(maxDays)} días o menos de hoy. Al pasar ese día, se apaga sola.`,
+  automaticEmail: 'Avisarme por correo',
+  automaticEmailHint:
+    'Llega al correo de tu cuenta en «Accesos», sin la ubicación: el número tapado, si salió bien y la hora. Si tu cuenta no tiene correo, no llega.',
+  automaticDaily: (runs: number, limit: number) =>
+    `Sumando todas tus búsquedas: ${String(runs)} de ${String(limit)} consultas al día.`,
+  automaticOverLimit: 'Pasa de tu tope diario: quita horas o pausa otra búsqueda.',
+  automaticSave: 'Programar',
+  automaticSaveChanges: 'Guardar cambios',
+  automaticSaving: 'Guardando…',
+  automaticConfirmTitle: 'Confirmar búsqueda automática',
+  automaticSpend: (masked: string, company: string, perDay: number, until: string, total: number) =>
+    `Se consultará ${masked} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día hasta el ${until}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
+  automaticConfirmHint: 'Cada corrida es una consulta real y queda en la bitácora.',
+  automaticNext: 'Próxima',
+  automaticLast: 'Última',
+  automaticNoRuns: 'Todavía no ha corrido.',
+  automaticUntil: (date: string) => `hasta el ${date}`,
+  automaticLeft: (count: number) =>
+    count === 1 ? 'falta 1 consulta' : `faltan ${String(count)} consultas`,
+  automaticPaused: 'Pausada',
+  automaticEnded: 'Terminó',
+  automaticWithEmail: 'Con correo',
+  automaticPause: 'Pausar',
+  automaticResume: 'Reanudar',
+  automaticEdit: 'Editar',
+  automaticDelete: 'Borrar',
+  automaticDeleteWhat: (masked: string) => `la búsqueda automática de ${masked}`,
+  automaticRuns: 'Ver corridas',
+  automaticRunsHide: 'Ocultar corridas',
+  automaticRunsLoading: 'Cargando corridas…',
+  automaticRunsEmpty: 'Todavía no hay corridas.',
+  automaticRunning: 'En curso',
+  automaticMissed: 'Omitida',
+  automaticTomorrow: 'mañana',
+  // En la ficha de un resultado y en el historial.
+  automate: 'Automatizar',
+  automateHint: 'Consultar este número solo, a horas fijas',
+  automaticChip: 'Automática',
+  automaticChipHint: 'La hizo una búsqueda automática',
 } as const;
 
 /** Nombre de cada campo de la tarjeta (y de la ficha que se copia). */

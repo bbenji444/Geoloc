@@ -1,0 +1,72 @@
+/**
+ * La ventana que se confirma antes de guardar una búsqueda automática, con el
+ * gasto a la vista (especificación 9.7): «Se consultará 55 •••• 5088 a Telcel
+ * 3 veces al día hasta el 07/12/2026: 21 consultas en total».
+ *
+ * Cada corrida es una consulta real; así nadie programa de más por un clic.
+ * Tiene la forma de `Locate/ConfirmLookups` (la ventana del monitor y sus
+ * botones): se cierra con «Cancelar», Esc, «×» o un clic en el fondo, y
+ * «Confirmar» queda enfocado para confirmar con Enter.
+ *
+ * Lo usa `AutomaticPage`. No hace: no guarda (lo hace quien la abre, en
+ * `onConfirm`).
+ */
+import { useEffect, useRef } from 'react';
+
+import type { AutomaticInput } from '../../services/automaticLookups';
+import { sourceName } from '../../services/lookups';
+import { plannedRuns, spendText } from '../../ui/automatic';
+import { TEXTS } from '../../ui/texts';
+import { Modal } from '../Deliveries/Modal';
+import { HudButton } from '../ui/HudButton';
+
+interface ConfirmAutomaticProps {
+  input: AutomaticInput;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export function ConfirmAutomatic({ input, pending, onConfirm, onCancel }: ConfirmAutomaticProps) {
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const text = spendText({
+    query: input.query,
+    company: sourceName(input.source),
+    runsPerDay: input.times.length,
+    endsOn: input.endsOn,
+    total: plannedRuns(input.times, input.days, input.endsOn),
+  });
+
+  // La ventana enfoca su panel al abrirse (después de este efecto): en el
+  // cuadro siguiente se pasa a «Confirmar».
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      confirmRef.current?.focus();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <Modal title={TEXTS.automaticConfirmTitle} onClose={onCancel}>
+      <p className="text-sm text-slate-200">{text}</p>
+      {input.note.trim() && <p className="text-xs text-slate-400">{input.note.trim()}</p>}
+      <p className="text-xs text-slate-400">{TEXTS.automaticConfirmHint}</p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <HudButton size="sm" variant="ghost" className="buscador-boton" onClick={onCancel}>
+          {TEXTS.cancel}
+        </HudButton>
+        <button
+          ref={confirmRef}
+          type="button"
+          disabled={pending}
+          onClick={onConfirm}
+          className="hud-btn hud-btn--sm hud-btn--solid buscador-boton"
+        >
+          {pending ? TEXTS.automaticSaving : TEXTS.confirm}
+        </button>
+      </div>
+    </Modal>
+  );
+}

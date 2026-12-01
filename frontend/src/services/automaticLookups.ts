@@ -1,0 +1,231 @@
+/**
+ * Búsquedas automáticas (`/api/v1/automatic-lookups`, F6, ADR-0002): consultar
+ * un número a una compañía a horas fijas hasta una fecha de fin.
+ *
+ * - `listAutomatic` trae las de la persona, con cuántas corridas al día suma
+ *   (`dailyRuns`) y su tope (`dailyLimit`: 12, o 48 el superusuario).
+ * - `createAutomatic` y `updateAutomatic` guardan una (pausar es
+ *   `isActive=false`); `deleteAutomatic` la borra (sus corridas se quedan).
+ * - `listAutomaticRuns` trae sus últimas 50 corridas.
+ * - `automaticFieldErrors` reparte el 422 `invalid_schedule` por campo, para
+ *   mostrar cada mensaje junto a lo que hay que corregir.
+ *
+ * El número va en el **cuerpo**, nunca en la URL (especificación, sección
+ * 8); en la URL solo va el id de la búsqueda.
+ *
+ * Lo usan los hooks de `hooks/useAutomaticLookups.ts`. No hace: no revisa las
+ * reglas del horario (el servidor decide; la pantalla solo avisa antes).
+ */
+import { apiUrl } from '../config/api';
+import { ApiError, badFormat, requestJson } from './http';
+import type { HistoryStatus, LookupSource } from './lookups';
+import { LOOKUP_SOURCES } from './lookups';
+
+/** Cómo terminó una corrida: los estados de la consulta y los del reloj. */
+export type RunStatus = HistoryStatus | 'running' | 'failed' | 'missed';
+
+const RUN_STATUSES: readonly string[] = [
+  'running',
+  'found',
+  'found_without_coordinates',
+  'not_found',
+  'source_error',
+  'cancelled',
+  'failed',
+  'missed',
+];
+
+/** Una corrida: la hora programada, cómo salió y la consulta que hizo. */
+export interface AutomaticRun {
+  /** La hora programada (ISO 8601). */
+  slot: string;
+  status: RunStatus;
+  /** La consulta que hizo; `null` si no llegó a consultar (omitida, freno). */
+  lookupId: number | null;
+}
+
+/** Lo que se manda al crear o cambiar una búsqueda automática. */
+export interface AutomaticInput {
+  query: string;
+  source: LookupSource;
+  /** Nota libre («Caso 123»), hasta 80 caracteres; vacía = sin nota. */
+  note: string;
+  /** Horas «HH:MM» en hora de la Ciudad de México. */
+  times: string[];
+  /** Días ISO (1 = lunes … 7 = domingo); vacío = todos. */
+  days: number[];
+  /** Último día (`AAAA-MM-DD`), a 30 días o menos de hoy. */
+  endsOn: string;
+  notifyEmail: boolean;
+  isActive: boolean;
+}
+
+/** Una búsqueda automática guardada, con lo que calcula el servidor. */
+export interface AutomaticLookup extends AutomaticInput {
+  id: number;
+  /** Ya pasó su fecha de fin: se apagó sola. */
+  expired: boolean;
+  /** Cuántas corridas hace al día. */
+  runsPerDay: number;
+  /** Cuántas consultas le faltan hasta la fecha de fin. */
+  totalRuns: number;
+  /** Las 3 corridas siguientes (ISO 8601). */
+  upcoming: string[];
+  lastRun: AutomaticRun | null;
+}
+
+/** Las búsquedas automáticas de la persona y su tope diario. */
+export interface AutomaticList {
+  items: AutomaticLookup[];
+  /** Corridas al día que ya suma (el día de la semana con más). */
+  dailyRuns: number;
+  dailyLimit: number;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isSource(value: unknown): value is LookupSource {
+  return LOOKUP_SOURCES.some((option) => option.value === value);
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/**
+ * Revisa la forma de una corrida.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseRun(body: unknown): AutomaticRun {
+  if (!isObject(body)) throw badFormat();
+  const { slot, status, lookupId } = body;
+  if (typeof slot !== 'string' || Number.isNaN(Date.parse(slot))) throw badFormat();
+  if (typeof status !== 'string' || !RUN_STATUSES.includes(status)) throw badFormat();
+  if (lookupId !== null && typeof lookupId !== 'number') throw badFormat();
+  return { slot, status: status as RunStatus, lookupId };
+}
+
+/**
+ * Revisa la forma de una búsqueda automática.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseAutomatic(body: unknown): AutomaticLookup {
+  if (!isObject(body)) throw badFormat();
+  const { id, query, source, note, times, days, endsOn, notifyEmail, isActive } = body;
+  const { expired, runsPerDay, totalRuns, upcoming, lastRun } = body;
+  if (typeof id !== 'number' || typeof query !== 'string' || !isSource(source)) throw badFormat();
+  if (note !== null && typeof note !== 'string') throw badFormat();
+  if (!isStringList(times) || !Array.isArray(days) || !days.every(Number.isInteger)) {
+    throw badFormat();
+  }
+  if (typeof endsOn !== 'string' || typeof notifyEmail !== 'boolean') throw badFormat();
+  if (typeof isActive !== 'boolean' || typeof expired !== 'boolean') throw badFormat();
+  if (!isCount(runsPerDay) || !isCount(totalRuns) || !isStringList(upcoming)) throw badFormat();
+  return {
+    id,
+    query,
+    source,
+    note: note ?? '',
+    times,
+    days: days as number[],
+    endsOn,
+    notifyEmail,
+    isActive,
+    expired,
+    runsPerDay,
+    totalRuns,
+    upcoming,
+    lastRun: lastRun === null || lastRun === undefined ? null : parseRun(lastRun),
+  };
+}
+
+/** Lo que hay que mandar para guardar una búsqueda tal como está (pausar, editar). */
+export function inputOf(item: AutomaticLookup): AutomaticInput {
+  return bodyOf(item);
+}
+
+function bodyOf(input: AutomaticInput): AutomaticInput {
+  return {
+    query: input.query,
+    source: input.source,
+    note: input.note.trim(),
+    times: input.times,
+    days: input.days,
+    endsOn: input.endsOn,
+    notifyEmail: input.notifyEmail,
+    isActive: input.isActive,
+  };
+}
+
+const BASE = 'automatic-lookups';
+
+function itemUrl(id: number): string {
+  return `${apiUrl(BASE)}/${encodeURIComponent(String(id))}`;
+}
+
+/** Las búsquedas automáticas de la persona, con su tope diario. */
+export async function listAutomatic(signal?: AbortSignal): Promise<AutomaticList> {
+  const body = await requestJson(apiUrl(BASE), { signal });
+  if (!isObject(body)) throw badFormat();
+  const { items, dailyRuns, dailyLimit } = body;
+  if (!Array.isArray(items) || !isCount(dailyRuns) || !isCount(dailyLimit)) throw badFormat();
+  return { items: items.map(parseAutomatic), dailyRuns, dailyLimit };
+}
+
+/**
+ * Crea una búsqueda automática.
+ *
+ * @throws {ApiError} `invalid_schedule` (422) si no cumple las reglas; sus
+ *   problemas por campo salen con `automaticFieldErrors`.
+ */
+export async function createAutomatic(input: AutomaticInput): Promise<AutomaticLookup> {
+  return parseAutomatic(await requestJson(apiUrl(BASE), { method: 'POST', body: bodyOf(input) }));
+}
+
+/** Cambia una búsqueda automática propia (también pausarla o reanudarla). */
+export async function updateAutomatic(id: number, input: AutomaticInput): Promise<AutomaticLookup> {
+  return parseAutomatic(await requestJson(itemUrl(id), { method: 'PUT', body: bodyOf(input) }));
+}
+
+/** Borra una búsqueda automática propia; sus corridas siguen en la bitácora. */
+export async function deleteAutomatic(id: number): Promise<void> {
+  await requestJson(itemUrl(id), { method: 'DELETE' });
+}
+
+/** Las últimas 50 corridas de una búsqueda automática, de la más nueva a la más vieja. */
+export async function listAutomaticRuns(id: number, signal?: AbortSignal): Promise<AutomaticRun[]> {
+  const body = await requestJson(`${itemUrl(id)}/runs`, { signal });
+  // Se acepta la lista sola o envuelta en `items`, como el resto de las listas.
+  const list = isObject(body) && !Array.isArray(body) ? body.items : body;
+  if (!Array.isArray(list)) throw badFormat();
+  return list.map(parseRun);
+}
+
+/** Los mensajes del servidor por campo (`query`, `times`, `endsOn`…). */
+export type AutomaticFieldErrors = Partial<Record<string, string[]>>;
+
+/**
+ * Reparte el 422 `invalid_schedule` por campo (`details.problemas`).
+ *
+ * @example automaticFieldErrors(error) // { times: ['Entre 07:00 y 07:30 …'] }
+ * @returns Vacío si el error no es de reglas (red, permisos…).
+ */
+export function automaticFieldErrors(error: unknown): AutomaticFieldErrors {
+  if (!(error instanceof ApiError) || error.code !== 'invalid_schedule') return {};
+  const problems = error.details.problemas;
+  const result: AutomaticFieldErrors = {};
+  if (!Array.isArray(problems)) return result;
+  for (const problem of problems as { campo?: unknown; mensaje?: unknown }[]) {
+    if (typeof problem.campo !== 'string' || typeof problem.mensaje !== 'string') continue;
+    (result[problem.campo] ??= []).push(problem.mensaje);
+  }
+  return result;
+}

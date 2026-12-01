@@ -722,6 +722,8 @@ Benji, 30/11/2026, aprobada el 01/12/2026 (ADR-0002).
 - Avisos por correo con Composio (`MAIL_ENABLED`).
 - Sección «Automáticas», «Automatizar» en la ficha y «Automática» en el historial.
 
+**Configuración** (`.env.example`): `AUTOMATIC_LOOKUPS_ENABLED` (el reloj; apagado de fábrica porque prendido hace consultas reales), `MAIL_ENABLED` (apagado; con `true` exige `COMPOSIO_API_KEY`, `COMPOSIO_USER_ID` y `MAIL_ACCOUNT_ID`), `MAIL_PROVIDER` (`outlook` o `gmail`) y `LOCALIZADOR_URL` (el enlace del correo). Con el correo apagado no se juntan avisos. El correo va al de la cuenta de cada persona (`users.email`, en «Accesos»).
+
 **Criterios de aceptación**
 - Con un número de prueba programado a la hora siguiente, la corrida aparece sola en el historial y en el globo, y su correo llega sin ubicación.
 - Nunca se lanza dos veces la misma corrida, aunque haya dos procesos de la API.

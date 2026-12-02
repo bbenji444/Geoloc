@@ -58,6 +58,10 @@ function Runs({ id }: { id: number }) {
   );
 }
 
+// Los botones de la tarjeta: 48 px de alto y repartidos a lo ancho en el
+// celular (para el dedo), de su tamaño desde 640 px.
+const CARD_BUTTON = 'buscador-boton flex-1 sm:flex-none';
+
 interface AutomaticCardProps {
   item: AutomaticLookup;
   onEdit: () => void;
@@ -73,8 +77,10 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
   const error = save.error ?? remove.error;
 
   return (
-    <HudPanel className={`px-5 py-4 ${running ? '' : 'opacity-80'}`}>
-      <div className="flex flex-wrap items-start gap-3">
+    <HudPanel className={`px-4 py-4 sm:px-5 ${running ? '' : 'opacity-80'}`}>
+      {/* En el celular, los datos arriba y los botones abajo, a todo lo ancho;
+          desde 640 px, los botones a la derecha. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-1">
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-base text-slate-50">{formatPhone(item.query)}</span>
@@ -115,6 +121,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
             <HudButton
               size="sm"
               variant="ghost"
+              className={CARD_BUTTON}
               disabled={save.isPending}
               onClick={() => {
                 save.mutate({ id: item.id, input: { ...inputOf(item), isActive: !item.isActive } });
@@ -123,7 +130,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
               {item.isActive ? TEXTS.automaticPause : TEXTS.automaticResume}
             </HudButton>
           )}
-          <HudButton size="sm" onClick={onEdit}>
+          <HudButton size="sm" className={CARD_BUTTON} onClick={onEdit}>
             {TEXTS.automaticEdit}
           </HudButton>
           <ConfirmDelete
@@ -149,7 +156,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
           onClick={() => {
             setShowRuns((open) => !open);
           }}
-          className="text-xs text-sky-300 hover:text-sky-100"
+          className="min-h-11 text-xs text-sky-300 hover:text-sky-100 sm:min-h-0"
         >
           {showRuns ? TEXTS.automaticRunsHide : TEXTS.automaticRuns}
         </button>

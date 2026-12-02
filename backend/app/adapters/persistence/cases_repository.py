@@ -182,10 +182,12 @@ _TRACK = text(
           AND l.status = ANY(CAST(:statuses AS text[]))
           AND {_DIGITS} = :query
           AND (CAST(:include_all AS boolean) OR {_IN_CASE})
-        ORDER BY l.id DESC
+        ORDER BY l.created_at DESC, l.id DESC
         LIMIT :n
     ) t
-    ORDER BY id
+    -- En orden de hora, no de id: el trayecto es cronológico aunque las
+    -- consultas se hayan guardado en otro orden.
+    ORDER BY created_at, id
     """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
 )
 _AUDIT = text(

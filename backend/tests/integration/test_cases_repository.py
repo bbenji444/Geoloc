@@ -262,6 +262,25 @@ async def test_numeros_consultas_ligadas_y_trayecto(
     assert pepe_track is None
 
 
+async def test_el_trayecto_va_en_orden_de_hora_aunque_los_ids_no(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    store = PostgresCases(api_engine)
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        await store.add_number(case_id, NUMBER, "", None, _audit(ana))
+    later = datetime.now(UTC) + timedelta(seconds=1)
+    # Se guarda primero la más nueva (por ejemplo, una carga de consultas viejas).
+    newest = _lookup(sync_engine, ana, NUMBER, later + timedelta(hours=2), lat=19.436)
+    oldest = _lookup(sync_engine, ana, NUMBER, later, lat=19.434)
+
+    with as_user(ana):
+        track = await store.track(case_id, NUMBER, include_all=False)
+
+    assert track is not None
+    assert [point.lookup_id for point in track] == [oldest, newest]
+
+
 async def test_quitar_un_numero_y_su_seguimiento(
     api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
 ) -> None:

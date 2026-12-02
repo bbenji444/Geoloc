@@ -30,9 +30,14 @@
  * «Automatizar» (F6, solo si el rol tiene la sección «Automáticas») lleva el
  * número y su compañía al formulario de una búsqueda automática.
  *
+ * Desde F7 se muestra dentro de la ventana de la ficha (`LookupPopup`), que
+ * pone en el renglón del número sus botones (anterior, siguiente, cerrar),
+ * hace que «Mismo punto que la N.º 11» abra esa ficha y que el IMEI abra la
+ * ficha de su equipo (`deviceSheetSlot.ts`).
+ *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { useHasSection } from '../../hooks/useAuth';
 import {
@@ -59,8 +64,18 @@ import { PANEL_TITLE } from '../Explore/ui';
 import { RadiusSlider } from './RadiusSlider';
 import { SeqBadge } from './SeqBadge';
 
-function Field({ label, value }: { label: string; value: string | null }) {
+function Field({
+  label,
+  value,
+  onImeiClick,
+}: {
+  label: string;
+  value: string | null;
+  onImeiClick?: (imei: string) => void;
+}) {
   const missingPoint = value === null && label === FIELD_LABELS.coordinates;
+  // El IMEI abre la ficha de su equipo, si hay quien la dibuje (deviceSheetSlot.ts).
+  const imei = label === FIELD_LABELS.imei && value !== null && onImeiClick ? value : null;
   return (
     <div className="flex justify-between gap-3 py-2 md:py-1">
       <dt className="shrink-0 text-slate-400">{label}</dt>
@@ -73,7 +88,24 @@ function Field({ label, value }: { label: string; value: string | null }) {
               : 'text-slate-100'
         }`}
       >
-        {missingPoint ? TEXTS.noCoordinates : (value ?? '—')}
+        {imei !== null ? (
+          <button
+            type="button"
+            onClick={() => {
+              onImeiClick?.(imei);
+            }}
+            title={TEXTS.imeiOpen}
+            aria-label={`${TEXTS.imeiOpen}: ${imei}`}
+            className="ficha-imei font-mono"
+          >
+            {imei}
+            <Icon name="chevron_right" />
+          </button>
+        ) : missingPoint ? (
+          TEXTS.noCoordinates
+        ) : (
+          (value ?? '—')
+        )}
       </dd>
     </div>
   );
@@ -155,6 +187,29 @@ function DistanceFromMe({ to }: { to: { lat: number; lng: number } }) {
 }
 
 /**
+ * «Mismo punto que la N.º 11» o «Se movió 340 m desde la N.º 11». Si esa
+ * también se ve, la frase se toca y abre su ficha (F7).
+ */
+function MovementLine({ text, go }: { text: string; go: (() => void) | undefined }) {
+  const style = 'mt-1 flex items-center gap-1.5 text-xs text-sky-200 md:text-[11px]';
+  if (!go) {
+    return (
+      <p className={style}>
+        <Icon name="my_location" />
+        {text}
+      </p>
+    );
+  }
+  return (
+    <button type="button" onClick={go} className={`${style} ficha-salto`}>
+      <Icon name="my_location" />
+      <span className="underline decoration-sky-300/40 underline-offset-2">{text}</span>
+      <Icon name="chevron_right" />
+    </button>
+  );
+}
+
+/**
  * «Automatizar» (F6, especificación 9.7): lleva el número y su compañía a la
  * sección «Automáticas», que abre el formulario con ellos. Si en automático
  * ninguna compañía lo tenía, se propone Telcel (la primera del selector).
@@ -176,9 +231,35 @@ interface LookupCardProps {
   onRemove?: () => void;
   /** El ratón entra (`true`) o sale (`false`) de la ficha: su zona late en el globo. */
   onHover?: (hovering: boolean) => void;
+  /**
+   * Botones del renglón del número en lugar de la «×» de `onRemove` (la
+   * ventana pone ahí anterior, siguiente y cerrar).
+   */
+  headerActions?: ReactNode;
+  /** Sin la raya ni el margen de arriba: va sola, dentro de la ventana. */
+  bare?: boolean;
+  /**
+   * Tocar el IMEI (en «Más datos»): abre la ficha de su equipo. Sin esto, el
+   * IMEI es texto.
+   */
+  onImeiClick?: (imei: string) => void;
+  /**
+   * Lo que hace tocar el «N.º» de «Mismo punto que la N.º 11» o «Se movió…
+   * desde la N.º 11»: abrir esa ficha, si también se ve. `undefined` = no se toca.
+   */
+  seqAction?: (seq: number) => (() => void) | undefined;
 }
 
-export function LookupCard({ result, expanded = false, onRemove, onHover }: LookupCardProps) {
+export function LookupCard({
+  result,
+  expanded = false,
+  onRemove,
+  onHover,
+  headerActions,
+  bare = false,
+  onImeiClick,
+  seqAction,
+}: LookupCardProps) {
   const link = safeExternalUrl(result.externalUrl);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const point = hasCoordinates(result) ? { lat: result.lat, lng: result.lng } : null;
@@ -230,14 +311,15 @@ export function LookupCard({ result, expanded = false, onRemove, onHover }: Look
         hoveringRef.current = false;
         onHover?.(false);
       }}
-      className="entrada-ficha mt-4 border-t border-sky-300/15 pt-3"
+      className={bare ? '' : 'entrada-ficha mt-4 border-t border-sky-300/15 pt-3'}
     >
       <div className="flex items-center gap-2">
         <SeqBadge result={result} />
         <h3 className="numero-brota min-w-0 flex-1 origin-left font-mono text-lg font-semibold text-slate-50 md:text-base">
           {phone}
         </h3>
-        {onRemove && (
+        {headerActions}
+        {!headerActions && onRemove && (
           <button
             type="button"
             onClick={onRemove}
@@ -298,10 +380,7 @@ export function LookupCard({ result, expanded = false, onRemove, onHover }: Look
         </p>
         {point && <RadiusSlider result={result} />}
         {movement && (
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-sky-200 md:text-[11px]">
-            <Icon name="my_location" />
-            {movementText(movement)}
-          </p>
+          <MovementLine text={movementText(movement)} go={seqAction?.(movement.fromSeq)} />
         )}
         {coordinates && (
           <div className="mt-2 flex items-center gap-2">
@@ -339,7 +418,7 @@ export function LookupCard({ result, expanded = false, onRemove, onHover }: Look
             </h4>
             <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
               {group.fields.map(([label, value]) => (
-                <Field key={label} label={label} value={value} />
+                <Field key={label} label={label} value={value} onImeiClick={onImeiClick} />
               ))}
             </dl>
           </section>

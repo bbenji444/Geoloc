@@ -323,3 +323,50 @@ describe('lo que se ve: elegidos y casillas (Benji, 29/11/2026)', () => {
     expect(state.history).toHaveLength(3);
   });
 });
+
+describe('la ventana de la ficha (F7)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+  });
+
+  it('elegir en el historial o marcar una casilla la abre; quitar esa casilla la cierra', () => {
+    useSessionStore.getState().select(1);
+    expect(useSessionStore.getState().openId).toBe(1);
+
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().openId).toBe(2);
+
+    // Quitar otra no la cierra; quitar la abierta, sí.
+    useSessionStore.getState().toggle(1);
+    expect(useSessionStore.getState().openId).toBe(2);
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().openId).toBeNull();
+  });
+
+  it('«Ver todos» y una tanda nueva la cierran: varios a la vez van en la lista', () => {
+    useSessionStore.getState().select(1);
+    useSessionStore.getState().showOnly([1, 2, 3]);
+    expect(useSessionStore.getState().openId).toBeNull();
+
+    useSessionStore.getState().openCard(3);
+    useSessionStore.getState().startBatch();
+    expect(useSessionStore.getState().openId).toBeNull();
+  });
+
+  it('abrir una que no se veía la suma a lo que se ve; con null se cierra', () => {
+    useSessionStore.getState().showOnly([1]);
+    useSessionStore.getState().openCard(4);
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 4]);
+    expect(useSessionStore.getState().openId).toBe(4);
+
+    useSessionStore.getState().openCard(null);
+    expect(useSessionStore.getState().openId).toBeNull();
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 4]);
+  });
+
+  it('al cambiar de persona se cierra', () => {
+    useSessionStore.getState().select(1);
+    useSessionStore.getState().clear();
+    expect(useSessionStore.getState().openId).toBeNull();
+  });
+});

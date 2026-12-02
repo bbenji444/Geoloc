@@ -18,6 +18,8 @@
 @import './vidrio.css';
 /* «Accesos» → «Búsquedas» (solo superusuarios), en su propia hoja. */
 @import './busquedas-equipo.css';
+/* La ventana de la ficha y la lista de lo que se ve (F7), en su propia hoja. */
+@import './fichas.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,

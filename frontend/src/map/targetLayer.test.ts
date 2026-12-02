@@ -72,8 +72,12 @@ describe('los resultados en el globo', () => {
     expect(point?.properties).toEqual({
       source: 'fuente_a',
       active: false,
+      kind: 'single',
       label: '1',
+      sublabel: '',
       ids: '7',
+      key: '7',
+      open: false,
     });
   });
 
@@ -89,7 +93,7 @@ describe('los resultados en el globo', () => {
     ]);
   });
 
-  it('la misma antena es un solo punto con todos sus números', () => {
+  it('la misma antena es un solo punto con cuántos son y, debajo, sus números', () => {
     const again = { ...TARGET, id: 9, seq: 4 };
 
     const points = targetFeatures([again, TARGET]).features.filter(
@@ -97,7 +101,59 @@ describe('los resultados en el globo', () => {
     );
 
     expect(points).toHaveLength(1);
-    expect(points[0]?.properties).toMatchObject({ label: '1·4', ids: '7,9' });
+    expect(points[0]?.properties).toMatchObject({
+      kind: 'cluster',
+      label: '×2',
+      sublabel: '1 · 4',
+      ids: '7,9',
+      key: '7,9',
+    });
+  });
+
+  it('agrupa lo que el globo dice que se encimaría, aunque sean antenas distintas', () => {
+    const near = { ...ALTAN, lng: TARGET.lng + 0.001, lat: TARGET.lat };
+    const features = targetFeatures([TARGET, near], [], {
+      clusters: [{ key: '7,8', ids: [7, 8], lng: TARGET.lng, lat: TARGET.lat }],
+    }).features;
+
+    // Cada antena con su zona, pero un solo punto: el grupo, de las dos compañías.
+    expect(features.filter((f) => f.geometry.type === 'Polygon')).toHaveLength(2);
+    const points = features.filter((f) => f.geometry.type === 'Point');
+    expect(points).toHaveLength(1);
+    expect(points[0]?.geometry).toEqual({ type: 'Point', coordinates: [TARGET.lng, TARGET.lat] });
+    expect(points[0]?.properties).toMatchObject({ kind: 'cluster', source: 'mixed', label: '×2' });
+  });
+
+  it('con muchos números en un grupo, debajo van los primeros y «…»', () => {
+    const many = [1, 2, 3, 4, 5, 6, 7].map((seq) => ({ ...TARGET, id: 100 + seq, seq }));
+    const [point] = targetFeatures(many).features.filter((f) => f.geometry.type === 'Point');
+    expect(point?.properties).toMatchObject({ label: '×7', sublabel: '1 · 2 · 3 · 4 · 5 · …' });
+  });
+
+  it('abierto en abanico, en su lugar queda solo el centro; los nuevos sin agrupar van solos', () => {
+    const again = { ...TARGET, id: 9, seq: 4 };
+    const points = targetFeatures([TARGET, again, ALTAN], [], {
+      // ALTAN llegó después de agrupar: va solo.
+      clusters: [{ key: '7,9', ids: [7, 9], lng: TARGET.lng, lat: TARGET.lat }],
+      spiderKey: '7,9',
+      openId: 9,
+    }).features.filter((f) => f.geometry.type === 'Point');
+
+    expect(points.map((f) => f.properties)).toEqual([
+      expect.objectContaining({ kind: 'hub', label: '', ids: '7,9', open: false }),
+      expect.objectContaining({ kind: 'single', label: '2', ids: '8', open: false }),
+    ]);
+  });
+
+  it('el de la ventana abierta lleva su anillo, también dentro de un grupo cerrado', () => {
+    const again = { ...TARGET, id: 9, seq: 4 };
+    const points = targetFeatures([TARGET, again, ALTAN], [], { openId: 9 }).features.filter(
+      (f) => f.geometry.type === 'Point',
+    );
+    expect(points.map((f) => f.properties)).toEqual([
+      expect.objectContaining({ ids: '7,9', open: true }),
+      expect.objectContaining({ ids: '8', open: false }),
+    ]);
   });
 
   it('el elegido se marca y va encima de los demás', () => {
@@ -264,8 +320,11 @@ describe('cambiar día/noche conserva los resultados', () => {
       'target-area',
       'target-area-line',
       'target-halo',
+      'target-cluster-ring',
       'target-point',
+      'target-open-ring',
       'target-label',
+      'target-sublabel',
       'target-sweep',
       'target-grid',
       'target-wall',

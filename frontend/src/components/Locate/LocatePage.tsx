@@ -24,10 +24,7 @@
  */
 import { useCallback, useState } from 'react';
 
-import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { NARROW_MAX_WIDTH } from '../../map/framing';
 import { useGlobeStore } from '../../store/globe';
-import { leftCover } from '../../ui/panelCover';
 import { TEXTS } from '../../ui/texts';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { GlobeLost } from './GlobeLost';
@@ -38,11 +35,7 @@ import { HistoryDrawer } from './HistoryDrawer';
 import { LocateGlobe } from './LocateGlobe';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
-
-// Desde este ancho caben panel, historial y globo lado a lado; con menos, al
-// globo le quedarían ~170 px (medido a 986 px), así que el historial se pone
-// en lugar del panel y, al elegir una consulta, se cierra para ver su ficha.
-const SIDE_BY_SIDE_MIN_PX = 1200;
+import { useLocateLayout } from './useLocateLayout';
 
 interface LocatePageProps {
   /** Si la pestaña está a la vista (ver `LocateGlobe`). */
@@ -52,7 +45,6 @@ interface LocatePageProps {
 export function LocatePage({ active }: LocatePageProps) {
   const earth = useGlobeStore((s) => s.earth);
   const setEarth = useGlobeStore((s) => s.setEarth);
-  const panelOpen = useGlobeStore((s) => s.panelOpen);
   const setPanelOpen = useGlobeStore((s) => s.setPanelOpen);
   const historyOpen = useGlobeStore((s) => s.historyOpen);
   const setHistoryOpen = useGlobeStore((s) => s.setHistoryOpen);
@@ -60,11 +52,7 @@ export function LocatePage({ active }: LocatePageProps) {
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
   }, [setHistoryOpen]);
-  // En pantallas angostas el panel tapa el globo: no se corre (como en el monitor).
-  const wide = useMediaQuery(`(min-width: ${String(NARROW_MAX_WIDTH + 1)}px)`, true);
-  const sideBySide = useMediaQuery(`(min-width: ${String(SIDE_BY_SIDE_MIN_PX)}px)`, true);
-  // Sin espacio para los dos, el historial abierto ocupa el lugar del panel.
-  const panelShown = panelOpen && (sideBySide || !historyOpen);
+  const { wide, sideBySide, panelShown, insetLeft } = useLocateLayout();
   // Lo que tapa la hoja del celular.
   const [sheetCover, setSheetCover] = useState(0);
   const night = earth === 'night';
@@ -73,11 +61,7 @@ export function LocatePage({ active }: LocatePageProps) {
     // data-earth: los paneles de vidrio se oscurecen en modo día (ver GLASS en Explore/ui.ts).
     <div data-earth={earth} className="relative h-full overflow-clip">
       <GraphicsBoundary fallback={<GlobeLost />}>
-        <LocateGlobe
-          active={active}
-          insetLeft={wide ? leftCover(panelShown, historyOpen) : 0}
-          insetBottom={wide ? 0 : sheetCover}
-        />
+        <LocateGlobe active={active} insetLeft={insetLeft} insetBottom={wide ? 0 : sheetCover} />
       </GraphicsBoundary>
       {!wide && (
         <>

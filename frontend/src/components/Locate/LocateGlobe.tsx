@@ -21,6 +21,13 @@
  *   haz del radar y las ondas de «gota de agua» (`map/ripples.ts`), en cada
  *   zona que se ve a la vez. Con dos o más, una línea con su distancia las
  *   une (`map/zoneLinks.ts`). La de la ficha o la consulta bajo el ratón late.
+ * - Los números que en pantalla se encimarían van juntos en un grupo («×3»,
+ *   `map/markerClusters.ts`), que se rehace al mover la cámara. Al tocarlo se
+ *   abre en abanico, con una pata de cada número al punto real; tocar su
+ *   centro o fuera lo cierra. Tocar un número abre su ficha en la ventana
+ *   (`openId`); si está dentro de un grupo, el grupo se abre solo. Dónde
+ *   queda cada número en la pantalla se avisa a la ventana
+ *   (`store/markerAnchors.ts`) para que se ponga junto a él.
  * - Al mover la barrita del radio, la zona se estira suave y la cámara se
  *   aleja o se acerca para que siga cabiendo.
  * - Mientras hay consultas en curso, la cámara se aleja, el globo gira
@@ -122,11 +129,24 @@ import {
   SWEEP_SOURCE,
   sweepFeatures,
   sweepLayer,
+  SPIDER_SOURCE,
   TARGET_SOURCE,
   targetFeatures,
   targetLayers,
   zoomForArea,
 } from '../../map/targetLayer';
+import { isOnVisibleSide } from '../../map/callout';
+import {
+  clusterMarkers,
+  type MarkerCluster,
+  noSpider,
+  spiderFeatures,
+  spiderLayers,
+  spiderOffsets,
+  spiderProgress,
+  spiderSettled,
+} from '../../map/markerClusters';
+import { type MarkerAnchor, useMarkerAnchors } from '../../store/markerAnchors';
 import { LINK_SOURCE, linkFeatures, linkLayers } from '../../map/zoneLinks';
 import {
   progress,
@@ -179,7 +199,14 @@ const SCAN_EASE_MAX_PITCH = 10;
 // en un cuadro alrededor del dedo: el punto mide 16 px y en el celular el dedo
 // necesita unos 44 px (como los botones), así que se dan 22 px a cada lado.
 const ZONE_TAP_PX = 22;
-const ZONE_TAP_LAYERS = ['target-label', 'target-point', 'target-halo'];
+const ZONE_TAP_LAYERS = ['target-label', 'target-point', 'target-cluster-ring', 'target-halo'];
+// Los números de un abanico abierto mandan sobre lo que haya debajo. Se busca
+// en un cuadro más chico: en el abanico los números están a 34 px uno de otro.
+const SPIDER_TAP_LAYERS = ['spider-label', 'spider-point'];
+const SPIDER_TAP_PX = 14;
+// Al acercarse o alejarse, se vuelve a agrupar cada vez que el zoom cambia
+// esto (no en cada cuadro): los grupos se separan mientras la cámara vuela.
+const RECLUSTER_ZOOM_STEP = 0.25;
 // Si la cámara ya está a menos de esto del zoom de la zona entera, tocar el
 // número no la aleja; y si la antena ya está al centro, se acerca esto más:
 // así tocar el número siempre acerca y nunca hace un «zoom inverso».
@@ -542,6 +569,24 @@ interface TargetsState {
   frame: number;
   /** Ya se dibujaron una vez: los que estaban al abrir no se levantan. */
   seeded: boolean;
+  /** Los números agrupados por lo que se encimaría en pantalla (`map/markerClusters.ts`). */
+  clusters: MarkerCluster[];
+  /** El zoom con el que se agruparon. */
+  clusterZoom: number;
+  /** El grupo abierto en abanico (o cerrándose), o `null`. */
+  spider: SpiderState | null;
+  /** El de la ventana de la ficha, o `null`. */
+  openId: number | null;
+  /** Los que se agrupan: los que se ven (no el que se asoma bajo el ratón). */
+  grouped: Set<number>;
+}
+
+/** Un grupo abierto en abanico: cuál, y desde cuándo se abre o se cierra. */
+interface SpiderState {
+  key: string;
+  /** `performance.now()` al empezar a abrirse o cerrarse; `-Infinity` = sin animación. */
+  startedAt: number;
+  opening: boolean;
 }
 
 function newTargetsState(): TargetsState {
@@ -554,7 +599,143 @@ function newTargetsState(): TargetsState {
     pulses: [],
     frame: 0,
     seeded: false,
+    clusters: [],
+    clusterZoom: -Infinity,
+    spider: null,
+    openId: null,
+    grouped: new Set(),
   };
+}
+
+/**
+ * Vuelve a agrupar con la cámara de ahora; si el grupo abierto se deshizo, el
+ * abanico se va, salvo que en él fuera la ficha abierta.
+ */
+function recluster(map: MapLibreMap, state: TargetsState): void {
+  const before = state.clusters;
+  state.clusters = clusterMarkers(
+    state.markers.filter((marker) => state.grouped.has(marker.id)),
+    (lng, lat) => map.project([lng, lat]),
+  );
+  state.clusterZoom = map.getZoom();
+  const { spider, openId } = state;
+  if (spider && !state.clusters.some((c) => c.key === spider.key && c.ids.length > 1)) {
+    // Al acercarse la cámara el grupo cambia (de «×5» a «×4», por ejemplo):
+    // si en el abanico iba la ficha abierta, sigue abierto en su grupo nuevo.
+    const opened = before.find((c) => c.key === spider.key);
+    const wasOpen = openId !== null && opened?.ids.includes(openId) === true;
+    const follow = wasOpen
+      ? state.clusters.find((c) => c.ids.length > 1 && c.ids.includes(openId))
+      : undefined;
+    state.spider = follow ? { ...spider, key: follow.key } : null;
+  }
+}
+
+/** Abre un grupo en abanico (con «Menos movimiento», de golpe). */
+function openSpider(state: TargetsState, key: string, animate: boolean): void {
+  state.spider = { key, startedAt: animate ? performance.now() : -Infinity, opening: true };
+}
+
+/** Cierra el abanico abierto: los números regresan al centro. */
+function closeSpider(state: TargetsState, animate: boolean): void {
+  if (!state.spider) return;
+  state.spider = animate ? { ...state.spider, startedAt: performance.now(), opening: false } : null;
+}
+
+/** Los números de un grupo, en su orden (los que siguen en el globo). */
+function membersOf(state: TargetsState, cluster: MarkerCluster): GlobeMarker[] {
+  return cluster.ids
+    .map((id) => state.live.find((marker) => marker.id === id))
+    .filter((marker): marker is GlobeMarker => marker !== undefined);
+}
+
+/**
+ * Dibuja el abanico como va en `now`: las patas miden lo mismo en pantalla
+ * aunque la cámara se mueva.
+ *
+ * @returns Si sigue abriéndose o cerrándose.
+ */
+function paintSpider(map: MapLibreMap, state: TargetsState, now: number): boolean {
+  const source = map.getSource<GeoJSONSource>(SPIDER_SOURCE);
+  const { spider } = state;
+  const cluster = spider && state.clusters.find((item) => item.key === spider.key);
+  if (!spider || !cluster) {
+    void source?.setData(noSpider());
+    return false;
+  }
+  const elapsed = now - spider.startedAt;
+  const members = membersOf(state, cluster);
+  const offsets = spiderOffsets(members.length);
+  const center = map.project([cluster.lng, cluster.lat]);
+  const leaves = members.map((marker, index) => ({
+    marker,
+    offset: offsets[index] ?? { x: 0, y: 0 },
+    progress: spiderProgress(elapsed, index, members.length, spider.opening),
+  }));
+  const unproject = ({ x, y }: { x: number; y: number }): [number, number] => {
+    const { lng, lat } = map.unproject([x, y]);
+    return [lng, lat];
+  };
+  const settled = spiderSettled(elapsed, members.length, spider.opening);
+  if (settled && !spider.opening) {
+    state.spider = null;
+    void source?.setData(noSpider());
+    return false;
+  }
+  void source?.setData(spiderFeatures(center, leaves, unproject, state.activeIds, state.openId));
+  return !settled;
+}
+
+/**
+ * Dónde queda en la pantalla el número de cada resultado: su punto, el de su
+ * grupo o la punta de su pata si el grupo está abierto.
+ */
+function anchorsOf(map: MapLibreMap, state: TargetsState): Record<number, MarkerAnchor> {
+  const rect = map.getCanvas().getBoundingClientRect();
+  const center = map.getCenter();
+  const anchors: Record<number, MarkerAnchor> = {};
+  for (const cluster of state.clusters) {
+    const at = map.project([cluster.lng, cluster.lat]);
+    const visible =
+      isOnVisibleSide(center, cluster) &&
+      at.x >= 0 &&
+      at.y >= 0 &&
+      at.x <= rect.width &&
+      at.y <= rect.height;
+    const open = state.spider?.key === cluster.key && state.spider.opening;
+    const offsets = open ? spiderOffsets(cluster.ids.length) : [];
+    cluster.ids.forEach((id, index) => {
+      const offset = offsets[index] ?? { x: 0, y: 0 };
+      anchors[id] = { x: rect.left + at.x + offset.x, y: rect.top + at.y + offset.y, visible };
+    });
+  }
+  return anchors;
+}
+
+/** Si dos juegos de anclas son iguales (para no avisar en cada cuadro sin cambios). */
+function sameAnchors(
+  a: Readonly<Record<number, MarkerAnchor>>,
+  b: Readonly<Record<number, MarkerAnchor>>,
+): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => {
+    const left = a[Number(key)];
+    const right = b[Number(key)];
+    return (
+      left !== undefined &&
+      left.visible === right?.visible &&
+      Math.round(left.x) === Math.round(right.x) &&
+      Math.round(left.y) === Math.round(right.y)
+    );
+  });
+}
+
+/** Avisa a la ventana de la ficha dónde quedó cada número. */
+function publishAnchors(map: MapLibreMap, state: TargetsState): void {
+  const next = anchorsOf(map, state);
+  const store = useMarkerAnchors.getState();
+  if (!sameAnchors(store.anchors, next)) store.setAnchors(next);
 }
 
 /**
@@ -579,9 +760,16 @@ function paintTargets(
   });
   state.pulses = state.pulses.filter((pulse) => pulseAlive(pulse, now));
   if (state.pulses.length > 0) moving = true;
-  void map
-    .getSource<GeoJSONSource>(TARGET_SOURCE)
-    ?.setData(targetFeatures(state.live, state.activeIds));
+  // El abanico antes que los puntos: al terminar de cerrarse, su grupo
+  // vuelve a dibujarse como «×3» en este mismo cuadro.
+  if (paintSpider(map, state, now)) moving = true;
+  void map.getSource<GeoJSONSource>(TARGET_SOURCE)?.setData(
+    targetFeatures(state.live, state.activeIds, {
+      clusters: state.clusters,
+      spiderKey: state.spider?.key ?? null,
+      openId: state.openId,
+    }),
+  );
   void map
     .getSource<GeoJSONSource>(STRUCTURE_SOURCE)
     ?.setData(structureFeatures(state.live, state.activeIds));
@@ -629,6 +817,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const selectedId = useSessionStore((s) => s.selectedId);
   const selectedIds = useSessionStore((s) => s.selectedIds);
   const hoveredId = useSessionStore((s) => s.hoveredId);
+  const openId = useSessionStore((s) => s.openId);
   const scanning = useSessionStore((s) => runningCount(s) > 0);
   const batch = useSessionStore((s) => s.batch);
 
@@ -777,23 +966,53 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       setGraphicsLost(false);
     });
 
-    // El número de una zona bajo el dedo o el ratón (el `lookupId` que manda
-    // si varias comparten antena: la principal, o la más nueva).
-    const zoneAt = (point: { x: number; y: number }): number | null => {
-      if (!map.getLayer('target-point')) return null;
-      const [feature] = map.queryRenderedFeatures(
-        [
-          [point.x - ZONE_TAP_PX, point.y - ZONE_TAP_PX],
-          [point.x + ZONE_TAP_PX, point.y + ZONE_TAP_PX],
-        ],
-        { layers: ZONE_TAP_LAYERS },
-      );
-      const ids = String(feature?.properties.ids ?? '')
+    // Lo que hay bajo el dedo o el ratón: un número del abanico abierto, un
+    // número solo, un grupo («×3») o el centro de un abanico.
+    type Hit = { kind: 'leaf' | 'single'; id: number } | { kind: 'cluster' | 'hub'; key: string };
+    const featureAt = (point: { x: number; y: number }, layers: string[], px: number) => {
+      const present = layers.filter((id) => map.getLayer(id));
+      if (present.length === 0) return undefined;
+      return map
+        .queryRenderedFeatures(
+          [
+            [point.x - px, point.y - px],
+            [point.x + px, point.y + px],
+          ],
+          { layers: present },
+        )
+        .at(0);
+    };
+    const hitAt = (point: { x: number; y: number }): Hit | null => {
+      const leaf = featureAt(point, SPIDER_TAP_LAYERS, SPIDER_TAP_PX);
+      const feature = leaf ?? featureAt(point, ZONE_TAP_LAYERS, ZONE_TAP_PX);
+      if (!feature) return null;
+      const props = feature.properties;
+      const ids = String(props.ids ?? '')
         .split(',')
         .map(Number)
         .filter((id) => Number.isInteger(id) && id > 0);
-      const { selectedId } = useSessionStore.getState();
-      return selectedId !== null && ids.includes(selectedId) ? selectedId : (ids.at(-1) ?? null);
+      const [first] = ids;
+      if (leaf) return first === undefined ? null : { kind: 'leaf', id: first };
+      const kind: unknown = props.kind;
+      if (kind === 'cluster' || kind === 'hub') {
+        return { kind, key: String(props.key) };
+      }
+      return first === undefined ? null : { kind: 'single', id: first };
+    };
+    // Abre la ventana de la ficha de un número tocado en el globo.
+    const openFromGlobe = (id: number) => {
+      const result = useSessionStore.getState().history.find((item) => item.lookupId === id);
+      if (!result) return;
+      userFocusedZone(result);
+      useSessionStore.getState().openCard(id);
+    };
+    const toggleSpider = (key: string) => {
+      const state = targetsRef.current;
+      const animate = motionRef.current !== 'off';
+      if (state.spider?.key === key && state.spider.opening) closeSpider(state, animate);
+      else openSpider(state, key, animate);
+      animateTargets(map, state, animate);
+      publishAnchors(map, state);
     };
     const focusZone = (id: number) => {
       const marker = targetsRef.current.markers.find((item) => item.id === id);
@@ -909,9 +1128,26 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       });
     };
     map.on('click', (event) => {
-      const id = zoneAt(event.point);
-      if (id !== null) {
-        focusZone(id);
+      const hit = hitAt(event.point);
+      // Un número del abanico: su ficha, sin mover la cámara (el abanico se
+      // queda abierto para elegir otro).
+      if (hit?.kind === 'leaf') {
+        openFromGlobe(hit.id);
+        return;
+      }
+      // Un grupo se abre en abanico; su centro lo vuelve a cerrar.
+      if (hit?.kind === 'cluster' || hit?.kind === 'hub') {
+        toggleSpider(hit.key);
+        return;
+      }
+      if (hit?.kind === 'single') {
+        focusZone(hit.id);
+        useSessionStore.getState().openCard(hit.id);
+        return;
+      }
+      // Tocar fuera cierra el abanico (y nada más: no vuela a la región).
+      if (targetsRef.current.spider?.opening) {
+        toggleSpider(targetsRef.current.spider.key);
         return;
       }
       const region = regionAt(event.point);
@@ -925,8 +1161,8 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       }, REGION_TAP_LABEL_MS);
     });
     map.on('mousemove', (event) => {
-      // El número de una zona: la manita dice que se puede tocar.
-      if (zoneAt(event.point) !== null) {
+      // El número de una zona o un grupo: la manita dice que se puede tocar.
+      if (hitAt(event.point) !== null) {
         clearHover();
         setTooltip(null);
         map.getCanvas().style.cursor = 'pointer';
@@ -968,6 +1204,9 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       for (const layer of linkLayers()) map.addLayer(layer, 'target-halo');
       map.addSource(PULSE_SOURCE, { type: 'geojson', data: pulseFeatures([], 0) });
       map.addLayer(pulseLayer());
+      // El abanico de un grupo, encima de los puntos: sus números se tocan.
+      map.addSource(SPIDER_SOURCE, { type: 'geojson', data: noSpider() });
+      for (const layer of spiderLayers()) map.addLayer(layer);
       // Hasta arriba: los destellos de la búsqueda.
       map.addSource(SPARKLE_SOURCE, { type: 'geojson', data: sparkleFeatures([], 0) });
       for (const layer of sparkleLayers()) map.addLayer(layer);
@@ -1023,7 +1262,22 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         pitch: map.getPitch(),
       });
       placeAura(map, auraRef.current, sunRef.current);
+      // Los números siguen a la cámara: el abanico conserva el largo de sus
+      // patas, los grupos se rehacen si el zoom cambió y la ventana de la
+      // ficha se acomoda junto a su número. Una vez por cuadro.
+      cancelAnimationFrame(markersFrame);
+      markersFrame = requestAnimationFrame(() => {
+        const state = targetsRef.current;
+        if (Math.abs(map.getZoom() - state.clusterZoom) > RECLUSTER_ZOOM_STEP) {
+          recluster(map, state);
+          animateTargets(map, state, motionRef.current !== 'off');
+        } else if (state.spider) {
+          paintSpider(map, state, performance.now());
+        }
+        publishAnchors(map, state);
+      });
     };
+    let markersFrame = 0;
     map.on('move', onMove);
     map.on('resize', onMove);
 
@@ -1033,11 +1287,17 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     map.on('moveend', () => {
       requestAnimationFrame(() => {
         if (map.isMoving() && !spinAnimatingRef.current) return;
-        landPending(map, targetsRef.current, motionRef.current !== 'off');
+        const state = targetsRef.current;
+        // Con la cámara quieta, los grupos quedan como se ven.
+        recluster(map, state);
+        animateTargets(map, state, motionRef.current !== 'off');
+        publishAnchors(map, state);
+        landPending(map, state, motionRef.current !== 'off');
       });
     });
 
     return () => {
+      cancelAnimationFrame(markersFrame);
       cancelAnimationFrame(introFrame);
       cancelAnimationFrame(targets.frame);
       cancelAnimationFrame(sparkles.frame);
@@ -1330,7 +1590,12 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       state.rises.set(marker.id, state.seeded && animate ? null : -Infinity);
     }
     state.seeded = true;
+    // Solo se agrupan los que se ven: el que se asoma bajo el ratón va aparte
+    // y no deshace el abanico abierto.
+    state.grouped = new Set(selectedIds);
+    recluster(map, state);
     animateTargets(map, state, animate);
+    publishAnchors(map, state);
     // En el cuadro siguiente: el vuelo que lanza este mismo cambio ya arrancó.
     const frame = requestAnimationFrame(() => {
       if (!map.isMoving()) landPending(map, state, animate);
@@ -1339,6 +1604,31 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       cancelAnimationFrame(frame);
     };
   }, [history, selectedIds, hoveredId, ready]);
+
+  // --- La ventana de la ficha --------------------------------------------------
+  // Su número lleva un anillo blanco y destella al abrirse. Si está dentro de
+  // un grupo cerrado, el grupo se abre en abanico: así su ventana se une con
+  // una línea a su propio número y no al «×3».
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const state = targetsRef.current;
+    const animate = motionRef.current !== 'off';
+    state.openId = openId;
+    if (openId !== null) {
+      const cluster = state.clusters.find((item) => item.ids.includes(openId));
+      const spider = state.spider;
+      const alreadyOpen = spider?.key === cluster?.key && spider?.opening === true;
+      if (cluster && cluster.ids.length > 1 && !alreadyOpen)
+        openSpider(state, cluster.key, animate);
+      const zone = state.live.find((marker) => marker.id === openId);
+      if (zone && animate && (zone.rise ?? 1) >= 1) {
+        state.pulses.push({ ...zone, startedAt: performance.now() });
+      }
+    }
+    animateTargets(map, state, animate);
+    publishAnchors(map, state);
+  }, [openId, ready]);
 
   // --- La zona bajo el ratón late ---------------------------------------------
   // Con el ratón sobre la ficha (o la consulta del historial) de una zona que

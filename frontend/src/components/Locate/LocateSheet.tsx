@@ -5,8 +5,10 @@
  *
  * - Siempre a la vista: el buscador y, mientras hay consultas, el renglón
  *   corto con su anillo y lo que está pasando (`RunningSummary`).
- * - Al subir la hoja: los avisos y las consultas en curso, la ficha del
- *   resultado elegido y el historial (`SessionHistory`).
+ * - Al subir la hoja: los avisos y las consultas en curso, la lista de lo
+ *   que se ve (`SelectedList`) y el historial (`SessionHistory`).
+ * - La ficha de un resultado sube en su propia ventana encima de la hoja
+ *   (`LookupPopup`, F7), con anterior, siguiente y cerrar.
  *
  * La hoja se acomoda sola:
  * - al buscar, baja y se cierra el teclado, para ver el globo girar con su
@@ -23,15 +25,16 @@
  *
  * No hace: no mueve el globo por su cuenta (`useLookups` y los resultados).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useLookupPolling } from '../../hooks/useLookups';
 import { useSessionStore } from '../../store/session';
 import { TEXTS } from '../../ui/texts';
 import { PhoneSheet, type SheetSnap } from '../Explore/PhoneSheet';
 import { LookupForm } from './LookupForm';
+import { LookupPopup } from './LookupPopup';
 import { PendingLookups, RunningSummary } from './PendingLookups';
-import { SelectedCards } from './SelectedCards';
+import { SelectedList } from './SelectedList';
 import { SessionHistory } from './SessionHistory';
 
 interface LocateSheetProps {
@@ -49,6 +52,13 @@ function closeKeyboard(): void {
 export function LocateSheet({ active, onCoverChange }: LocateSheetProps) {
   useLookupPolling();
   const [snap, setSnap] = useState<SheetSnap>('peek');
+  // Lo que tapan la hoja y la ventana de la ficha (que sube encima de ella):
+  // el globo centra sus vuelos arriba de la más alta.
+  const [sheetCover, setSheetCover] = useState(0);
+  const [popupCover, setPopupCover] = useState(0);
+  useEffect(() => {
+    onCoverChange(Math.max(sheetCover, popupCover));
+  }, [sheetCover, popupCover, onCoverChange]);
 
   // Cuántas cosas han llegado (resultados y avisos): si crece, la hoja sube.
   // Con `arrived` y no con el largo de la sesión: este deja de crecer en el
@@ -64,30 +74,34 @@ export function LocateSheet({ active, onCoverChange }: LocateSheetProps) {
 
   if (!active) return null;
   return (
-    <PhoneSheet
-      label={TEXTS.sheetLabel}
-      snap={snap}
-      onSnapChange={setSnap}
-      onCoverChange={onCoverChange}
-      header={
-        <>
-          <LookupForm
-            onSubmitted={() => {
-              closeKeyboard();
-              setSnap('peek');
-            }}
-          />
-          <RunningSummary />
-        </>
-      }
-    >
-      <PendingLookups />
-      <SelectedCards />
-      <SessionHistory
-        onFocus={() => {
-          setSnap('half');
-        }}
-      />
-    </PhoneSheet>
+    <>
+      <PhoneSheet
+        label={TEXTS.sheetLabel}
+        snap={snap}
+        onSnapChange={setSnap}
+        onCoverChange={setSheetCover}
+        header={
+          <>
+            <LookupForm
+              onSubmitted={() => {
+                closeKeyboard();
+                setSnap('peek');
+              }}
+            />
+            <RunningSummary />
+          </>
+        }
+      >
+        <PendingLookups />
+        <SelectedList />
+        <SessionHistory
+          onFocus={() => {
+            setSnap('half');
+          }}
+        />
+      </PhoneSheet>
+      {/* Fuera de la hoja: se ve aunque la hoja esté abajo. */}
+      <LookupPopup layout="sheet" onCoverChange={setPopupCover} />
+    </>
   );
 }

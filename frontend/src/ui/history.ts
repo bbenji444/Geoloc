@@ -37,8 +37,11 @@ export function searchDigits(text: string): string {
   return normalizePhone(text) ?? text.replace(COUNTRY_PREFIX, '').replace(/\D/g, '');
 }
 
-// Menos que esto es el mismo punto: las antenas se dan con 4 decimales (~11 m).
-const SAME_POINT_M = 15;
+/**
+ * Menos que esto es el mismo punto: las antenas se dan con 4 decimales
+ * (~11 m). También agrupa la lista de lo que se ve (`ui/selection.ts`).
+ */
+export const SAME_POINT_M = 15;
 
 /** Cuánto se movió el punto entre dos consultas del mismo número. */
 export interface Movement {

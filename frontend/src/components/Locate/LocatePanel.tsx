@@ -1,7 +1,9 @@
 /**
  * El panel de «Localizar»: la consulta (`LookupForm`), las consultas en
- * curso con su cronómetro (`PendingLookups`) y las fichas de lo que se ve
- * (`SelectedCards`), con «Ocultar ‹» como el panel de Explorar del monitor.
+ * curso con su cronómetro (`PendingLookups`) y la lista de lo que se ve
+ * (`SelectedList`), con «Ocultar ‹» como el panel de Explorar del monitor.
+ * La ficha de cada uno se abre en una ventana junto a su número en el globo
+ * (`LookupPopup`, F7), ya no apilada aquí.
  *
  * El historial va aparte, en el panel izquierdo (`HistoryDrawer`), para que
  * este no se sature (Benji, 27/11/2026). Si está cerrado y ya llegaron
@@ -19,8 +21,9 @@ import { TEXTS } from '../../ui/texts';
 import { GLASS, PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
 import { Icon } from '../ui/Icon';
 import { LookupForm } from './LookupForm';
+import { LookupPopup } from './LookupPopup';
 import { PendingLookups } from './PendingLookups';
-import { SelectedCards } from './SelectedCards';
+import { SelectedList } from './SelectedList';
 
 /** El panel de la consulta: formulario, consultas en curso y tarjeta del resultado. */
 export function LocatePanel({ onHide }: { onHide: () => void }) {
@@ -62,7 +65,10 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
         <LookupForm />
       </div>
       <PendingLookups />
-      <SelectedCards />
+      <SelectedList />
+      {/* La ventana flota junto a su número (se dibuja en <body>); va aquí
+          porque el panel existe una sola vez, como el seguimiento. */}
+      <LookupPopup layout="float" />
     </section>
   );
 }

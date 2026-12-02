@@ -11,6 +11,7 @@ teléfono y TAC que ya están publicados.
 | `wikidata_search_s25_ultra.json` | `wbsearchentities` de Wikidata con «Samsung Galaxy S25 Ultra». |
 | `wikidata_entity_s25_ultra.json` | `wbgetentities` del elemento Q131860835 (nombre, foto P18 y artículo de Wikipedia). |
 | `wikipedia_parse_s25.json` | `action=parse` (sección 0) del artículo «Samsung Galaxy S25», al que redirige «Samsung Galaxy S25 Ultra»: el cuadro de la serie completa. |
+| `wikipedia_parse_iphone_17_pro.json` | `action=parse` (sección 0) del artículo «iPhone 17 Pro», grabado el 02/12/2026: listas dentro del cuadro (capacidades seguidas de «NVMe», colores con muestra, SIM por región). |
 | `commons_imageinfo_s25_ultra.json` | `prop=imageinfo` de Commons para la foto (640 px, autor y licencia CC BY-SA 4.0). |
 
 Wikidata y Wikipedia publican su contenido con licencias libres (CC0 y

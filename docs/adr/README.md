@@ -17,3 +17,4 @@ Sirven para que alguien nuevo entienda _por qué_ el proyecto es como es, no sol
 | --- | --- | --- |
 | [0001](0001-copiar-piezas-del-monitor.md) | Copiar las piezas visuales y de acceso del monitor en lugar de un paquete compartido | Aceptado |
 | [0002](0002-busquedas-automaticas.md) | Búsquedas automáticas con un reloj dentro de la API | Aceptado |
+| [0003](0003-carpetas-de-casos.md) | Carpetas de casos y trayecto armado con las consultas guardadas | Aceptado |

@@ -94,6 +94,7 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 - Acceso por llave y gateway de Oráculo, igual que el monitor.
 - Bitácora de auditoría de cada consulta.
 - Despliegue en una VM de Proxmox con systemd.
+- Carpetas de casos con el trayecto de cada número (F7, ADR-0003; Benji, 01/12/2026: «lo que queremos es tener el rastreo de todo»): sección 9.8.
 
 **No entra (por ahora):**
 
@@ -259,6 +260,14 @@ No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fu
 - `automatic_notices`: los correos por mandar (`pending`, `sending`, `sent`, `failed`), con `idempotency_key` única, `attempts`, `next_attempt_at` y `last_error`. Solo los lee el sistema.
 - `lookups.automatic_lookup_id`: de qué búsqueda automática salió la consulta (`null` = a mano).
 
+**Carpetas de casos (F7, migración `0006`, ADR-0003)** — cada quien lee y cambia solo las suyas; el superusuario y el sistema leen todas, pero **nadie cambia las de otro** (ni el superusuario):
+
+- `cases`: `user_id` (el dueño), `name` (1 a 120 caracteres), `notes` (hasta 4000), `status` (`open` o `closed`), `created_at`, `updated_at`, `closed_at` y `deleted_at` (borrar no quita las consultas). Índice (`user_id`, `id`).
+- `case_numbers`: `case_id`, `user_id`, `query` (10 dígitos), `label` (hasta 80 caracteres), `added_at` (desde cuándo sus consultas cuentan para el caso) y `automatic_lookup_id` (su seguimiento, si se le puso). Un número va una sola vez por carpeta (índice único `case_id`, `query`) y puede estar en varias (índice `user_id`, `query`).
+- `case_lookups`: consultas de antes ligadas a mano con «Agregar a caso» (`case_id`, `lookup_id`, `user_id`, `added_at`). Índice por `lookup_id`.
+
+El trayecto no tiene tabla: se arma con `lookups` al pedirlo (sección 9.8).
+
 ## 7. Contrato con el servicio interno
 
 ### 7.1 Lo que se sabe
@@ -364,6 +373,11 @@ Lo que sigue sin confirmarse:
 | `POST /automatic-lookups` | Crea una (201). Cuerpo: `{query, source, note, times, days, endsOn, notifyEmail, isActive}`. Si no cumple las reglas (sección 9.7): 422 `invalid_schedule` con `details.problemas[{campo, mensaje}]`. |
 | `PUT /automatic-lookups/{id}` · `DELETE /automatic-lookups/{id}` | Cambia (también pausar: `isActive=false`) o borra (204) una propia. De otra persona o inexistente: 404. |
 | `GET /automatic-lookups/{id}/runs` | Sus últimas 50 corridas: hora programada, estado y `lookupId`. |
+| `GET /cases` · `POST /cases` | Las carpetas que ve la persona (las suyas; el superusuario, todas, con `own` y `ownerName`), en `items`, o crea una (201) con `{name, notes}`. Cada una: `id`, `name`, `notes`, `status`, `own`, `owner`, `ownerName`, `createdAt`, `updatedAt`, `closedAt` y `numbers`. Si no cumple las reglas: 422 `invalid_case` con `details.problemas[{campo, mensaje}]`. |
+| `GET /cases/{id}` · `PUT /cases/{id}` · `DELETE /cases/{id}` | Una carpeta con sus números (`entries`: `query`, `label`, `addedAt`, `linked`, `lastAt` y `follow`), la cambia (`{name, notes, status}`; cerrar y reabrir es `status`) o la borra (204). Ajena para cambiar: 403 `case_forbidden`; inexistente o ajena sin ser superusuario: 404 `case_not_found`. |
+| `POST /cases/{id}/numbers` · `POST /cases/{id}/numbers/remove` | Agrega un número (`{query, label, lookupId}`; con `lookupId` también liga esa consulta) o lo quita (`{query}`). El número va en el cuerpo. Carpeta cerrada: 409 `case_closed`. |
+| `POST /cases/{id}/track` | El trayecto de un número de la carpeta: `{query, includeAll}`. Responde los puntos de la más vieja a la más nueva (`lookupId`, `at`, `source`, `status`, `lat`, `lng`, `radiusM`, `cellId`, `inCase`, `automatic`), cuántos traen punto, la distancia entre antenas, el inicio, el fin y la velocidad media estimada. No cambia nada. |
+| `POST /cases/{id}/follow` | «Seguir cada X minutos» (201): `{query, source, start, everyMinutes, count, endsOn, notifyEmail}`. Crea la búsqueda automática (F6) y la anota en la carpeta; responde `{case, automatic}`. Mismas reglas y tope que la F6: 422 `invalid_schedule`. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
 **¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. En la URL solo viaja el turno: 32 caracteres al azar que no dicen nada del número. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
@@ -548,6 +562,32 @@ Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo qu
   - nunca lleva la ubicación, la antena ni el IMEI;
   - sin correo en la cuenta, el formulario lo avisa.
 
+### 9.8 Casos y trayecto (F7)
+
+Benji (01/12/2026): «lo que queremos es tener el rastreo de todo», «súper pro tipo videojuego», cuidando las animaciones y el detalle. Las decisiones están en el ADR-0003.
+
+- **Dónde:** la sección «Casos» del menú lateral, con su ícono de carpeta animado. «Agregar a caso» también está en cada fila del historial (el ícono de carpeta, junto a «Consultar de nuevo»). La ficha lo integrará al terminar su rediseño (`components/Cases/AddToCase.tsx` dice cómo).
+- **Quién ve qué:** cada persona ve solo sus carpetas. El superusuario ve todas, con el nombre de quien la creó, pero las ajenas son de **solo lectura**.
+- **La lista:** fichas de carpeta con nombre, estado, números y última actualización; filtro «Abiertas», «Cerradas» o «Todas» (abre en «Abiertas»); «+ Nueva carpeta».
+- **La carpeta:**
+  - nombre, notas y estado; «Editar», «Cerrar caso» o «Reabrir», y «Borrar» con confirmación;
+  - cerrada, no se agregan ni se quitan números hasta reabrirla, pero su trayecto se sigue viendo;
+  - los números, con su etiqueta («Sospechoso 1»), cuántas consultas cuentan para el caso y la última;
+  - por número: «Ver trayecto», «Seguir» y «Quitar» (con confirmación; sus consultas siguen en el historial);
+  - «Agregar número» con número y etiqueta. Un número puede estar en varias carpetas.
+- **Qué consultas cuentan:** las que se ligaron con «Agregar a caso» y las hechas desde que el número entró a la carpeta. «Todo su historial» suma las de antes, marcadas «Antes del caso». Nunca las canceladas; hasta 500, las más recientes, en orden de hora.
+- **Seguir cada X minutos:** crea una búsqueda automática de la F6 con una hora de inicio, cada X minutos (60 a 720), cuántas al día (hasta 8, sin pasar de medianoche), fecha de fin (30 días o menos) y correo opcional. Antes de guardar, el formulario muestra las horas que van a salir y lo que cuesta. Cuenta para el tope diario de la F6 (12 por usuario, 48 por superusuario). Quitar el número no borra su búsqueda automática.
+- **El reproductor del trayecto:**
+  - **Al abrirlo**, la cámara baja desde el espacio hasta encuadrar todas las antenas («Vista general»).
+  - **Controles:** play y pausa, 1×/2×/4×/8×, parada anterior o siguiente, y una barra que se arrastra, con una marca por parada (el color es la compañía; hueca, sin coordenadas). Con el teclado: espacio y flechas.
+  - **El marcador** viaja de antena en antena por el globo: un núcleo que brilla, un anillo que gira y una flecha con el rumbo. Deja una estela luminosa que se dibuja poco a poco. En cada parada aparece el radio de la antena (punteado si es el de referencia) y una onda de llegada.
+  - **La cámara** persigue al marcador, inclinada y mirando hacia donde va: de cerca en la calle y de lejos de ciudad a ciudad. Si la persona mueve el globo, deja de seguir; «Cámara: seguir» la regresa.
+  - **El HUD** dice la hora de la consulta (Ciudad de México), el lugar (alcaldía o municipio, de las capas de INEGI), lo recorrido y el total, y la **velocidad estimada**. Esta es la distancia en línea recta entre antenas dividida entre el tiempo que pasó, no la velocidad real. Arriba: «Parada 3 de 9», la compañía, «Sin coordenadas», «Antes del caso» o «Automática».
+  - **Sin sonido.**
+  - **Los tramos duran lo mismo** (3 s a 1×) aunque entre consultas haya horas; la hora real la dice el HUD.
+  - **Una parada sin coordenadas** sale en la línea de tiempo, pero el marcador sigue de largo hacia la siguiente con punto.
+  - **Con «Reducir movimiento»**, va de parada en parada, sin vuelos ni suavizado.
+
 ## 10. Integración con Oráculo
 
 Igual que el monitor (`../monitor-noticias/docs/gateway-oraculo.md`):
@@ -729,6 +769,24 @@ Benji, 30/11/2026, aprobada el 01/12/2026 (ADR-0002).
 - Nunca se lanza dos veces la misma corrida, aunque haya dos procesos de la API.
 - El tope diario, las 8 horas y la fecha de fin se respetan en la API, no solo en la pantalla.
 
+### F7 — Casos y trayecto
+
+Benji, 01/12/2026 (ADR-0003). Rama `feat/f7-casos-trayecto`, sobre la F6.
+
+**Tareas**
+- Reglas de las carpetas (`domain/cases.py`): nombre, notas, estado, números, etiquetas, qué consultas cuentan y el horario de «Seguir cada X minutos».
+- Migración `0006`: `cases`, `case_numbers` y `case_lookups`, con seguridad por filas (leer las propias o todas el superusuario; cambiar solo las propias).
+- Casos de uso, repositorio de PostgreSQL y `/cases` (sección 8). El trayecto se arma con `lookups`.
+- Sección «Casos» del menú con su ícono animado, lista de carpetas, vista de carpeta y reproductor del trayecto (sección 9.8).
+- «Agregar a caso» en el historial; la pieza queda lista para la ficha.
+
+**Criterios de aceptación**
+- Una persona no ve las carpetas de otra. El superusuario las ve todas y no puede cambiar ninguna ajena, tampoco llamando a la API directamente.
+- Un número puede estar en varias carpetas. Quitarlo no borra sus consultas ni su búsqueda automática.
+- El trayecto sale en orden de hora, solo con lo que cuenta para el caso, salvo que se pida «Todo su historial».
+- Con números simulados, el reproductor recorre las paradas con play, pausa, las cuatro velocidades y la barra. Las paradas sin coordenadas salen en la línea de tiempo sin mover el marcador. Con «Reducir movimiento» no hay animación.
+- «Seguir cada X minutos» crea una búsqueda automática que respeta el tope y las reglas de la F6.
+
 ---
 
 ## 14. ADRs iniciales
@@ -790,3 +848,4 @@ Si alguna se aparta, se escribe un ADR aquí.
 | 0.3 | 25/11/2026 | Sección 6: esquema real de la migración `0001` (tablas copiadas, seguridad por filas, `lookups` de solo inserción; las bitácoras solo llevan `created_at`). |
 | 0.4 | 26/11/2026 | Sección 9.5: el punto de conexión del globo (`target` en `store/globe.ts`, `map/targetLayer.ts`). |
 | 0.5 | 01/12/2026 | F6, búsquedas automáticas (ADR-0002): secciones 4, 5.1, 5.4, 6, 8, 9.7 y 13. |
+| 0.6 | 01/12/2026 | F7, carpetas de casos y trayecto (ADR-0003): secciones 4, 6, 8, 9.8 y 13. |

@@ -14,6 +14,8 @@
 
 /* Los desplegables (menú, calendario y hora) con un mismo trato (F7). */
 @import './desplegables.css';
+/* «Localizar» y el historial, de vidrio para ver la Tierra detrás (F7). */
+@import './vidrio.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,

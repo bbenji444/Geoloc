@@ -29,7 +29,7 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
   const historyOpen = useGlobeStore((s) => s.historyOpen);
   const setHistoryOpen = useGlobeStore((s) => s.setHistoryOpen);
   return (
-    <section className={`${GLASS} pointer-events-auto shrink-0 p-4`}>
+    <section className={`${GLASS} panel-vidrio pointer-events-auto shrink-0 p-4`}>
       <div className="flex items-center justify-between gap-2">
         <h2 className={PANEL_TITLE}>Localizar</h2>
         <span className="flex items-center gap-2">

@@ -395,7 +395,7 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
           <>
             {days.map((group) => (
               <section key={group.day} aria-label={dayLabel(group.day)} className="mb-3">
-                <h3 className="sticky top-0 z-10 bg-[#07141c]/95 py-1 text-[10.5px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+                <h3 className="cabecera-dia sticky top-0 z-10 bg-[#07141c]/95 py-1 text-[10.5px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
                   {dayLabel(group.day)}
                 </h3>
                 <ol className="lista-escalonada space-y-0.5">

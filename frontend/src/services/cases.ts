@@ -1,0 +1,387 @@
+/**
+ * Carpetas de casos (`/api/v1/cases`, F7, ADR-0003): agrupar números de un
+ * caso, ver el trayecto de cada uno y seguirlo cada cierto tiempo.
+ *
+ * - `listCases` trae las carpetas que la persona puede ver (las suyas; el
+ *   superusuario, todas, las ajenas solo para leer: `own=false`).
+ * - `getCase`, `createCase`, `updateCase` (cerrar o reabrir es `status`) y
+ *   `deleteCase` manejan una carpeta.
+ * - `addCaseNumber` y `removeCaseNumber` agregan o quitan un número (con la
+ *   consulta de donde salió, si hay); un número puede estar en varios casos.
+ * - `fetchTrack` trae los puntos del trayecto de un número en el caso (o de
+ *   todo su historial con `includeAll`).
+ * - `followNumber` crea la búsqueda automática que lo sigue cada X minutos.
+ * - `caseFieldErrors` reparte los 422 (`invalid_case`, `invalid_schedule`)
+ *   por campo, para mostrar cada mensaje junto a lo que hay que corregir.
+ *
+ * El número va siempre en el **cuerpo**, nunca en la URL (especificación,
+ * sección 8): por eso el trayecto y quitar un número son POST. En la URL solo
+ * va el id de la carpeta.
+ *
+ * Lo usan los hooks de `hooks/useCases.ts`. No hace: no revisa las reglas
+ * (el servidor decide) ni calcula el trayecto animado (`ui/trajectory.ts`).
+ */
+import { apiUrl } from '../config/api';
+import { type AutomaticLookup, parseAutomatic } from './automaticLookups';
+import { ApiError, badFormat, requestJson } from './http';
+import type { HistoryStatus, LookupSource } from './lookups';
+import { LOOKUP_SOURCES } from './lookups';
+
+export type CaseStatus = 'open' | 'closed';
+
+/** Lo que se manda al crear o cambiar una carpeta. */
+export interface CaseInput {
+  name: string;
+  notes: string;
+  status: CaseStatus;
+}
+
+/** Una carpeta en la lista. */
+export interface CaseSummary extends CaseInput {
+  id: number;
+  /** Es de quien la ve: solo así se puede cambiar. */
+  own: boolean;
+  /** Quién la creó; solo lo ve el superusuario (en las suyas también). */
+  owner: string | null;
+  ownerName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  /** Sus números (10 dígitos), del más reciente al más viejo. */
+  numbers: string[];
+}
+
+/** El seguimiento de un número: la búsqueda automática que lo consulta. */
+export interface CaseFollow {
+  automaticLookupId: number;
+  times: string[];
+  endsOn: string;
+  isActive: boolean;
+}
+
+/** Un número dentro de la carpeta. */
+export interface CaseNumber {
+  query: string;
+  label: string;
+  /** Desde cuándo sus consultas cuentan para el caso. */
+  addedAt: string;
+  /** Cuántas consultas suyas cuentan para el caso. */
+  linked: number;
+  lastAt: string | null;
+  follow: CaseFollow | null;
+}
+
+/** Una carpeta abierta, con sus números en detalle. */
+export interface CaseDetail extends CaseSummary {
+  entries: CaseNumber[];
+}
+
+/** Un punto del trayecto: una consulta del número. */
+export interface TrackPoint {
+  lookupId: number;
+  /** Cuándo terminó la consulta (ISO 8601). */
+  at: string;
+  source: LookupSource;
+  status: HistoryStatus;
+  /** `null` si la compañía no dio coordenadas: sale en la línea de tiempo, sin salto. */
+  lat: number | null;
+  lng: number | null;
+  radiusM: number | null;
+  cellId: string | null;
+  /** Cuenta para el caso (no solo está en su historial). */
+  inCase: boolean;
+  automatic: boolean;
+}
+
+/** El trayecto de un número, con su resumen. */
+export interface Track {
+  query: string;
+  includeAll: boolean;
+  points: TrackPoint[];
+  located: number;
+  distanceM: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  averageKmh: number | null;
+}
+
+/** Lo que se manda para seguir un número cada X minutos. */
+export interface FollowInput {
+  query: string;
+  source: LookupSource;
+  /** Primera hora «HH:MM» (Ciudad de México). */
+  start: string;
+  everyMinutes: number;
+  count: number;
+  /** Último día (`AAAA-MM-DD`). */
+  endsOn: string;
+  notifyEmail: boolean;
+}
+
+/** Lo que regresa seguir un número: la carpeta al día y la búsqueda creada. */
+export interface FollowResult {
+  case: CaseDetail;
+  automatic: AutomaticLookup;
+}
+
+const TRACK_STATUSES: readonly string[] = [
+  'found',
+  'found_without_coordinates',
+  'not_found',
+  'source_error',
+  'cancelled',
+];
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
+function isOptionalDate(value: unknown): value is string | null {
+  return value === null || isDate(value);
+}
+
+function isOptionalText(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isOptionalNumber(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isSource(value: unknown): value is LookupSource {
+  return LOOKUP_SOURCES.some((option) => option.value === value);
+}
+
+function isStatus(value: unknown): value is CaseStatus {
+  return value === 'open' || value === 'closed';
+}
+
+/**
+ * Revisa la forma de una carpeta de la lista.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseCaseSummary(body: unknown): CaseSummary {
+  if (!isObject(body)) throw badFormat();
+  const { id, name, notes, status, own, owner, ownerName, createdAt, updatedAt, closedAt } = body;
+  const { numbers } = body;
+  if (typeof id !== 'number' || typeof name !== 'string' || typeof notes !== 'string') {
+    throw badFormat();
+  }
+  if (!isStatus(status) || typeof own !== 'boolean') throw badFormat();
+  if (!isOptionalText(owner) || !isOptionalText(ownerName)) throw badFormat();
+  if (!isDate(createdAt) || !isDate(updatedAt) || !isOptionalDate(closedAt)) throw badFormat();
+  if (!Array.isArray(numbers) || !numbers.every((item) => typeof item === 'string')) {
+    throw badFormat();
+  }
+  return {
+    id,
+    name,
+    notes,
+    status,
+    own,
+    owner,
+    ownerName,
+    createdAt,
+    updatedAt,
+    closedAt,
+    numbers,
+  };
+}
+
+function parseFollow(body: unknown): CaseFollow | null {
+  if (body === null || body === undefined) return null;
+  if (!isObject(body)) throw badFormat();
+  const { automaticLookupId, times, endsOn, isActive } = body;
+  if (typeof automaticLookupId !== 'number' || typeof endsOn !== 'string') throw badFormat();
+  if (!Array.isArray(times) || !times.every((item) => typeof item === 'string')) throw badFormat();
+  if (typeof isActive !== 'boolean') throw badFormat();
+  return { automaticLookupId, times, endsOn, isActive };
+}
+
+function parseNumber(body: unknown): CaseNumber {
+  if (!isObject(body)) throw badFormat();
+  const { query, label, addedAt, linked, lastAt, follow } = body;
+  if (typeof query !== 'string' || typeof label !== 'string') throw badFormat();
+  if (!isDate(addedAt) || typeof linked !== 'number' || !isOptionalDate(lastAt)) {
+    throw badFormat();
+  }
+  return { query, label, addedAt, linked, lastAt, follow: parseFollow(follow) };
+}
+
+/**
+ * Revisa la forma de una carpeta abierta.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseCase(body: unknown): CaseDetail {
+  const summary = parseCaseSummary(body);
+  const entries = isObject(body) ? body.entries : null;
+  if (!Array.isArray(entries)) throw badFormat();
+  return { ...summary, entries: entries.map(parseNumber) };
+}
+
+function parsePoint(body: unknown): TrackPoint {
+  if (!isObject(body)) throw badFormat();
+  const { lookupId, at, source, status, lat, lng, radiusM, cellId, inCase, automatic } = body;
+  if (typeof lookupId !== 'number' || !isDate(at) || !isSource(source)) throw badFormat();
+  if (typeof status !== 'string' || !TRACK_STATUSES.includes(status)) throw badFormat();
+  if (!isOptionalNumber(lat) || !isOptionalNumber(lng) || !isOptionalNumber(radiusM)) {
+    throw badFormat();
+  }
+  if (!isOptionalText(cellId) || typeof inCase !== 'boolean' || typeof automatic !== 'boolean') {
+    throw badFormat();
+  }
+  // Media coordenada no sirve para pintar: se toma como sin coordenadas.
+  const located = lat !== null && lng !== null;
+  return {
+    lookupId,
+    at,
+    source,
+    status: status as HistoryStatus,
+    lat: located ? lat : null,
+    lng: located ? lng : null,
+    radiusM,
+    cellId,
+    inCase,
+    automatic,
+  };
+}
+
+/**
+ * Revisa la forma de un trayecto.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseTrack(body: unknown): Track {
+  if (!isObject(body)) throw badFormat();
+  const { query, includeAll, points, located, distanceM, startedAt, endedAt, averageKmh } = body;
+  if (typeof query !== 'string' || typeof includeAll !== 'boolean') throw badFormat();
+  if (!Array.isArray(points) || typeof located !== 'number' || typeof distanceM !== 'number') {
+    throw badFormat();
+  }
+  if (!isOptionalDate(startedAt) || !isOptionalDate(endedAt) || !isOptionalNumber(averageKmh)) {
+    throw badFormat();
+  }
+  return {
+    query,
+    includeAll,
+    points: points.map(parsePoint),
+    located,
+    distanceM,
+    startedAt,
+    endedAt,
+    averageKmh,
+  };
+}
+
+const BASE = 'cases';
+
+function caseUrl(id: number, rest = ''): string {
+  return `${apiUrl(BASE)}/${encodeURIComponent(String(id))}${rest}`;
+}
+
+/** Las carpetas que la persona puede ver: primero las suyas. */
+export async function listCases(signal?: AbortSignal): Promise<CaseSummary[]> {
+  const body = await requestJson(apiUrl(BASE), { signal });
+  if (!isObject(body) || !Array.isArray(body.items)) throw badFormat();
+  return body.items.map(parseCaseSummary);
+}
+
+/** Una carpeta con sus números. */
+export async function getCase(id: number, signal?: AbortSignal): Promise<CaseDetail> {
+  return parseCase(await requestJson(caseUrl(id), { signal }));
+}
+
+/** Crea una carpeta propia (siempre empieza abierta). */
+export async function createCase(input: CaseInput): Promise<CaseDetail> {
+  return parseCase(await requestJson(apiUrl(BASE), { method: 'POST', body: bodyOf(input) }));
+}
+
+/** Cambia una carpeta propia: nombre, notas, cerrarla o reabrirla. */
+export async function updateCase(id: number, input: CaseInput): Promise<CaseDetail> {
+  return parseCase(await requestJson(caseUrl(id), { method: 'PUT', body: bodyOf(input) }));
+}
+
+/** Borra una carpeta propia (las consultas y las búsquedas automáticas se quedan). */
+export async function deleteCase(id: number): Promise<void> {
+  await requestJson(caseUrl(id), { method: 'DELETE' });
+}
+
+function bodyOf(input: CaseInput): CaseInput {
+  return { name: input.name.trim(), notes: input.notes.trim(), status: input.status };
+}
+
+/** Lo que se manda al agregar un número a una carpeta. */
+export interface NumberInput {
+  query: string;
+  label?: string;
+  /** La consulta de donde salió (historial o ficha): queda ligada al caso. */
+  lookupId?: number | null;
+}
+
+/** Agrega un número a una carpeta propia y abierta (si ya estaba, solo liga la consulta). */
+export async function addCaseNumber(id: number, input: NumberInput): Promise<CaseDetail> {
+  const body = {
+    query: input.query,
+    label: (input.label ?? '').trim(),
+    lookupId: input.lookupId ?? null,
+  };
+  return parseCase(await requestJson(caseUrl(id, '/numbers'), { method: 'POST', body }));
+}
+
+/** Quita un número de la carpeta (su búsqueda automática sigue en «Automáticas»). */
+export async function removeCaseNumber(id: number, query: string): Promise<CaseDetail> {
+  const body = { query };
+  return parseCase(await requestJson(caseUrl(id, '/numbers/remove'), { method: 'POST', body }));
+}
+
+/** El trayecto de un número del caso; con `includeAll`, de todo su historial. */
+export async function fetchTrack(
+  id: number,
+  query: string,
+  includeAll: boolean,
+  signal?: AbortSignal,
+): Promise<Track> {
+  const body = { query, includeAll };
+  return parseTrack(await requestJson(caseUrl(id, '/track'), { method: 'POST', body, signal }));
+}
+
+/**
+ * Sigue un número cada X minutos con una búsqueda automática (F6).
+ *
+ * @throws {ApiError} `invalid_case` o `invalid_schedule` (422) si no cumple
+ *   las reglas; sus problemas por campo salen con `caseFieldErrors`.
+ */
+export async function followNumber(id: number, input: FollowInput): Promise<FollowResult> {
+  const body = await requestJson(caseUrl(id, '/follow'), { method: 'POST', body: input });
+  if (!isObject(body)) throw badFormat();
+  return { case: parseCase(body.case), automatic: parseAutomatic(body.automatic) };
+}
+
+/** Los mensajes del servidor por campo (`name`, `query`, `everyMinutes`…). */
+export type CaseFieldErrors = Partial<Record<string, string[]>>;
+
+const FIELD_ERROR_CODES: readonly string[] = ['invalid_case', 'invalid_schedule'];
+
+/**
+ * Reparte un 422 de reglas por campo (`details.problemas`).
+ *
+ * @example caseFieldErrors(error) // { name: ['Escribe el nombre del caso.'] }
+ * @returns Vacío si el error no es de reglas (red, permisos…).
+ */
+export function caseFieldErrors(error: unknown): CaseFieldErrors {
+  if (!(error instanceof ApiError) || !FIELD_ERROR_CODES.includes(error.code)) return {};
+  const problems = error.details.problemas;
+  const result: CaseFieldErrors = {};
+  if (!Array.isArray(problems)) return result;
+  for (const problem of problems as { campo?: unknown; mensaje?: unknown }[]) {
+    if (typeof problem.campo !== 'string' || typeof problem.mensaje !== 'string') continue;
+    (result[problem.campo] ??= []).push(problem.mensaje);
+  }
+  return result;
+}

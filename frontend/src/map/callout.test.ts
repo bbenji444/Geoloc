@@ -1,6 +1,7 @@
 /**
  * Pruebas de `map/callout.ts`: las de `map/newsLayers.test.ts` del monitor
- * para el lado visible del globo y el acomodo de la ficha, tal cual.
+ * para el lado visible del globo y el acomodo de la ficha, más la del margen
+ * de los paneles de la izquierda (adaptación del localizador, F7).
  */
 import { describe, expect, it } from 'vitest';
 
@@ -65,5 +66,17 @@ describe('acomodo de la ficha', () => {
 
   it('en un mapa más chico que la ficha queda pegada arriba', () => {
     expect(calloutPlacement({ x: 100, y: 100 }, card, { width: 600, height: 200 }).top).toBe(12);
+  });
+
+  it('nunca se mete debajo de los paneles de la izquierda (localizador)', () => {
+    // Los paneles tapan 1000 px: a la izquierda del punto (desde 924) ya no cabe.
+    const panels = { ...viewport, left: 1000 };
+    const edge = calloutPlacement({ x: 1300, y: 500 }, card, panels);
+    expect(edge.left).toBeGreaterThanOrEqual(1000 + 12);
+    expect(edge.left + 330).toBeLessThanOrEqual(1400 - 12);
+    // Con lugar, igual que sin paneles.
+    expect(calloutPlacement({ x: 1300, y: 500 }, card, { ...viewport, left: 200 }).left).toBe(
+      1300 - 46 - 330,
+    );
   });
 });

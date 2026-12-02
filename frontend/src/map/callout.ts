@@ -2,9 +2,13 @@
  * Dónde va la ficha flotante de un punto del globo y si el punto se ve.
  *
  * Son `isOnVisibleSide` y `calloutPlacement` de `map/newsLayers.ts` del
- * monitor, sacados tal cual (ADR-0001): el resto de ese archivo son las capas
- * de noticias, que este módulo no tiene. Lo usa la ventana de la ficha de un
- * resultado (`components/Locate/LookupPopup.tsx`).
+ * monitor (ADR-0001): el resto de ese archivo son las capas de noticias, que
+ * este módulo no tiene. Lo usa la ventana de la ficha de un resultado
+ * (`components/Locate/LookupPopup.tsx`).
+ *
+ * Adaptación (F7): `calloutPlacement` también respeta lo que tapan los
+ * paneles a la izquierda (`viewport.left`); sin ese dato hace lo mismo que
+ * en el monitor.
  *
  * No hace: no mide la ficha ni la dibuja; solo hace las cuentas.
  */
@@ -56,22 +60,25 @@ export interface CalloutPlacement {
  * @param card Ancho y alto de la ficha.
  * @param viewport Ancho y alto del mapa, y `top`: lo que tapa el encabezado
  *   arriba (el mapa se dibuja también detrás de él). La ficha nunca sube ahí:
- *   chocaba con Casos, Conceptos, Historial… (Benji, 27/10/2026).
+ *   chocaba con Casos, Conceptos, Historial… (Benji, 27/10/2026). `left`
+ *   (del localizador): lo que tapan a la izquierda el menú, la consulta y el
+ *   historial; la ficha tampoco se mete ahí.
  */
 export function calloutPlacement(
   point: { x: number; y: number },
   card: { width: number; height: number },
-  viewport: { width: number; height: number; top?: number },
+  viewport: { width: number; height: number; top?: number; left?: number },
 ): CalloutPlacement {
   const minTop = (viewport.top ?? 0) + CALLOUT_MARGIN;
+  const minLeft = (viewport.left ?? 0) + CALLOUT_MARGIN;
   const preferredTop = point.y - CALLOUT_RISE_Y - card.height;
   const maxTop = Math.max(minTop, viewport.height - card.height - CALLOUT_MARGIN);
   const top = Math.min(maxTop, Math.max(minTop, preferredTop));
   const fitsRight = point.x + CALLOUT_GAP_X + card.width <= viewport.width - CALLOUT_MARGIN;
-  const fitsLeft = point.x - CALLOUT_GAP_X - card.width >= CALLOUT_MARGIN;
+  const fitsLeft = point.x - CALLOUT_GAP_X - card.width >= minLeft;
   if (!fitsRight && !fitsLeft) {
-    const maxLeft = Math.max(CALLOUT_MARGIN, viewport.width - card.width - CALLOUT_MARGIN);
-    const left = Math.min(maxLeft, Math.max(CALLOUT_MARGIN, point.x - card.width / 2));
+    const maxLeft = Math.max(minLeft, viewport.width - card.width - CALLOUT_MARGIN);
+    const left = Math.min(maxLeft, Math.max(minLeft, point.x - card.width / 2));
     const lineX = Math.min(
       left + card.width - CALLOUT_LINE_INSET,
       Math.max(left + CALLOUT_LINE_INSET, point.x),

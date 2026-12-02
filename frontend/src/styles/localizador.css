@@ -569,7 +569,7 @@ body {
      lado, como una ola que baja por la barra;
    - al pasar el ratón (o con el teclado) sale hacia quien mira y hace lo que
      dice su sección:
-     · Localizar: el globo gira sobre su eje, como la Tierra;
+     · Localizar: el globo gira sobre su eje, como la Tierra, con su órbita;
      · Automáticas: el calendario arranca su hoja y cae la del día siguiente;
      · Accesos: se abre como una puerta, sobre su bisagra;
      · Historial: el reloj se inclina y rebobina, contra las manecillas;
@@ -663,6 +663,43 @@ body {
   .boton-historial[aria-pressed='true'] .hud-icon {
     filter: drop-shadow(0 0 6px rgb(0 210 255 / 0.9));
   }
+
+  /* Localizar lleva además su órbita, como la Tierra (Benji, 01/12/2026: «la
+     aureola de la tierra sí déjala»): un anillo inclinado que gira a su
+     alrededor; tenue en reposo, rápido al pasar el ratón y más marcado y
+     brillante cuando es la sección elegida. */
+  .hud-dock-link[href='#/localizar'] .hud-dock-icon {
+    position: relative;
+  }
+  .hud-dock-link[href='#/localizar'] .hud-dock-icon::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px solid rgb(0 210 255 / 0.3);
+    border-top-color: rgb(0 210 255 / 0.8);
+    pointer-events: none;
+    transition:
+      border-color 0.25s,
+      box-shadow 0.25s;
+    animation: dock-orbita 7s linear infinite;
+  }
+  .hud-dock-link[href='#/localizar']:hover .hud-dock-icon::after,
+  .hud-dock-link[href='#/localizar']:focus-visible .hud-dock-icon::after {
+    border-color: rgb(0 210 255 / 0.55);
+    border-top-color: rgb(0 210 255);
+    box-shadow: 0 0 10px rgb(0 210 255 / 0.5);
+    animation-duration: 1.6s;
+  }
+  .hud-dock-link[href='#/localizar'][aria-current='page'] .hud-dock-icon::after {
+    inset: -6px;
+    border-width: 2px;
+    border-color: rgb(0 210 255 / 0.65);
+    border-top-color: rgb(0 210 255);
+    box-shadow:
+      0 0 12px rgb(0 210 255 / 0.65),
+      inset 0 0 8px rgb(0 210 255 / 0.35);
+  }
 }
 @keyframes dock-flota {
   from {
@@ -752,5 +789,14 @@ body {
   100% {
     transform: translate3d(0, 0, 0);
     opacity: 1;
+  }
+}
+/* La órbita de Localizar: el anillo, acostado, da vueltas sobre sí mismo. */
+@keyframes dock-orbita {
+  from {
+    transform: rotateX(68deg) rotateZ(0);
+  }
+  to {
+    transform: rotateX(68deg) rotateZ(360deg);
   }
 }

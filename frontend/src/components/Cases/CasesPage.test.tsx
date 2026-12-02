@@ -186,6 +186,29 @@ describe('una carpeta abierta', () => {
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
   });
 
+  it('las cámaras se excluyen: «Vista en globo» apaga «Cámara: seguir» y al revés', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const follow = await screen.findByRole('button', { name: 'Cámara: seguir' });
+    const globe = screen.getByRole('button', { name: 'Vista en globo' });
+    fireEvent.click(follow);
+    expect(follow.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(globe);
+    expect(globe.getAttribute('aria-pressed')).toBe('true');
+    expect(follow.getAttribute('aria-pressed')).toBe('false');
+
+    // Play en el globo no baja la cámara a la calle.
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    expect(follow.getAttribute('aria-pressed')).toBe('false');
+    expect(globe.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vista general' }));
+    expect(globe.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('la de otra persona se ve pero no se cambia', async () => {
     fakeApi();
     useCasesStore.getState().open(5);

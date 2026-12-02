@@ -5,7 +5,8 @@
  * `ui/Icon.tsx`, pero con su propia lista cerrada: `Icon.tsx` es una copia
  * del monitor y no se edita (ADR-0001, `docs/piezas-del-monitor.md`). Los
  * nombres se revisaron en el navegador el 01/12/2026: cada uno se dibuja
- * como un solo ícono (si la ligadura no se formara, se leería la palabra).
+ * como un solo ícono (si la ligadura no se formara, se leería la palabra);
+ * `public` ya estaba revisado en `ui/Icon.tsx`.
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
@@ -22,6 +23,7 @@ export type CaseIconName =
   | 'pause'
   | 'place'
   | 'play_arrow'
+  | 'public'
   | 'replay'
   | 'schedule'
   | 'skip_next'

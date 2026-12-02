@@ -408,9 +408,12 @@ export const CASE_TEXTS = {
   timeline: 'Línea de tiempo del trayecto',
   followCamera: 'Cámara: seguir',
   overview: 'Vista general',
+  // Benji, 02/12/2026: «que ese mismo seguimiento también se pueda ver en el globo».
+  globeView: 'Vista en globo',
   // Los mismos botones en el celular, donde el texto largo no cabe sobre el mapa.
   followCameraShort: 'Perseguir',
   overviewShort: 'Ver todo',
+  globeViewShort: 'Globo',
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',

@@ -86,3 +86,20 @@ export function capSpinStep(degrees: number, stepMs: number): { degrees: number;
   if (degrees <= MAX_STEP_DEGREES) return { degrees, stepMs };
   return { degrees: MAX_STEP_DEGREES, stepMs: (stepMs * MAX_STEP_DEGREES) / degrees };
 }
+
+/**
+ * El zoom al reencuadrar la zona que se está viendo cuando se abre o cierra
+ * un panel o la ficha: nunca más lejos que ahora. Al tocar el número de una
+ * zona la cámara se acerca y la ficha se abre a la derecha; ese espacio
+ * menos hacía que el reencuadre recalculara un zoom más lejano y la cámara
+ * «se regresaba» (Benji, 02/12/2026: «hace un zoom y luego se regresa otra
+ * vez… no se tiene que regresar»).
+ *
+ * @param current Zoom de la cámara en este momento.
+ * @param fit Zoom con el que la zona entera cabe en el espacio libre nuevo.
+ * @returns El mayor de los dos.
+ * @example zoneReframeZoom(15.2, 14.1) // 15.2 (se queda cerca)
+ */
+export function zoneReframeZoom(current: number, fit: number): number {
+  return Math.max(current, fit);
+}

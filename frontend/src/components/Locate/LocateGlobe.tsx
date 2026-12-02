@@ -94,7 +94,7 @@ import {
   sparkleLayers,
   spawnSparkle,
 } from '../../map/scanSparkles';
-import { capSpinStep, globeZoomFor, spinSpeed } from '../../map/globeView';
+import { capSpinStep, globeZoomFor, spinSpeed, zoneReframeZoom } from '../../map/globeView';
 import { setupMapLibre } from '../../map/setup';
 import {
   GLOBE_BEARING,
@@ -1431,11 +1431,16 @@ export function LocateGlobe({
       framingRef.current = true;
       map.easeTo({
         padding: paddingFor(insetLeft, insetBottomRef.current, insetRight),
+        // Con una zona a la vista, nunca más lejos que ahora: al tocar su
+        // número se acerca y la ficha que se abre no la regresa.
         zoom: zone
-          ? zoomForArea(
-              zone.lat,
-              zone.radiusM,
-              freeSide(map, insetLeft, insetBottomRef.current, insetRight),
+          ? zoneReframeZoom(
+              map.getZoom(),
+              zoomForArea(
+                zone.lat,
+                zone.radiusM,
+                freeSide(map, insetLeft, insetBottomRef.current, insetRight),
+              ),
             )
           : framed.zoom,
         center: zone ? [zone.lng, zone.lat] : [center.lng - turn, center.lat],

@@ -7,6 +7,7 @@ import {
   MAX_STEP_DEGREES,
   MIN_GLOBE_ZOOM,
   spinSpeed,
+  zoneReframeZoom,
 } from './globeView';
 
 // Pantallas libres de ejemplo: computadora con paneles y celular de pie.
@@ -50,5 +51,15 @@ describe('el giro más rápido', () => {
     const capped = capSpinStep(320, 8000);
     expect(capped.degrees).toBe(MAX_STEP_DEGREES);
     expect(capped.degrees / capped.stepMs).toBeCloseTo(320 / 8000);
+  });
+});
+
+describe('al abrirse la ficha la cámara no se regresa (Benji, 02/12/2026)', () => {
+  it('se queda con el zoom de cerca aunque la zona ya no quepa entera', () => {
+    expect(zoneReframeZoom(15.2, 14.1)).toBe(15.2);
+  });
+
+  it('si el espacio libre crece y la zona cabe más cerca, sí se acerca', () => {
+    expect(zoneReframeZoom(13, 14.1)).toBe(14.1);
   });
 });

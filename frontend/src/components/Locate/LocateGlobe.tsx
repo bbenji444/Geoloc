@@ -162,6 +162,7 @@ import { useGlobeStore } from '../../store/globe';
 import { runningCount, useSessionStore } from '../../store/session';
 import { focusResult, userFocusedZone } from '../../hooks/arrivals';
 import { GlobeLost } from './GlobeLost';
+import { idleSpinStep } from './idleSpin';
 
 interface LocateGlobeProps {
   /** Si «Localizar» está a la vista. Oculto, no gira ni ocupa la tarjeta de video. */
@@ -181,12 +182,8 @@ interface LocateGlobeProps {
 const INTRO_CENTER: [number, number] = [-35, 20];
 
 // --- Cuándo vuelve a girar (Benji, 29/11/2026) -------------------------------
-// Sin zona a la vista, el globo vuelve a girar a los 8 s de soltarlo.
-const RESUME_SPIN_MS = 8000;
-// Viendo una zona, la cámara se queda quieta; a los 30 s sin tocar nada se
-// aleja y vuelve a girar (Benji eligió «Quieto en el resultado»). Leer la
-// ficha moviendo el ratón o escribir cuenta como tocar: no se va a media lectura.
-const ZONE_IDLE_MS = 30_000;
+// Los tiempos y la regla (8 s de lejos, 30 s viendo una zona, nunca con una
+// ficha abierta) están en `idleSpin.ts`.
 // Cada cuánto se revisa si ya toca volver a girar.
 const IDLE_CHECK_MS = 1000;
 // Señales de que alguien está frente a la pantalla (las de `useIdleSpin`).
@@ -887,6 +884,9 @@ export function LocateGlobe({
   const userTouchRef = useRef(-Infinity);
   const settledRef = useRef(0);
   const activityRef = useRef(0);
+  // La última vez que se vio una ficha abierta: al cerrarla, la cuenta para
+  // volver a girar empieza de cero (`idleSpin.ts`).
+  const heldRef = useRef(-Infinity);
   // El resultado elegido y su radio, para saber si solo cambió el radio.
   const followRef = useRef<{ id: number; radiusM: number } | null>(null);
 
@@ -1706,7 +1706,8 @@ export function LocateGlobe({
   // Benji (29/11/2026): que gire siempre que no se esté viendo algo. Tocar el
   // globo lo detiene; sin zona a la vista vuelve a los 8 s. Viendo una zona,
   // la cámara se queda quieta y, tras 30 s sin tocar nada (ni el ratón ni el
-  // teclado), se aleja a la vista de globo y gira.
+  // teclado), se aleja a la vista de globo y gira. Con una ficha abierta no
+  // arranca; al cerrarla la cuenta empieza de cero (Benji, 02/12/2026).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !active || !introFinished) return undefined;
@@ -1719,18 +1720,26 @@ export function LocateGlobe({
     onActivity();
     const timer = window.setInterval(() => {
       const store = useGlobeStore.getState();
-      if (store.motion === 'off') return;
-      // Prendido de cerca no gira (spinStep lo apaga): ahí se cuenta como quieto.
-      if (store.spinning && map.getZoom() < MAX_SPIN_ZOOM) return;
-      // Un vuelo o un encuadre en curso: todavía no.
-      if ((map.isMoving() && !spinAnimatingRef.current) || framingRef.current) return;
       const now = performance.now();
-      const still = now - Math.max(userTouchRef.current, settledRef.current);
-      if (map.getZoom() < MAX_SPIN_ZOOM) {
-        if (still >= RESUME_SPIN_MS) store.setSpinning(true);
-        return;
-      }
-      if (Math.min(still, now - activityRef.current) < ZONE_IDLE_MS) return;
+      const far = map.getZoom() < MAX_SPIN_ZOOM;
+      const step = idleSpinStep({
+        motionOff: store.motion === 'off',
+        // Con una ficha abierta se está leyendo: no arranca (Benji, 02/12/2026).
+        cardOpen: useSessionStore.getState().openId !== null,
+        // Prendido de cerca no gira (spinStep lo apaga): ahí se cuenta como quieto.
+        spinningFar: store.spinning && far,
+        // Un vuelo o un encuadre en curso: todavía no.
+        busy: (map.isMoving() && !spinAnimatingRef.current) || framingRef.current,
+        far,
+        now,
+        lastTouch: userTouchRef.current,
+        settled: settledRef.current,
+        lastActivity: activityRef.current,
+        heldAt: heldRef.current,
+      });
+      if (step === 'hold') heldRef.current = now;
+      if (step === 'spin') store.setSpinning(true);
+      if (step !== 'fly-out') return;
       flyOutAndSpin(map, flyRef.current, {
         zoom: globeViewZoom(
           screenOf(map),

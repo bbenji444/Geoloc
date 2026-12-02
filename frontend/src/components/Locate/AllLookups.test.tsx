@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetArrivalsForTests } from '../../hooks/arrivals';
 import { historyChanged } from '../../hooks/useLookupHistory';
+import { formatElapsed } from '../../ui/elapsed';
 import { useGlobeStore } from '../../store/globe';
 import { selectedLookup, useSessionStore } from '../../store/session';
 import { HistoryDrawer } from './HistoryDrawer';
@@ -379,6 +380,16 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(screen.getByText('Solo con ubicación').closest('label')?.className).toContain(
       'min-h-11',
     );
+    // Sin la duración: a 375 px cortaba el número y se encimaba con «Exitoso».
+    expect(openRow('55 5000 0001')?.textContent).not.toContain(formatElapsed(83000));
+  });
+
+  it('en la computadora, el renglón lleva la duración de la consulta', async () => {
+    fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+
+    await screen.findByText('55 5000 0001');
+    expect(openRow('55 5000 0001')?.textContent).toContain(formatElapsed(83000));
   });
 
   it('en una tableta (sin ratón) «Consultar de nuevo» se ve sin pasar el ratón', async () => {

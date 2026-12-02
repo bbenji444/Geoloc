@@ -2,14 +2,15 @@
  * «Historial» en el menú de la izquierda, debajo de «Localizar» y «Accesos»
  * (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»).
  *
- * Abre y cierra el historial de la sesión (`HistoryDrawer`), que sale junto
- * al panel de la consulta. Lleva un globito con cuántos resultados hay. Desde
+ * Abre y cierra el historial (`HistoryDrawer`), que sale junto
+ * al panel de la consulta. Lleva un globito con cuántos resultados han llegado
+ * en esta pestaña (sube con cada uno: se nota que hay algo nuevo). Desde
  * «Accesos» lleva primero a «Localizar». Tiene la forma de los botones del
  * menú (`.hud-dock-link`); encendido se ve como la sección elegida.
  *
  * Solo en pantallas anchas: en el celular el historial va en la hoja de abajo.
  *
- * No hace: no guarda nada (el historial vive en `store/session.ts`).
+ * No hace: no guarda nada (los resultados viven en `store/session.ts`).
  */
 import { useGlobeStore } from '../../store/globe';
 import { useSessionStore } from '../../store/session';
@@ -27,7 +28,7 @@ interface HistoryDockButtonProps {
 export function HistoryDockButton({ onLocate }: HistoryDockButtonProps) {
   const open = useGlobeStore((s) => s.historyOpen);
   const setOpen = useGlobeStore((s) => s.setHistoryOpen);
-  const count = useSessionStore((s) => s.history.length);
+  const count = useSessionStore((s) => s.arrived);
   const shown = onLocate && open;
   return (
     <button

@@ -330,7 +330,8 @@ def http_settings(**overrides: object) -> Settings:
 async def test_la_configuracion_arma_la_fuente_real() -> None:
     client = httpx2.AsyncClient(transport=httpx2.MockTransport(answer(ALTAN_ANSWER)))
 
-    built = build_lookup_source(http_settings(), client)
+    # Sin números de prueba, la fuente real tal cual.
+    built = build_lookup_source(http_settings(source_test_numbers=""), client)
 
     assert isinstance(built, HttpLookupSource)
     assert await built.fetch(LookupSource.B, "5560000001") is not None

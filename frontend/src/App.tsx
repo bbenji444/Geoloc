@@ -2,9 +2,11 @@
  * Componente raíz: encabezado, menú de secciones a la izquierda y la pantalla activa.
  *
  * Sigue la forma de `App.tsx` del monitor de noticias (homologación,
- * CLAUDE.md), con solo dos pestañas: «Localizar» (globo y panel de consulta)
- * y «Accesos» (personas, llaves y bitácora; solo superusuarios). La pestaña
- * vive en la URL (#/localizar, #/accesos) para que se pueda recargar sin
+ * CLAUDE.md), con cuatro pestañas: «Localizar» (globo y panel de consulta),
+ * «Automáticas» (búsquedas a horas fijas, F6), «Casos» (carpetas de casos y
+ * el trayecto de sus números, F7) y «Accesos» (personas, llaves y bitácora;
+ * solo superusuarios). La pestaña vive en la URL (#/localizar,
+ * #/automaticas, #/casos, #/accesos) para que se pueda recargar sin
  * perderla. No hace llamadas HTTP.
  *
  * Acceso (ADR-0042 y ADR-0043 del monitor): sin sesión se ve el aviso de que
@@ -22,6 +24,8 @@ import { AccessPage } from './components/Access/AccessPage';
 import { GatewayNotice } from './components/Auth/GatewayNotice';
 import { LoginScreen } from './components/Auth/LoginScreen';
 import { UserCapsule } from './components/Auth/UserCapsule';
+import { AutomaticPage } from './components/Automatic/AutomaticPage';
+import { CasesPage } from './components/Cases/CasesPage';
 import { GraphicsBoundary } from './components/Explore/GraphicsBoundary';
 import { HistoryDockButton } from './components/Locate/HistoryDockButton';
 import { LocatePage } from './components/Locate/LocatePage';
@@ -34,10 +38,20 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from './map/framing';
 import { safeOraculoUrl } from './services/appConfig';
 import type { Me, Section } from './services/auth';
+import { CASE_TEXTS, TEXTS } from './ui/texts';
 
 // Cada sección con su icono y el nombre que cabe debajo de él en el menú.
 const ALL_TABS: HudDockItem<Section>[] = [
   { id: 'localizar', label: 'Localizar', short: 'Localizar', icon: 'public' },
+  // Búsquedas automáticas (F6, ADR-0002): para todos los roles.
+  {
+    id: 'automaticas',
+    label: TEXTS.automaticTitle,
+    short: TEXTS.automaticSection,
+    icon: 'calendar_today',
+  },
+  // Carpetas de casos y su trayecto (F7, ADR-0003): para todos los roles.
+  { id: 'casos', label: CASE_TEXTS.title, short: CASE_TEXTS.section, icon: 'folder_shared' },
   { id: 'accesos', label: 'Accesos', short: 'Accesos', icon: 'manage_accounts' },
 ];
 
@@ -208,6 +222,8 @@ function Localizador({ me }: { me: Me }) {
             <LocatePage active={!outsideLocate} />
           </div>
         )}
+        {tab === 'automaticas' && <AutomaticPage />}
+        {tab === 'casos' && <CasesPage />}
         {tab === 'accesos' && <AccessPage />}
       </main>
     </div>

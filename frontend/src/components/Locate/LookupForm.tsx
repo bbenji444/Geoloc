@@ -19,6 +19,9 @@
  * teclado de números y, con el campo vacío, «Pegar» trae lo copiado (un
  * número de un mensaje, por ejemplo) sin tener que mantener el dedo.
  *
+ * Antes de buscar se confirma (`ConfirmLookups`; Benji, 29/11/2026:
+ * «siempre se tiene que confirmar»): el campo se vacía al confirmar.
+ *
  * Los números se limpian antes de enviarlos (`ui/phone.ts`): se aceptan
  * espacios, guiones y +52, y a la API solo viajan los 10 dígitos.
  *
@@ -30,13 +33,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { startLookups } from '../../hooks/useLookups';
-import { LOOKUP_SOURCES } from '../../services/lookups';
+import { LOOKUP_SOURCES, type LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
 import { isRunning, useSessionStore } from '../../store/session';
 import { parsePhoneList } from '../../ui/phone';
 import { submitLabel, TEXTS } from '../../ui/texts';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
+import { ConfirmLookups } from './ConfirmLookups';
 
 // Una lista de hasta 50 números de 20 caracteres (+52, espacios y guiones),
 // como el tope de consultas en curso del servidor.
@@ -75,6 +79,8 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   const [shaking, setShaking] = useState(false);
   // Todos los renglones son números a 10 dígitos: el campo brilla con una ✓.
   const ready = valid.length > 0 && invalid.length === 0;
+  // Lo que se va a buscar mientras se confirma (con la compañía de ese momento).
+  const [asking, setAsking] = useState<{ queries: string[]; source: LookupSource } | null>(null);
 
   // La tecla «/» lleva al campo desde cualquier parte de la pantalla, como en
   // los buscadores conocidos, salvo que ya se esté escribiendo en otro campo.
@@ -97,10 +103,15 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
       if (text.trim() !== '') setShaking(true);
       return;
     }
+    setAsking({ queries: fresh, source });
+  };
+
+  const launch = (queries: string[], chosen: LookupSource) => {
+    setAsking(null);
     setText('');
     setError(null);
     onSubmitted?.();
-    void startLookups(fresh, source).then((failed) => {
+    void startLookups(queries, chosen).then((failed) => {
       if (failed) setError(failed.message);
     });
   };
@@ -199,7 +210,10 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton shrink-0 whitespace-nowrap"
         >
           <Icon name="search" className="text-lg" />
-          <span className="md:hidden">{TEXTS.submit}</span>
+          {/* Con menos de 400 px de pantalla, solo la lupa: con la palabra, a
+              375 y 390 px «Introduce el número» se cortaba (le faltaban ~20 px,
+              medido el 02/12/2026); a 414 px ya caben las dos. */}
+          <span className="max-[399px]:hidden md:hidden">{TEXTS.submit}</span>
           <span className="hidden md:inline">{submitLabel(fresh.length)}</span>
           {fresh.length > 1 && (
             <span className="grid h-5 min-w-5 place-items-center rounded-full bg-cyan-300 px-1 font-mono text-[11px] text-[#03141c] md:hidden">
@@ -224,6 +238,19 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
         <p role="alert" className="text-xs text-rose-300 md:text-[11px]">
           {error}
         </p>
+      )}
+      {asking && (
+        <ConfirmLookups
+          queries={asking.queries}
+          source={asking.source}
+          onConfirm={() => {
+            launch(asking.queries, asking.source);
+          }}
+          onCancel={() => {
+            setAsking(null);
+            fieldRef.current?.focus();
+          }}
+        />
       )}
     </form>
   );

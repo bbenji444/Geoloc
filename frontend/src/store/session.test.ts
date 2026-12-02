@@ -2,7 +2,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { LookupResult } from '../services/lookups';
-import { HISTORY_LIMIT, isRunning, runningCount, selectedLookup, useSessionStore } from './session';
+import {
+  HISTORY_LIMIT,
+  isRunning,
+  runningCount,
+  selectedLookup,
+  selectedLookups,
+  useSessionStore,
+} from './session';
 
 function result(lookupId: number): LookupResult {
   return {
@@ -62,12 +69,28 @@ describe('historial de la sesión', () => {
     expect(selectedLookup(useSessionStore.getState())?.lookupId).toBe(1);
   });
 
-  it('recuerda solo las últimas', () => {
-    for (let id = 1; id <= HISTORY_LIMIT + 5; id += 1) useSessionStore.getState().add(result(id));
+  it('recuerda solo las últimas, sin soltar las que se ven', () => {
+    useSessionStore.getState().add(result(1));
+    // Elegida en el historial: se ve, aunque lleguen muchas más.
+    useSessionStore.getState().select(1);
+    for (let id = 2; id <= HISTORY_LIMIT + 5; id += 1) useSessionStore.getState().add(result(id));
 
     const { history } = useSessionStore.getState();
     expect(history).toHaveLength(HISTORY_LIMIT);
-    expect(history.at(-1)?.lookupId).toBe(6);
+    expect(history.at(-1)?.lookupId).toBe(1);
+    expect(history.at(-2)?.lookupId).toBe(7);
+    expect(selectedLookup(useSessionStore.getState())?.lookupId).toBe(1);
+  });
+
+  it('el globito cuenta lo que llegó en la pestaña, no lo que se abrió del historial', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().recall(result(7));
+    useSessionStore.getState().recallMany([result(8), result(9)]);
+    for (let id = 2; id <= HISTORY_LIMIT + 5; id += 1) useSessionStore.getState().add(result(id));
+
+    expect(useSessionStore.getState().arrived).toBe(HISTORY_LIMIT + 5);
+    useSessionStore.getState().clear();
+    expect(useSessionStore.getState().arrived).toBe(0);
   });
 
   it('al cambiar de persona se vacía', () => {
@@ -166,7 +189,7 @@ describe('tandas', () => {
   });
 });
 
-describe('traer una consulta guardada (pestaña «Todas»)', () => {
+describe('traer una consulta guardada del historial', () => {
   beforeEach(() => {
     useSessionStore.getState().clear();
   });
@@ -191,5 +214,159 @@ describe('traer una consulta guardada (pestaña «Todas»)', () => {
 
     expect(again).toBe(first);
     expect(useSessionStore.getState().history).toHaveLength(1);
+  });
+
+  it('«Ver todos» trae varias juntas: las nuevas se numeran en el orden dado y ninguna se suelta', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().select(1);
+    for (let id = 2; id <= HISTORY_LIMIT; id += 1) useSessionStore.getState().add(result(id));
+    const shown = Array.from({ length: HISTORY_LIMIT }, (_, index) => result(100 + index));
+
+    const entries = useSessionStore.getState().recallMany([result(1), ...shown]);
+
+    const { history } = useSessionStore.getState();
+    // La que ya estaba conserva su número; las nuevas siguen en el orden dado.
+    expect(entries[0]?.seq).toBe(1);
+    expect(entries.slice(1).map((item) => item.seq)).toEqual(
+      shown.map((_, index) => HISTORY_LIMIT + 1 + index),
+    );
+    // Todas las traídas y la que se veía siguen en la sesión, más nuevas arriba.
+    const ids = new Set(history.map((item) => item.lookupId));
+    expect([1, ...shown.map((item) => item.lookupId)].every((id) => ids.has(id))).toBe(true);
+    expect(history[0]?.lookupId).toBe(100 + HISTORY_LIMIT - 1);
+    expect(history).toHaveLength(HISTORY_LIMIT + 1);
+  });
+});
+
+describe('lo que se ve: elegidos y casillas (Benji, 29/11/2026)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+  });
+
+  it('en una tanda se ve todo lo que llega; una tanda nueva empieza sin nada', () => {
+    const session = useSessionStore.getState();
+    session.add(result(1));
+    session.add(result(2));
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 2]);
+    expect(useSessionStore.getState().selectedId).toBe(1);
+
+    useSessionStore.getState().startBatch();
+
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([]);
+    expect(state.selectedId).toBeNull();
+    expect(selectedLookups(state)).toEqual([]);
+    // El historial sigue completo.
+    expect(state.history).toHaveLength(2);
+  });
+
+  it('elegir deja solo esa con «Más datos»; lo que llega después ya no se suma', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().add(result(2));
+
+    useSessionStore.getState().select(1);
+    useSessionStore.getState().add(result(3));
+
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([1]);
+    expect(state.expandedId).toBe(1);
+    expect(state.following).toBe(false);
+  });
+
+  it('la casilla suma y quita; al quitar la principal pasa a la última elegida', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().add(result(2));
+    useSessionStore.getState().add(result(3));
+    useSessionStore.getState().select(1);
+
+    useSessionStore.getState().toggle(3);
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 3, 2]);
+    expect(useSessionStore.getState().selectedId).toBe(2);
+    // De la más nueva a la más vieja, como el historial.
+    expect(selectedLookups(useSessionStore.getState()).map((item) => item.lookupId)).toEqual([
+      3, 2, 1,
+    ]);
+
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 3]);
+    expect(useSessionStore.getState().selectedId).toBe(3);
+    expect(useSessionStore.getState().expandedId).toBeNull();
+  });
+
+  it('«Ver todos» deja ver justo esos; la cámara de la tanda solo cambia la principal', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().focus(1);
+    useSessionStore.getState().showOnly([2, 3]);
+    expect(useSessionStore.getState().selectedIds).toEqual([2, 3]);
+
+    useSessionStore.getState().focus(4);
+    expect(useSessionStore.getState().selectedIds).toEqual([2, 3, 4]);
+    expect(useSessionStore.getState().selectedId).toBe(4);
+  });
+
+  it('«Deseleccionar todos» no deja ver ninguno y lo que llega ya no se suma (F7)', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().add(result(2));
+    useSessionStore.getState().select(2);
+
+    useSessionStore.getState().clearSelection();
+    useSessionStore.getState().add(result(3));
+
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([]);
+    expect(state.selectedId).toBeNull();
+    expect(state.expandedId).toBeNull();
+    expect(state.following).toBe(false);
+    expect(selectedLookup(state)).toBeNull();
+    // El historial sigue completo.
+    expect(state.history).toHaveLength(3);
+  });
+});
+
+describe('la ventana de la ficha (F7)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+  });
+
+  it('elegir en el historial o marcar una casilla la abre; quitar esa casilla la cierra', () => {
+    useSessionStore.getState().select(1);
+    expect(useSessionStore.getState().openId).toBe(1);
+
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().openId).toBe(2);
+
+    // Quitar otra no la cierra; quitar la abierta, sí.
+    useSessionStore.getState().toggle(1);
+    expect(useSessionStore.getState().openId).toBe(2);
+    useSessionStore.getState().toggle(2);
+    expect(useSessionStore.getState().openId).toBeNull();
+  });
+
+  it('«Ver todos» y una tanda nueva la cierran: varios a la vez van en la lista', () => {
+    useSessionStore.getState().select(1);
+    useSessionStore.getState().showOnly([1, 2, 3]);
+    expect(useSessionStore.getState().openId).toBeNull();
+
+    useSessionStore.getState().openCard(3);
+    useSessionStore.getState().startBatch();
+    expect(useSessionStore.getState().openId).toBeNull();
+  });
+
+  it('abrir una que no se veía la suma a lo que se ve; con null se cierra', () => {
+    useSessionStore.getState().showOnly([1]);
+    useSessionStore.getState().openCard(4);
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 4]);
+    expect(useSessionStore.getState().openId).toBe(4);
+
+    useSessionStore.getState().openCard(null);
+    expect(useSessionStore.getState().openId).toBeNull();
+    expect(useSessionStore.getState().selectedIds).toEqual([1, 4]);
+  });
+
+  it('al cambiar de persona se cierra', () => {
+    useSessionStore.getState().select(1);
+    useSessionStore.getState().clear();
+    expect(useSessionStore.getState().openId).toBeNull();
   });
 });

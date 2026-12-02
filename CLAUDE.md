@@ -4,7 +4,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** F4, el panel de consulta con la fuente de prueba (`docs/ESPECIFICACION.md`, sección 13). F0 y F1 terminadas el 26/11/2026; el adaptador HTTP real espera el contrato del servicio (sección 7.3).
+**Fase activa:** ninguna. El 02/12/2026 se cerraron F4, F6 y F7 con el tag `v0.7.0` en `main` (ver `CHANGELOG.md`). Sigue pendiente la F5 (VM e integración con Oráculo). F0 y F1 terminadas el 26/11/2026.
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 ---

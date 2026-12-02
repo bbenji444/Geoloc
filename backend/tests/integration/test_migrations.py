@@ -8,7 +8,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, create_engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.core.config import Settings
 
@@ -167,3 +167,121 @@ def test_bajar_la_0002_traduce_las_fuentes_de_regreso(
     finally:
         engine.dispose()
         command.upgrade(alembic_config, "head")
+
+
+def _automatic_lookup(conn: Connection, user_id: int) -> int:
+    return int(
+        conn.execute(
+            text(
+                "INSERT INTO automatic_lookups (user_id, source, query, times, ends_on) "
+                "VALUES (:u, 'fuente_a', '5550000001', '{420,900}', current_date + 7) "
+                "RETURNING id"
+            ),
+            {"u": user_id},
+        ).scalar_one()
+    )
+
+
+def _ana_id(conn: Connection) -> int:
+    return int(
+        conn.execute(
+            text(
+                "INSERT INTO users (username, display_name, role, created_by) "
+                "VALUES ('ana', 'Ana', 'user', 'prueba') RETURNING id"
+            )
+        ).scalar_one()
+    )
+
+
+def test_cada_quien_ve_y_cambia_solo_sus_busquedas_automaticas_y_nadie_las_borra(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    benjis = _automatic_lookup(conn, _benji_id(conn))
+    ana = _ana_id(conn)
+    anas = _automatic_lookup(conn, ana)
+    _as_user(conn)
+
+    visibles = conn.execute(text("SELECT id FROM automatic_lookups")).scalars().all()
+    ajenas = conn.execute(
+        text("UPDATE automatic_lookups SET note = 'x' WHERE id = :id"), {"id": benjis}
+    ).rowcount
+    propias = conn.execute(
+        text("UPDATE automatic_lookups SET note = 'x' WHERE id = :id"), {"id": anas}
+    ).rowcount
+    borradas = conn.execute(text("DELETE FROM automatic_lookups")).rowcount
+
+    assert visibles == [anas]
+    assert ajenas == 0
+    assert propias == 1
+    assert borradas == 0
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        _automatic_lookup(conn, _benji_id_as_system(conn))
+
+
+def _benji_id_as_system(conn: Connection) -> int:
+    # users solo la lee el sistema: se pide el id y se regresa a «ana».
+    conn.execute(text("SELECT set_config('app.role', 'system', true)"))
+    user_id = _benji_id(conn)
+    _as_user(conn)
+    return user_id
+
+
+def test_las_corridas_las_escribe_solo_el_sistema_y_la_llave_no_se_repite(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    ana = _ana_id(conn)
+    lookup = _automatic_lookup(conn, ana)
+    claim = text(
+        "INSERT INTO automatic_lookup_runs (automatic_lookup_id, user_id, run_key, slot) "
+        "VALUES (:a, :u, :k, now())"
+    )
+    conn.execute(claim, {"a": lookup, "u": ana, "k": f"{lookup}|2026-12-01T15:00"})
+
+    with pytest.raises(IntegrityError, match="automatic_lookup_runs_key"), conn.begin_nested():
+        conn.execute(claim, {"a": lookup, "u": ana, "k": f"{lookup}|2026-12-01T15:00"})
+
+    _as_user(conn)
+    visibles = conn.execute(text("SELECT count(*) FROM automatic_lookup_runs")).scalar_one()
+    avisos = conn.execute(text("SELECT count(*) FROM automatic_notices")).scalar_one()
+    assert visibles == 1
+    assert avisos == 0
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        conn.execute(claim, {"a": lookup, "u": ana, "k": f"{lookup}|2026-12-01T23:00"})
+
+
+def test_la_base_vuelve_a_revisar_el_numero_y_las_horas(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    insert = text(
+        "INSERT INTO automatic_lookups (user_id, source, query, times, ends_on) "
+        "VALUES (:u, 'fuente_a', :q, :t, current_date)"
+    )
+    user_id = _benji_id(conn)
+
+    with pytest.raises(IntegrityError, match="query_digits"), conn.begin_nested():
+        conn.execute(insert, {"u": user_id, "q": "55 5000 0001", "t": [420]})
+    with pytest.raises(IntegrityError, match="times_count"), conn.begin_nested():
+        conn.execute(insert, {"u": user_id, "q": "5550000001", "t": []})
+
+
+def test_una_consulta_dice_de_que_busqueda_automatica_salio(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    user_id = _benji_id(conn)
+
+    conn.execute(
+        text(
+            "INSERT INTO lookups (user_id, source, query, status, duration_ms, via_gateway, "
+            "automatic_lookup_id) VALUES (:u, 'fuente_a', '5550000001', 'found', 5, false, 99)"
+        ),
+        {"u": user_id},
+    )
+    origen = conn.execute(
+        text("SELECT automatic_lookup_id FROM lookups WHERE automatic_lookup_id = 99")
+    ).scalar_one()
+
+    assert origen == 99

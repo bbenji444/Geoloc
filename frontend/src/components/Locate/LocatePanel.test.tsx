@@ -10,10 +10,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetArrivalsForTests } from '../../hooks/arrivals';
-import { POLL_INTERVAL_MS } from '../../hooks/useLookups';
+import { CANCEL_SAVED_MS, POLL_INTERVAL_MS } from '../../hooks/useLookups';
 import type { LookupResult, LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
-import { useSessionStore } from '../../store/session';
+import { selectedLookup, useSessionStore } from '../../store/session';
 import { HistoryDrawer } from './HistoryDrawer';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
@@ -65,6 +65,8 @@ interface FakeJob {
   source: LookupSource | null;
   answer: Answer;
   cancelled: boolean;
+  /** Con `cancelSavedAfterMs`: desde cuándo el servidor ya guardó la cancelada. */
+  savedAt?: number;
 }
 
 /**
@@ -73,7 +75,7 @@ interface FakeJob {
  */
 function fakeApi(
   answers: Record<string, Answer>,
-  options: { postError?: number; gate?: Promise<void> } = {},
+  options: { postError?: number; gate?: Promise<void>; cancelSavedAfterMs?: number } = {},
 ) {
   const jobs: FakeJob[] = [];
   const calls: { url: string; method: string; body: unknown }[] = [];
@@ -93,10 +95,44 @@ function fakeApi(
     if ('code' in answer) return { ...base, state: 'failed', result: null, error: answer };
     return { ...base, state: 'done', result: answer, error: null };
   };
+  // Lo que guarda el servidor al terminar cada turno (con o sin datos, con
+  // error o cancelado), del más nuevo al más viejo: `POST /lookups/history`.
+  const saved: { job: FakeJob; lookupId: number; receivedAt: string }[] = [];
+  const save = (job: FakeJob) => {
+    if (saved.some((item) => item.job === job)) return;
+    const { answer } = job;
+    if (!job.cancelled && answer === 'wait') return;
+    // El servidor guarda la cancelada un momento después de responder al DELETE.
+    if (job.savedAt !== undefined && Date.now() < job.savedAt) return;
+    const withData = !job.cancelled && answer !== 'wait' && !('code' in answer);
+    // Los que no traen resultado no tienen su id en la respuesta del turno.
+    const lookupId = withData ? answer.lookupId : 1000 + saved.length;
+    saved.unshift({ job, lookupId, receivedAt: new Date().toISOString() });
+  };
+  const record = ({ job, lookupId, receivedAt }: (typeof saved)[number]) => {
+    const { answer } = job;
+    const base = { lookupId, query: job.query, receivedAt, elapsedMs: 3000 };
+    if (job.cancelled || answer === 'wait' || 'code' in answer) {
+      const status = job.cancelled ? 'cancelled' : 'source_error';
+      return { ...base, status, source: job.source ?? 'fuente_a' };
+    }
+    return { ...answer, ...base, source: answer.source ?? job.source ?? 'fuente_a' };
+  };
+  const history = (body: { located: boolean; digits: string | null }) => {
+    for (const job of jobs) save(job);
+    const items = saved
+      .map(record)
+      .filter((item) => !body.located || ('lat' in item && item.lat !== null))
+      .filter((item) => body.digits === null || item.query.includes(body.digits));
+    return json({ items, nextBefore: null });
+  };
   const handle = (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : null;
     calls.push({ url, method, body });
+    if (url.endsWith('/lookups/history')) {
+      return history(body as { located: boolean; digits: string | null });
+    }
     if (method === 'POST') {
       if (options.postError) {
         return json(
@@ -121,11 +157,19 @@ function fakeApi(
     }
     if (method === 'DELETE') {
       const job = jobs.find((item) => url.endsWith(item.jobId));
-      if (job) job.cancelled = true;
+      if (job) {
+        job.cancelled = true;
+        if (options.cancelSavedAfterMs !== undefined) {
+          job.savedAt = Date.now() + options.cancelSavedAfterMs;
+        }
+        save(job);
+      }
       return json(job ? view(job) : {}, job ? 200 : 404);
     }
     const ids = decodeURIComponent(new URL(url, 'http://localhost').searchParams.get('ids') ?? '');
-    return json(jobs.filter((job) => ids.split(',').includes(job.jobId)).map(view));
+    const asked = jobs.filter((job) => ids.split(',').includes(job.jobId));
+    for (const job of asked) save(job);
+    return json(asked.map(view));
   };
   // Con `gate`, ninguna respuesta sale hasta que la prueba la suelta.
   const fetchMock = vi.fn((url: string, init?: RequestInit) =>
@@ -135,7 +179,9 @@ function fakeApi(
   return {
     calls,
     jobs,
-    posts: () => calls.filter((call) => call.method === 'POST'),
+    // Solo los turnos pedidos: el historial también va por POST.
+    posts: () =>
+      calls.filter((call) => call.method === 'POST' && !call.url.endsWith('/lookups/history')),
     release(query: string, answer: Answer) {
       for (const job of jobs) {
         if (job.query !== query) continue;
@@ -162,31 +208,64 @@ function historyRegion() {
   return screen.getByRole('region', { name: 'Historial' });
 }
 
-/** Las consultas del historial (cada una es un botón que se puede elegir). */
+/** Las consultas del historial que se pueden abrir, en su orden (la más nueva arriba). */
 function historyEntries() {
-  const region = historyRegion();
-  // Sin las pestañas «Esta sesión | Todas», que también usan aria-pressed.
-  return [
-    ...within(region).queryAllByRole('button', { pressed: true }),
-    ...within(region).queryAllByRole('button', { pressed: false }),
-  ].filter((button) => !button.closest('[role="group"]'));
+  return within(historyRegion())
+    .queryAllByRole('button')
+    .filter((button) => button.hasAttribute('aria-pressed'));
 }
 
-/** La consulta (la más nueva) de un número en el historial. */
-function historyEntry(phone: string) {
-  const list = within(historyRegion()).getByRole('list', { name: phone });
-  const [first] = within(list).getAllByRole('button');
-  if (!first) throw new Error(`Sin consultas de `);
-  return first;
+/**
+ * Espera a que el historial muestre `count` consultas que se pueden abrir:
+ * llegan del servidor en cuanto termina cada turno.
+ */
+async function historyShows(count: number) {
+  await waitFor(() => {
+    expect(historyEntries()).toHaveLength(count);
+  });
+  return historyEntries();
+}
+
+/** La consulta más nueva de un número en el historial (espera a que llegue). */
+async function historyEntry(phone: string) {
+  return waitFor(() => {
+    const row = historyEntries().find((button) => button.textContent.includes(phone));
+    if (!row) throw new Error(`Sin consultas de ${phone}`);
+    return row;
+  });
+}
+
+/**
+ * Los renglones de la lista de lo que se ve (F7): uno por resultado a la
+ * vista, en su orden. Ya no hay una ficha completa por cada uno.
+ */
+function shownRows() {
+  return within(screen.getByRole('region', { name: 'A la vista en el globo' })).getAllByRole(
+    'button',
+    { name: /^Abrir la ficha de/ },
+  );
+}
+
+/** La ficha abierta en su ventana (F7): una sola a la vez. */
+function openCard() {
+  const dialog = screen.getByRole('dialog', { name: /^Ficha del N\.º/ });
+  return within(dialog).getByRole('article', { name: 'Resultado' });
 }
 
 function field() {
   return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Números' });
 }
 
+/** «Confirmar» en la ventana que pregunta antes de cada búsqueda. */
+function confirmSearch() {
+  const dialog = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar' }));
+}
+
 function ask(text: string) {
   fireEvent.change(field(), { target: { value: text } });
   fireEvent.submit(screen.getByRole('search'));
+  confirmSearch();
 }
 
 /** Deja pasar un ciclo de preguntas. */
@@ -292,6 +371,38 @@ describe('panel de «Localizar»', () => {
     expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
   });
 
+  it('antes de buscar pregunta por el número; «Cancelar» no consulta y deja lo escrito', async () => {
+    const api = fakeApi({ '5550000001': FOUND });
+    renderPanel();
+
+    fireEvent.change(field(), { target: { value: '55 5000 0001' } });
+    fireEvent.submit(screen.getByRole('search'));
+    const dialog = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
+    expect(dialog.textContent).toContain('¿Estás seguro de que el número es 55 5000 0001?');
+    expect(dialog.textContent).toContain('Compañía: Telcel');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(field().value).toBe('55 5000 0001');
+    expect(api.posts()).toEqual([]);
+
+    // Una lista: dice cuántos y cuáles; al confirmar se buscan y el campo se vacía.
+    fireEvent.change(field(), { target: { value: '5550000001\n5560000001' } });
+    fireEvent.submit(screen.getByRole('search'));
+    const list = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
+    expect(list.textContent).toContain('¿Estás seguro de buscar estos 2 números?');
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['55 5000 0001', '55 6000 0001']);
+    confirmSearch();
+    await waitFor(() => {
+      expect(api.posts()).toHaveLength(2);
+    });
+    expect(field().value).toBe('');
+  });
+
   it('se elige Telcel o Altán (nunca las dos) y se recuerda la última', async () => {
     const api = fakeApi({ '5560000001': ALTAN, '5550000001': FOUND });
     renderPanel();
@@ -352,6 +463,7 @@ describe('panel de «Localizar»', () => {
     });
     expect(screen.getByText(/3 válidos · 1 no son números a 10 dígitos \(123\)/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Buscar 3 números' }));
+    confirmSearch();
 
     await waitFor(() => {
       expect(useSessionStore.getState().history).toHaveLength(3);
@@ -361,14 +473,15 @@ describe('panel de «Localizar»', () => {
     const lastAsk = api.calls.filter((call) => call.method === 'GET').at(-1);
     expect(decodeURIComponent(lastAsk?.url ?? '').split(',')).toHaveLength(3);
 
-    const entries = historyEntries();
-    expect(entries).toHaveLength(3);
+    const entries = await historyShows(3);
     expect(entries.map((entry) => entry.textContent)).toEqual(
       expect.arrayContaining([
         expect.stringContaining('Altán'),
-        expect.stringContaining('Sin coordenadas'),
+        expect.stringContaining('· Error'),
       ]),
     );
+    // La que llegó sin punto dice «Error» y, al pasar el ratón, por qué.
+    expect(within(historyRegion()).getByText('· Error').title).toBe('Sin coordenadas');
     // Dos con punto: la cámara los encuadra a los dos.
     await waitFor(() => {
       expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
@@ -385,8 +498,12 @@ describe('panel de «Localizar»', () => {
         .history.map((item) => item.seq)
         .sort(),
     ).toEqual([1, 2, 3]);
-    // La tarjeta se queda con uno que sí tiene punto.
-    expect(within(screen.getByRole('article')).queryByText('Sin coordenadas')).toBeNull();
+    // Se ven las tres de la tanda, cada una en su renglón de la lista (F7); la
+    // principal (a la que va la cámara) es una que sí tiene punto. Mientras la
+    // cámara encuadra la tanda, ninguna ventana tapa el globo.
+    expect(shownRows()).toHaveLength(3);
+    expect(screen.queryByRole('dialog', { name: /^Ficha del N\.º/ })).toBeNull();
+    expect(selectedLookup(useSessionStore.getState())?.lat).not.toBeNull();
   });
 
   it('el historial vuelve a enfocar el globo al tocar una consulta', async () => {
@@ -398,23 +515,21 @@ describe('panel de «Localizar»', () => {
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
 
-    const row = historyEntry;
-
-    fireEvent.click(row('55 5000 0002'));
+    fireEvent.click(await historyEntry('55 5000 0002'));
     expect(useGlobeStore.getState().target).toBeNull();
     expect(within(screen.getByRole('article')).getByText('Sin coordenadas')).toBeTruthy();
 
-    fireEvent.click(row('55 5000 0001'));
+    fireEvent.click(await historyEntry('55 5000 0001'));
     expect(useGlobeStore.getState().target).toMatchObject({ lng: -99.133209, lat: 19.432608 });
     expect(within(screen.getByRole('article')).getByText('19.43261, -99.13321')).toBeTruthy();
 
-    fireEvent.mouseEnter(row('55 5000 0002'));
+    fireEvent.mouseEnter(await historyEntry('55 5000 0002'));
     expect(useSessionStore.getState().hoveredId).not.toBeNull();
-    fireEvent.mouseLeave(row('55 5000 0002'));
+    fireEvent.mouseLeave(await historyEntry('55 5000 0002'));
     expect(useSessionStore.getState().hoveredId).toBeNull();
   });
 
-  it('«Copiar resultados» copia la tabla en texto, con encabezado', async () => {
+  it('al terminar una tanda, «Copiar seleccionados» copia la tabla en texto, con encabezado', async () => {
     let copiedText = '';
     Object.defineProperty(document, 'execCommand', {
       value: vi.fn(() => {
@@ -427,19 +542,22 @@ describe('panel de «Localizar»', () => {
     renderPanel();
 
     ask('5550000001\n5560000001');
-    await waitFor(() => {
-      expect(useSessionStore.getState().history).toHaveLength(2);
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar resultados' }));
+    await historyShows(2);
+    // Las dos que llegaron quedan marcadas: el botón copia esas.
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar seleccionados (2)' }));
 
     await waitFor(() => {
       expect(copiedText).not.toBe('');
     });
     const lines = copiedText.split('\n');
     expect(lines).toHaveLength(3);
-    expect(lines[0]).toMatch(/^N\.º\tNúmero\tCoordenadas/);
+    expect(lines[0]).toMatch(/^N\.º\tNúmero\tFecha y hora\tCoordenadas/);
     expect(lines.slice(1).join('\n')).toContain('55 6000 0001');
     expect(lines.slice(1).join('\n')).toContain('Altán');
+    // Las dos se abrieron aquí: llevan el número de su punto en el globo.
+    expect(lines.slice(1).map((line) => line.split('\t')[0])).toEqual(
+      expect.arrayContaining(['1', '2']),
+    );
   });
 
   it('varias consultas a la vez, cada una con su cronómetro, y se pueden agregar más', async () => {
@@ -469,7 +587,15 @@ describe('panel de «Localizar»', () => {
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
     expect(screen.queryByRole('region', { name: /Consultas en curso/ })).toBeNull();
-    expect(within(screen.getByRole('article')).getByText(/Respondió en 0:03/)).toBeTruthy();
+    // Las dos de la tanda se ven en la lista; abierta en su ventana, la que
+    // tardó 3 s dice cuánto tardó.
+    const rows = shownRows();
+    expect(rows).toHaveLength(2);
+    const said = rows.map((row) => {
+      fireEvent.click(row);
+      return within(openCard()).queryByText(/Respondió en 0:03/) !== null;
+    });
+    expect(said).toContain(true);
   });
 
   it('cancelar una la quita al momento y se lo dice al servidor; «Cancelar todas» las demás', async () => {
@@ -497,6 +623,21 @@ describe('panel de «Localizar»', () => {
     });
     expect(api.jobs.every((job) => job.cancelled)).toBe(true);
     expect(useSessionStore.getState().history).toEqual([]);
+  });
+
+  it('la cancelada entra al historial aunque el servidor la guarde un momento después', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fakeApi({ '5550000001': 'wait' }, { cancelSavedAfterMs: CANCEL_SAVED_MS / 2 });
+    renderPanel();
+
+    ask('5550000001');
+    const running = await screen.findByRole('region', { name: /Consultas en curso/ });
+    fireEvent.click(await within(running).findByRole('button', { name: 'Cancelar: 55 5000 0001' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CANCEL_SAVED_MS);
+    });
+
+    expect(await within(historyRegion()).findByText('· Cancelada')).toBeTruthy();
   });
 
   it('si el servidor ya no conoce un turno (se reinició), lo avisa', async () => {
@@ -585,7 +726,8 @@ describe('panel de «Localizar»', () => {
     const box = field().parentElement;
     expect(box?.hasAttribute('data-ready')).toBe(false);
     fireEvent.submit(screen.getByRole('search'));
-    expect(api.calls).toEqual([]);
+    // Solo se pidió el historial (al abrirse): ninguna consulta.
+    expect(api.calls.filter((call) => !call.url.endsWith('/lookups/history'))).toEqual([]);
     // Intentó buscar sin un número que sirva: el campo se sacude.
     expect(box?.hasAttribute('data-shaking')).toBe(true);
 
@@ -724,6 +866,7 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
 
     answers['5550000002'] = FOUND;
     fireEvent.click(within(running).getByRole('button', { name: 'Reintentar: 55 5000 0002' }));
+    confirmSearch();
 
     expect(await screen.findByRole('article', { name: 'Resultado' })).toBeTruthy();
     expect(api.posts()).toHaveLength(2);
@@ -818,17 +961,18 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(distance?.textContent).toBe('Desde donde estás: a 3 km, al norte');
   });
 
-  it('con dos o más puntos, «Ver todos en el mapa» los encuadra', async () => {
+  it('con dos o más puntos marcados, «Ver seleccionados en el mapa» los encuadra', async () => {
     fakeApi({ '5550000001': FOUND, '5560000001': ALTAN, '5550000002': WITHOUT_POINT });
     renderPanel();
 
     ask('5550000001\n5560000001\n5550000002');
-    await waitFor(() => {
-      expect(useSessionStore.getState().history).toHaveLength(3);
-    });
+    await historyShows(3);
     useGlobeStore.setState({ frameRequest: null });
 
-    fireEvent.click(within(historyRegion()).getByRole('button', { name: /Ver todos en el mapa/ }));
+    // Las dos con datos quedaron marcadas al llegar; la sin punto no.
+    fireEvent.click(
+      within(historyRegion()).getByRole('button', { name: 'Ver seleccionados en el mapa (2)' }),
+    );
 
     expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
   });
@@ -852,58 +996,55 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     vi.unstubAllGlobals();
   });
 
-  it('agrupa por número, dice cuánto se movió el punto y «Consultar de nuevo» lo relanza', async () => {
+  it('en orden cronológico, la más nueva arriba; «Consultar de nuevo» la relanza a la misma compañía', async () => {
     const answers: Record<string, Answer> = { '5550000001': FOUND };
     const api = fakeApi(answers);
     renderPanel();
 
     ask('5550000001');
-    await waitFor(() => {
-      expect(useSessionStore.getState().history).toHaveLength(1);
-    });
+    await historyShows(1);
     // La segunda vez la antena es otra, unos 345 m al norte.
     answers['5550000001'] = { ...FOUND, lat: FOUND.lat === null ? null : FOUND.lat + 0.0031 };
     fireEvent.click(
       within(historyRegion()).getByRole('button', { name: 'Consultar de nuevo 55 5000 0001' }),
     );
-    await waitFor(() => {
-      expect(useSessionStore.getState().history).toHaveLength(2);
-    });
+    confirmSearch();
+    const [newest] = await historyShows(2);
 
     expect(api.posts().at(-1)?.body).toEqual({ source: 'fuente_a', query: '5550000001' });
-    const group = within(historyRegion()).getByRole('list', { name: '55 5000 0001' });
-    expect(within(group).getAllByRole('button')).toHaveLength(2);
-    expect(within(historyRegion()).getByText(/2 consultas/)).toBeTruthy();
-    expect(within(historyRegion()).getByText('Se movió 345 m desde la N.º 1')).toBeTruthy();
-    // La ficha de la nueva también lo dice.
-    fireEvent.click(historyEntry('55 5000 0001'));
+    // Ya no se agrupan por número: cada consulta es un renglón, la nueva arriba.
+    expect(within(historyRegion()).getAllByText('55 5000 0001')).toHaveLength(2);
+    if (!newest) throw new Error('Sin la consulta nueva');
+    fireEvent.click(newest);
+    expect(selectedLookup(useSessionStore.getState())?.seq).toBe(2);
+    // La ficha dice cuánto se movió desde la anterior.
     expect(
       within(screen.getByRole('article')).getByText('Se movió 345 m desde la N.º 1'),
     ).toBeTruthy();
   });
 
-  it('con cuatro números o más sale el filtro, y Esc cierra el historial', async () => {
+  it('el buscador filtra por dígitos en el servidor; Esc lo borra y ya no cierra el historial', async () => {
     const numbers = ['5550000001', '5550000002', '5550000003', '5560000001'];
-    fakeApi(Object.fromEntries(numbers.map((query) => [query, { ...FOUND, query }])));
+    const api = fakeApi(Object.fromEntries(numbers.map((query) => [query, { ...FOUND, query }])));
     const onClose = vi.fn();
     renderPanel(onClose);
 
     ask(numbers.join('\n'));
-    await waitFor(() => {
-      expect(useSessionStore.getState().history).toHaveLength(4);
-    });
-    fireEvent.change(
-      within(historyRegion()).getByRole('searchbox', { name: 'Filtrar por número' }),
-      {
-        target: { value: '60 00' },
-      },
+    await historyShows(4);
+    const search = within(historyRegion()).getByRole('searchbox', { name: 'Filtrar por número' });
+    fireEvent.change(search, { target: { value: '60 00' } });
+
+    const [only] = await historyShows(1);
+    expect(only?.textContent).toContain('55 6000 0001');
+    expect(api.calls).toContainEqual(
+      expect.objectContaining({ body: { located: false, digits: '6000', before: null } }),
     );
 
-    expect(historyEntries()).toHaveLength(1);
-    expect(within(historyRegion()).getByRole('list', { name: '55 6000 0001' })).toBeTruthy();
-
+    // El historial es fijo (Benji, 29/11/2026): Esc borra lo escrito, no lo cierra.
+    fireEvent.keyDown(search, { key: 'Escape' });
+    await historyShows(4);
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('la tecla «/» lleva al buscador, salvo que se esté escribiendo en otro campo', async () => {
@@ -958,6 +1099,141 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
 
     expect(await within(card).findByText('Coordenadas copiadas.')).toBeTruthy();
     expect(copiedText).toBe('19.43261, -99.13321');
+  });
+});
+
+describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    resetArrivalsForTests();
+    useGlobeStore.setState({
+      target: null,
+      frameRequest: null,
+      spinning: true,
+      panelOpen: true,
+      lastSource: 'fuente_a',
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('una búsqueda nueva ya no deja abajo la ficha de la anterior', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+
+    ask('5550000001');
+    expect(await screen.findByRole('article')).toBeTruthy();
+    ask('5560000001');
+
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+    // getByRole falla si hay más de una: queda una sola ficha.
+    const card = screen.getByRole('article');
+    expect(within(card).getByText('55 6000 0001')).toBeTruthy();
+  });
+
+  it('elegir en el historial abre el panel y la ficha con «Más datos» abierto', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(shownRows()).toHaveLength(2);
+    });
+    useGlobeStore.getState().setPanelOpen(false);
+
+    fireEvent.click(await historyEntry('55 5000 0001'));
+
+    expect(useGlobeStore.getState().panelOpen).toBe(true);
+    // getByRole falla si hay más de una: queda una sola ficha, en su ventana.
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(shownRows()).toHaveLength(1);
+    const card = openCard();
+    expect(within(card).getByText('55 5000 0001')).toBeTruthy();
+    expect(card.querySelector('details')?.open).toBe(true);
+  });
+
+  it('con las casillas se ven varias a la vez, cada una con su radio, y la cámara va a la marcada', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+    fireEvent.click(await historyEntry('55 5000 0001'));
+    expect(shownRows()).toHaveLength(1);
+
+    fireEvent.click(
+      within(historyRegion()).getByRole('checkbox', {
+        name: /Ver también en el globo: 55 6000 0001/,
+      }),
+    );
+
+    expect(shownRows()).toHaveLength(2);
+    // La recién marcada abre su ficha en la ventana, con su propia barrita del radio.
+    const marked = openCard();
+    expect(within(marked).getByRole('heading', { name: '55 6000 0001' })).toBeTruthy();
+    expect(within(marked).getByRole('slider', { name: /Radio de búsqueda/ })).toBeTruthy();
+    // La cámara se acerca a la zona del número que se acaba de marcar.
+    expect(useGlobeStore.getState().target).toMatchObject({ lng: -103.3475, lat: 20.6767 });
+    expect(useSessionStore.getState().selectedIds).toHaveLength(2);
+
+    // La «×» de su renglón la quita de la vista (y su zona del globo y su ventana).
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar de la vista 55 6000 0001' }));
+    expect(shownRows()).toHaveLength(1);
+    expect(useGlobeStore.getState().target).toMatchObject({ lng: -99.133209, lat: 19.432608 });
+    // La que queda abre su ficha, también con su barrita.
+    const [left] = shownRows();
+    if (!left) throw new Error('Sin el renglón que queda');
+    fireEvent.click(left);
+    const kept = openCard();
+    expect(within(kept).getByRole('heading', { name: '55 5000 0001' })).toBeTruthy();
+    expect(within(kept).getByRole('slider', { name: /Radio de búsqueda/ })).toBeTruthy();
+  });
+
+  it('con el ratón sobre un renglón su zona late; al quitarlo con su «×» ya no queda asomada', async () => {
+    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(shownRows()).toHaveLength(2);
+    });
+    const remove = screen.getByRole('button', { name: 'Quitar de la vista 55 6000 0001' });
+    const row = remove.closest('li');
+    if (!row) throw new Error('la «×» va dentro de su renglón');
+
+    fireEvent.mouseEnter(row);
+    const altan = useSessionStore.getState().history.find((item) => item.query === '5560000001');
+    expect(useSessionStore.getState().hoveredId).toBe(altan?.lookupId);
+
+    // El renglón se va con el ratón encima: no llega «mouseleave».
+    fireEvent.click(remove);
+    expect(useSessionStore.getState().hoveredId).toBeNull();
+  });
+
+  it('lo que llega después de elegir en el historial ya no cambia lo que se ve', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const api = fakeApi({ '5550000001': FOUND, '5560000001': 'wait' });
+    renderPanel();
+    ask('5550000001\n5560000001');
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(1);
+    });
+    fireEvent.click(await historyEntry('55 5000 0001'));
+
+    api.release('5560000001', ALTAN);
+    await nextPoll();
+    await waitFor(() => {
+      expect(useSessionStore.getState().history).toHaveLength(2);
+    });
+
+    // getByRole falla si hay más de una: queda una sola ficha.
+    const card = screen.getByRole('article');
+    expect(within(card).getByText('55 5000 0001')).toBeTruthy();
   });
 });
 
@@ -1033,18 +1309,26 @@ describe('«Localizar» en el celular: la hoja de abajo', () => {
     expect(sheet().dataset.snap).toBe('half');
   });
 
-  it('los resultados son tarjetas: al tocar una, la ficha la muestra y el globo vuela a ella', async () => {
+  it('el historial va en la hoja: al tocar una consulta, la ficha la muestra y el globo vuela a ella', async () => {
     fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
     renderSheet();
 
     ask('5550000001\n5560000001');
-    const results = await screen.findByRole('region', { name: 'Resultados de esta sesión' });
-    await waitFor(() => {
-      expect(within(results).getAllByRole('button', { pressed: false }).length).toBe(1);
+    const results = await screen.findByRole('region', { name: 'Historial' });
+    const altan = await waitFor(() => {
+      const row = within(results)
+        .getAllByRole('button')
+        .find(
+          (button) =>
+            button.hasAttribute('aria-pressed') && button.textContent.includes('55 6000 0001'),
+        );
+      if (!row) throw new Error('Sin la consulta de Altán');
+      return row;
     });
     expect(within(results).queryByRole('table')).toBeNull();
+    // Renglones para el dedo (44 px o más).
+    expect(altan.className).toContain('min-h-11');
 
-    const altan = within(results).getByRole('button', { name: /55 6000 0001/ });
     fireEvent.click(altan);
 
     expect(altan.getAttribute('aria-pressed')).toBe('true');

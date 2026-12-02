@@ -8,6 +8,8 @@
 #
 # HTTP externo (F3, adaptador de las fuentes): httpx2 + tenacity, igual que el
 # monitor (su ADR-0010). httpx2 también es el cliente de pruebas de FastAPI.
+#
+# Correo (F6): composio, igual que el monitor, en adapters/mail/.
 
 [project]
 name = "localizador-backend"
@@ -18,6 +20,9 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.0",
+    # Manda el aviso por correo de las búsquedas automáticas desde la cuenta
+    # conectada (F6, ADR-0002); la misma versión que el monitor (su ADR-0039).
+    "composio>=0.31,<0.32",
     # Cifra con AES-GCM el secreto del código de 6 dígitos de cada persona
     # (acceso copiado del monitor, su ADR-0043).
     "cryptography>=44",

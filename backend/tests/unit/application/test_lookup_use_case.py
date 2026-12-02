@@ -1,6 +1,7 @@
 """Hacer una consulta (``RunLookup``) con la fuente, la bitácora y el freno en memoria."""
 
 import asyncio
+import gc
 import logging
 
 import pytest
@@ -178,6 +179,22 @@ async def test_automatico_una_falla_y_la_otra_trae_datos_gana_la_de_datos() -> N
     outcome = await run.run(ANA, LookupRequest(None, "5560000001"))
 
     assert outcome.source is LookupSource.B
+
+
+async def test_automatico_recoge_el_error_de_la_que_perdio() -> None:
+    error = SourceUnavailableError("No respondió.", source=LookupSource.A)
+    run, _, _ = _auto({LookupSource.A: error, LookupSource.B: POINT})
+    complaints: list[dict[str, object]] = []
+    loop = asyncio.get_running_loop()
+    loop.set_exception_handler(lambda _loop, context: complaints.append(context))
+
+    for _ in range(3):
+        await run.run(ANA, LookupRequest(None, "5560000001"))
+    gc.collect()
+    await asyncio.sleep(0)
+    loop.set_exception_handler(None)
+
+    assert complaints == []
 
 
 async def test_automatico_una_falla_y_la_otra_no_lo_tiene_avisa_el_error() -> None:

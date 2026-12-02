@@ -2,7 +2,9 @@
 
 ``build_lookup_source`` elige cuál usar según ``SOURCE_MODE``: ``fixture``
 (respuestas grabadas) o ``http`` (el servicio real de Telcel y Altán, con
-las rutas y credenciales de ``SOURCE_A_*`` y ``SOURCE_B_*``).
+las rutas y credenciales de ``SOURCE_A_*`` y ``SOURCE_B_*``). En ``http``,
+los números de ``SOURCE_TEST_NUMBERS`` contestan con lo grabado, sin ir a la
+compañía (``simulated_source.py``).
 
 No hace: nada fuera de elegir; cada adaptador vive en su archivo.
 """
@@ -12,6 +14,7 @@ from pydantic import SecretStr
 
 from app.adapters.sources.fixture_source import FixtureLookupSource
 from app.adapters.sources.http_source import HttpLookupSource, altan_endpoint, telcel_endpoint
+from app.adapters.sources.simulated_source import SimulatedNumbersSource
 from app.application.ports.lookup_source import LookupSourcePort
 from app.core.config import Settings
 from app.domain.lookup import LookupSource
@@ -48,7 +51,7 @@ def build_lookup_source(
     if client is None:
         msg = "El modo http necesita un cliente de httpx2."
         raise ValueError(msg)
-    return HttpLookupSource(
+    real = HttpLookupSource(
         client,
         {
             LookupSource.A: telcel_endpoint(
@@ -65,3 +68,28 @@ def build_lookup_source(
         max_retries=settings.source_max_retries,
         max_concurrency=settings.source_max_concurrency,
     )
+    numbers = parse_test_numbers(settings.source_test_numbers)
+    if not numbers:
+        return real
+    return SimulatedNumbersSource(
+        real,
+        FixtureLookupSource(settings.source_fixture_dir),
+        numbers,
+        settings.source_test_delay_seconds,
+    )
+
+
+def parse_test_numbers(value: str) -> frozenset[str]:
+    """Los números de prueba de ``SOURCE_TEST_NUMBERS``.
+
+    Args:
+        value: Números separados por comas; se ignoran espacios y huecos.
+
+    Returns:
+        Los números, sin repetir.
+
+    Example:
+        >>> sorted(parse_test_numbers(" 5550000001, ,5560000001"))
+        ['5550000001', '5560000001']
+    """
+    return frozenset(item.strip() for item in value.split(",") if item.strip())

@@ -5,30 +5,30 @@
  *   parte libre de la derecha;
  * - a la izquierda, el panel flotante con «Ocultar ‹»; oculto, un botón lo
  *   vuelve a abrir;
- * - abajo a la derecha, «Ver de día» / «Ver de noche»;
- * - el globo vuelve a girar tras 5 minutos sin tocar nada (`useIdleSpin`).
+ * - abajo a la derecha, «Girar el globo» (no esperar los 30 s; Benji,
+ *   29/11/2026) y «Ver de día» / «Ver de noche»;
+ * - el globo decide solo cuándo vuelve a girar (`LocateGlobe`).
  *
- * El panel (`LocatePanel`) tiene la consulta y la tarjeta del resultado
- * elegido. El historial de la sesión (`HistoryDrawer`) se abre desde
- * «Historial» del menú y sale junto al panel; el globo se corre a lo que
- * queda libre a la derecha de los dos.
+ * El historial (`HistoryDrawer`) va fijo a la izquierda, abierto de entrada,
+ * y se oculta con su «×» (Benji, 29/11/2026). A su derecha, el panel
+ * (`LocatePanel`) con la consulta y las fichas de lo que se ve. El globo se
+ * corre a lo que queda libre a la derecha de los dos y, con una ficha
+ * abierta, a la izquierda de su ventana (`ui/popupDock.ts`).
  *
  * En el celular (hasta 767 px de ancho) no hay panel a un lado: el globo
  * ocupa toda la pantalla y lo de la consulta va en la hoja de abajo
  * (`LocateSheet`). El globo centra sus vuelos arriba de ella, y «de día / de
- * noche» es un botón redondo arriba a la derecha. El globo es el mismo en
+ * noche» es un botón redondo arriba a la derecha, con «Girar el globo» debajo. El globo es el mismo en
  * los dos casos: al girar una tableta no se vuelve a crear.
  *
  * No hace: no pide datos a la API por su cuenta (`useLookups`).
  */
 import { useCallback, useState } from 'react';
 
-import { useMediaQuery } from '../../hooks/useMediaQuery';
-import { NARROW_MAX_WIDTH } from '../../map/framing';
 import { useGlobeStore } from '../../store/globe';
-import { leftCover } from '../../ui/panelCover';
-import { useIdleSpin } from '../Explore/useIdleSpin';
-import { GraphicsBoundary, GlobeUnavailable } from '../Explore/GraphicsBoundary';
+import { TEXTS } from '../../ui/texts';
+import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
+import { GlobeLost } from './GlobeLost';
 import { SMALL_BUTTON } from '../Explore/ui';
 import { EarthToggle } from '../GeoExplorer/EarthToggle';
 import { Icon } from '../ui/Icon';
@@ -36,11 +36,7 @@ import { HistoryDrawer } from './HistoryDrawer';
 import { LocateGlobe } from './LocateGlobe';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
-
-// Desde este ancho caben panel, historial y globo lado a lado; con menos, al
-// globo le quedarían ~170 px (medido a 986 px), así que el historial se pone
-// en lugar del panel y, al elegir una consulta, se cierra para ver su ficha.
-const SIDE_BY_SIDE_MIN_PX = 1200;
+import { useLocateLayout } from './useLocateLayout';
 
 interface LocatePageProps {
   /** Si la pestaña está a la vista (ver `LocateGlobe`). */
@@ -50,31 +46,27 @@ interface LocatePageProps {
 export function LocatePage({ active }: LocatePageProps) {
   const earth = useGlobeStore((s) => s.earth);
   const setEarth = useGlobeStore((s) => s.setEarth);
-  const panelOpen = useGlobeStore((s) => s.panelOpen);
   const setPanelOpen = useGlobeStore((s) => s.setPanelOpen);
   const historyOpen = useGlobeStore((s) => s.historyOpen);
   const setHistoryOpen = useGlobeStore((s) => s.setHistoryOpen);
+  const requestSpin = useGlobeStore((s) => s.requestSpin);
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
   }, [setHistoryOpen]);
-  // En pantallas angostas el panel tapa el globo: no se corre (como en el monitor).
-  const wide = useMediaQuery(`(min-width: ${String(NARROW_MAX_WIDTH + 1)}px)`, true);
-  const sideBySide = useMediaQuery(`(min-width: ${String(SIDE_BY_SIDE_MIN_PX)}px)`, true);
-  // Sin espacio para los dos, el historial abierto ocupa el lugar del panel.
-  const panelShown = panelOpen && (sideBySide || !historyOpen);
+  const { wide, sideBySide, panelShown, insetLeft, insetRight } = useLocateLayout();
   // Lo que tapa la hoja del celular.
   const [sheetCover, setSheetCover] = useState(0);
   const night = earth === 'night';
-  useIdleSpin(active);
 
   return (
     // data-earth: los paneles de vidrio se oscurecen en modo día (ver GLASS en Explore/ui.ts).
     <div data-earth={earth} className="relative h-full overflow-clip">
-      <GraphicsBoundary fallback={<GlobeUnavailable />}>
+      <GraphicsBoundary fallback={<GlobeLost />}>
         <LocateGlobe
           active={active}
-          insetLeft={wide ? leftCover(panelShown, historyOpen) : 0}
+          insetLeft={insetLeft}
           insetBottom={wide ? 0 : sheetCover}
+          insetRight={insetRight}
         />
       </GraphicsBoundary>
       {!wide && (
@@ -91,6 +83,15 @@ export function LocatePage({ active }: LocatePageProps) {
           >
             <Icon name={night ? 'light_mode' : 'dark_mode'} className="text-lg text-amber-300" />
           </button>
+          <button
+            type="button"
+            aria-label={TEXTS.spinGlobe}
+            title={TEXTS.spinGlobe}
+            onClick={requestSpin}
+            className="hud-btn hud-btn--sm absolute top-[calc(var(--header-h)+60px)] right-3 z-10 grid size-11 place-items-center rounded-full bg-[#050d12]/90 p-0"
+          >
+            <Icon name="language" className="text-lg text-cyan-200" />
+          </button>
           <LocateSheet active={active} onCoverChange={setSheetCover} />
         </>
       )}
@@ -98,25 +99,26 @@ export function LocatePage({ active }: LocatePageProps) {
           globo, detrás de todo. */}
       {wide && (
         <div className="capa-paneles pointer-events-none absolute right-0 bottom-0 left-[var(--dock-w)] top-[var(--header-h)]">
+          {/* El panel de la consulta, a la derecha del historial (o pegado al
+              menú si el historial está oculto). */}
           <aside
             aria-label="Consulta"
-            className={`entrada-panel absolute inset-y-0 left-0 flex w-full flex-col gap-3 overflow-y-auto p-4 transition-[transform,visibility] duration-300 sm:w-[24rem] ${
-              panelShown ? 'visible translate-x-0' : 'invisible -translate-x-full'
-            }`}
+            className={`entrada-panel absolute inset-y-0 flex w-full flex-col gap-3 overflow-y-auto p-4 transition-[left,transform,visibility] duration-300 sm:w-[24rem] ${
+              historyOpen && panelShown ? 'left-[22rem]' : 'left-0'
+            } ${panelShown ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
           >
             <LocatePanel
+              active={active}
               onHide={() => {
                 setPanelOpen(false);
               }}
             />
           </aside>
 
-          {/* El historial, junto al panel (o en su lugar si el panel está oculto o
-              no caben los dos). */}
+          {/* El historial, fijo a la izquierda (Benji, 29/11/2026). Sin lugar
+              para los dos, sale en lugar del panel. */}
           <div
-            className={`absolute inset-y-0 flex w-[23rem] flex-col p-4 transition-[left,transform,opacity,visibility] duration-300 ${
-              panelShown ? 'left-[23rem]' : 'left-0'
-            } ${
+            className={`absolute inset-y-0 left-0 flex w-[23rem] flex-col p-4 transition-[transform,opacity,visibility] duration-300 ${
               historyOpen
                 ? 'visible translate-x-0 opacity-100'
                 : 'invisible -translate-x-6 opacity-0'
@@ -146,7 +148,17 @@ export function LocatePage({ active }: LocatePageProps) {
           )}
 
           {/* bottom-12: más abajo se encimaba con la ⓘ de créditos del mapa. */}
-          <div className="pointer-events-auto absolute bottom-12 right-4 hidden sm:flex">
+          <div className="pointer-events-auto absolute bottom-12 right-4 hidden gap-2 sm:flex">
+            <button
+              type="button"
+              aria-label={TEXTS.spinGlobe}
+              title={TEXTS.spinGlobe}
+              onClick={requestSpin}
+              className="hud-btn hud-btn--sm bg-[#050d12]/90"
+            >
+              <Icon name="language" className="text-cyan-200" />
+              {TEXTS.spinGlobeShort}
+            </button>
             <EarthToggle earth={earth} onChange={setEarth} />
           </div>
         </div>

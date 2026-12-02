@@ -100,5 +100,6 @@ class FakeHistory:
             for r in self.records
             if (query.before is None or r.lookup_id < query.before)
             and (not query.located or r.status is LookupStatus.FOUND)
+            and (query.digits is None or query.digits in r.query)
         ]
         return rows[:limit]

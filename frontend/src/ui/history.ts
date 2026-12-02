@@ -1,69 +1,47 @@
 /**
- * Cómo se lee el historial de la sesión: agrupado por número, cuánto se
- * movió el punto entre consultas del mismo número, la hora y el sitio y
- * sector de la antena. Y el de todas las consultas guardadas (pestaña
- * «Todas»): agrupado por día.
+ * Cómo se lee el historial: las consultas guardadas agrupadas por día, de la
+ * más nueva a la más vieja; los dígitos del buscador; la hora y la fecha;
+ * cuánto se movió el punto entre consultas del mismo número y el sitio y
+ * sector de la antena.
  *
- * Lo usan el historial del panel izquierdo (`components/Locate/HistoryDrawer.tsx`)
- * y la tarjeta del resultado (`LookupCard.tsx`).
+ * Lo usan el historial (`components/Locate/AllLookups.tsx`), la tarjeta del
+ * resultado (`LookupCard.tsx`) y la tabla de «Copiar resultados»
+ * (`lookupFields.ts`).
  *
- * No hace: no guarda nada (el historial vive en `store/session.ts`) ni pinta.
+ * No hace: no guarda nada (la sesión vive en `store/session.ts` y las
+ * consultas guardadas, en el servidor) ni pinta.
  */
 import {
   hasCoordinates,
   type HistoryEntry,
   type HistoryStatus,
   type LookupResult,
-  type LookupSource,
 } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
 import { distanceM, formatDistance } from './geo';
+import { normalizePhone } from './phone';
 import { TEXTS } from './texts';
 
-/** Las consultas de un mismo número, de la más nueva a la más vieja. */
-export interface HistoryGroup {
-  query: string;
-  items: LookupResult[];
-  /** Las compañías que respondieron por él. */
-  sources: LookupSource[];
-}
+// «+52» delante de un número a medio escribir es la lada de país, no parte
+// del número (`normalizePhone` lo quita en un número completo).
+const COUNTRY_PREFIX = /^\s*\+\s*52/;
 
 /**
- * El historial agrupado por número, en el orden en que llegó su consulta más
- * nueva (lo más reciente arriba).
+ * Los dígitos que se buscan en el historial: solo cuentan los dígitos
+ * («55 12» busca 5512) y sin la lada de país.
  *
- * @param history De la más nueva a la más vieja, como lo guarda la sesión.
+ * @example searchDigits('+52 55 1234 5678') // '5512345678'
+ * @example searchDigits('55-12') // '5512'
  */
-export function groupByNumber(history: readonly LookupResult[]): HistoryGroup[] {
-  const groups = new Map<string, HistoryGroup>();
-  for (const item of history) {
-    const group = groups.get(item.query);
-    if (!group) {
-      groups.set(item.query, {
-        query: item.query,
-        items: [item],
-        sources: item.source ? [item.source] : [],
-      });
-      continue;
-    }
-    group.items.push(item);
-    if (item.source && !group.sources.includes(item.source)) group.sources.push(item.source);
-  }
-  return [...groups.values()];
+export function searchDigits(text: string): string {
+  return normalizePhone(text) ?? text.replace(COUNTRY_PREFIX, '').replace(/\D/g, '');
 }
 
 /**
- * Los grupos cuyo número contiene lo escrito (solo cuentan los dígitos:
- * «55 12» encuentra 5512…).
+ * Menos que esto es el mismo punto: las antenas se dan con 4 decimales
+ * (~11 m). También agrupa la lista de lo que se ve (`ui/selection.ts`).
  */
-export function filterGroups(groups: readonly HistoryGroup[], text: string): HistoryGroup[] {
-  const digits = text.replace(/\D/g, '');
-  if (digits === '') return [...groups];
-  return groups.filter((group) => group.query.includes(digits));
-}
-
-// Menos que esto es el mismo punto: las antenas se dan con 4 decimales (~11 m).
-const SAME_POINT_M = 15;
+export const SAME_POINT_M = 15;
 
 /** Cuánto se movió el punto entre dos consultas del mismo número. */
 export interface Movement {
@@ -118,8 +96,6 @@ const CLOCK = new Intl.DateTimeFormat('es-MX', {
   minute: '2-digit',
   hour12: false,
 });
-const MINUTE_MS = 60_000;
-const HOUR_MIN = 60;
 
 /** La hora (Ciudad de México): «14:34». */
 export function formatClock(iso: string): string {
@@ -127,15 +103,14 @@ export function formatClock(iso: string): string {
 }
 
 /**
- * Hace cuánto, para leerlo rápido.
+ * La fecha y la hora (Ciudad de México), para un informe con consultas de
+ * varios días.
  *
- * @example relativeTime('2026-11-27T20:00:00Z', Date.parse('2026-11-27T20:05:10Z')) // 'hace 5 min'
+ * @example formatWhen('2026-11-27T20:34:00Z') // '27/11/2026 14:34'
  */
-export function relativeTime(iso: string, now: number): string {
-  const minutes = Math.floor((now - Date.parse(iso)) / MINUTE_MS);
-  if (minutes < 1) return 'hace un momento';
-  if (minutes < HOUR_MIN) return `hace ${String(minutes)} min`;
-  return `hace ${String(Math.floor(minutes / HOUR_MIN))} h`;
+export function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  return `${shortDate(todayInMexico(date))} ${CLOCK.format(date)}`;
 }
 
 // En LTE el Cell ID (ECI, 28 bits) es el sitio (eNB, 20 bits) por 256 más el
@@ -198,27 +173,40 @@ export function dayLabel(day: string, now: Date = new Date()): string {
   return shortDate(day);
 }
 
-/** Cómo terminó una consulta guardada, en palabras de la pantalla. */
+/**
+ * Cómo terminó una consulta guardada, en una palabra: «Exitoso» si trajo
+ * ubicación y «Error» si no (Benji, 29/11/2026: «solamente pon exitoso y
+ * error»). La cancelada lo dice, porque no falló: la quitó la persona.
+ */
 export function historyStatusText(status: HistoryStatus): string {
   switch (status) {
     case 'found':
-      return TEXTS.located;
+      return TEXTS.historySuccess;
+    case 'found_without_coordinates':
+    case 'not_found':
+    case 'source_error':
+      return TEXTS.historyError;
+    case 'cancelled':
+      return TEXTS.cancelled;
+  }
+}
+
+/** Si la consulta guardada salió bien (verde) o no (rojo). */
+export function historySucceeded(status: HistoryStatus): boolean {
+  return status === 'found';
+}
+
+/** El porqué de un «Error», para leerlo al pasar el ratón; `null` si no hay. */
+export function historyStatusDetail(status: HistoryStatus): string | null {
+  switch (status) {
     case 'found_without_coordinates':
       return TEXTS.noCoordinates;
     case 'not_found':
       return TEXTS.outOfRange;
     case 'source_error':
       return TEXTS.lookupError;
+    case 'found':
     case 'cancelled':
-      return TEXTS.cancelled;
+      return null;
   }
 }
-
-/** Qué historial se ve: el de esta pestaña o todas las consultas guardadas. */
-export type HistoryScope = 'session' | 'all';
-
-/** Las pestañas del historial, en su orden. */
-export const HISTORY_SCOPES: readonly { value: HistoryScope; label: string }[] = [
-  { value: 'session', label: TEXTS.historyThisSession },
-  { value: 'all', label: TEXTS.historyAll },
-];

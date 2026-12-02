@@ -6,12 +6,16 @@ uvicorn (``make up``): ``uvicorn app.main:app``.
 
 Sigue la forma de ``app/main.py`` del monitor de noticias, pero solo con lo
 que el módulo usa: el diagnóstico (``/health``) y el acceso con llave
-(ingreso, sesiones, «Accesos» y su bitácora) y la consulta. Sin worker ni
-envíos.
+(ingreso, sesiones, «Accesos» y su bitácora), la consulta, las búsquedas
+automáticas, la ficha del equipo por IMEI (ADR-0004) y las carpetas de
+casos (ADR-0003). Sin worker: el reloj de las búsquedas automáticas es una
+tarea de asyncio dentro de la API (ADR-0002), prendida con
+``AUTOMATIC_LOOKUPS_ENABLED``.
 
 No hace: no tiene lógica de negocio; solo conecta piezas.
 """
 
+import asyncio
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -28,14 +32,23 @@ from app.adapters.cache.redis_sessions import (
     RedisLoginTicketStore,
     RedisSessionStore,
 )
+from app.adapters.devices import build_device_lookup
 from app.adapters.health.app_probe import AppHealthProbe
 from app.adapters.health.postgres_probe import PostgresHealthProbe
 from app.adapters.health.redis_probe import RedisHealthProbe
+from app.adapters.mail.composio_mail import ComposioMailSender
 from app.adapters.persistence.access_repository import PostgresAccessStore
 from app.adapters.persistence.access_scope import create_api_engine
 from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
+from app.adapters.persistence.automatic_lookups_repository import (
+    PostgresAutomaticLookups,
+    PostgresAutomaticRuns,
+    ScopeSwitch,
+)
+from app.adapters.persistence.cases_repository import PostgresCases
 from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
+from app.adapters.persistence.team_lookups_repository import PostgresTeamLookups
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.sources import build_lookup_source
@@ -43,13 +56,19 @@ from app.api.auth import dev_user, install_auth
 from app.api.errors import register_error_handlers
 from app.api.v1 import OPENAPI_TAGS, api_router
 from app.api.v1.app_config import AppConfigOut
+from app.application.clock import MEXICO_CITY
 from app.application.use_cases.access import AccessAdmin, Authenticator, SessionPolicy
 from app.application.use_cases.audit_trail import ReadAuditTrail
+from app.application.use_cases.automatic_clock import ClockLoop, RunAutomaticLookups
+from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
+from app.application.use_cases.automatic_notices import SendAutomaticNotices
+from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.lookup import RunLookup
 from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.application.use_cases.lookup_jobs import LookupJobs
+from app.application.use_cases.team_lookups import ReadTeamLookups
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
 
@@ -64,6 +83,10 @@ _SECONDS_PER_MINUTE = 60
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _mexico_city_now() -> datetime:
+    return datetime.now(MEXICO_CITY)
 
 
 def _wire_access(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: Redis) -> None:
@@ -123,7 +146,11 @@ def _wire_lookups(
     redis: Redis,
     http_client: httpx2.AsyncClient,
 ) -> None:
-    """La consulta: fuente (según ``SOURCE_MODE``), bitácora, freno e historial."""
+    """La consulta: fuente (según ``SOURCE_MODE``), bitácora, freno e historiales.
+
+    Historiales: el propio (``/lookups/history``) y el de todos, solo para
+    superusuarios (``/access/lookups``).
+    """
     run_lookup = RunLookup(
         source=build_lookup_source(settings, http_client),
         log=PostgresLookupLog(engine),
@@ -132,6 +159,33 @@ def _wire_lookups(
     )
     app.state.lookup_jobs = LookupJobs(run_lookup, clock=time.monotonic)
     app.state.lookup_history = ReadLookupHistory(PostgresLookupHistory(engine))
+    app.state.team_lookups = ReadTeamLookups(PostgresTeamLookups(engine))
+    app.state.run_lookup = run_lookup
+
+
+def _automatic_loop(settings: Settings, engine: AsyncEngine, run_lookup: RunLookup) -> ClockLoop:
+    """El reloj de las búsquedas automáticas y, si hay correo, su bandeja."""
+    runs = PostgresAutomaticRuns(engine)
+    scope = ScopeSwitch()
+    clock = RunAutomaticLookups(
+        runs,
+        run_lookup,
+        scope,
+        _mexico_city_now,
+        settings.localizador_url,
+        send_notices=settings.mail_enabled,
+    )
+    notices = None
+    # _mail_complete ya exige estas tres con MAIL_ENABLED.
+    if settings.mail_enabled and settings.composio_api_key:
+        sender = ComposioMailSender(
+            user_id=settings.composio_user_id or "",
+            account_id=settings.mail_account_id or "",
+            provider=settings.mail_provider,
+            api_key=settings.composio_api_key.get_secret_value(),
+        )
+        notices = SendAutomaticNotices(runs, sender, scope, _mexico_city_now)
+    return ClockLoop(clock, notices, wall=time.time, sleep=asyncio.sleep)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -171,13 +225,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # el token nunca viaja a otro servidor.
         http_client = httpx2.AsyncClient(follow_redirects=False)
         _wire_lookups(app, settings, engine, redis_client, http_client)
+        app.state.automatic_lookups = ManageAutomaticLookups(
+            PostgresAutomaticLookups(engine), _mexico_city_now
+        )
+        # Otro cliente para las fuentes públicas de la ficha del equipo: no
+        # comparte conexiones ni configuración con el del servicio interno.
+        device_client = httpx2.AsyncClient(follow_redirects=False)
+        app.state.device_lookup = build_device_lookup(settings, engine, device_client, _utc_now)
+        # Carpetas de casos (F7): su seguimiento es una búsqueda automática.
+        app.state.cases = ManageCases(PostgresCases(engine), app.state.automatic_lookups)
+        automatic: asyncio.Task[None] | None = None
+        if settings.automatic_lookups_enabled:
+            loop = _automatic_loop(settings, engine, app.state.run_lookup)
+            automatic = asyncio.create_task(loop.run(), name="busquedas-automaticas")
         try:
             yield
         finally:
-            # Primero se cancelan las consultas en curso (quedan en la
-            # bitácora como canceladas) y luego se cierra el cliente.
+            # Primero se detiene el reloj y se cancelan las consultas en curso
+            # (quedan en la bitácora como canceladas); luego se cierra el cliente.
+            if automatic is not None:
+                automatic.cancel()
+                await asyncio.gather(automatic, return_exceptions=True)
             await app.state.lookup_jobs.shutdown()
+            await app.state.device_lookup.shutdown()
             await http_client.aclose()
+            await device_client.aclose()
             await redis_client.aclose()
             await engine.dispose()
 

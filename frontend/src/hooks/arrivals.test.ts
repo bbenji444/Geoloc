@@ -14,6 +14,7 @@ import {
   resetArrivalsForTests,
   settleArrivals,
   startFollowing,
+  userFocusedZone,
   userPicked,
 } from './arrivals';
 
@@ -140,5 +141,41 @@ describe('la cámara sigue a lo que llega', () => {
     // Y la sesión nueva no hereda la espera.
     followArrivals([GDL]);
     expect(target()).toMatchObject({ lat: GDL.lat });
+  });
+});
+
+describe('tocar el número de una zona en el globo (Benji, 29/11/2026)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useSessionStore.getState().clear();
+    resetArrivalsForTests();
+    useGlobeStore.setState({ target: null, frameRequest: null, motion: 'slow' });
+    startFollowing();
+  });
+
+  afterEach(() => {
+    resetArrivalsForTests();
+    vi.useRealTimers();
+  });
+
+  it('queda como principal, sin quitar las demás, y lo que llega ya no mueve la cámara', () => {
+    useSessionStore.getState().add(CDMX);
+    const entry = useSessionStore.getState().add(GDL);
+    followArrivals([CDMX, GDL]);
+
+    vi.advanceTimersByTime(60_000);
+    const before = target();
+
+    userFocusedZone(entry);
+
+    const state = useSessionStore.getState();
+    expect(state.selectedId).toBe(GDL.lookupId);
+    expect([...state.selectedIds].sort()).toEqual([CDMX.lookupId, GDL.lookupId]);
+    // Manda ella: lo que llegue después ya no mueve la cámara.
+    expect(state.following).toBe(false);
+    followArrivals([{ ...CDMX, lookupId: 9 }]);
+    vi.advanceTimersByTime(60_000);
+    // La cámara la mueve el globo, no la fila de lo que llega.
+    expect(target()).toBe(before);
   });
 });

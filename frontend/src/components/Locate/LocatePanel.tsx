@@ -1,12 +1,13 @@
 /**
  * El panel de «Localizar»: la consulta (`LookupForm`), las consultas en
- * curso con su cronómetro (`PendingLookups`) y la tarjeta del resultado
- * elegido (`LookupCard`), con «Ocultar ‹» como el panel de Explorar del
- * monitor.
+ * curso con su cronómetro (`PendingLookups`) y la lista de lo que se ve
+ * (`SelectedList`), con «Ocultar ‹» como el panel de Explorar del monitor.
+ * La ficha de cada uno se abre en una ventana junto a su número en el globo
+ * (`LookupPopup`, F7), ya no apilada aquí.
  *
- * El historial de la sesión va aparte, en el panel izquierdo
- * (`HistoryDrawer`), para que este no se sature (Benji, 27/11/2026). Si está
- * cerrado y ya hay resultados, aquí sale un acceso directo a él.
+ * El historial va aparte, en el panel izquierdo (`HistoryDrawer`), para que
+ * este no se sature (Benji, 27/11/2026). Si está cerrado y ya llegaron
+ * resultados en la pestaña, aquí sale un acceso directo a él con cuántos.
  *
  * Aquí corre el seguimiento de las consultas en curso (`useLookupPolling`):
  * una sola vez, para toda la pantalla.
@@ -15,23 +16,23 @@
  */
 import { useLookupPolling } from '../../hooks/useLookups';
 import { useGlobeStore } from '../../store/globe';
-import { selectedLookup, useSessionStore } from '../../store/session';
+import { useSessionStore } from '../../store/session';
 import { TEXTS } from '../../ui/texts';
 import { GLASS, PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
 import { Icon } from '../ui/Icon';
-import { LookupCard } from './LookupCard';
 import { LookupForm } from './LookupForm';
+import { LookupPopup } from './LookupPopup';
 import { PendingLookups } from './PendingLookups';
+import { SelectedList } from './SelectedList';
 
 /** El panel de la consulta: formulario, consultas en curso y tarjeta del resultado. */
-export function LocatePanel({ onHide }: { onHide: () => void }) {
+export function LocatePanel({ onHide, active = true }: { onHide: () => void; active?: boolean }) {
   useLookupPolling();
-  const selected = useSessionStore(selectedLookup);
-  const count = useSessionStore((s) => s.history.length);
+  const count = useSessionStore((s) => s.arrived);
   const historyOpen = useGlobeStore((s) => s.historyOpen);
   const setHistoryOpen = useGlobeStore((s) => s.setHistoryOpen);
   return (
-    <section className={`${GLASS} pointer-events-auto shrink-0 p-4`}>
+    <section className={`${GLASS} panel-vidrio pointer-events-auto shrink-0 p-4`}>
       <div className="flex items-center justify-between gap-2">
         <h2 className={PANEL_TITLE}>Localizar</h2>
         <span className="flex items-center gap-2">
@@ -64,7 +65,10 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
         <LookupForm />
       </div>
       <PendingLookups />
-      {selected && <LookupCard key={selected.lookupId} result={selected} />}
+      <SelectedList />
+      {/* La ventana flota junto a su número (se dibuja en <body>); va aquí
+          porque el panel existe una sola vez, como el seguimiento. */}
+      <LookupPopup layout="float" active={active} />
     </section>
   );
 }

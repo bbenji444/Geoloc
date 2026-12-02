@@ -166,6 +166,8 @@ class LookupEntry:
         duration_ms: Cuánto tardó la fuente, en milisegundos.
         via_gateway: Si se entró por Oráculo.
         client_ip: IP de quien consultó, si se conoce.
+        automatic_lookup_id: La búsqueda automática que la hizo (F6);
+            ``None`` si la pidió una persona.
     """
 
     user: AuthUser
@@ -176,6 +178,7 @@ class LookupEntry:
     duration_ms: int
     via_gateway: bool
     client_ip: str | None
+    automatic_lookup_id: int | None = None
 
 
 def normalized_query(raw: str) -> str:

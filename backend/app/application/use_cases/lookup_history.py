@@ -1,4 +1,4 @@
-"""Ver el historial de todas mis consultas (pestaña «Todas»).
+"""Ver el historial de todas mis consultas.
 
 Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas». El
 historial de la pestaña del navegador se pierde al recargar; este lee la

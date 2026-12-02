@@ -6,7 +6,7 @@
  * cómo van varios turnos y `cancelLookup` cancela uno.
  *
  * `fetchHistory` trae, por páginas, todas las consultas de la persona que
- * guardó el servidor (pestaña «Todas» del historial).
+ * guardó el servidor (el historial).
  *
  * El número va en el **cuerpo** de la petición, nunca en la URL, para que no
  * quede en los logs de nginx ni del gateway, ni en el historial del navegador
@@ -281,7 +281,7 @@ const HISTORY_STATUSES: readonly string[] = [...STATUSES, 'source_error', 'cance
 // Las que trajeron datos de la compañía (con o sin coordenadas).
 const WITH_DATA: readonly string[] = ['found', 'found_without_coordinates'];
 
-/** Una consulta del historial del servidor (pestaña «Todas»). */
+/** Una consulta del historial (guardada en el servidor). */
 export interface HistoryEntry {
   lookupId: number;
   status: HistoryStatus;
@@ -293,6 +293,8 @@ export interface HistoryEntry {
   elapsedMs: number;
   /** Los datos, si la compañía los trajo; se abren en la ficha sin volver a consultar. */
   result: LookupResult | null;
+  /** La hizo una búsqueda automática (F6), no la persona a mano. */
+  automatic: boolean;
 }
 
 /** Una página del historial, de la más nueva a la más vieja. */
@@ -302,16 +304,24 @@ export interface HistoryPage {
   nextBefore: number | null;
 }
 
-function parseHistoryEntry(body: unknown): HistoryEntry {
+/**
+ * Valida una consulta del historial tal como la manda la API (`/lookups/history`
+ * y, con quién la hizo, `/access/lookups`).
+ *
+ * @throws {ApiError} `bad_format` si no tiene la forma esperada.
+ */
+export function parseHistoryEntry(body: unknown): HistoryEntry {
   if (typeof body !== 'object' || body === null) throw badFormat();
   const data = body as Record<string, unknown>;
-  const { lookupId, status, query, source, receivedAt, elapsedMs } = data;
+  const { lookupId, status, query, source, receivedAt, elapsedMs, automatic } = data;
   if (typeof lookupId !== 'number' || typeof query !== 'string' || !isSource(source)) {
     throw badFormat();
   }
   if (typeof status !== 'string' || !HISTORY_STATUSES.includes(status)) throw badFormat();
   if (typeof receivedAt !== 'string' || Number.isNaN(Date.parse(receivedAt))) throw badFormat();
   if (typeof elapsedMs !== 'number' || !Number.isFinite(elapsedMs)) throw badFormat();
+  // Un servidor de antes de la F6 no lo manda: entonces todas son a mano.
+  if (automatic !== undefined && typeof automatic !== 'boolean') throw badFormat();
   const result = WITH_DATA.includes(status)
     ? { ...parseLookup(body), receivedAt, elapsedMs }
     : null;
@@ -323,27 +333,33 @@ function parseHistoryEntry(body: unknown): HistoryEntry {
     receivedAt,
     elapsedMs,
     result,
+    automatic: automatic === true,
   };
+}
+
+/** Qué parte del historial pedir (`fetchHistory`). */
+export interface HistoryRequest {
+  /** Solo las que trajeron un punto en el mapa. */
+  located: boolean;
+  /** Solo los números que contienen estos dígitos; `null` = sin buscador. */
+  digits: string | null;
+  /** Cursor (`nextBefore` de la página anterior); `null` = la primera. */
+  before: number | null;
 }
 
 /**
  * Una página de todas las consultas de la persona (guardadas en el servidor).
  *
- * Solo van en la URL el filtro y el cursor (un id), nunca un número.
- *
- * @param located Solo las que trajeron un punto en el mapa.
- * @param before Cursor (`nextBefore` de la página anterior); `null` = la primera.
+ * Va por POST: los dígitos del buscador son parte de un número y viajan en el
+ * cuerpo, nunca en la URL (no quedan en los logs de nginx ni del gateway).
  */
 export async function fetchHistory(
-  located: boolean,
-  before: number | null,
+  request: HistoryRequest,
   signal?: AbortSignal,
 ): Promise<HistoryPage> {
-  const params = new URLSearchParams();
-  if (located) params.set('located', 'true');
-  if (before !== null) params.set('before', String(before));
-  const query = params.toString();
-  const body = await requestJson(`${apiUrl('lookups/history')}${query ? `?${query}` : ''}`, {
+  const body = await requestJson(apiUrl('lookups/history'), {
+    method: 'POST',
+    body: { located: request.located, digits: request.digits, before: request.before },
     signal,
   });
   if (typeof body !== 'object' || body === null) throw badFormat();

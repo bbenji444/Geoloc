@@ -54,6 +54,12 @@ export interface GlobeState {
   target: GlobeTarget | null;
   /** Las antenas que la cámara encuadra juntas, o `null`. */
   frameRequest: FrameRequest | null;
+  /**
+   * Cuántas veces se pidió girar ya con el botón del globo (Benji, 29/11/2026:
+   * «por si no me quiero esperar los 30 segundos»). Cada número nuevo es una
+   * petición: la cámara se aleja a la vista de globo y gira.
+   */
+  spinRequest: number;
   setEarth: (earth: EarthMode) => void;
   setSpinning: (spinning: boolean) => void;
   setPanelOpen: (open: boolean) => void;
@@ -63,6 +69,8 @@ export interface GlobeState {
   setTarget: (target: GlobeTarget | null) => void;
   /** Encuadra varios puntos (el globo deja de girar). */
   frame: (points: [number, number][]) => void;
+  /** Pide girar ya, sin esperar (`spinRequest`). */
+  requestSpin: () => void;
 }
 
 // Si el navegador no deja usar localStorage (modo privado estricto, cookies
@@ -99,10 +107,12 @@ export const useGlobeStore = create<GlobeState>()(
       motion: prefersReducedMotion() ? 'off' : 'slow',
       spinning: !prefersReducedMotion(),
       panelOpen: true,
-      historyOpen: false,
+      // Fijo a la izquierda de entrada (Benji, 29/11/2026).
+      historyOpen: true,
       lastSource: 'fuente_a',
       target: null,
       frameRequest: null,
+      spinRequest: 0,
       setEarth: (earth) => {
         set({ earth });
       },
@@ -125,10 +135,17 @@ export const useGlobeStore = create<GlobeState>()(
         // Siempre un objeto nuevo: pedir el mismo encuadre otra vez también mueve la cámara.
         set({ frameRequest: { points }, target: null, spinning: false });
       },
+      requestSpin: () => {
+        set((state) => ({ spinRequest: state.spinRequest + 1 }));
+      },
     }),
     {
       name: 'localizador:globo',
       storage: createJSONStorage(() => safeStorage),
+      // 1 (29/11/2026): el historial pasó a estar abierto de entrada; quien lo
+      // había cerrado antes lo vuelve a ver una vez.
+      version: 1,
+      migrate: (persisted) => ({ ...(persisted as object), historyOpen: true }),
       // Solo preferencias: la ubicación elegida es de la sesión y de la
       // persona (al cambiar de persona se vacía, ver useAuth).
       partialize: (state) => ({

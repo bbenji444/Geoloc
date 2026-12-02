@@ -14,6 +14,10 @@
  * - Dice en qué alcaldía o municipio va el marcador leyendo las teselas de
  *   INEGI bajo él (`onPlace`), unas pocas veces por segundo.
  *
+ * - La vista general y la persecución encuadran entre lo que tapa el globo
+ *   (`covers`: las paradas arriba, el HUD abajo); en el celular el HUD tapa
+ *   casi un tercio del mapa.
+ *
  * Con «Reducir movimiento» no hay vuelos ni suavizado: la cámara salta.
  *
  * Lo usa `TrajectoryPlayer`. No hace: no lleva el reloj de la reproducción
@@ -30,7 +34,7 @@ import {
   Marker,
   NavigationControl,
 } from 'maplibre-gl';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import { pageBase } from '../../config/api';
 import { collapseAttributionOnStart } from '../../map/attribution';
@@ -71,6 +75,25 @@ const PLACE_EVERY_MS = 350;
 const PLACE_LAYERS = ['municipalities-fill', 'states-fill', 'countries-fill'];
 // Un cuadro muy largo (la pestaña estuvo oculta) no cuenta como suavizado.
 const MAX_SMOOTH_DT_MS = 100;
+// Lo que tapa cada orilla cuenta, cuando mucho, 30 % del alto del mapa: con
+// más, en el celular no quedaría dónde encuadrar la ruta.
+const MAX_COVER_SHARE = 0.3;
+// Aire entre lo que tapa y lo que se encuadra.
+const COVER_GAP_PX = 16;
+
+/** Lo que tapa el globo arriba (paradas y cámara) y abajo (el HUD). */
+export interface MapCovers {
+  top: RefObject<HTMLElement | null>;
+  bottom: RefObject<HTMLElement | null>;
+}
+
+/** Cuántos pixeles tapa `cover` desde su orilla del mapa, con aire (0 si no hay nada). */
+function covered(map: MapLibreMap, cover: HTMLElement | null, edge: 'top' | 'bottom'): number {
+  if (!cover) return 0;
+  const height = map.getCanvas().clientHeight;
+  const reach = edge === 'top' ? cover.offsetTop + cover.offsetHeight : height - cover.offsetTop;
+  return Math.min(Math.max(0, reach) + COVER_GAP_PX, height * MAX_COVER_SHARE);
+}
 
 interface TrajectoryMapProps {
   timeline: Timeline;
@@ -81,6 +104,8 @@ interface TrajectoryMapProps {
   overviewKey: number;
   onUserMove: () => void;
   onPlace: (place: string | null) => void;
+  /** Lo que tapa el mapa arriba y abajo: la cámara encuadra entre los dos. */
+  covers: MapCovers;
 }
 
 function markerElement(): HTMLDivElement {
@@ -119,6 +144,7 @@ export function TrajectoryMap({
   overviewKey,
   onUserMove,
   onPlace,
+  covers,
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -217,13 +243,19 @@ export function TrajectoryMap({
     // Va antes del vuelo: cambiarlo después lo cortaría.
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     map.fitBounds(bounds, {
-      padding: OVERVIEW_PADDING,
+      // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista.
+      padding: {
+        top: Math.max(OVERVIEW_PADDING, covered(map, covers.top.current, 'top')),
+        bottom: Math.max(OVERVIEW_PADDING, covered(map, covers.bottom.current, 'bottom')),
+        left: OVERVIEW_PADDING,
+        right: OVERVIEW_PADDING,
+      },
       maxZoom: OVERVIEW_MAX_ZOOM,
       pitch: 0,
       bearing: 0,
       duration,
     });
-  }, [timeline, ready, overviewKey, reduced]);
+  }, [timeline, ready, overviewKey, reduced, covers]);
 
   // --- Cada cuadro: estela, antenas, destello, marcador y cámara -----------
   useEffect(() => {
@@ -289,7 +321,8 @@ export function TrajectoryMap({
         pitch: CHASE_PITCH,
         padding: {
           top: map.getCanvas().clientHeight * CHASE_TOP_SHARE,
-          bottom: 0,
+          // El marcador va arriba del HUD, no debajo de él.
+          bottom: covered(map, covers.bottom.current, 'bottom'),
           left: 0,
           right: 0,
         },
@@ -305,7 +338,7 @@ export function TrajectoryMap({
       const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
       onPlace(layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null);
     }
-  }, [frame, timeline, ready, follow, reduced, onPlace]);
+  }, [frame, timeline, ready, follow, reduced, onPlace, covers]);
 
   // MapLibre le pone `position: relative` a su contenedor: el que llena la
   // escena es el de afuera.

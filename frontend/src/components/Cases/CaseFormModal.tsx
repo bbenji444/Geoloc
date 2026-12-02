@@ -47,7 +47,7 @@ export function CaseFormModal({ initial, onClose, onSaved }: CaseFormModalProps)
   return (
     <Modal title={initial ? CASE_TEXTS.editTitle : CASE_TEXTS.newTitle} onClose={onClose}>
       <form
-        className="space-y-4"
+        className="caso-formulario space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
           if (!ready) return;

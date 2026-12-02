@@ -8,14 +8,31 @@
 
    - Lista: cada carpeta es una ficha de archivo con su pestaña; al pasar el
      ratón se levanta y la recorre una línea de escaneo.
-   - Carpeta: números a la izquierda y trayecto a la derecha en pantalla
-     ancha; uno debajo del otro en tableta y celular.
+   - Carpeta: a lo ancho de la pantalla. Si la carpeta mide 1000 px o más,
+     números (340–400 px) a la izquierda y trayecto en el resto; si no, uno
+     debajo del otro (celular primero: Benji, 02/12/2026).
    - Trayecto: el globo con viñeta y líneas de monitor, el HUD de cuatro
      cifras con esquinas cortadas, el marcador (núcleo, anillo, rumbo y onda
-     al llegar) y la línea de tiempo con su botón de Play.
+     al llegar) y la línea de tiempo con su botón de Play. Se acomoda según
+     el ancho del propio reproductor (container queries), no de la ventana.
+     El alto del globo deja ver el HUD y los controles sin bajar.
+   - En el celular (o con dedo), todo lo que se toca mide 44 px o más
+     (especificación 9.6).
 
    Escala de espacios: 4, 8, 12, 16 y 24 px. Letra: Orbitron en todo (lo pone
    localizador.css). Con «Reducir movimiento» del sistema, nada se anima. */
+
+/* ── La página ──────────────────────────────────────────────────────────── */
+/* La lista, en una columna cómoda; la carpeta abierta, casi a todo lo ancho
+   (en 1920 px la de 72rem dejaba la columna de números de 360 px y el globo
+   apretado al centro). */
+.caso-pagina {
+  max-width: 72rem;
+  margin-inline: auto;
+}
+.caso-pagina[data-folder='true'] {
+  max-width: 120rem;
+}
 
 /* ── Lista de carpetas ─────────────────────────────────────────────────── */
 .caso-rejilla {
@@ -165,9 +182,14 @@
   font-size: 12px;
   line-height: 1.5;
 }
+/* La carpeta se mide a sí misma: el reparto en columnas depende de su ancho
+   (la ventana menos el menú lateral), no del de la ventana. */
+.caso-carpeta {
+  container: carpeta / inline-size;
+}
 .caso-notas {
   max-height: 12rem;
-  margin-top: 16px;
+  margin-bottom: 16px;
   overflow-y: auto;
   padding: 12px 16px;
   border: 1px solid rgb(0 210 255 / 0.15);
@@ -181,28 +203,49 @@
 .caso-cuerpo {
   display: grid;
   gap: 24px;
-  margin-top: 24px;
+  margin-top: 16px;
 }
-/* Números a la izquierda y trayecto a la derecha solo cuando de verdad cabe
-   (Benji prueba en tableta, ~900 px: ahí van uno debajo del otro). */
-@media (min-width: 1180px) {
+.caso-columna-numeros {
+  container: numeros / inline-size;
+  min-width: 0;
+}
+.caso-columna-trayecto {
+  min-width: 0;
+}
+/* Los números en tarjetas: una por renglón en el celular, dos o tres lado a
+   lado en tableta (con 320 px cada una, el número y sus botones caben). */
+.caso-numeros-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 8px 12px;
+}
+/* Números a la izquierda y trayecto a la derecha solo cuando de verdad cabe:
+   la columna de números no baja de 340 px (el número completo, sus datos y
+   sus tres botones) y el globo se queda con el resto. Benji prueba en
+   tableta (~900 px): ahí van uno debajo del otro. */
+@container carpeta (min-width: 1000px) {
   .caso-cuerpo {
-    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
     align-items: start;
   }
-  .caso-columna-numeros {
+  .caso-numeros-lista {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* El reproductor se queda a la vista mientras se recorre una lista larga
+     de números. */
+  .caso-columna-trayecto {
     position: sticky;
-    top: 16px;
+    top: 0;
   }
 }
 
 .caso-numero {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 12px 12px 12px 16px;
   border: 1px solid rgb(0 210 255 / 0.15);
   border-radius: 8px;
   background: rgb(2 10 16 / 0.55);
@@ -236,17 +279,81 @@
   opacity: 1;
   transform: scaleY(1);
 }
+/* Renglón 1: el número (nunca se parte) y su etiqueta; si no caben juntos,
+   la etiqueta baja completa. */
+.caso-numero-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
 .caso-numero-cifra {
   color: var(--hud-ink);
-  font-size: 14px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 1.5px;
+  white-space: nowrap;
+}
+.caso-numero-etiqueta {
+  min-width: 0;
+  color: #a5f3fc;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+/* Renglón 2: «N consultas en el caso · última …». Cada parte va entera; si
+   no caben en un renglón, la fecha baja completa. */
+.caso-numero-datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.caso-numero-datos > span {
+  white-space: nowrap;
+}
+.caso-numero-datos > span + span::before {
+  content: '·';
+  margin-right: 8px;
+  color: #475569;
+}
+/* Abajo: las acciones en su propio renglón, separadas por una línea. */
+.caso-numero-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid rgb(0 210 255 / 0.1);
+}
+.caso-numero-quitar {
+  display: inline-flex;
+  margin-left: auto;
+}
+/* La confirmación de «Quitar» (tres piezas) baja de renglón si no cabe. */
+.caso-numero-quitar [role='group'] {
+  flex-wrap: wrap;
 }
 .caso-agregar {
   padding: 12px;
   border: 1px dashed rgb(0 210 255 / 0.3);
   border-radius: 8px;
   background: rgb(0 210 255 / 0.03);
+}
+/* Número, etiqueta y botón: uno debajo del otro en la columna angosta; en un
+   renglón cuando la columna de números es ancha (tableta). */
+.caso-agregar-campos {
+  display: grid;
+  gap: 8px;
+}
+@container numeros (min-width: 560px) {
+  .caso-agregar-campos {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
 }
 
 /* «Agregar a caso»: las carpetas para elegir. */
@@ -289,23 +396,89 @@
 }
 
 /* ── El reproductor del trayecto ───────────────────────────────────────── */
+/* El reproductor se mide a sí mismo: el HUD, los botones de la cámara y la
+   línea de tiempo se acomodan a su ancho (en escritorio es la columna de la
+   derecha; en el celular, toda la pantalla). */
+.trayecto {
+  container: trayecto / inline-size;
+  /* Lo que va arriba y abajo del globo, para que su alto deje ver todo sin
+     bajar. Medido el 02/12/2026 a 375×812, 414×896, 768, 900, 1280×800 y
+     1920×1080:
+     - apilado: encabezado del trayecto (~70) + botones y barra de la línea
+       de tiempo (~130; fechas y velocidad quedan justo debajo) + el pie de
+       la página (64) + márgenes. El globo, el HUD, Play y la barra se ven
+       juntos al bajar al trayecto;
+     - en columnas: encabezado de la carpeta (~170) + encabezado del
+       trayecto (~70) + línea de tiempo en un renglón (~80) + el pie (64).
+       A 1920×1080 y a 1280×800 todo se ve sin bajar. */
+  --trayecto-reserva: 330px;
+  --trayecto-alto-min: 300px;
+  --trayecto-alto-max: 560px;
+}
+@container carpeta (min-width: 1000px) {
+  .trayecto {
+    --trayecto-reserva: 400px;
+    --trayecto-alto-min: 320px;
+    --trayecto-alto-max: 820px;
+  }
+}
+/* Renglón 1: «Trayecto» y el interruptor; renglón 2: el número. */
+.trayecto-cabeza {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 16px;
+  margin-bottom: 12px;
+}
+.trayecto-cabeza-titulo {
+  margin: 0;
+}
+.trayecto-historial {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  color: #cbd5e1;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* El número entero en un renglón; la etiqueta, a su lado y recortada con
+   «…» si no cabe. */
 .trayecto-numero {
-  margin-top: 4px;
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
   color: var(--hud-ink);
   font-size: 1.1rem;
   letter-spacing: 2px;
   text-shadow: 0 0 8px rgb(0 210 255 / 0.45);
 }
+.trayecto-numero-cifra {
+  white-space: nowrap;
+}
 .trayecto-etiqueta {
-  margin-left: 12px;
+  min-width: 0;
+  overflow: hidden;
   color: #a5f3fc;
   font-size: 11px;
   letter-spacing: 1px;
+  text-overflow: ellipsis;
+  text-shadow: none;
+  white-space: nowrap;
 }
 
 .trayecto-escena {
   position: relative;
-  height: clamp(380px, 64vh, 660px);
+  /* Lo que queda de la ventana (svh: sin contar la barra del navegador del
+     celular cuando se esconde) menos el encabezado y lo de alrededor. */
+  height: clamp(
+    var(--trayecto-alto-min),
+    calc(100svh - var(--header-h, 64px) - var(--trayecto-reserva)),
+    var(--trayecto-alto-max)
+  );
   overflow: hidden;
   border: 1px solid rgb(0 210 255 / 0.28);
   border-radius: 12px;
@@ -366,6 +539,32 @@
 }
 .trayecto-arriba > * {
   pointer-events: auto;
+}
+.trayecto-camaras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trayecto-camara-largo,
+.trayecto-camara-corto {
+  white-space: nowrap;
+}
+.trayecto-camara-corto {
+  display: none;
+}
+/* En el celular el texto largo («Cámara: seguir») no cabe junto a las
+   paradas: se ve el corto («Perseguir»). */
+@container trayecto (max-width: 559px) {
+  .trayecto-camara-largo {
+    display: none;
+  }
+  .trayecto-camara-corto {
+    display: inline;
+  }
+  .trayecto-arriba {
+    top: 8px;
+    left: 8px;
+  }
 }
 .trayecto-camara {
   display: inline-flex;
@@ -428,7 +627,8 @@
   gap: 8px;
   pointer-events: none;
 }
-@media (min-width: 760px) {
+/* Ancho: las cuatro en un renglón (el lugar, más largo, con más espacio). */
+@container trayecto (min-width: 640px) {
   .trayecto-hud {
     grid-template-columns: 1fr 1.6fr 1fr 1fr;
   }
@@ -480,6 +680,29 @@
   letter-spacing: 1px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Angosto (celular): 2 × 2 compacto, para que el mapa se siga viendo. */
+@container trayecto (max-width: 639px) {
+  .trayecto-hud {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    gap: 6px;
+  }
+  .trayecto-medidor {
+    gap: 1px;
+    padding: 6px 10px;
+  }
+  .trayecto-medidor-rotulo {
+    font-size: 8px;
+    letter-spacing: 1.5px;
+  }
+  .trayecto-medidor-valor {
+    font-size: 0.9rem;
+  }
+  .trayecto-medidor-detalle {
+    font-size: 9px;
+  }
 }
 
 /* El marcador: acostado sobre el mapa (MapLibre lo gira con la cámara). */
@@ -538,12 +761,73 @@
 }
 
 /* La línea de tiempo y sus controles. */
+/* Angosta: botones al centro, barra, fechas y velocidad a todo lo ancho. */
 .trayecto-linea {
-  margin-top: 16px;
-  padding: 12px 16px 16px;
+  display: grid;
+  grid-template-areas:
+    'mandos'
+    'barra'
+    'fechas'
+    'velocidad';
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px 16px;
   border: 1px solid rgb(0 210 255 / 0.18);
   border-radius: 10px;
   background: rgb(2 10 16 / 0.6);
+}
+.trayecto-mandos {
+  display: flex;
+  grid-area: mandos;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.trayecto-linea > .trayecto-barra {
+  grid-area: barra;
+}
+/* Debajo de la barra van las marcas de las paradas (12 px): las fechas
+   bajan para no encimarse. */
+.trayecto-fechas {
+  display: flex;
+  grid-area: fechas;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 12px;
+  color: #94a3b8;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.trayecto-fechas > span {
+  white-space: nowrap;
+}
+.trayecto-velocidad {
+  display: flex;
+  grid-area: velocidad;
+  align-items: center;
+  gap: 8px;
+}
+.trayecto-velocidad > .hud-seg {
+  flex: 1;
+}
+/* Ancha: botones, barra y velocidad en un renglón; las fechas debajo de la
+   barra. Así la línea de tiempo mide ~110 px y el globo gana alto. */
+@container trayecto (min-width: 640px) {
+  .trayecto-linea {
+    grid-template-areas:
+      'mandos barra velocidad'
+      'mandos fechas velocidad';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 20px;
+  }
+  .trayecto-mandos {
+    gap: 8px;
+  }
+  .trayecto-velocidad > .hud-seg {
+    flex: none;
+  }
 }
 .trayecto-play {
   position: relative;
@@ -590,8 +874,10 @@
 }
 
 .trayecto-barra {
+  /* Alto de la zona que se toca; en el celular, 44 px (abajo). */
+  --trayecto-barra-alto: 28px;
   position: relative;
-  height: 28px;
+  height: var(--trayecto-barra-alto);
 }
 .trayecto-pista {
   position: absolute;
@@ -636,7 +922,8 @@
 .trayecto-rango::-webkit-slider-thumb {
   width: 20px;
   height: 20px;
-  margin-top: 4px;
+  /* Centrada en la zona que se toca (Chrome la pega arriba). */
+  margin-top: calc((var(--trayecto-barra-alto) - 20px) / 2);
   border: 3px solid var(--hud-cyan);
   border-radius: 50%;
   background: #e6fbff;
@@ -652,10 +939,11 @@
   box-shadow: 0 0 14px rgb(0 210 255 / 0.9);
 }
 
-/* Una marca por consulta, debajo de la barra. */
+/* Una marca por consulta, justo debajo de la pista (no del borde de la zona
+   que se toca, que en el celular es más alta). */
 .trayecto-marcas {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(50% + 10px);
   right: 0;
   left: 0;
   height: 12px;
@@ -692,6 +980,40 @@
 }
 .trayecto-marca[data-located='false'][data-reached='true'] {
   box-shadow: none;
+}
+
+/* ── Para el dedo: 44 px o más (especificación 9.6) ─────────────────────── */
+@media (max-width: 767px), (pointer: coarse) {
+  .caso-pagina .hud-btn--sm,
+  .caso-formulario .hud-btn--sm,
+  .caso-volver,
+  .trayecto-camara,
+  .trayecto-historial,
+  .caso-pagina .hud-input,
+  .caso-formulario .hud-input,
+  .caso-pagina .hud-seg > button,
+  .caso-formulario .hud-seg > button {
+    min-height: 44px;
+  }
+  .trayecto-barra {
+    --trayecto-barra-alto: 44px;
+  }
+  .trayecto-control {
+    width: 48px;
+    height: 48px;
+  }
+  .trayecto-play {
+    width: 56px;
+    height: 56px;
+  }
+  /* Los botones de cada número se reparten el renglón: blancos grandes. */
+  .caso-numero-acciones > .hud-btn,
+  .caso-numero-quitar {
+    flex: 1 1 auto;
+  }
+  .caso-numero-quitar > .hud-btn {
+    flex: 1;
+  }
 }
 
 /* ── Movimiento (solo sin «Reducir movimiento») ────────────────────────── */

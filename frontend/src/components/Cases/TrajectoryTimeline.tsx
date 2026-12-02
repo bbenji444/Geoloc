@@ -9,6 +9,11 @@
  *   coordenadas, aro gris si no. Las ya recorridas brillan. Al tocar una,
  *   la reproducción salta a esa parada.
  *
+ * Acomodo (`styles/casos.css`, según el ancho del reproductor): angosto, en
+ * renglones (botones al centro, barra, fechas y velocidad a todo lo ancho,
+ * todo de 44 px para el dedo); ancho, en un solo renglón (botones, barra y
+ * velocidad) para que el globo tenga más alto.
+ *
  * Lo usa `TrajectoryPlayer`. No hace: no lleva el reloj (`useTrajectoryPlayback`).
  */
 import { type CSSProperties, memo, useRef } from 'react';
@@ -92,54 +97,41 @@ export function TrajectoryTimeline({
 
   return (
     <div className="trayecto-linea">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="hud-icon-btn trayecto-control"
-            aria-label={CASE_TEXTS.previous}
-            title={CASE_TEXTS.previous}
-            onClick={playback.previous}
-          >
-            <CaseIcon name="skip_previous" />
-          </button>
-          <button
-            type="button"
-            className="trayecto-play"
-            aria-label={playLabel}
-            title={playLabel}
-            data-playing={playback.playing}
-            onClick={playback.toggle}
-          >
-            <CaseIcon
-              name={playback.playing ? 'pause' : playback.ended ? 'replay' : 'play_arrow'}
-              className="text-2xl"
-            />
-          </button>
-          <button
-            type="button"
-            className="hud-icon-btn trayecto-control"
-            aria-label={CASE_TEXTS.next}
-            title={CASE_TEXTS.next}
-            onClick={playback.next}
-          >
-            <CaseIcon name="skip_next" />
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          <CaseIcon name="fast_forward" className="text-slate-400" />
-          <HudSegmented
-            label={CASE_TEXTS.speed}
-            options={SPEED_OPTIONS}
-            value={String(playback.speed) as `${Speed}`}
-            onChange={(value) => {
-              playback.setSpeed(Number(value) as Speed);
-            }}
+      <div className="trayecto-mandos">
+        <button
+          type="button"
+          className="hud-icon-btn trayecto-control"
+          aria-label={CASE_TEXTS.previous}
+          title={CASE_TEXTS.previous}
+          onClick={playback.previous}
+        >
+          <CaseIcon name="skip_previous" />
+        </button>
+        <button
+          type="button"
+          className="trayecto-play"
+          aria-label={playLabel}
+          title={playLabel}
+          data-playing={playback.playing}
+          onClick={playback.toggle}
+        >
+          <CaseIcon
+            name={playback.playing ? 'pause' : playback.ended ? 'replay' : 'play_arrow'}
+            className="text-2xl"
           />
-        </div>
+        </button>
+        <button
+          type="button"
+          className="hud-icon-btn trayecto-control"
+          aria-label={CASE_TEXTS.next}
+          title={CASE_TEXTS.next}
+          onClick={playback.next}
+        >
+          <CaseIcon name="skip_next" />
+        </button>
       </div>
 
-      <div className="trayecto-barra mt-3" style={{ '--avance': share } as CSSProperties}>
+      <div className="trayecto-barra" style={{ '--avance': share } as CSSProperties}>
         <div className="trayecto-pista" aria-hidden="true">
           <div className="trayecto-relleno" />
         </div>
@@ -165,11 +157,22 @@ export function TrajectoryTimeline({
         <Ticks timeline={timeline} reached={reached} onSeekStop={playback.seekStop} />
       </div>
       {first && last && (
-        <div className="mt-6 flex justify-between gap-3 text-[10px] tracking-wider text-slate-400">
+        <div className="trayecto-fechas">
           <span>{formatWhen(first.point.at)}</span>
           <span>{formatWhen(last.point.at)}</span>
         </div>
       )}
+      <div className="trayecto-velocidad">
+        <CaseIcon name="fast_forward" className="text-slate-400" />
+        <HudSegmented
+          label={CASE_TEXTS.speed}
+          options={SPEED_OPTIONS}
+          value={String(playback.speed) as `${Speed}`}
+          onChange={(value) => {
+            playback.setSpeed(Number(value) as Speed);
+          }}
+        />
+      </div>
     </div>
   );
 }

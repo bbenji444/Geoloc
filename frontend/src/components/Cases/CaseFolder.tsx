@@ -6,8 +6,9 @@
  *   y se reproduce, pero no se agregan ni se siguen números.
  * - El superusuario ve las de todos; las ajenas, solo para leer (lo dice un
  *   aviso arriba).
- * - En pantalla ancha, los números a la izquierda y el reproductor a la
- *   derecha; en el celular y en tableta, uno debajo del otro.
+ * - Cuando la carpeta mide 1000 px o más, las notas y los números van en una
+ *   columna de 340 a 400 px a la izquierda y el reproductor ocupa el resto;
+ *   más angosta (celular, tableta), uno debajo del otro (`styles/casos.css`).
  *
  * Lo usa `CasesPage`. No hace: no lleva la reproducción (`TrajectoryPlayer`).
  */
@@ -140,10 +141,11 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
           {save.error.message}
         </p>
       )}
-      {data.notes && <p className="caso-notas hud-reveal">{data.notes}</p>}
-
       <div className="caso-cuerpo">
         <div className="caso-columna-numeros">
+          {/* Las notas van con los números: así no empujan el reproductor
+              hacia abajo en pantalla ancha. */}
+          {data.notes && <p className="caso-notas hud-reveal">{data.notes}</p>}
           <CaseNumbers
             detail={data}
             editable={editable}

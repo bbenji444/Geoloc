@@ -17,7 +17,7 @@
  *
  * Lo usa `CaseFolder`. No hace: no cambia la carpeta.
  */
-import { type KeyboardEvent, useCallback, useMemo, useState } from 'react';
+import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from 'react';
 
 import { useTrack } from '../../hooks/useCases';
 import { useTrajectoryPlayback } from '../../hooks/useTrajectoryPlayback';
@@ -30,7 +30,7 @@ import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { HudSwitch } from '../ui/HudSwitch';
 import { CaseIcon } from './CaseIcon';
 import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
-import { TrajectoryMap } from './TrajectoryMap';
+import { type MapCovers, TrajectoryMap } from './TrajectoryMap';
 import { TrajectoryTimeline } from './TrajectoryTimeline';
 
 interface TrajectoryPlayerProps {
@@ -52,6 +52,12 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
   const [follow, setFollow] = useState(false);
   const [overviewKey, setOverviewKey] = useState(0);
   const [place, setPlace] = useState<string | null>(null);
+  // Lo que tapa el globo (las paradas arriba, el HUD abajo): la cámara
+  // encuadra entre los dos. Un solo objeto para que el mapa no reencuadre en
+  // cada cuadro.
+  const topRef = useRef<HTMLDivElement>(null);
+  const hudRef = useRef<HTMLDivElement>(null);
+  const covers = useMemo<MapCovers>(() => ({ top: topRef, bottom: hudRef }), []);
 
   // Otro trayecto: la vista general (la cámara no persigue hasta dar Play).
   const [owner, setOwner] = useState(timeline);
@@ -96,24 +102,25 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
       onKeyDown={onKeyDown}
       className="trayecto hud-reveal outline-none"
     >
-      <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="hud-kicker">
-            <CaseIcon name="timeline" />
-            {CASE_TEXTS.trackTitle}
-          </p>
-          <p className="trayecto-numero">
-            {formatPhone(entry.query)}
-            {entry.label && <span className="trayecto-etiqueta">{entry.label}</span>}
-          </p>
-        </div>
-        <label
-          className="flex items-center gap-3 text-xs text-slate-300"
-          title={CASE_TEXTS.includeAllHint}
-        >
+      {/* Dos renglones: «Trayecto» con el interruptor, y el número con su
+          etiqueta (recortada si no cabe; completa está en su tarjeta). */}
+      <header className="trayecto-cabeza">
+        <p className="hud-kicker trayecto-cabeza-titulo">
+          <CaseIcon name="timeline" />
+          {CASE_TEXTS.trackTitle}
+        </p>
+        <label className="trayecto-historial" title={CASE_TEXTS.includeAllHint}>
           {CASE_TEXTS.includeAll}
           <HudSwitch checked={includeAll} onChange={setIncludeAll} label={CASE_TEXTS.includeAll} />
         </label>
+        <p className="trayecto-numero">
+          <span className="trayecto-numero-cifra">{formatPhone(entry.query)}</span>
+          {entry.label && (
+            <span className="trayecto-etiqueta" title={entry.label}>
+              {entry.label}
+            </span>
+          )}
+        </p>
       </header>
 
       <div className="trayecto-escena" data-moving={frame.moving}>
@@ -126,34 +133,41 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
             overviewKey={overviewKey}
             onUserMove={onUserMove}
             onPlace={onPlace}
+            covers={covers}
           />
         </GraphicsBoundary>
         <div className="trayecto-vineta" aria-hidden="true" />
-        <div className="trayecto-arriba">
+        <div ref={topRef} className="trayecto-arriba">
           <TrajectoryStopChips timeline={timeline} frame={frame} />
           {located && (
-            <div className="flex gap-2">
+            <div className="trayecto-camaras">
+              {/* En el celular se ve el texto corto (casos.css); el lector
+                  de pantalla siempre dice el largo. */}
               <button
                 type="button"
                 className="trayecto-camara"
                 aria-pressed={follow}
+                aria-label={CASE_TEXTS.followCamera}
                 onClick={() => {
                   setFollow((current) => !current);
                 }}
               >
                 <CaseIcon name="gps_fixed" />
-                {CASE_TEXTS.followCamera}
+                <span className="trayecto-camara-largo">{CASE_TEXTS.followCamera}</span>
+                <span className="trayecto-camara-corto">{CASE_TEXTS.followCameraShort}</span>
               </button>
               <button
                 type="button"
                 className="trayecto-camara"
+                aria-label={CASE_TEXTS.overview}
                 onClick={() => {
                   setFollow(false);
                   setOverviewKey((key) => key + 1);
                 }}
               >
                 <CaseIcon name="zoom_out_map" />
-                {CASE_TEXTS.overview}
+                <span className="trayecto-camara-largo">{CASE_TEXTS.overview}</span>
+                <span className="trayecto-camara-corto">{CASE_TEXTS.overviewShort}</span>
               </button>
             </div>
           )}
@@ -176,7 +190,7 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}
         {timeline.stops.length > 0 && (
-          <TrajectoryHud timeline={timeline} frame={frame} place={place} />
+          <TrajectoryHud timeline={timeline} frame={frame} place={place} hudRef={hudRef} />
         )}
       </div>
 

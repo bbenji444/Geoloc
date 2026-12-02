@@ -9,6 +9,9 @@
  * - «Quitar» pide confirmación en el mismo lugar (`ConfirmDelete`); su
  *   búsqueda automática, si tiene, se queda en «Automáticas».
  *
+ * Cada tarjeta va en renglones: el número (nunca se parte) y su etiqueta,
+ * sus datos, su seguimiento y, abajo, las acciones con espacio para el dedo.
+ *
  * En una carpeta ajena (superusuario) o cerrada solo se ve y se reproduce.
  *
  * Lo usa `CaseFolder`. No hace: no reproduce el trayecto.
@@ -45,34 +48,31 @@ function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: Num
   const every = entry.follow ? followGap(entry.follow.times) : null;
   return (
     <div className="caso-numero" data-watching={watching}>
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2">
-          <span className="caso-numero-cifra">{formatPhone(entry.query)}</span>
-          {entry.label && <span className="text-xs text-cyan-200">{entry.label}</span>}
-        </p>
-        <p className="mt-1 text-[11px] text-slate-400">
-          {CASE_TEXTS.linked(entry.linked)}
-          {entry.lastAt && ` · ${CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}`}
-        </p>
-        {entry.follow && (
-          <div className="mt-1.5">
-            <HudChip
-              tone={entry.follow.isActive ? 'green' : 'slate'}
-              dot
-              live={entry.follow.isActive}
-            >
-              {entry.follow.isActive
-                ? CASE_TEXTS.following(
-                    every === null
-                      ? entry.follow.times.join(' · ')
-                      : CASE_TEXTS.everyMinutes(every),
-                  )
-                : CASE_TEXTS.followPaused}
-            </HudChip>
-          </div>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <p className="caso-numero-cabeza">
+        <span className="caso-numero-cifra">{formatPhone(entry.query)}</span>
+        {entry.label && <span className="caso-numero-etiqueta">{entry.label}</span>}
+      </p>
+      <p className="caso-numero-datos">
+        <span>{CASE_TEXTS.linked(entry.linked)}</span>
+        {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
+      </p>
+      {entry.follow && (
+        <div>
+          <HudChip
+            tone={entry.follow.isActive ? 'green' : 'slate'}
+            dot
+            live={entry.follow.isActive}
+          >
+            {entry.follow.isActive
+              ? CASE_TEXTS.following(
+                  every === null ? entry.follow.times.join(' · ') : CASE_TEXTS.everyMinutes(every),
+                )
+              : CASE_TEXTS.followPaused}
+          </HudChip>
+        </div>
+      )}
+      {/* Las acciones en su propio renglón: no se enciman sobre el número. */}
+      <div className="caso-numero-acciones">
         <HudButton
           size="sm"
           variant={watching ? 'solid' : 'outline'}
@@ -88,7 +88,7 @@ function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: Num
           </HudButton>
         )}
         {editable && (
-          <span title={CASE_TEXTS.removeHint}>
+          <span className="caso-numero-quitar" title={CASE_TEXTS.removeHint}>
             <ConfirmDelete
               what={CASE_TEXTS.removeWhat(formatPhone(entry.query))}
               label={CASE_TEXTS.remove}
@@ -134,7 +134,7 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
         <CaseIcon name="add" />
         {CASE_TEXTS.addNumber}
       </p>
-      <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+      <div className="caso-agregar-campos">
         <div>
           <label htmlFor={`${id}-phone`} className="sr-only">
             {TEXTS.automaticPhone}
@@ -212,7 +212,7 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
       {detail.entries.length === 0 && (
         <p className="mb-3 text-sm text-slate-400">{CASE_TEXTS.noNumbers}</p>
       )}
-      <ul className="space-y-2">
+      <ul className="caso-numeros-lista">
         {detail.entries.map((entry, index) => (
           <li
             key={entry.query}

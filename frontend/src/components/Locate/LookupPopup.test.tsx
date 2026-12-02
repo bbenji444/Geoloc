@@ -150,6 +150,19 @@ describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
     expect(popup().classList.contains('panel-vidrio')).toBe(false);
   });
 
+  it('en el celular sube desde abajo de vidrio, para que se vea el globo (Benji, 02/12/2026)', () => {
+    show(FIRST);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <LookupPopup layout="sheet" />
+      </QueryClientProvider>,
+    );
+    expect(popup().classList.contains('ventana-ficha--hoja')).toBe(true);
+    expect(popup().classList.contains('panel-vidrio')).toBe(true);
+    expect(popup().classList.contains('ventana-ficha--firme')).toBe(false);
+  });
+
   it('la lista va en orden, con los del mismo punto juntos, y un renglón abre su ficha', () => {
     show(null);
     renderAll();

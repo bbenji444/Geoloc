@@ -23,8 +23,9 @@
  *   paneles, en el lugar del de más a la izquierda, firme (de vidrio se
  *   leerían las dos cosas a la vez). Se puede arrastrar por su barra.
  * - **Celular** (`layout="sheet"`): sube desde abajo, encima de la hoja de
- *   la consulta, firme, y avisa cuánto tapa para que el globo centre arriba
- *   de ella.
+ *   la consulta, de vidrio con más desenfoque para que el globo luzca y la
+ *   hoja de abajo no se lea a través (Benji, 02/12/2026), y avisa cuánto
+ *   tapa para que el globo centre arriba de ella.
  *
  * Teclado: Esc la cierra; ← y → van al anterior y al siguiente (salvo
  * escribiendo en un campo o moviendo la barrita del radio). Al cambiar de
@@ -411,7 +412,7 @@ export function LookupPopup({
           ref={windowRef}
           role="dialog"
           aria-label={label}
-          className={`ventana-ficha ventana-ficha--hoja ventana-ficha--firme ${GLASS} ${motion}`}
+          className={`ventana-ficha ventana-ficha--hoja panel-vidrio ${GLASS} ${motion}`}
         >
           {bar(false)}
           <div className="ventana-ficha__desliza">{body}</div>

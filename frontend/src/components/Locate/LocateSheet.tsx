@@ -101,7 +101,7 @@ export function LocateSheet({ active, onCoverChange }: LocateSheetProps) {
         />
       </PhoneSheet>
       {/* Fuera de la hoja: se ve aunque la hoja esté abajo. */}
-      <LookupPopup layout="sheet" onCoverChange={setPopupCover} />
+      <LookupPopup layout="sheet" active={active} onCoverChange={setPopupCover} />
     </>
   );
 }

@@ -6,7 +6,7 @@
  * Prueba lo que hace la persona: abrir un renglón, ir al anterior y al
  * siguiente (botones y flechas), cerrar con Esc, saltar a los del mismo
  * punto y abrir la ficha del equipo desde el IMEI (el hueco de
- * `deviceSheetSlot.ts`). No prueba el globo (`LocateGlobe`) ni la cámara.
+ * `deviceSheetSlot.tsx`). No prueba el globo (`LocateGlobe`) ni la cámara.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -101,6 +101,20 @@ describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+  });
+
+  it('fuera de «Localizar» la ventana no se dibuja y vuelve al regresar', () => {
+    show(FIRST);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const page = (active: boolean) => (
+      <QueryClientProvider client={client}>
+        <LookupPopup layout="float" active={active} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(false));
+    expect(screen.queryByRole('dialog', { name: /^Ficha del N\.º/ })).toBeNull();
+    rerender(page(true));
+    expect(popup()).toBeTruthy();
   });
 
   it('la lista va en orden, con los del mismo punto juntos, y un renglón abre su ficha', () => {

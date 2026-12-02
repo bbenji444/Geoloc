@@ -26,7 +26,7 @@ import { PendingLookups } from './PendingLookups';
 import { SelectedList } from './SelectedList';
 
 /** El panel de la consulta: formulario, consultas en curso y tarjeta del resultado. */
-export function LocatePanel({ onHide }: { onHide: () => void }) {
+export function LocatePanel({ onHide, active = true }: { onHide: () => void; active?: boolean }) {
   useLookupPolling();
   const count = useSessionStore((s) => s.arrived);
   const historyOpen = useGlobeStore((s) => s.historyOpen);
@@ -68,7 +68,7 @@ export function LocatePanel({ onHide }: { onHide: () => void }) {
       <SelectedList />
       {/* La ventana flota junto a su número (se dibuja en <body>); va aquí
           porque el panel existe una sola vez, como el seguimiento. */}
-      <LookupPopup layout="float" />
+      <LookupPopup layout="float" active={active} />
     </section>
   );
 }

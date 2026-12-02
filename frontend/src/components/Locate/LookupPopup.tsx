@@ -27,7 +27,7 @@
  * movimiento» del sistema, nada se anima (`styles/fichas.css`).
  *
  * El IMEI (en «Más datos») abre la ficha de su equipo si hay quien la dibuje:
- * ver `deviceSheetSlot.ts`.
+ * ver `deviceSheetSlot.tsx`.
  *
  * No hace: no decide cuál está abierta (`openId` de `store/session.ts`) ni
  * mueve la cámara por su cuenta (`hooks/arrivals.ts`).
@@ -86,9 +86,15 @@ interface LookupPopupProps {
   onCoverChange?: (px: number) => void;
   /**
    * Quién dibuja la ficha del equipo de un IMEI. Si no se da, el del hueco
-   * (`deviceSheetSlot.ts`); con `null`, el IMEI no se toca.
+   * (`deviceSheetSlot.tsx`); con `null`, el IMEI no se toca.
    */
   renderDeviceSheet?: DeviceSheetRenderer | null;
+  /**
+   * Si «Localizar» está a la vista. La ventana se dibuja en `<body>`, así
+   * que el `hidden` de la sección no la esconde: fuera de «Localizar» no se
+   * dibuja (y vuelve igual al regresar).
+   */
+  active?: boolean;
 }
 
 /** El tamaño de la ventana del navegador, al día. */
@@ -218,6 +224,7 @@ export function LookupPopup({
   layout,
   onCoverChange,
   renderDeviceSheet = slotRenderer,
+  active = true,
 }: LookupPopupProps) {
   const openId = useSessionStore((s) => s.openId);
   const expandedId = useSessionStore((s) => s.expandedId);
@@ -356,7 +363,7 @@ export function LookupPopup({
     dragStart.current = null;
   };
 
-  if (!current) return null;
+  if (!current || !active) return null;
 
   const card = (
     <LookupCard

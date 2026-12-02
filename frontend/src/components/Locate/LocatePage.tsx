@@ -102,6 +102,7 @@ export function LocatePage({ active }: LocatePageProps) {
             } ${panelShown ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
           >
             <LocatePanel
+              active={active}
               onHide={() => {
                 setPanelOpen(false);
               }}

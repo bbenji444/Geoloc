@@ -35,7 +35,7 @@
  * Desde F7 se muestra dentro de la ventana de la ficha (`LookupPopup`), que
  * pone en el renglón del número sus botones (anterior, siguiente, cerrar),
  * hace que «Mismo punto que la N.º 11» abra esa ficha y que el IMEI abra la
- * ficha de su equipo (`deviceSheetSlot.ts`).
+ * ficha de su equipo (`deviceSheetSlot.tsx`).
  *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
@@ -77,7 +77,7 @@ function Field({
   onImeiClick?: (imei: string) => void;
 }) {
   const missingPoint = value === null && label === FIELD_LABELS.coordinates;
-  // El IMEI abre la ficha de su equipo, si hay quien la dibuje (deviceSheetSlot.ts).
+  // El IMEI abre la ficha de su equipo, si hay quien la dibuje (deviceSheetSlot.tsx).
   const imei = label === FIELD_LABELS.imei && value !== null && onImeiClick ? value : null;
   return (
     <div className="flex justify-between gap-3 py-2 md:py-1">

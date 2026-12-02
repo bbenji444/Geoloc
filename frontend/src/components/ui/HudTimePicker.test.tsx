@@ -92,11 +92,14 @@ describe('HudTimePicker', () => {
     expect(document.activeElement).toBe(minutes);
     fireEvent.keyDown(minutes, { key: 'ArrowUp' });
     expect(selected('Minutos')).toBe('00');
+    // Re Pág baja cuatro renglones; los minutos van de uno en uno (02/12/2026).
     fireEvent.keyDown(minutes, { key: 'PageDown' });
-    expect(selected('Minutos')).toBe('20');
+    expect(selected('Minutos')).toBe('04');
+    fireEvent.keyDown(minutes, { key: 'ArrowDown' });
+    expect(selected('Minutos')).toBe('05');
     fireEvent.keyDown(minutes, { key: 'Enter' });
 
-    expect(onChange).toHaveBeenCalledWith('07:20');
+    expect(onChange).toHaveBeenCalledWith('07:05');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

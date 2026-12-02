@@ -36,7 +36,7 @@ export function HistoryDrawer({ onClose, onPick }: HistoryDrawerProps) {
   return (
     <section
       aria-label={TEXTS.historyNav}
-      className={`${GLASS} hoja-historial pointer-events-auto flex max-h-full flex-col p-4`}
+      className={`${GLASS} panel-vidrio hoja-historial pointer-events-auto flex max-h-full flex-col p-4`}
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className={`${PANEL_TITLE} flex items-center gap-2`}>

@@ -119,6 +119,11 @@ export interface SessionState {
   toggle: (lookupId: number) => void;
   /** Que se vean estos («Ver todos en el mapa»). */
   showOnly: (lookupIds: readonly number[]) => void;
+  /**
+   * «Deseleccionar todos» del historial (F7): no se ve ninguno y lo que
+   * llegue en la tanda ya no se suma solo, hasta la siguiente.
+   */
+  clearSelection: () => void;
   /** La cámara va a uno de los que llegaron: pasa a ser el principal (y se ve). */
   focus: (lookupId: number) => void;
   hover: (lookupId: number | null) => void;
@@ -265,6 +270,9 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       expandedId: null,
       following: false,
     });
+  },
+  clearSelection: () => {
+    set({ selectedIds: [], selectedId: null, expandedId: null, following: false });
   },
   focus: (lookupId) => {
     set((state) => ({

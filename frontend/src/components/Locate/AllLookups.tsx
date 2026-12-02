@@ -25,6 +25,10 @@
  * - «Copiar resultados»: la tabla en texto de las que trajeron datos, para un
  *   informe, con fecha y hora y, si ya se abrieron, su N.º y el radio
  *   ajustado (`resultsTable`).
+ * - «Seleccionar todos» / «Deseleccionar todos» (F7): marca las casillas de
+ *   todas las que trajeron datos en la lista, o las desmarca todas. Dice
+ *   «Deseleccionar» cuando los botones ya hablan de «seleccionados» o cuando
+ *   todas las de la lista están marcadas.
  * Con dos o más casillas marcadas, los dos botones actúan solo sobre las
  * marcadas y lo dicen («Ver seleccionados en el mapa (3)»); sin casillas, o
  * con una sola (la del renglón que se tocó), sobre toda la lista (Benji,
@@ -42,7 +46,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { userPicked, userShowedAll } from '../../hooks/arrivals';
+import { userClearedSelection, userPicked, userShowedAll } from '../../hooks/arrivals';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLookupHistory } from '../../hooks/useLookupHistory';
 import { startLookups } from '../../hooks/useLookups';
@@ -239,6 +243,11 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
   const chosen = useSessionStore(useShallow(selectedLookups));
   const onlyChosen = chosen.length >= MIN_CHOSEN;
   const chosenPoints = chosen.filter(hasCoordinates);
+  const selectedIds = useSessionStore((s) => s.selectedIds);
+  // Hay algo que desmarcar: varias marcadas, o todas las de la lista.
+  const canDeselect =
+    onlyChosen ||
+    (withData.length > 0 && withData.every((result) => selectedIds.includes(result.lookupId)));
   const buttonClass = touch ? 'buscador-boton' : '';
 
   const showAll = () => {
@@ -253,6 +262,18 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
     // punto en el globo). Juntas, para que el tope de la sesión no suelte
     // ninguna de las que se van a ver.
     const shown = useSessionStore.getState().recallMany(points.slice(0, HISTORY_LIMIT).reverse());
+    userShowedAll(shown);
+    onShowAll?.();
+  };
+
+  const toggleAll = () => {
+    if (canDeselect) {
+      userClearedSelection();
+      return;
+    }
+    // Como «Ver todos»: de la más vieja a la más nueva, para que los números
+    // de orden vayan como el tiempo, y sin pasar del tope de la sesión.
+    const shown = useSessionStore.getState().recallMany(withData.slice(0, HISTORY_LIMIT).reverse());
     userShowedAll(shown);
     onShowAll?.();
   };
@@ -301,6 +322,9 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
                 {onlyChosen ? TEXTS.showChosen(chosenPoints.length) : TEXTS.showAll}
               </HudButton>
             )}
+            <HudButton size="sm" variant="ghost" className={buttonClass} onClick={toggleAll}>
+              {canDeselect ? TEXTS.deselectAll : TEXTS.selectAll}
+            </HudButton>
             <HudButton size="sm" variant="ghost" className={buttonClass} onClick={copy}>
               {onlyChosen ? TEXTS.copyChosen(chosen.length) : TEXTS.copyResults}
             </HudButton>
@@ -371,7 +395,7 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
           <>
             {days.map((group) => (
               <section key={group.day} aria-label={dayLabel(group.day)} className="mb-3">
-                <h3 className="sticky top-0 z-10 bg-[#07141c]/95 py-1 text-[10.5px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
+                <h3 className="cabecera-dia sticky top-0 z-10 bg-[#07141c]/95 py-1 text-[10.5px] font-semibold tracking-[0.18em] text-slate-400 uppercase">
                   {dayLabel(group.day)}
                 </h3>
                 <ol className="lista-escalonada space-y-0.5">

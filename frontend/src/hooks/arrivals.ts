@@ -191,6 +191,17 @@ export function userShowedAll(results: readonly LookupResult[]): void {
   showSelection();
 }
 
+/**
+ * «Deseleccionar todos» del historial (F7): ya no se ve ninguno, sin fichas
+ * ni zonas, y la cámara deja de apuntar. Manda la persona hasta la
+ * siguiente tanda.
+ */
+export function userClearedSelection(): void {
+  dropQueue();
+  useSessionStore.getState().clearSelection();
+  useGlobeStore.getState().setTarget(null);
+}
+
 /** Si lo que llega se sigue (nadie ha elegido nada en esta tanda). */
 function following(): boolean {
   return useSessionStore.getState().following;

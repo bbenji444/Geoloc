@@ -8,6 +8,9 @@
  * - «+ Nueva carpeta» abre `CaseFormModal`; al crearla, se abre.
  * - El superusuario ve todas (las ajenas, solo para leer).
  *
+ * Con una carpeta abierta, la página usa casi todo el ancho de la pantalla
+ * (`caso-pagina` en `styles/casos.css`); la lista se queda más angosta.
+ *
  * La carpeta abierta vive en `store/cases` para que «Agregar a caso» (en el
  * historial y la ficha) pueda llevar directo a ella. Tiene la forma de
  * «Automáticas» (encabezado y lista). No hace: no consulta números.
@@ -88,8 +91,10 @@ export function CasesPage() {
   const superuser = me.data?.role === 'superuser';
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-8 sm:px-8">
-      <div className="mx-auto max-w-6xl">
+    <div className="h-full overflow-y-auto px-4 py-5 sm:px-8 sm:py-8">
+      {/* Con una carpeta abierta, la página se estira a lo ancho: los números
+          y el trayecto se reparten la pantalla (casos.css). */}
+      <div className="caso-pagina" data-folder={openId !== null}>
         {openId !== null ? (
           <CaseFolder caseId={openId} />
         ) : (

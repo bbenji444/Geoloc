@@ -10,6 +10,8 @@
  *
  * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
  */
+import type { Ref } from 'react';
+
 import { sourceName } from '../../services/lookups';
 import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
@@ -78,7 +80,15 @@ export function TrajectoryStopChips({ timeline, frame }: Omit<TrajectoryHudProps
 }
 
 /** Abajo: hora, lugar, recorrido y velocidad. */
-export function TrajectoryHud({ timeline, frame, place }: TrajectoryHudProps) {
+export function TrajectoryHud({
+  timeline,
+  frame,
+  place,
+  hudRef,
+}: TrajectoryHudProps & {
+  /** Para que el globo sepa cuánto tapa el HUD (encuadra arriba de él). */
+  hudRef?: Ref<HTMLDivElement>;
+}) {
   const clock = formatHudClock(frame.clock);
   const where = frame.position
     ? (place ?? formatCoordinates(frame.position[1], frame.position[0]) ?? '—')
@@ -86,7 +96,7 @@ export function TrajectoryHud({ timeline, frame, place }: TrajectoryHudProps) {
   const stop = timeline.stops[frame.arrivedIndex ?? -1];
   const radius = stop?.point.radiusM;
   return (
-    <div className="trayecto-hud">
+    <div ref={hudRef} className="trayecto-hud">
       <Gauge
         icon="schedule"
         label={CASE_TEXTS.hudTime}

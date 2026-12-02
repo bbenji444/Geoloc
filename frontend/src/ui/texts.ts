@@ -406,6 +406,9 @@ export const CASE_TEXTS = {
   timeline: 'Línea de tiempo del trayecto',
   followCamera: 'Cámara: seguir',
   overview: 'Vista general',
+  // Los mismos botones en el celular, donde el texto largo no cabe sobre el mapa.
+  followCameraShort: 'Perseguir',
+  overviewShort: 'Ver todo',
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',

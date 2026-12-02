@@ -313,10 +313,8 @@ describe('panel de «Localizar»', () => {
     expect(within(device).getByText('Apple Inc Apple iPhone 15 (A0000)')).toBeTruthy();
     // El IMEI llega como texto y conserva todos sus dígitos.
     expect(within(device).getByText('350000000000001')).toBeTruthy();
-    const link = within(card).getByRole('link', { name: /Abrir en Google Maps/ });
-    expect(link.getAttribute('href')).toBe(FOUND.externalUrl);
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(link.getAttribute('target')).toBe('_blank');
+    // Sin botón de Google Maps (Benji, 02/12/2026): ya no se usa.
+    expect(within(card).queryByRole('link', { name: /Abrir en Google Maps/ })).toBeNull();
 
     await waitFor(() => {
       expect(useGlobeStore.getState().target).toEqual({

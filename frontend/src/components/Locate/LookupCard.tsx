@@ -6,9 +6,9 @@
  * Las coordenadas son de la **antena**: el dispositivo está dentro del radio
  * (el círculo del globo). Si la compañía no envía radio se muestra el de
  * referencia, marcado como tal. Sin coordenadas dice «Sin coordenadas»
- * (nunca 0, 0). El enlace se abre en otra pestaña con
- * `rel="noopener noreferrer"` y solo si es `https://` (especificación, 7.2).
- * «Copiar ficha» deja los datos en texto para pegarlos en un informe.
+ * (nunca 0, 0). Ya no lleva el botón «Abrir en Google Maps» (Benji,
+ * 02/12/2026: «eso ya no lo vamos a necesitar»); el enlace solo va en el
+ * texto de «Copiar ficha», que deja los datos para pegarlos en un informe.
  *
  * Para quien sale a buscar con el celular (Benji, 27/11/2026):
  * - «Cómo llegar» abre la ruta en Google Maps hasta la antena;
@@ -46,7 +46,6 @@ import {
   hasCoordinates,
   LOOKUP_SOURCES,
   type LookupResult,
-  safeExternalUrl,
   sourceName,
 } from '../../services/lookups';
 import { AUTOMATIC_HASH, useAutomaticDraftStore } from '../../store/automaticDraft';
@@ -263,7 +262,6 @@ export function LookupCard({
   onImeiClick,
   seqAction,
 }: LookupCardProps) {
-  const link = safeExternalUrl(result.externalUrl);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const point = hasCoordinates(result) ? { lat: result.lat, lng: result.lng } : null;
   const [coordsCopied, setCoordsCopied] = useState<'si' | 'no' | null>(null);
@@ -433,16 +431,6 @@ export function LookupCard({
       {/* ficha-acciones: en el celular todos sus botones miden 44 px de alto,
           también «Agregar a caso», que viene de Casos (styles/fichas.css). */}
       <div className="ficha-acciones mt-3 flex flex-wrap items-center gap-2">
-        {link && (
-          <a
-            href={link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`hud-btn hud-btn--sm ${ACTION}`}
-          >
-            {TEXTS.openExternal} <Icon name="open_in_new" />
-          </a>
-        )}
         <HudButton
           size="sm"
           variant="ghost"

@@ -6,7 +6,7 @@
  *
  * Adentro va la misma ficha de siempre (`LookupCard`: compañía, tiempo,
  * «Cómo llegar», «¿A qué distancia estoy?», la antena, el radio con su
- * barrita, «Más datos», copiar, Google Maps, «Copiar ficha» y
+ * barrita, «Más datos», copiar, «Copiar ficha» y
  * «Automatizar»). Arriba, la barra de la ventana: de dónde agarrarla, «N.º 4
  * · 2 de 5», «‹ anterior» y «siguiente ›» (el orden de la lista,
  * `ui/selection.ts`) y cerrar. Si otros de los que se ven dieron el mismo

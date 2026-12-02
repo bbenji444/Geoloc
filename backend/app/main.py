@@ -6,8 +6,8 @@ uvicorn (``make up``): ``uvicorn app.main:app``.
 
 Sigue la forma de ``app/main.py`` del monitor de noticias, pero solo con lo
 que el módulo usa: el diagnóstico (``/health``) y el acceso con llave
-(ingreso, sesiones, «Accesos» y su bitácora), la consulta y las búsquedas
-automáticas. Sin worker: el reloj de las búsquedas automáticas es una tarea
+(ingreso, sesiones, «Accesos» y su bitácora), la consulta, las búsquedas
+automáticas y las carpetas de casos (F7). Sin worker: el reloj de las búsquedas automáticas es una tarea
 de asyncio dentro de la API (ADR-0002), prendida con
 ``AUTOMATIC_LOOKUPS_ENABLED``.
 
@@ -43,6 +43,7 @@ from app.adapters.persistence.automatic_lookups_repository import (
     PostgresAutomaticRuns,
     ScopeSwitch,
 )
+from app.adapters.persistence.cases_repository import PostgresCases
 from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
 from app.adapters.security.qr import SegnoQrRenderer
@@ -58,6 +59,7 @@ from app.application.use_cases.audit_trail import ReadAuditTrail
 from app.application.use_cases.automatic_clock import ClockLoop, RunAutomaticLookups
 from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
 from app.application.use_cases.automatic_notices import SendAutomaticNotices
+from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.lookup import RunLookup
@@ -217,6 +219,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.automatic_lookups = ManageAutomaticLookups(
             PostgresAutomaticLookups(engine), _mexico_city_now
         )
+        # Carpetas de casos (F7): su seguimiento es una búsqueda automática.
+        app.state.cases = ManageCases(PostgresCases(engine), app.state.automatic_lookups)
         automatic: asyncio.Task[None] | None = None
         if settings.automatic_lookups_enabled:
             loop = _automatic_loop(settings, engine, app.state.run_lookup)

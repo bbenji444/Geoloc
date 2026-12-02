@@ -1,0 +1,56 @@
+# Registro de cambios
+
+Todos los cambios importantes del localizador se anotan aquí.
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
+Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
+
+## [0.7.0] - 2026-12-02
+
+Primera versión etiquetada. Junta las fases F0 a F4, F6 y F7. La F5 (VM e integración con Oráculo) sigue pendiente.
+
+### Agregado
+
+- **Base del módulo (F0 a F2)**
+  - Servicios propios que no chocan con el monitor: PostgreSQL 5433, Redis 6380, API 8001 y nginx 8081.
+  - Piezas copiadas del monitor (ADR-0001), con su inventario en `docs/piezas-del-monitor.md`.
+  - Pantalla homologada con el monitor: barra de secciones, globo y fondo espacial.
+  - Acceso con llave por persona y sección «Accesos».
+- **Fuentes (F3)**
+  - Adaptador HTTP para Telcel y Altán.
+  - Bitácora de auditoría `lookups` y freno de consultas por persona.
+- **Consulta y globo (F4)**
+  - Buscador con fuente, tarjeta de detalle, vuelo al punto y marcadores.
+  - Historial guardado en el servidor, en una sola lista y con búsqueda por número.
+- **Búsquedas automáticas (F6, ADR-0002)**
+  - Consultas programadas por número, con límite diario y aviso por correo.
+- **Carpetas de casos (F7, ADR-0003)**
+  - Cada usuario ve sus propias carpetas.
+  - Cada carpeta tiene un trayecto animado: Play, pausa, velocidades 1× a 8×, «Perseguir» y un HUD con hora, lugar, recorrido y velocidad.
+  - De forma opcional, el trayecto puede incluir todo el historial del número.
+- **Ficha del equipo por IMEI (F7, ADR-0004)**
+  - Muestra la foto y las características del equipo, sacadas de fuentes gratuitas y públicas.
+  - La lista de TAC se guarda en la base y la ficha técnica sale de Wikidata, Wikipedia y Wikimedia Commons.
+- **Superusuarios (F7)**
+  - Ven el historial de búsquedas de todos los usuarios, con filtros.
+
+### Cambiado
+
+- **Ficha de un punto (F7)**
+  - Se abre en una ventana a la derecha, con efecto vidrio, sin tapar el historial.
+  - Mientras una ficha está abierta, el globo no gira solo.
+- **Fichas de los números (F7)**
+  - Ya no se amontonan en el mismo punto.
+- **Paneles y controles (F7)**
+  - Los paneles de consulta e historial tienen efecto vidrio.
+  - Los desplegables están animados.
+  - El historial permite seleccionar y deseleccionar todo.
+- **Celular (F7)**
+  - La vista de celular tiene prioridad en todas las secciones.
+
+### Base de datos
+
+Migraciones 0001 a 0007; se aplican con `make migrate`.
+- 0006, carpetas de casos: con RLS forzada.
+- 0007, ficha del equipo.
+
+[0.7.0]: https://github.com/bbenji444/Geoloc/releases/tag/v0.7.0

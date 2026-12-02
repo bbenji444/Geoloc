@@ -208,6 +208,31 @@
   transform: scale(1.15);
 }
 
+/* ── En el celular, para el dedo (02/12/2026) ─────────────────────────────
+   Cada hora, día, opción y flecha mide al menos 44 px de alto (la medida de
+   localizador.css). El selector de hora centra la elegida con la medida real
+   del renglón (HudTimePicker), así que basta con cambiar la variable. */
+@media (max-width: 767px) {
+  :root {
+    --hora-renglon: 44px;
+  }
+  .hud-hora-opcion {
+    font-size: 15px;
+  }
+  .hud-calendar-day {
+    height: 44px;
+  }
+  .hud-calendar .hud-icon-btn {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+  .hud-calendar-link,
+  .hud-menu-option {
+    min-height: 44px;
+  }
+}
+
 /* Con «Reducir movimiento», nada se anima ni se desliza. Va aquí y no solo en
    hud.css: esta hoja no tiene capa y le ganaría a aquella. */
 @media (prefers-reduced-motion: reduce) {

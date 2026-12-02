@@ -85,14 +85,20 @@ LABELS: dict[str, tuple[str, str]] = {
     "sound": (OTHER, "Sonido"),
 }
 
-# Etiquetas que cortan un renglón aunque no haya <br>.
-_BLOCK_TAGS = frozenset({"br", "li", "p", "div", "tr"})
+# Etiquetas que cortan un renglón aunque no haya <br>, al abrir y al cerrar:
+# en el cuadro del iPhone 17 Pro, «NVMe» va justo después de la lista de
+# capacidades (</ul></div>NVMe) y sin el corte al cerrar salía pegado al
+# último elemento («2 TB (Pro Max only)NVMe»).
+_BLOCK_TAGS = frozenset({"br", "li", "p", "div", "tr", "ul", "ol", "dl", "dt", "dd"})
 # Lo que se salta: notas al pie, estilos y lo que Wikipedia esconde («hace 21
 # meses», la fecha en formato máquina).
 _SKIPPED_TAGS = frozenset({"sup", "style", "script"})
 _VOID_TAGS = frozenset({"br", "img", "hr", "wbr", "meta", "link", "input"})
 _SEPARATORS = re.compile(r"\s*(?:,|&|/|\band\b)\s*")
-_SPACES = re.compile(r"[ \t   ]+")
+# Cualquier espacio de Unicode (incluidos el duro, el fino y el «eme» que
+# Wikipedia pone en las muestras de color) y los saltos de línea del propio
+# HTML valen un espacio: los renglones solo los cortan las etiquetas.
+_SPACES = re.compile(r"\s+")
 
 
 @dataclass
@@ -155,7 +161,11 @@ class _InfoboxParser(HTMLParser):
             self._cell = "data"
         elif tag == "b":
             self._bold += 1
-        elif tag in _BLOCK_TAGS and self._cell == "data" and self._row is not None:
+        elif tag in _BLOCK_TAGS:
+            self._new_line()
+
+    def _new_line(self) -> None:
+        if self._cell == "data" and self._row is not None:
             self._row.lines.append([])
 
     def handle_endtag(self, tag: str) -> None:
@@ -166,6 +176,10 @@ class _InfoboxParser(HTMLParser):
             # Solo el primer cuadro: los de más abajo son de otras cosas.
             self._done = self._table_depth == 0
             return
+        if tag in _VOID_TAGS:
+            # «<br />» llega como apertura y cierre; no está en la pila y
+            # su corte de renglón ya se hizo al abrir.
+            return
         while self._stack:
             open_tag, skipping = self._stack.pop()
             self._skip -= skipping
@@ -175,6 +189,8 @@ class _InfoboxParser(HTMLParser):
             self._cell = None
         elif tag == "b" and self._bold:
             self._bold -= 1
+        elif tag in _BLOCK_TAGS and not self._skip:
+            self._new_line()
 
     def handle_data(self, data: str) -> None:
         if self._done or self._skip or self._row is None or self._cell is None:

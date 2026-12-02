@@ -271,6 +271,8 @@ export const TEXTS = {
   // Ficha del equipo al tocar el IMEI (F7, ADR-0004; Benji, 01/12/2026).
   deviceTitle: 'Ficha del equipo',
   deviceClose: 'Cerrar la ficha del equipo',
+  // El botón de abajo en el celular (la «×» de arriba lleva deviceClose).
+  deviceCloseShort: 'Cerrar',
   deviceLoading: 'Identificando el equipo…',
   deviceLoadingSteps: ['Leyendo el TAC', 'Buscando el modelo', 'Trayendo la foto'],
   deviceNotFound: 'Modelo no encontrado',

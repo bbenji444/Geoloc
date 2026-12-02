@@ -89,7 +89,7 @@ export function AutomaticPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-8 sm:px-8">
+    <div className="seccion-tactil h-full overflow-y-auto px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
         <SectionHeading
           kicker={TEXTS.automaticSection}

@@ -187,6 +187,17 @@ describe('DeviceSheet', () => {
     fireEvent.pointerDown(backdrop);
     expect(onClose).toHaveBeenCalledTimes(3);
   });
+
+  it('en el celular también se cierra con «Cerrar» abajo, donde llega el pulgar', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(() => new Promise(() => undefined)),
+    );
+    const onClose = vi.fn();
+    wrap(<DeviceSheet imei={IMEI} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: TEXTS.deviceCloseShort }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('el IMEI en «Más datos»', () => {

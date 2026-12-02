@@ -22,6 +22,8 @@
 @import './fichas.css';
 /* La ficha del equipo al tocar el IMEI (F7, ADR-0004), en su propia hoja. */
 @import './device-sheet.css';
+/* «Automáticas» y «Accesos» con todo a 44 px en el celular (F7). */
+@import './secciones-celular.css';
 /* Las carpetas de casos y el reproductor del trayecto (F7), en su propia
    hoja. Un @import va antes que cualquier regla. */
 @import './casos.css';
@@ -63,6 +65,21 @@
   }
   .encabezado .user-capsule__who {
     padding: 0 6px;
+  }
+}
+
+/* Con las cuatro secciones (superusuario), en un celular de menos de 420 px
+   no cabían logo, nombre del módulo, secciones y sesión: «Accesos» quedaba
+   cortado en la orilla (02/12/2026). El nombre del módulo se esconde a la
+   vista y se queda para el lector de pantalla; el logo sigue. */
+@media (max-width: 419px) {
+  .encabezado:has(.hud-dock-link:nth-child(4)) .hud-chip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

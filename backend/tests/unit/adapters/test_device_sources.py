@@ -88,6 +88,14 @@ def test_lee_la_muestra_de_la_lista_tac() -> None:
     assert entries["49502220"].name == "Nokia 1620"
 
 
+@pytest.mark.parametrize("blank", ["N/A", "n/a", "NA", "-", "Unknown"])
+def test_un_relleno_no_es_una_variante(blank: str) -> None:
+    # La lista pone «N/A» donde no hay variante; la ficha mostraba «Variante N/A».
+    entry = parse_row(["APPLE", "35000000", f"APPLE IPHONE 17 PRO, A3522, {blank}, 2025"])
+    assert entry is not None
+    assert (entry.model_code, entry.variant, entry.year) == ("A3522", None, 2025)
+
+
 def test_un_tac_repetido_se_queda_con_el_primero() -> None:
     text = "Brand,TAC,SPECS\nA,35000000,A UNO\nB,35000000,B DOS\n"
     (entry,) = parse_tac_csv(text)

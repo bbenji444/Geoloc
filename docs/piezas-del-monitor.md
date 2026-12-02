@@ -155,9 +155,9 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/assets/fonts/roboto-300.woff2` | `299f10a52fe1` | `299f10a52fe1` | idéntico | |
 | `frontend/src/assets/fonts/roboto-400.woff2` | `425c0713a817` | `425c0713a817` | idéntico | |
 | `frontend/src/assets/fonts/roboto-500.woff2` | `5bcc3aa180e7` | `5bcc3aa180e7` | idéntico | |
-| `frontend/src/components/Access/AccessPage.tsx` | `6468bcd368ea` | `6468bcd368ea` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador»; F6: el rol sin morado (superusuario en cian, usuario en gris), con la paleta del módulo; F7: pestaña «Búsquedas» (`TeamLookups`), las búsquedas de todas las personas para el superusuario (tres renglones: la vista, su opción y su rama) |
+| `frontend/src/components/Access/AccessPage.tsx` | `6468bcd368ea` | `6468bcd368ea` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador»; F6: el rol sin morado (superusuario en cian, usuario en gris), con la paleta del módulo; F7: pestaña «Búsquedas» (`TeamLookups`), las búsquedas de todas las personas para el superusuario (tres renglones: la vista, su opción y su rama); F7 (02/12/2026): la raíz lleva `.seccion-tactil`, para que en el celular todo lo que se toca mida 44 px (`styles/secciones-celular.css`) |
 | `frontend/src/components/Access/ApiKeyRow.test.tsx` | `2701ddf137ff` | `2701ddf137ff` | idéntico | |
-| `frontend/src/components/Access/ApiKeyRow.tsx` | `500e54ec2986` | `500e54ec2986` | idéntico | |
+| `frontend/src/components/Access/ApiKeyRow.tsx` | `500e54ec2986` | `500e54ec2986` | idéntico | F7 (02/12/2026): la llave con `min-w-40` en lugar de `min-w-0`; en el celular se encogía hasta una letra por renglón y ahora baja a su propio renglón |
 | `frontend/src/components/Access/AuditTrail.tsx` | `d4bb47554f04` | `d4bb47554f04` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Access/LoginSettings.tsx` | `2949408d9b2c` | `2949408d9b2c` | idéntico | |
 | `frontend/src/components/Access/NewKeyNotice.tsx` | `2e625e8ea026` | `2e625e8ea026` | idéntico | |

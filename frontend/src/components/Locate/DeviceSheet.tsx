@@ -10,8 +10,10 @@
  * - La foto lleva su autor y licencia, y cada dato su fuente con enlace.
  *
  * Es su propia ventana (portal sobre `document.body`): se cierra con Esc, con
- * «×» o con un clic en el fondo, y devuelve el foco a lo que estaba antes.
- * Los estilos y la animación están en `styles/device-sheet.css`.
+ * «×», con un clic en el fondo o, en el celular, con «Cerrar» abajo (donde
+ * llega el pulgar), y devuelve el foco a lo que estaba antes. La foto se
+ * acomoda dentro de su marco, alta o ancha (02/12/2026). Los estilos y la
+ * animación están en `styles/device-sheet.css`.
  *
  * No hace: no llama a la API (`hooks/useDevice.ts`) ni muestra el IMEI: en
  * pantalla solo va el TAC, que es del modelo y no del teléfono.
@@ -259,12 +261,17 @@ export function DeviceSheet({ imei, onClose }: DeviceSheetProps) {
             onClick={onClose}
             aria-label={TEXTS.deviceClose}
             title={TEXTS.deviceClose}
-            className="hud-icon-btn size-8"
+            className="hud-icon-btn equipo-ficha__cerrar"
           >
             <Icon name="close" className="text-lg" />
           </button>
         </header>
         <div className="equipo-ficha__contenido">{body}</div>
+        <footer className="equipo-ficha__pie">
+          <HudButton size="sm" onClick={onClose}>
+            {TEXTS.deviceCloseShort}
+          </HudButton>
+        </footer>
       </div>
     </div>,
     document.body,

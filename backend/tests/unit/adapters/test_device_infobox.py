@@ -10,11 +10,15 @@ from app.adapters.devices.infobox import MAX_VALUE_CHARS, header_applies, sectio
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "devices"
 
 
-def _s25_html() -> str:
-    body = json.loads((FIXTURES / "wikipedia_parse_s25.json").read_text(encoding="utf-8"))
+def _parsed_html(fixture: str) -> str:
+    body = json.loads((FIXTURES / fixture).read_text(encoding="utf-8"))
     html = body["parse"]["text"]
     assert isinstance(html, str)
     return html
+
+
+def _s25_html() -> str:
+    return _parsed_html("wikipedia_parse_s25.json")
 
 
 def _values(model: str) -> dict[str, str]:
@@ -106,6 +110,40 @@ def test_solo_lee_el_primer_cuadro() -> None:
     )
     (section,) = sections_from_infobox(html, "Teléfono 1")
     assert section.title == "Batería"
+
+
+def _iphone_values() -> dict[str, str]:
+    html = _parsed_html("wikipedia_parse_iphone_17_pro.json")
+    return {
+        item.label: item.value
+        for section in sections_from_infobox(html, "Apple iPhone 17 Pro")
+        for item in section.items
+    }
+
+
+def test_lo_que_sigue_a_una_lista_va_en_su_propio_renglon() -> None:
+    # En el cuadro del iPhone 17 Pro, «NVMe» va después de la lista de
+    # capacidades; antes salía pegado: «2 TB (Pro Max only)NVMe».
+    assert _iphone_values()["Almacenamiento"] == "256 GB\n512 GB\n1 TB\n2 TB (Pro Max only)\nNVMe"
+
+
+def test_cada_elemento_de_una_lista_es_un_renglon() -> None:
+    values = _iphone_values()
+    assert values["Colores"] == "Cosmic Orange\nDeep Blue\nSilver"
+    assert values["SIM"].startswith("Dual eSIM (US, Guam")
+    assert "\nDual nano-SIM (mainland China)\n" in values["SIM"]
+
+
+def test_los_espacios_raros_y_saltos_del_html_quedan_como_un_espacio() -> None:
+    # Wikipedia pinta la muestra de color con un espacio «eme» y parte el
+    # texto con saltos de línea del propio HTML; ninguno es un renglón.
+    html = (
+        '<table class="infobox"><tr><th class="infobox-label">Colors</th>'
+        '<td class="infobox-data"><ul><li><span>\N{EM SPACE}</span> Cosmic\n Orange</li>'
+        "<li>Deep\N{NO-BREAK SPACE}Blue</li></ul></td></tr></table>"
+    )
+    (section,) = sections_from_infobox(html, "Teléfono 1")
+    assert section.items[0].value == "Cosmic Orange\nDeep Blue"
 
 
 @pytest.mark.parametrize(

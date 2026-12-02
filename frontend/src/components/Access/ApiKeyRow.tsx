@@ -55,7 +55,9 @@ export function ApiKeyRow({ user }: { user: AccessUser }) {
       <span className="font-display text-[10px] tracking-[0.18em] text-sky-300 uppercase">
         Llave de API
       </span>
-      <code className="min-w-0 flex-1 break-all font-mono text-xs text-slate-200">
+      {/* Con min-w-0 se encogía hasta una letra por renglón en el celular;
+          con 10rem de mínimo baja a su propio renglón cuando no cabe. */}
+      <code className="min-w-40 flex-1 break-all font-mono text-xs text-slate-200">
         {user.api_key ?? 'Sin llave todavía'}
       </code>
       {confirming ? (

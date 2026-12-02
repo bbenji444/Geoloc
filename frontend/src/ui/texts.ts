@@ -268,6 +268,27 @@ export const TEXTS = {
   colLng: 'Longitud',
   colRadius: 'Radio (m)',
   colElapsedSeconds: 'Duración (s)',
+  // Ficha del equipo al tocar el IMEI (F7, ADR-0004; Benji, 01/12/2026).
+  deviceTitle: 'Ficha del equipo',
+  deviceClose: 'Cerrar la ficha del equipo',
+  deviceLoading: 'Identificando el equipo…',
+  deviceLoadingSteps: ['Leyendo el TAC', 'Buscando el modelo', 'Trayendo la foto'],
+  deviceNotFound: 'Modelo no encontrado',
+  deviceNotFoundDetail:
+    'Los primeros 8 dígitos de este IMEI no están en la lista pública de modelos.',
+  deviceNoSpecs: 'No hay características públicas de este modelo.',
+  devicePartial:
+    'No se pudo consultar internet: solo se muestran la marca y el modelo. Intenta más tarde.',
+  deviceNoImage: 'Sin foto',
+  deviceRetry: 'Reintentar',
+  deviceBrand: 'Marca',
+  deviceModelCode: 'Clave',
+  deviceYear: 'Año',
+  deviceVariant: 'Variante',
+  deviceTac: 'TAC',
+  devicePhotoCredit: 'Foto',
+  deviceSources: 'Fuentes',
+  deviceValuesNote: 'Los valores vienen como los publica la fuente (en inglés).',
 } as const;
 
 /** Nombre de cada campo de la tarjeta (y de la ficha que se copia). */

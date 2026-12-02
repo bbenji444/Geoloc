@@ -12,6 +12,7 @@ from app.api.v1.access import router as access_router
 from app.api.v1.app_config import router as app_config_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.automatic_lookups import router as automatic_lookups_router
+from app.api.v1.devices import router as devices_router
 from app.api.v1.health import router as health_router
 from app.api.v1.lookups import router as lookups_router
 from app.api.v1.team_lookups import router as team_lookups_router
@@ -24,6 +25,7 @@ api_router.include_router(access_router)
 api_router.include_router(team_lookups_router)
 api_router.include_router(lookups_router)
 api_router.include_router(automatic_lookups_router)
+api_router.include_router(devices_router)
 
 # Etiquetas de OpenAPI, en el orden en que se muestran en /api/v1/docs.
 OPENAPI_TAGS = [
@@ -47,6 +49,13 @@ OPENAPI_TAGS = [
         "description": (
             "Repetir la consulta de un número a horas fijas hasta una fecha de fin, con "
             "tope diario y aviso por correo sin ubicación (F6, ADR-0002)."
+        ),
+    },
+    {
+        "name": "equipos",
+        "description": (
+            "Ficha del equipo por IMEI: marca, modelo, características y foto, de fuentes "
+            "públicas y gratuitas. Solo se usa el TAC; el IMEI va en el cuerpo (F7, ADR-0004)."
         ),
     },
 ]

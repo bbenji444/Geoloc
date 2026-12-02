@@ -6,10 +6,10 @@ uvicorn (``make up``): ``uvicorn app.main:app``.
 
 Sigue la forma de ``app/main.py`` del monitor de noticias, pero solo con lo
 que el módulo usa: el diagnóstico (``/health``) y el acceso con llave
-(ingreso, sesiones, «Accesos» y su bitácora), la consulta y las búsquedas
-automáticas. Sin worker: el reloj de las búsquedas automáticas es una tarea
-de asyncio dentro de la API (ADR-0002), prendida con
-``AUTOMATIC_LOOKUPS_ENABLED``.
+(ingreso, sesiones, «Accesos» y su bitácora), la consulta, las búsquedas
+automáticas y la ficha del equipo por IMEI (ADR-0004). Sin worker: el reloj
+de las búsquedas automáticas es una tarea de asyncio dentro de la API
+(ADR-0002), prendida con ``AUTOMATIC_LOOKUPS_ENABLED``.
 
 No hace: no tiene lógica de negocio; solo conecta piezas.
 """
@@ -31,6 +31,7 @@ from app.adapters.cache.redis_sessions import (
     RedisLoginTicketStore,
     RedisSessionStore,
 )
+from app.adapters.devices import build_device_lookup
 from app.adapters.health.app_probe import AppHealthProbe
 from app.adapters.health.postgres_probe import PostgresHealthProbe
 from app.adapters.health.redis_probe import RedisHealthProbe
@@ -224,6 +225,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.automatic_lookups = ManageAutomaticLookups(
             PostgresAutomaticLookups(engine), _mexico_city_now
         )
+        # Otro cliente para las fuentes públicas de la ficha del equipo: no
+        # comparte conexiones ni configuración con el del servicio interno.
+        device_client = httpx2.AsyncClient(follow_redirects=False)
+        app.state.device_lookup = build_device_lookup(settings, engine, device_client, _utc_now)
         automatic: asyncio.Task[None] | None = None
         if settings.automatic_lookups_enabled:
             loop = _automatic_loop(settings, engine, app.state.run_lookup)
@@ -237,7 +242,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 automatic.cancel()
                 await asyncio.gather(automatic, return_exceptions=True)
             await app.state.lookup_jobs.shutdown()
+            await app.state.device_lookup.shutdown()
             await http_client.aclose()
+            await device_client.aclose()
             await redis_client.aclose()
             await engine.dispose()
 

@@ -86,6 +86,37 @@ _DEFAULT_LOOKUP_MAX_PER_MINUTE = 30
 # por omisión hasta que Benji ponga la llave en .env.
 _DEFAULT_MAIL_PROVIDER: Literal["outlook", "gmail"] = "outlook"
 
+# Ficha del equipo por IMEI (F7, ADR-0004): fuentes públicas y gratuitas.
+# La lista TAC (marca y modelo de cada TAC) se baja completa y se guarda en la
+# base; Wikimedia da características y foto. Solo sale marca y modelo.
+_DEFAULT_DEVICE_TAC_LIST_URL = (
+    "https://raw.githubusercontent.com/MoazEb/tac-database/main/tac_full.csv"
+)
+_DEFAULT_DEVICE_TAC_LIST_PAGE = "https://github.com/MoazEb/tac-database"
+_DEFAULT_DEVICE_WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
+_DEFAULT_DEVICE_WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
+_DEFAULT_DEVICE_COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php"
+# Wikimedia pide un User-Agent que diga quién pregunta y cómo contactarlo
+# (meta.wikimedia.org/wiki/User-Agent_policy); el contacto se pone en .env.
+_DEFAULT_DEVICE_USER_AGENT = "localizador-oraculo/0.7 (ficha del equipo; modulo de Oraculo)"
+# Las APIs de Wikimedia responden en menos de 2 s; bajar la lista TAC
+# (12.5 MB) tardó 4 s el 01/12/2026. 30 s cubre una red lenta.
+_DEFAULT_DEVICE_TIMEOUT_SECONDS = 30.0
+_MAX_DEVICE_TIMEOUT_SECONDS = 120.0
+_DEFAULT_DEVICE_MAX_RETRIES = 2
+# Peticiones simultáneas a Wikimedia: con 2 basta (la caché atiende casi
+# todo) y no se parece a un robot que barre el sitio.
+_DEFAULT_DEVICE_MAX_CONCURRENCY = 2
+# Una foto de 640 px pesa ~100 KB; 3 MB es un tope holgado.
+_DEFAULT_DEVICE_IMAGE_MAX_BYTES = 3 * 1024 * 1024
+# La lista TAC se publica más o menos cada mes.
+_DEFAULT_DEVICE_TAC_REFRESH_DAYS = 30
+# Un modelo no cambia: su ficha vale medio año. Una ficha sin
+# características se reintenta cada semana (Wikipedia pudo agregar el
+# artículo). Una a medias (Wikimedia no respondió) no se guarda.
+_DEFAULT_DEVICE_CACHE_DAYS = 180
+_DEFAULT_DEVICE_PARTIAL_CACHE_DAYS = 7
+
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
 APP_VERSION = "0.0.0"
@@ -177,6 +208,23 @@ class Settings(BaseSettings):
     mail_account_id: str | None = None
     # Dirección del localizador que lleva el correo. Solo en .env (es interna).
     localizador_url: str | None = None
+
+    # --- Ficha del equipo por IMEI (F7, ADR-0004) ---
+    device_tac_list_url: str = _DEFAULT_DEVICE_TAC_LIST_URL
+    device_tac_list_page: str = _DEFAULT_DEVICE_TAC_LIST_PAGE
+    device_wikidata_api_url: str = _DEFAULT_DEVICE_WIKIDATA_API_URL
+    device_wikipedia_api_url: str = _DEFAULT_DEVICE_WIKIPEDIA_API_URL
+    device_commons_api_url: str = _DEFAULT_DEVICE_COMMONS_API_URL
+    device_catalog_user_agent: str = Field(default=_DEFAULT_DEVICE_USER_AGENT, min_length=1)
+    device_catalog_timeout_seconds: float = Field(
+        default=_DEFAULT_DEVICE_TIMEOUT_SECONDS, gt=0, le=_MAX_DEVICE_TIMEOUT_SECONDS
+    )
+    device_catalog_max_retries: int = Field(default=_DEFAULT_DEVICE_MAX_RETRIES, ge=0)
+    device_catalog_max_concurrency: int = Field(default=_DEFAULT_DEVICE_MAX_CONCURRENCY, ge=1)
+    device_image_max_bytes: int = Field(default=_DEFAULT_DEVICE_IMAGE_MAX_BYTES, gt=0)
+    device_tac_refresh_days: int = Field(default=_DEFAULT_DEVICE_TAC_REFRESH_DAYS, ge=1)
+    device_cache_days: int = Field(default=_DEFAULT_DEVICE_CACHE_DAYS, ge=1)
+    device_partial_cache_days: int = Field(default=_DEFAULT_DEVICE_PARTIAL_CACHE_DAYS, ge=1)
 
     @model_validator(mode="after")
     def _http_sources_complete(self) -> Self:

@@ -1,0 +1,33 @@
+{
+ "searchinfo": {
+  "search": "Samsung Galaxy S25 Ultra"
+ },
+ "search": [
+  {
+   "id": "Q131860835",
+   "title": "Q131860835",
+   "pageid": 125749161,
+   "concepturi": "http://www.wikidata.org/entity/Q131860835",
+   "repository": "wikidata",
+   "url": "//www.wikidata.org/wiki/Q131860835",
+   "display": {
+    "label": {
+     "value": "Samsung Galaxy S25 Ultra",
+     "language": "en"
+    },
+    "description": {
+     "value": "Samsung smartphone",
+     "language": "en"
+    }
+   },
+   "label": "Samsung Galaxy S25 Ultra",
+   "description": "Samsung smartphone",
+   "match": {
+    "type": "label",
+    "language": "en",
+    "text": "Samsung Galaxy S25 Ultra"
+   }
+  }
+ ],
+ "success": 1
+}

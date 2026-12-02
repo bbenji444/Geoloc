@@ -20,6 +20,8 @@
 @import './busquedas-equipo.css';
 /* La ventana de la ficha y la lista de lo que se ve (F7), en su propia hoja. */
 @import './fichas.css';
+/* La ficha del equipo al tocar el IMEI (F7, ADR-0004), en su propia hoja. */
+@import './device-sheet.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,

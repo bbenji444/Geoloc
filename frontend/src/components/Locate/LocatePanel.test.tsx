@@ -1016,10 +1016,11 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     expect(within(historyRegion()).getAllByText('55 5000 0001')).toHaveLength(2);
     if (!newest) throw new Error('Sin la consulta nueva');
     fireEvent.click(newest);
-    expect(selectedLookup(useSessionStore.getState())?.seq).toBe(2);
-    // La ficha dice cuánto se movió desde la anterior.
+    // Sola a la vista es la N.º 1 (Benji, 02/12/2026: salían «4» y «7»).
+    expect(selectedLookup(useSessionStore.getState())?.seq).toBe(1);
+    // La ficha dice cuánto se movió desde la anterior, que no se ve.
     expect(
-      within(screen.getByRole('article')).getByText('Se movió 345 m desde la N.º 1'),
+      within(screen.getByRole('article')).getByText('Se movió 345 m desde la consulta anterior'),
     ).toBeTruthy();
   });
 

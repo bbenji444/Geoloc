@@ -47,9 +47,12 @@ export const SAME_POINT_M = 15;
 export interface Movement {
   /** Metros entre los dos puntos (0 si es el mismo). */
   meters: number;
-  /** El número de orden de la consulta anterior y el de la más nueva. */
-  fromSeq: number;
-  toSeq: number;
+  /**
+   * El número de orden de la consulta anterior y el de la más nueva;
+   * `null` si no se ve (solo las que se ven llevan número).
+   */
+  fromSeq: number | null;
+  toSeq: number | null;
 }
 
 /**
@@ -72,8 +75,8 @@ export function movementSincePrevious(
   const meters = distanceM(previous, result);
   return {
     meters: meters < SAME_POINT_M ? 0 : meters,
-    fromSeq: previous.seq ?? 0,
-    toSeq: result.seq ?? 0,
+    fromSeq: previous.seq ?? null,
+    toSeq: result.seq ?? null,
   };
 }
 
@@ -82,9 +85,10 @@ export function movementSincePrevious(
  *
  * @example movementText({ meters: 340, fromSeq: 1, toSeq: 3 }) // 'Se movió 340 m desde la N.º 1'
  * @example movementText({ meters: 0, fromSeq: 1, toSeq: 3 }) // 'Mismo punto que la N.º 1'
+ * @example movementText({ meters: 0, fromSeq: null, toSeq: 2 }) // 'Mismo punto que la consulta anterior'
  */
 export function movementText(movement: Movement): string {
-  const from = `N.º ${String(movement.fromSeq)}`;
+  const from = movement.fromSeq === null ? 'consulta anterior' : `N.º ${String(movement.fromSeq)}`;
   return movement.meters === 0
     ? `Mismo punto que la ${from}`
     : `Se movió ${formatDistance(movement.meters)} desde la ${from}`;

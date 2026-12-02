@@ -5,8 +5,9 @@
  *   una consulta tarda hasta unos 4 minutos) y los que terminaron sin datos
  *   («Fuera de alcance» o un error), hasta que la persona quita el aviso.
  * - `history`: las que trajeron datos en la pestaña o se abrieron del
- *   historial, de la más nueva a la más vieja, cada una con su número de
- *   orden (`seq`: 1, 2, 3…), el de su punto en el globo. Hasta
+ *   historial, de la más nueva a la más vieja. Las que se ven llevan su
+ *   número de orden (`seq`: 1, 2, 3…, de la más vieja a la más nueva), el
+ *   de su punto en el globo; cambia al cambiar lo que se ve. Hasta
  *   `HISTORY_LIMIT`, sin soltar las que se ven.
  * - `batch`: los resultados de la tanda en curso. Una tanda empieza cuando no
  *   había nada en curso y termina cuando ya no queda nada: entonces el globo
@@ -151,7 +152,32 @@ export interface SessionState {
   clear: () => void;
 }
 
-let nextSeq = 1;
+/**
+ * Numera las que se ven: 1, 2, 3… de la más vieja a la más nueva (por
+ * `lookupId`, que el servidor da en orden de llegada). Las que no se ven
+ * quedan sin número. Antes el número era el orden en que entraron a la
+ * pestaña y, al analizar un número con dos consultas, salían «4» y «7»
+ * (Benji, 02/12/2026): el número tiene que decir el orden de lo que se ve.
+ */
+function numbered(
+  history: readonly LookupResult[],
+  selectedIds: readonly number[],
+): LookupResult[] {
+  const visible = history
+    .filter((item) => selectedIds.includes(item.lookupId))
+    .map((item) => item.lookupId)
+    .sort((a, b) => a - b);
+  const rank = new Map(visible.map((lookupId, index) => [lookupId, index + 1]));
+  return history.map((item) => {
+    const seq = rank.get(item.lookupId);
+    if (item.seq === seq) return item;
+    if (seq !== undefined) return { ...item, seq };
+    // Sin `seq` (y no `seq: undefined`): así la pide `LookupResult`.
+    const rest: LookupResult = { ...item };
+    delete rest.seq;
+    return rest;
+  });
+}
 
 /**
  * Las más nuevas hasta `HISTORY_LIMIT`, sin soltar las de `keep` (las que se
@@ -169,187 +195,203 @@ function keepRecent(history: readonly LookupResult[], keep: readonly number[]): 
   return history.filter((item) => !dropped.has(item.lookupId));
 }
 
-export const useSessionStore = create<SessionState>()((set, get) => ({
-  pending: [],
-  history: [],
-  selectedIds: [],
-  selectedId: null,
-  expandedId: null,
-  openId: null,
-  following: true,
-  hoveredId: null,
-  batch: [],
-  arrived: 0,
-  epoch: 0,
-  start: (jobId, source, query, startedAt) => {
-    set((state) => ({
-      pending: [...state.pending, { jobId, source, query, startedAt, outcome: null }],
-      batch: state.pending.some((item) => item.outcome === null) ? state.batch : [],
-    }));
-  },
-  finish: (jobId) => {
-    set((state) => ({ pending: state.pending.filter((item) => item.jobId !== jobId) }));
-  },
-  fail: (jobId, outcome) => {
-    set((state) => ({
-      pending: state.pending.map((item) => (item.jobId === jobId ? { ...item, outcome } : item)),
-    }));
-  },
-  dismiss: (jobId) => {
-    set((state) => ({ pending: state.pending.filter((item) => item.jobId !== jobId) }));
-  },
-  dismissAll: () => {
-    set((state) => ({ pending: state.pending.filter((item) => item.outcome === null) }));
-  },
-  isPending: (jobId) => get().pending.some((item) => item.jobId === jobId && item.outcome === null),
-  add: (result) => {
-    const entry = { ...result, seq: nextSeq };
-    nextSeq += 1;
-    set((state) => {
-      // Mientras se sigue la tanda, lo que llega se ve; el principal es lo
-      // primero que llegó.
-      const selectedIds = state.following
-        ? [...state.selectedIds, entry.lookupId]
-        : state.selectedIds;
+type Update = Partial<SessionState> | ((state: SessionState) => Partial<SessionState>);
+
+export const useSessionStore = create<SessionState>()((rawSet, get) => {
+  // Cada cambio de lo que se ve, o de las que hay, vuelve a numerar.
+  const set = (update: Update) => {
+    rawSet((state) => {
+      const partial = typeof update === 'function' ? update(state) : update;
+      if (partial.history === undefined && partial.selectedIds === undefined) return partial;
       return {
-        history: keepRecent([entry, ...state.history], selectedIds),
-        batch: [...state.batch, entry.lookupId],
-        arrived: state.arrived + 1,
-        ...(state.following && {
-          selectedIds,
-          selectedId: state.selectedId ?? entry.lookupId,
-        }),
+        ...partial,
+        history: numbered(
+          partial.history ?? state.history,
+          partial.selectedIds ?? state.selectedIds,
+        ),
       };
     });
-    return entry;
-  },
-  recall: (result) => get().recallMany([result])[0] ?? result,
-  recallMany: (results) => {
-    const known = new Map(get().history.map((item) => [item.lookupId, item]));
-    const fresh: LookupResult[] = [];
-    const entries = results.map((result) => {
-      const found = known.get(result.lookupId);
-      if (found) return found;
-      const entry = { ...result, seq: nextSeq };
-      nextSeq += 1;
-      known.set(entry.lookupId, entry);
-      fresh.push(entry);
-      return entry;
-    });
-    if (fresh.length > 0) {
-      const keep = entries.map((item) => item.lookupId);
+  };
+  /** La que guarda la sesión (ya numerada), o la misma si no está. */
+  const stored = (result: LookupResult) =>
+    get().history.find((item) => item.lookupId === result.lookupId) ?? result;
+  return {
+    pending: [],
+    history: [],
+    selectedIds: [],
+    selectedId: null,
+    expandedId: null,
+    openId: null,
+    following: true,
+    hoveredId: null,
+    batch: [],
+    arrived: 0,
+    epoch: 0,
+    start: (jobId, source, query, startedAt) => {
       set((state) => ({
-        // La de número más alto queda arriba, como si hubiera llegado al último.
-        history: keepRecent(
-          [...fresh.reverse(), ...state.history],
-          [...state.selectedIds, ...keep],
-        ),
+        pending: [...state.pending, { jobId, source, query, startedAt, outcome: null }],
+        batch: state.pending.some((item) => item.outcome === null) ? state.batch : [],
       }));
-    }
-    return entries;
-  },
-  closeBatch: () => {
-    const { batch } = get();
-    set({ batch: [] });
-    return batch;
-  },
-  startBatch: () => {
-    set({ selectedIds: [], selectedId: null, expandedId: null, openId: null, following: true });
-  },
-  select: (lookupId) => {
-    set({
-      selectedIds: [lookupId],
-      selectedId: lookupId,
-      expandedId: lookupId,
-      openId: lookupId,
-      following: false,
-    });
-  },
-  toggle: (lookupId) => {
-    set((state) => {
-      if (!state.selectedIds.includes(lookupId)) {
+    },
+    finish: (jobId) => {
+      set((state) => ({ pending: state.pending.filter((item) => item.jobId !== jobId) }));
+    },
+    fail: (jobId, outcome) => {
+      set((state) => ({
+        pending: state.pending.map((item) => (item.jobId === jobId ? { ...item, outcome } : item)),
+      }));
+    },
+    dismiss: (jobId) => {
+      set((state) => ({ pending: state.pending.filter((item) => item.jobId !== jobId) }));
+    },
+    dismissAll: () => {
+      set((state) => ({ pending: state.pending.filter((item) => item.outcome === null) }));
+    },
+    isPending: (jobId) =>
+      get().pending.some((item) => item.jobId === jobId && item.outcome === null),
+    add: (result) => {
+      const entry = result;
+      set((state) => {
+        // Mientras se sigue la tanda, lo que llega se ve; el principal es lo
+        // primero que llegó.
+        const selectedIds = state.following
+          ? [...state.selectedIds, entry.lookupId]
+          : state.selectedIds;
         return {
-          selectedIds: [...state.selectedIds, lookupId],
-          selectedId: lookupId,
-          expandedId: lookupId,
-          openId: lookupId,
+          history: keepRecent([entry, ...state.history], selectedIds),
+          batch: [...state.batch, entry.lookupId],
+          arrived: state.arrived + 1,
+          ...(state.following && {
+            selectedIds,
+            selectedId: state.selectedId ?? entry.lookupId,
+          }),
+        };
+      });
+      return stored(entry);
+    },
+    recall: (result) => get().recallMany([result])[0] ?? result,
+    recallMany: (results) => {
+      const known = new Set(get().history.map((item) => item.lookupId));
+      const fresh: LookupResult[] = [];
+      for (const result of results) {
+        if (known.has(result.lookupId)) continue;
+        known.add(result.lookupId);
+        fresh.push(result);
+      }
+      if (fresh.length > 0) {
+        const keep = results.map((item) => item.lookupId);
+        set((state) => ({
+          // La última de la lista queda arriba, como si hubiera llegado al final.
+          history: keepRecent(
+            [...fresh.reverse(), ...state.history],
+            [...state.selectedIds, ...keep],
+          ),
+        }));
+      }
+      return results.map(stored);
+    },
+    closeBatch: () => {
+      const { batch } = get();
+      set({ batch: [] });
+      return batch;
+    },
+    startBatch: () => {
+      set({ selectedIds: [], selectedId: null, expandedId: null, openId: null, following: true });
+    },
+    select: (lookupId) => {
+      set({
+        selectedIds: [lookupId],
+        selectedId: lookupId,
+        expandedId: lookupId,
+        openId: lookupId,
+        following: false,
+      });
+    },
+    toggle: (lookupId) => {
+      set((state) => {
+        if (!state.selectedIds.includes(lookupId)) {
+          return {
+            selectedIds: [...state.selectedIds, lookupId],
+            selectedId: lookupId,
+            expandedId: lookupId,
+            openId: lookupId,
+            following: false,
+          };
+        }
+        const rest = state.selectedIds.filter((id) => id !== lookupId);
+        return {
+          selectedIds: rest,
+          // Si se quita el principal, pasa a serlo el último que se eligió.
+          selectedId: state.selectedId === lookupId ? (rest.at(-1) ?? null) : state.selectedId,
+          expandedId: state.expandedId === lookupId ? null : state.expandedId,
+          openId: state.openId === lookupId ? null : state.openId,
           following: false,
         };
-      }
-      const rest = state.selectedIds.filter((id) => id !== lookupId);
-      return {
-        selectedIds: rest,
-        // Si se quita el principal, pasa a serlo el último que se eligió.
-        selectedId: state.selectedId === lookupId ? (rest.at(-1) ?? null) : state.selectedId,
-        expandedId: state.expandedId === lookupId ? null : state.expandedId,
-        openId: state.openId === lookupId ? null : state.openId,
+      });
+    },
+    showOnly: (lookupIds) => {
+      set({
+        selectedIds: [...lookupIds],
+        selectedId: lookupIds[0] ?? null,
+        expandedId: null,
+        // Varios a la vez van en la lista; la ventana se abre al elegir uno.
+        openId: null,
         following: false,
-      };
-    });
-  },
-  showOnly: (lookupIds) => {
-    set({
-      selectedIds: [...lookupIds],
-      selectedId: lookupIds[0] ?? null,
-      expandedId: null,
-      // Varios a la vez van en la lista; la ventana se abre al elegir uno.
-      openId: null,
-      following: false,
-    });
-  },
-  clearSelection: () => {
-    set({ selectedIds: [], selectedId: null, expandedId: null, following: false });
-  },
-  focus: (lookupId) => {
-    set((state) => ({
-      selectedId: lookupId,
-      selectedIds: state.selectedIds.includes(lookupId)
-        ? state.selectedIds
-        : [...state.selectedIds, lookupId],
-    }));
-  },
-  openCard: (lookupId) => {
-    set((state) => {
-      if (lookupId === null) return { openId: null };
-      return {
-        openId: lookupId,
+      });
+    },
+    clearSelection: () => {
+      set({ selectedIds: [], selectedId: null, expandedId: null, following: false });
+    },
+    focus: (lookupId) => {
+      set((state) => ({
+        selectedId: lookupId,
         selectedIds: state.selectedIds.includes(lookupId)
           ? state.selectedIds
           : [...state.selectedIds, lookupId],
-      };
-    });
-  },
-  hover: (lookupId) => {
-    set({ hoveredId: lookupId });
-  },
-  setRadius: (lookupId, radiusM) => {
-    set((state) => ({
-      history: state.history.map((item) => {
-        if (item.lookupId !== lookupId) return item;
-        // Sin `chosenRadiusM`, `coverageOf` vuelve al radio de la compañía.
-        return radiusM === null
-          ? { ...item, chosenRadiusM: undefined }
-          : { ...item, chosenRadiusM: radiusM };
-      }),
-    }));
-  },
-  clear: () => {
-    nextSeq = 1;
-    set((state) => ({
-      pending: [],
-      history: [],
-      selectedIds: [],
-      selectedId: null,
-      expandedId: null,
-      openId: null,
-      following: true,
-      hoveredId: null,
-      batch: [],
-      arrived: 0,
-      epoch: state.epoch + 1,
-    }));
-  },
-}));
+      }));
+    },
+    openCard: (lookupId) => {
+      set((state) => {
+        if (lookupId === null) return { openId: null };
+        return {
+          openId: lookupId,
+          selectedIds: state.selectedIds.includes(lookupId)
+            ? state.selectedIds
+            : [...state.selectedIds, lookupId],
+        };
+      });
+    },
+    hover: (lookupId) => {
+      set({ hoveredId: lookupId });
+    },
+    setRadius: (lookupId, radiusM) => {
+      set((state) => ({
+        history: state.history.map((item) => {
+          if (item.lookupId !== lookupId) return item;
+          // Sin `chosenRadiusM`, `coverageOf` vuelve al radio de la compañía.
+          return radiusM === null
+            ? { ...item, chosenRadiusM: undefined }
+            : { ...item, chosenRadiusM: radiusM };
+        }),
+      }));
+    },
+    clear: () => {
+      set((state) => ({
+        pending: [],
+        history: [],
+        selectedIds: [],
+        selectedId: null,
+        expandedId: null,
+        openId: null,
+        following: true,
+        hoveredId: null,
+        batch: [],
+        arrived: 0,
+        epoch: state.epoch + 1,
+      }));
+    },
+  };
+});
 
 /** La principal de las que se ven (a la que va la cámara), o `null`. */
 export function selectedLookup(state: SessionState): LookupResult | null {

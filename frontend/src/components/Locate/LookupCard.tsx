@@ -383,7 +383,10 @@ export function LookupCard({
         </p>
         {point && <RadiusSlider result={result} />}
         {movement && (
-          <MovementLine text={movementText(movement)} go={seqAction?.(movement.fromSeq)} />
+          <MovementLine
+            text={movementText(movement)}
+            go={movement.fromSeq === null ? undefined : seqAction?.(movement.fromSeq)}
+          />
         )}
         {coordinates && (
           <div className="mt-2 flex items-center gap-2">

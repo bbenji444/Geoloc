@@ -134,6 +134,26 @@ describe('frameAt', () => {
     expect(frame.sinceArrivalMs).toBe(DWELL_MS);
   });
 
+  it('entre dos consultas en la misma antena no viaja ni cambia de rumbo', () => {
+    // Visto con la carpeta de prueba: las dos últimas consultas cayeron en la
+    // misma antena. El rumbo salía 0 (norte) y la cámara giraba de golpe, y el
+    // marcador se marcaba «en movimiento» sin moverse.
+    const timeline = buildTimeline([
+      point(0, ZOCALO),
+      point(10, BELLAS_ARTES),
+      point(20, BELLAS_ARTES),
+    ]);
+    const [first, still] = timeline.legs;
+    if (!first || !still) throw new Error('faltan tramos');
+    expect(still.distanceM).toBe(0);
+    expect(still.bearing).toBe(first.bearing);
+
+    const middle = frameAt(timeline, (still.departMs + still.arriveMs) / 2);
+    expect(middle.moving).toBe(false);
+    expect(middle.bearing).toBe(first.bearing);
+    expect(middle.position).toEqual(BELLAS_ARTES);
+  });
+
   it('antes de la primera antena no hay marcador', () => {
     const late = buildTimeline([point(0, null), point(5, ZOCALO)]);
 

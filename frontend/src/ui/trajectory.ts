@@ -170,7 +170,9 @@ export function buildTimeline(points: readonly TrackPoint[]): Timeline {
       arriveMs: stopTime(b.index),
       distanceM: meters,
       speedKmh: hours > 0 ? meters / M_PER_KM / hours : null,
-      bearing: bearingDeg(a.position, b.position),
+      // En la misma antena no hay hacia dónde ir: se queda mirando hacia
+      // donde venía (si no, el rumbo saldría 0 y la cámara giraría al norte).
+      bearing: meters > 0 ? bearingDeg(a.position, b.position) : (legs.at(-1)?.bearing ?? 0),
       path: curve(a.position, b.position, meters),
     });
   }
@@ -241,7 +243,9 @@ export function frameAt(timeline: Timeline, t: number): Frame {
       position = partial[partial.length - 1] ?? null;
       bearing = leg.bearing;
       speedKmh = leg.speedKmh;
-      moving = true;
+      // Entre dos consultas en la misma antena el reloj corre, pero el
+      // marcador no viaja.
+      moving = leg.distanceM > 0;
     }
     break;
   }

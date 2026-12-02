@@ -165,9 +165,11 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(within(older).getByText('55 5000 0004')).toBeTruthy();
     expect(within(older).queryByText('55 5000 0001')).toBeNull();
     expect(shownNumbers()).toEqual(['55 5000 0001', '55 5000 0004']);
-    // Solo «Exitoso» y «Error» (Benji, 29/11/2026); el porqué, al pasar el ratón.
-    expect(screen.getByText('· Error').title).toBe('Fuera de alcance');
-    expect(screen.getByText('· Exitoso').title).toBe('');
+    // Solo el led verde o rojo, sin la palabra (Benji, 02/12/2026); el porqué,
+    // al pasar el ratón.
+    expect(screen.queryByText(/Exitoso|Error/)).toBeNull();
+    expect(screen.getByRole('img', { name: 'Error' }).title).toBe('Fuera de alcance');
+    expect(screen.getByRole('img', { name: 'Exitoso' }).title).toBe('Exitoso');
     expect(urls).toHaveLength(1);
     // Benji, 29/11/2026: «no quiero que venga esta sesión y todas».
     expect(screen.queryByRole('button', { name: 'Esta sesión' })).toBeNull();

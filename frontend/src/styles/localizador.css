@@ -592,6 +592,21 @@ body {
     opacity: 0.6;
   }
 }
+/* El led del historial: ahora es lo único que dice «Exitoso» o «Error»
+   (Benji, 02/12/2026: «solo deja el puntito… un poquito más neón»). Un
+   centro casi blanco y dos halos del color, como un led encendido. */
+.led-estado.bg-emerald-400 {
+  background: radial-gradient(circle, #d9ffeb 0 25%, #14ff85 60%);
+  box-shadow:
+    0 0 4px 1px rgb(20 255 133 / 0.95),
+    0 0 12px 3px rgb(20 255 133 / 0.55);
+}
+.led-estado.bg-rose-400 {
+  background: radial-gradient(circle, #ffe0e8 0 25%, #ff2457 60%);
+  box-shadow:
+    0 0 4px 1px rgb(255 36 87 / 0.95),
+    0 0 12px 3px rgb(255 36 87 / 0.55);
+}
 
 /* «Automáticas» es la etiqueta más larga del menú y con 0.5 px entre letras
    (hud.css) se salía 1 px de cada lado de la cápsula; con 0.3 px cabe. */

@@ -475,13 +475,12 @@ describe('panel de «Localizar»', () => {
 
     const entries = await historyShows(3);
     expect(entries.map((entry) => entry.textContent)).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('Altán'),
-        expect.stringContaining('· Error'),
-      ]),
+      expect.arrayContaining([expect.stringContaining('Altán')]),
     );
-    // La que llegó sin punto dice «Error» y, al pasar el ratón, por qué.
-    expect(within(historyRegion()).getByText('· Error').title).toBe('Sin coordenadas');
+    // La que llegó sin punto lleva el led de «Error» y, al pasar el ratón, por qué.
+    expect(within(historyRegion()).getByRole('img', { name: 'Error' }).title).toBe(
+      'Sin coordenadas',
+    );
     // Dos con punto: la cámara los encuadra a los dos.
     await waitFor(() => {
       expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
@@ -637,7 +636,7 @@ describe('panel de «Localizar»', () => {
       await vi.advanceTimersByTimeAsync(CANCEL_SAVED_MS);
     });
 
-    expect(await within(historyRegion()).findByText('· Cancelada')).toBeTruthy();
+    expect(await within(historyRegion()).findByRole('img', { name: 'Cancelada' })).toBeTruthy();
   });
 
   it('si el servidor ya no conoce un turno (se reinició), lo avisa', async () => {

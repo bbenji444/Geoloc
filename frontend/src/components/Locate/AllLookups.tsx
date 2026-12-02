@@ -88,11 +88,11 @@ const SEARCH_WAIT_MS = 300;
 /** Desde cuántas marcadas los botones actúan solo sobre ellas (Benji, 29/11/2026: «si yo tengo varios seleccionados»). */
 const MIN_CHOSEN = 2;
 
-// Solo verde y rojo (Benji, 29/11/2026): el punto y la palabra dicen si salió
-// bien; la compañía se lee en su nombre. El brillo de neón está en
-// localizador.css (01/12/2026).
-const SUCCESS_COLOR = { dot: 'bg-emerald-400', text: 'text-emerald-300' };
-const FAILURE_COLOR = { dot: 'bg-rose-400', text: 'text-rose-300' };
+// Solo verde y rojo (Benji, 29/11/2026): el led dice si salió bien (desde el
+// 02/12/2026 sin la palabra); la compañía se lee en su nombre. El brillo de
+// neón está en localizador.css (.led-estado).
+const SUCCESS_COLOR = { dot: 'bg-emerald-400' };
+const FAILURE_COLOR = { dot: 'bg-rose-400' };
 
 /** La trae a la sesión (sin volver a consultar), con su número de orden. */
 function recallResult(result: LookupResult): LookupResult {
@@ -152,14 +152,16 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-[10.5px]">
           {touch && <span className="shrink-0 font-mono text-slate-300">{clock} ·</span>}
-          <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
-          <span className="truncate text-slate-400">{sourceName(entry.source)}</span>
+          {/* Solo el led verde o rojo, sin «Exitoso»/«Error» escrito (Benji,
+              02/12/2026). El lector de pantalla lo dice y, al pasar el
+              ratón, también el porqué. */}
           <span
-            className={`whitespace-nowrap uppercase tracking-wider ${tone.text}`}
-            title={historyStatusDetail(entry.status) ?? undefined}
-          >
-            · {historyStatusText(entry.status)}
-          </span>
+            role="img"
+            aria-label={historyStatusText(entry.status)}
+            title={historyStatusDetail(entry.status) ?? historyStatusText(entry.status)}
+            className={`led-estado size-2 shrink-0 rounded-full ${tone.dot}`}
+          />
+          <span className="truncate text-slate-400">{sourceName(entry.source)}</span>
         </span>
       </span>
       {/* En el celular no va la duración: a 375 px le quitaba ~40 px al

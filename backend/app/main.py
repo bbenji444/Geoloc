@@ -7,9 +7,9 @@ uvicorn (``make up``): ``uvicorn app.main:app``.
 Sigue la forma de ``app/main.py`` del monitor de noticias, pero solo con lo
 que el módulo usa: el diagnóstico (``/health``) y el acceso con llave
 (ingreso, sesiones, «Accesos» y su bitácora), la consulta, las búsquedas
-automáticas y las carpetas de casos (F7). Sin worker: el reloj de las búsquedas automáticas es una tarea
-de asyncio dentro de la API (ADR-0002), prendida con
-``AUTOMATIC_LOOKUPS_ENABLED``.
+automáticas y las carpetas de casos (F7). Sin worker: el reloj de las
+búsquedas automáticas es una tarea de asyncio dentro de la API (ADR-0002),
+prendida con ``AUTOMATIC_LOOKUPS_ENABLED``.
 
 No hace: no tiene lógica de negocio; solo conecta piezas.
 """

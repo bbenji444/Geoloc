@@ -167,7 +167,9 @@ export function AutomaticForm({
                 onClick={() => {
                   setTimes((current) => current.filter((t) => t !== time));
                 }}
-                className="text-slate-400 hover:text-rose-300"
+                // 44 px para el dedo en el celular sin agrandar la etiqueta
+                // de la hora (el margen negativo la deja del mismo alto).
+                className="-my-3 -mr-2 grid size-11 place-items-center text-slate-400 hover:text-rose-300 sm:m-0 sm:size-auto"
               >
                 <Icon name="close" />
               </button>
@@ -208,7 +210,9 @@ export function AutomaticForm({
 
       <fieldset>
         <legend className="hud-label">{TEXTS.automaticDays}</legend>
-        <div className="flex flex-wrap gap-1.5">
+        {/* En el celular, los siete días a lo ancho y de 44 px de alto (para
+            el dedo); desde 640 px, cuadritos de 32 px. */}
+        <div className="grid grid-cols-7 gap-1.5 sm:flex sm:flex-wrap">
           {DAYS.map((day) => {
             const on = days.includes(day.value);
             return (
@@ -221,7 +225,7 @@ export function AutomaticForm({
                 onClick={() => {
                   setDays((current) => toggleDay(current, day.value));
                 }}
-                className={`h-8 w-8 rounded-md border text-xs transition ${on ? TOGGLE_ON : TOGGLE_OFF}`}
+                className={`h-11 rounded-md border text-xs transition sm:h-8 sm:w-8 ${on ? TOGGLE_ON : TOGGLE_OFF}`}
               >
                 {day.short}
               </button>

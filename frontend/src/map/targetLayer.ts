@@ -11,7 +11,7 @@
  * - el **punto** de la antena encima, con el aspecto de los puntos precisos
  *   del monitor (`news-point` en su `map/newsLayers.ts`), con el número de
  *   orden de la consulta (1, 2, 3…) adentro;
- * - el **color** dice la compañía: cian de Oráculo para Telcel, violeta para
+ * - el **color** dice la compañía: cian de Oráculo para Telcel, ámbar para
  *   Altán;
  * - si varios números se conectan a la **misma antena**, es un solo punto con
  *   todos sus números («1·4»);
@@ -43,11 +43,13 @@ import { riseHeights } from './targetMotion';
 
 export const TARGET_SOURCE = 'target';
 export const PULSE_SOURCE = 'target-pulse';
-// Cian de Oráculo (--hud-cyan) para Telcel y un violeta que se distingue de
-// él a simple vista, también de noche, para Altán.
+// Cian de Oráculo (--hud-cyan) para Telcel y el ámbar de la paleta
+// (--hud-amber) para Altán: se distinguen a simple vista, también de noche,
+// sin salirse de los colores del módulo (Benji, 01/12/2026: «cambia el
+// violeta de Altán en el globo por ámbar»).
 export const SOURCE_COLORS: Record<LookupSource, string> = {
   fuente_a: '#00d2ff',
-  fuente_b: '#c084fc',
+  fuente_b: '#ffb020',
 };
 const DEFAULT_COLOR = SOURCE_COLORS.fuente_a;
 // El borde claro de los puntos del monitor y el número oscuro encima del color.

@@ -386,8 +386,11 @@ describe('historial: todas mis consultas en una sola lista', () => {
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
 
     const again = await screen.findByRole('button', { name: 'Consultar de nuevo 55 5000 0001' });
-    expect(again.className).toContain('opacity-0');
-    expect(again.className).toContain('[@media(hover:none)]:opacity-100');
+    // Las acciones flotan juntas: la visibilidad la lleva su contenedor.
+    const actions = again.parentElement?.className ?? '';
+    expect(actions).toContain('opacity-0');
+    expect(actions).toContain('[@media(hover:none)]:opacity-100');
+    expect(actions).toContain('[@media(hover:none)]:pointer-events-auto');
   });
 
   it('«Copiar resultados» lleva el radio ajustado con la barrita, como la ficha', async () => {

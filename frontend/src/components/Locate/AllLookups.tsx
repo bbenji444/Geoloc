@@ -100,9 +100,14 @@ function recallResult(result: LookupResult): LookupResult {
 }
 
 // Las acciones del renglón (agregar a caso, volver a consultar) aparecen al
-// pasar el ratón. Sin ratón (tableta) no hay «pasar el ratón»: se ven siempre.
-const ROW_ACTION_HIDDEN =
-  'opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100';
+// pasar el ratón, flotando sobre la derecha del renglón (tapan la duración):
+// así no le quitan ancho al número, que con Orbitron se cortaba. Sin ratón
+// (tableta) no hay «pasar el ratón»: se ven siempre.
+const ROW_ACTIONS_FLOATING =
+  'absolute inset-y-0 right-0 pl-8 pr-1 bg-gradient-to-l from-slate-950 via-slate-950/95 to-transparent ' +
+  'pointer-events-none opacity-0 transition-opacity group-focus-within:pointer-events-auto ' +
+  'group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ' +
+  '[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100';
 
 interface RowProps {
   entry: HistoryEntry;
@@ -176,7 +181,7 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
       }
     : {};
   return (
-    <li className="group flex items-center gap-0.5" {...peek}>
+    <li className="group relative flex items-center gap-0.5" {...peek}>
       {result ? (
         <ShowCheckbox result={result} prepare={recallResult} touch={touch} />
       ) : (
@@ -199,27 +204,29 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
       ) : (
         <div className={`${layout} opacity-80`}>{content}</div>
       )}
-      {/* «Agregar a caso» (F7): solo con la sección «casos». Con esta consulta
-          ligada, su punto cuenta en el trayecto del caso. */}
-      <AddToCaseButton
-        variant="icon"
-        query={entry.query}
-        lookupId={lookupId}
-        className={touch ? 'size-11' : `size-7 ${ROW_ACTION_HIDDEN}`}
-      />
-      <button
-        type="button"
-        aria-label={`${TEXTS.rerun} ${phone}`}
-        title={TEXTS.rerun}
-        onClick={() => {
-          onRerun(entry);
-        }}
-        className={`hud-btn hud-btn--sm grid shrink-0 place-items-center rounded-full p-0 ${
-          touch ? 'size-11' : `size-7 ${ROW_ACTION_HIDDEN}`
-        }`}
-      >
-        <Icon name="refresh" />
-      </button>
+      <span className={`flex shrink-0 items-center gap-0.5 ${touch ? '' : ROW_ACTIONS_FLOATING}`}>
+        {/* «Agregar a caso» (F7): solo con la sección «casos». Con esta consulta
+            ligada, su punto cuenta en el trayecto del caso. */}
+        <AddToCaseButton
+          variant="icon"
+          query={entry.query}
+          lookupId={lookupId}
+          className={touch ? 'size-11' : 'size-7'}
+        />
+        <button
+          type="button"
+          aria-label={`${TEXTS.rerun} ${phone}`}
+          title={TEXTS.rerun}
+          onClick={() => {
+            onRerun(entry);
+          }}
+          className={`hud-btn hud-btn--sm grid shrink-0 place-items-center rounded-full p-0 ${
+            touch ? 'size-11' : 'size-7'
+          }`}
+        >
+          <Icon name="refresh" />
+        </button>
+      </span>
     </li>
   );
 }

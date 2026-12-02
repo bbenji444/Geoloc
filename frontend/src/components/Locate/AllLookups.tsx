@@ -132,12 +132,14 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
   );
   const phone = formatPhone(entry.query);
   const tone = historySucceeded(entry.status) ? SUCCESS_COLOR : FAILURE_COLOR;
+  const clock = formatClock(entry.receivedAt);
   const content = (
     <>
-      <span className="w-11 shrink-0 font-mono text-slate-300">
-        {formatClock(entry.receivedAt)}
-      </span>
-      <span className="min-w-0 flex-1">
+      {/* En el celular la hora baja a la segunda línea: su columna le quitaba
+          ~54 px al número, que se cortaba («55 3400 1…»), y «Exitoso» se
+          metía debajo de los botones (Benji, 02/12/2026). */}
+      {!touch && <span className="w-11 shrink-0 font-mono text-slate-300">{clock}</span>}
+      <span className="min-w-0 flex-1 overflow-hidden">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-mono text-slate-100">{phone}</span>
           {entry.automatic && (
@@ -148,9 +150,10 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
             </span>
           )}
         </span>
-        <span className="flex items-center gap-1.5 text-[10.5px]">
+        <span className="flex min-w-0 items-center gap-1.5 text-[10.5px]">
+          {touch && <span className="shrink-0 font-mono text-slate-300">{clock} ·</span>}
           <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
-          <span className="text-slate-400">{sourceName(entry.source)}</span>
+          <span className="truncate text-slate-400">{sourceName(entry.source)}</span>
           <span
             className={`whitespace-nowrap uppercase tracking-wider ${tone.text}`}
             title={historyStatusDetail(entry.status) ?? undefined}

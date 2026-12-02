@@ -382,6 +382,13 @@ describe('historial: todas mis consultas en una sola lista', () => {
     );
     // Sin la duración: a 375 px cortaba el número y se encimaba con «Exitoso».
     expect(openRow('55 5000 0001')?.textContent).not.toContain(formatElapsed(83000));
+    // La hora va en la segunda línea, junto a la fuente: así el número tiene
+    // todo el ancho y nada queda debajo de los botones (Benji, 02/12/2026).
+    const row = openRow('55 5000 0001');
+    if (!row) throw new Error('falta el renglón');
+    const statusLine = within(row).getAllByText(/Telcel/)[0]?.parentElement;
+    expect(statusLine?.textContent).toMatch(/^\d{2}:\d{2}/);
+    expect(statusLine?.className).toContain('min-w-0');
   });
 
   it('en la computadora, el renglón lleva la duración de la consulta', async () => {

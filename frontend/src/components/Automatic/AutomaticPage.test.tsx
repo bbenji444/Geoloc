@@ -97,8 +97,21 @@ function show() {
   );
 }
 
+/** Elige la hora en el selector de la consola (`HudTimePicker`) y la agrega. */
 function addTime(time: string) {
-  fireEvent.change(screen.getByLabelText('Hora nueva'), { target: { value: time } });
+  const [hour = '', minute = ''] = time.split(':');
+  fireEvent.click(screen.getByRole('button', { name: /^Hora nueva/ }));
+  const picker = screen.getByRole('dialog', { name: 'Elegir hora: Hora nueva' });
+  fireEvent.click(
+    within(within(picker).getByRole('listbox', { name: 'Horas' })).getByRole('option', {
+      name: hour,
+    }),
+  );
+  fireEvent.click(
+    within(within(picker).getByRole('listbox', { name: 'Minutos' })).getByRole('option', {
+      name: minute,
+    }),
+  );
   fireEvent.click(screen.getByRole('button', { name: '+ Agregar hora' }));
 }
 

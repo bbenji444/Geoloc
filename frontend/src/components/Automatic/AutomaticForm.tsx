@@ -24,6 +24,7 @@ import { HudButton } from '../ui/HudButton';
 import { HudDatePicker } from '../ui/HudDatePicker';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSwitch } from '../ui/HudSwitch';
+import { HudTimePicker } from '../ui/HudTimePicker';
 import { Icon } from '../ui/Icon';
 
 /** Horas y días de otra búsqueda prendida (para el tope diario). */
@@ -172,15 +173,12 @@ export function AutomaticForm({
               </button>
             </span>
           ))}
-          <input
-            type="time"
-            aria-label={TEXTS.automaticNewTime}
+          <HudTimePicker
+            label={TEXTS.automaticNewTime}
             value={newTime}
             disabled={full}
-            onChange={(event) => {
-              setNewTime(event.target.value);
-            }}
-            className="hud-input w-32 px-2 py-1 text-xs"
+            onChange={setNewTime}
+            className="w-32"
           />
           <HudButton
             size="sm"

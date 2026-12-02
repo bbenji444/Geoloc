@@ -30,6 +30,9 @@
  * «Automatizar» (F6, solo si el rol tiene la sección «Automáticas») lleva el
  * número y su compañía al formulario de una búsqueda automática.
  *
+ * El IMEI de «Más datos» se toca para ver la foto y las características del
+ * teléfono (`ImeiField` → `DeviceSheet`, F7).
+ *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
 import { useEffect, useRef, useState } from 'react';
@@ -56,6 +59,7 @@ import { FIELD_LABELS, TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { PANEL_TITLE } from '../Explore/ui';
+import { ImeiField } from './ImeiField';
 import { RadiusSlider } from './RadiusSlider';
 import { SeqBadge } from './SeqBadge';
 
@@ -338,9 +342,14 @@ export function LookupCard({ result, expanded = false, onRemove, onHover }: Look
               {group.title}
             </h4>
             <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
-              {group.fields.map(([label, value]) => (
-                <Field key={label} label={label} value={value} />
-              ))}
+              {group.fields.map(([label, value]) =>
+                // El IMEI abre la ficha del equipo (F7, ADR-0004).
+                label === FIELD_LABELS.imei && value ? (
+                  <ImeiField key={label} imei={value} />
+                ) : (
+                  <Field key={label} label={label} value={value} />
+                ),
+              )}
             </dl>
           </section>
         ))}

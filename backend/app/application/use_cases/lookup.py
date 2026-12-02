@@ -60,12 +60,15 @@ class LookupRequest:
         query: El número tal como lo escribió el analista.
         via_gateway: Si se entró por Oráculo (va a la bitácora).
         client_ip: IP de quien pide, si se conoce.
+        automatic_lookup_id: La búsqueda automática que la pide (F6), o
+            ``None`` si la pide una persona desde la pantalla.
     """
 
     source: LookupSource | None
     query: str
     via_gateway: bool = False
     client_ip: str | None = None
+    automatic_lookup_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,6 +172,11 @@ class RunLookup:
                 task.cancel()
             if pending:
                 await asyncio.gather(*pending, return_exceptions=True)
+            # La que falló y no se revisó porque la otra ganó primero: se
+            # recoge su error para que asyncio no avise «never retrieved».
+            for task in tasks:
+                if task.done() and not task.cancelled():
+                    task.exception()
         if errors:
             # Una no lo tiene y la otra falló: no se puede decir que esté
             # fuera de alcance.
@@ -191,6 +199,7 @@ class RunLookup:
             duration_ms=0,
             via_gateway=request.via_gateway,
             client_ip=request.client_ip,
+            automatic_lookup_id=request.automatic_lookup_id,
         )
         started = self._clock()
         try:

@@ -1,0 +1,55 @@
+"""Puerto del correo: manda el aviso de una búsqueda automática (F6, ADR-0002).
+
+- ``MailSenderPort``: manda un correo HTML a una dirección y regresa la
+  referencia que dio el proveedor. Su adaptador es
+  ``adapters/mail/composio_mail.py`` (Composio, igual que el monitor).
+- ``MailSendError``: el envío falló; dice si vale la pena reintentar.
+
+Quién lo usa: el caso de uso que vacía la cola ``automatic_notices``, que
+decide cuándo reintentar con las esperas de ``domain/automatic_notices.py``.
+
+``MailSendError`` vive aquí y no en ``domain/errors.py`` porque ese archivo
+es copia idéntica del monitor (docs/piezas-del-monitor.md).
+
+No hace: no arma el asunto ni el cuerpo (``domain/automatic_notices.py``),
+no reintenta ni guarda nada.
+"""
+
+from typing import Protocol
+
+
+class MailSendError(Exception):
+    """El correo no salió.
+
+    Attributes:
+        message: Qué pasó, sin el destinatario completo ni el cuerpo.
+        retryable: ``True`` si es una falla pasajera (caída del proveedor,
+            tiempo agotado) y conviene reintentar; ``False`` si reintentar no
+            la arregla (llave, permiso o destinatario inválidos).
+    """
+
+    def __init__(self, message: str, retryable: bool) -> None:
+        super().__init__(message)
+        self.message = message
+        self.retryable = retryable
+
+
+class MailSenderPort(Protocol):
+    """Un buzón que manda correos en nombre del módulo."""
+
+    async def send(self, *, to: str, subject: str, html_body: str) -> str:
+        """Manda un correo HTML.
+
+        Args:
+            to: Dirección de destino.
+            subject: Asunto.
+            html_body: Cuerpo en HTML, ya armado y escapado.
+
+        Returns:
+            La referencia del mensaje que dio el proveedor; cadena vacía si
+            el proveedor no dio ninguna.
+
+        Raises:
+            MailSendError: Si el correo no salió (con ``retryable``).
+        """
+        ...

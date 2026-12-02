@@ -1,0 +1,281 @@
+"""``ManageCases``: propias, ajenas solo para leer, números, trayecto y seguimiento."""
+
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+from typing import Any
+
+import pytest
+
+from app.application.audit import AuditEntry
+from app.application.clock import MEXICO_CITY
+from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
+from app.application.use_cases.cases import (
+    ACTION_CLOSED,
+    ACTION_CREATED,
+    ACTION_DELETED,
+    ACTION_FOLLOW_STARTED,
+    ACTION_NUMBER_ADDED,
+    ACTION_NUMBER_REMOVED,
+    ACTION_REOPENED,
+    ACTION_UPDATED,
+    CaseForm,
+    FollowForm,
+    ManageCases,
+    follow_note,
+)
+from app.domain.access import AuthUser, Role
+from app.domain.cases import CaseStatus, TrackPoint
+from app.domain.errors import (
+    CaseClosedError,
+    CaseForbiddenError,
+    CaseNotFoundError,
+    CaseValidationError,
+    ScheduleValidationError,
+)
+from app.domain.lookup import LookupSource, LookupStatus
+from tests.unit.fake_automatic import FakeAutomaticStore
+from tests.unit.fake_cases import NOW, FakeCaseStore
+
+pytestmark = pytest.mark.anyio
+
+ANA = AuthUser(7, "ana", "Ana", Role.USER)
+IP = "198.51.100.7"
+LOCAL_NOW = datetime(2026, 12, 1, 8, 0, tzinfo=MEXICO_CITY)
+NUMBER = "5550000001"
+
+
+@pytest.fixture
+def store() -> FakeCaseStore:
+    return FakeCaseStore()
+
+
+@pytest.fixture
+def automatic() -> FakeAutomaticStore:
+    return FakeAutomaticStore(LOCAL_NOW)
+
+
+@pytest.fixture
+def cases(store: FakeCaseStore, automatic: FakeAutomaticStore) -> ManageCases:
+    return ManageCases(store, ManageAutomaticLookups(automatic, lambda: automatic.now))
+
+
+async def _new(cases: ManageCases, name: str = "Robo en Centro") -> int:
+    return (await cases.create(ANA, IP, CaseForm(name, "Notas"))).summary.case_id
+
+
+async def test_crear_ver_y_listar_una_carpeta(cases: ManageCases, store: FakeCaseStore) -> None:
+    detail = await cases.create(
+        ANA, IP, CaseForm("  Robo   en Centro ", "Notas", CaseStatus.CLOSED)
+    )
+
+    assert detail.summary.draft.name == "Robo en Centro"
+    # Una carpeta nueva siempre empieza abierta, aunque pidan otra cosa.
+    assert detail.summary.status is CaseStatus.OPEN
+    assert [item.case_id for item in await cases.visible()] == [detail.summary.case_id]
+    assert store.audits[-1].action == ACTION_CREATED
+    assert store.audits[-1].payload == {"nombre": "Robo en Centro", "estado": "open"}
+
+
+async def test_cerrar_reabrir_y_cambiar_quedan_en_la_bitacora(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+
+    await cases.update(ANA, IP, case_id, CaseForm("Robo", "", CaseStatus.CLOSED))
+    await cases.update(ANA, IP, case_id, CaseForm("Robo", "", CaseStatus.OPEN))
+    renamed = await cases.update(ANA, IP, case_id, CaseForm("Robo 2", "", CaseStatus.OPEN))
+
+    assert [audit.action for audit in store.audits[1:]] == [
+        ACTION_CLOSED,
+        ACTION_REOPENED,
+        ACTION_UPDATED,
+    ]
+    assert renamed.summary.draft.name == "Robo 2"
+
+
+async def test_la_carpeta_de_otro_se_ve_pero_no_se_cambia(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    foreign = store.seed_foreign()
+
+    seen = await cases.get(foreign)
+    with pytest.raises(CaseForbiddenError):
+        await cases.update(ANA, IP, foreign, CaseForm("Mía", ""))
+    with pytest.raises(CaseForbiddenError):
+        await cases.add_number(ANA, IP, foreign, NUMBER)
+    with pytest.raises(CaseForbiddenError):
+        await cases.delete(ANA, IP, foreign)
+
+    assert seen.summary.own is False
+    assert store.audits == []
+
+
+async def test_una_carpeta_que_no_existe_es_404(cases: ManageCases) -> None:
+    with pytest.raises(CaseNotFoundError):
+        await cases.get(99)
+    with pytest.raises(CaseNotFoundError):
+        await cases.update(ANA, IP, 99, CaseForm("x", ""))
+
+
+async def test_agregar_y_quitar_numeros_con_la_consulta_ligada(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+
+    added = await cases.add_number(
+        ANA, IP, case_id, "55 5000-0001", label="Sospechoso", lookup_id=4
+    )
+    again = await cases.add_number(ANA, IP, case_id, NUMBER)
+    removed = await cases.remove_number(ANA, IP, case_id, NUMBER)
+
+    assert added.summary.numbers == (NUMBER,)
+    assert added.numbers[0].label == "Sospechoso"
+    # Volver a agregarlo no borra su etiqueta.
+    assert again.numbers[0].label == "Sospechoso"
+    assert removed.summary.numbers == ()
+    assert store.items[case_id].links == {4}
+    added_audit = store.audits[1]
+    assert added_audit.action == ACTION_NUMBER_ADDED
+    # Nunca el número completo en la bitácora.
+    assert added_audit.payload == {"numero": "55 •••• 0001", "consulta": 4}
+    assert store.audits[-1].action == ACTION_NUMBER_REMOVED
+    with pytest.raises(CaseNotFoundError):
+        await cases.remove_number(ANA, IP, case_id, NUMBER)
+
+
+async def test_una_carpeta_cerrada_no_cambia_sus_numeros(cases: ManageCases) -> None:
+    case_id = await _new(cases)
+    await cases.update(ANA, IP, case_id, CaseForm("Robo", "", CaseStatus.CLOSED))
+
+    with pytest.raises(CaseClosedError):
+        await cases.add_number(ANA, IP, case_id, NUMBER)
+
+
+async def test_un_numero_invalido_no_llega_a_la_base(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+
+    with pytest.raises(CaseValidationError):
+        await cases.add_number(ANA, IP, case_id, "123")
+
+    assert store.items[case_id].numbers == {}
+
+
+async def test_borrar_la_deja_fuera_de_la_lista(cases: ManageCases, store: FakeCaseStore) -> None:
+    case_id = await _new(cases)
+
+    await cases.delete(ANA, IP, case_id)
+
+    assert await cases.visible() == []
+    assert store.audits[-1].action == ACTION_DELETED
+
+
+def _point(lookup_id: int, minutes: int, *, in_case: bool, lat: float | None) -> TrackPoint:
+    return TrackPoint(
+        lookup_id=lookup_id,
+        at=NOW + timedelta(minutes=minutes),
+        source=LookupSource.A,
+        status=LookupStatus.FOUND,
+        lat=lat,
+        lng=-99.1332 if lat is not None else None,
+        radius_m=None,
+        cell_id=None,
+        in_case=in_case,
+        automatic=False,
+    )
+
+
+async def test_el_trayecto_del_caso_o_con_todo_el_historial(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    store.points[NUMBER] = [
+        _point(1, 0, in_case=False, lat=19.40),
+        _point(2, 10, in_case=True, lat=19.43),
+        _point(3, 20, in_case=True, lat=None),
+        _point(4, 30, in_case=True, lat=19.44),
+    ]
+
+    mine = await cases.track(case_id, NUMBER, include_all=False)
+    everything = await cases.track(case_id, "+52 55 5000 0001", include_all=True)
+
+    assert [point.lookup_id for point in mine.points] == [2, 3, 4]
+    assert mine.summary.located == 2
+    assert everything.summary.points == 4
+    assert everything.include_all is True
+    with pytest.raises(CaseNotFoundError):
+        await cases.track(case_id, "5550000004", include_all=False)
+
+
+FOLLOW = FollowForm(
+    query=NUMBER,
+    source=LookupSource.A,
+    start=540,
+    every_minutes=60,
+    count=3,
+    ends_on=date(2026, 12, 7),
+    notify_email=False,
+)
+
+
+def _follow(**changes: Any) -> FollowForm:
+    return replace(FOLLOW, **changes)
+
+
+async def test_el_seguimiento_crea_una_busqueda_automatica_con_la_nota_del_caso(
+    cases: ManageCases, store: FakeCaseStore, automatic: FakeAutomaticStore
+) -> None:
+    case_id = await _new(cases, "Robo en Centro")
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+
+    detail, created = await cases.follow(ANA, IP, case_id, _follow())
+
+    draft = created.stored.draft
+    assert draft.note == "Caso: Robo en Centro"
+    assert draft.schedule.times == (540, 600, 660)
+    assert draft.query == NUMBER
+    assert detail.numbers[0].follow is not None
+    assert detail.numbers[0].follow.automatic_lookup_id == created.stored.lookup_id
+    assert store.audits[-1].action == ACTION_FOLLOW_STARTED
+    assert len(automatic.items) == 1
+
+
+async def test_el_seguimiento_respeta_el_tope_y_el_numero(
+    cases: ManageCases, automatic: FakeAutomaticStore
+) -> None:
+    case_id = await _new(cases)
+
+    with pytest.raises(CaseNotFoundError):
+        await cases.follow(ANA, IP, case_id, _follow())
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    # Una persona normal tiene 12 al día: 8 + 8 no caben.
+    await cases.follow(ANA, IP, case_id, _follow(count=8, start=0))
+    with pytest.raises(ScheduleValidationError):
+        await cases.follow(ANA, IP, case_id, _follow(count=8, start=0))
+    with pytest.raises(CaseValidationError):
+        await cases.follow(ANA, IP, case_id, _follow(every_minutes=15))
+
+    assert len(automatic.items) == 1
+
+
+async def test_si_el_numero_se_quita_a_la_mitad_la_busqueda_no_queda_huerfana(
+    cases: ManageCases, store: FakeCaseStore, automatic: FakeAutomaticStore
+) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+
+    async def gone(case_id: int, query: str, automatic_lookup_id: int, audit: AuditEntry) -> bool:
+        del case_id, query, automatic_lookup_id, audit
+        return False
+
+    store.set_follow = gone  # type: ignore[method-assign]  # simula la carrera con «Quitar»
+
+    with pytest.raises(CaseNotFoundError):
+        await cases.follow(ANA, IP, case_id, _follow())
+    assert automatic.items == {}
+
+
+def test_la_nota_del_seguimiento_se_recorta() -> None:
+    assert follow_note("x" * 200) == "Caso: " + "x" * 74

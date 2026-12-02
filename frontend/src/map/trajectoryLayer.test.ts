@@ -1,0 +1,108 @@
+/**
+ * Las capas del trayecto: ruta, estela, antenas por estado y destello.
+ */
+import { describe, expect, it } from 'vitest';
+
+import type { TrackPoint } from '../services/cases';
+import { buildTimeline, DWELL_MS, frameAt, STEP_MS } from '../ui/trajectory';
+import {
+  FLASH_MS,
+  flashFeatures,
+  routeFeatures,
+  stopFeatures,
+  stopState,
+  trailFeatures,
+  trajectoryLayers,
+} from './trajectoryLayer';
+
+// Puntos ficticios alrededor del Zócalo (no son datos de nadie).
+const ZOCALO: [number, number] = [-99.1332, 19.4326];
+const BELLAS_ARTES: [number, number] = [-99.1412, 19.4352];
+const T0 = Date.parse('2026-12-01T16:00:00Z');
+
+function point(minutes: number, at: [number, number] | null, radiusM: number | null = 900) {
+  const value: TrackPoint = {
+    lookupId: minutes,
+    at: new Date(T0 + minutes * 60_000).toISOString(),
+    source: minutes === 10 ? 'fuente_b' : 'fuente_a',
+    status: at ? 'found' : 'found_without_coordinates',
+    lng: at ? at[0] : null,
+    lat: at ? at[1] : null,
+    radiusM,
+    cellId: null,
+    inCase: true,
+    automatic: false,
+  };
+  return value;
+}
+
+const TIMELINE = buildTimeline([point(0, ZOCALO), point(5, null), point(10, BELLAS_ARTES, null)]);
+
+describe('ruta y estela', () => {
+  it('la ruta es una sola línea de la primera antena a la última', () => {
+    const route = routeFeatures(TIMELINE);
+    expect(route.features).toHaveLength(1);
+    const coordinates = route.features[0]?.geometry.coordinates as [number, number][];
+    expect(coordinates[0]).toEqual(ZOCALO);
+    expect(coordinates.at(-1)).toEqual(BELLAS_ARTES);
+  });
+
+  it('sin tramos no hay ruta ni estela', () => {
+    const lonely = buildTimeline([point(0, ZOCALO)]);
+    expect(routeFeatures(lonely).features).toEqual([]);
+    expect(trailFeatures(frameAt(lonely, 0)).features).toEqual([]);
+  });
+
+  it('la estela crece con la reproducción', () => {
+    expect(trailFeatures(frameAt(TIMELINE, 0)).features).toEqual([]);
+    expect(trailFeatures(frameAt(TIMELINE, STEP_MS)).features).toHaveLength(1);
+  });
+});
+
+describe('antenas', () => {
+  it('al inicio: la primera es la actual con su zona; la otra falta y sin zona', () => {
+    const frame = frameAt(TIMELINE, 0);
+    const features = stopFeatures(TIMELINE, frame).features;
+    const areas = features.filter((f) => f.geometry.type === 'Polygon');
+
+    expect(stopState(0, frame)).toBe('current');
+    expect(stopState(2, frame)).toBe('pending');
+    expect(areas).toHaveLength(1);
+    // Las consultas sin coordenadas no se dibujan.
+    expect(features.filter((f) => f.geometry.type === 'Point')).toHaveLength(2);
+  });
+
+  it('al final: la primera ya pasó y la última es la actual, con radio de referencia', () => {
+    const frame = frameAt(TIMELINE, TIMELINE.durationMs);
+    const areas = stopFeatures(TIMELINE, frame).features.filter(
+      (f) => f.geometry.type === 'Polygon',
+    );
+
+    expect(stopState(0, frame)).toBe('past');
+    expect(stopState(2, frame)).toBe('current');
+    expect(areas.map((f) => f.properties.reference)).toEqual([false, true]);
+    // Altán en ámbar, Telcel en cian.
+    expect(areas.map((f) => f.properties.color)).toEqual(['#00d2ff', '#ffb020']);
+  });
+});
+
+describe('destello', () => {
+  it('se abre al llegar y se apaga después', () => {
+    expect(flashFeatures(TIMELINE, frameAt(TIMELINE, 2 * STEP_MS + 200)).features).toHaveLength(1);
+    expect(
+      flashFeatures(TIMELINE, frameAt(TIMELINE, 2 * STEP_MS + DWELL_MS)).features.length,
+    ).toBeGreaterThan(0);
+    const late = buildTimeline([point(0, ZOCALO), point(10, BELLAS_ARTES)]);
+    expect(flashFeatures(late, frameAt(late, FLASH_MS + 10)).features).toEqual([]);
+  });
+});
+
+describe('capas', () => {
+  it('cada capa usa una fuente del trayecto y la estela lleva degradado', () => {
+    const layers = trajectoryLayers();
+    const ids = layers.map((layer) => layer.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const trail = layers.find((layer) => layer.id === 'trayecto-estela');
+    expect(trail?.paint).toHaveProperty('line-gradient');
+  });
+});

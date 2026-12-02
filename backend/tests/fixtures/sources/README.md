@@ -20,8 +20,11 @@ pero **no trae `IMEI`**, y `MODELO` viene como «Equipo (sistema)», por ejemplo
 VERIFICAR: `RADIO` no viene en ninguna de las dos; está aquí solo para probar
 el círculo de cobertura si algún día la API lo envía.
 
-Los usa la API con `SOURCE_MODE=fixture` (el único modo por ahora) y las
-pruebas.
+Los usa la API con `SOURCE_MODE=fixture` y las pruebas. Con
+`SOURCE_MODE=http`, los números de `SOURCE_TEST_NUMBERS` (de fábrica
+`5550000001`, `5550000004` y `5560000001`, los que traen punto) contestan
+con lo de aquí sin ir a la compañía: son los números de prueba para ver la
+animación sin gastar consultas.
 
 | Número | Compañía | Caso |
 |---|---|---|

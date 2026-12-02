@@ -5,14 +5,15 @@ import {
   cellSite,
   cellSiteText,
   dayLabel,
-  filterGroups,
   formatClock,
+  formatWhen,
   groupByDay,
-  groupByNumber,
+  historyStatusDetail,
   historyStatusText,
+  historySucceeded,
   movementSincePrevious,
   movementText,
-  relativeTime,
+  searchDigits,
 } from './history';
 
 function result(overrides: Partial<LookupResult>): LookupResult {
@@ -42,21 +43,12 @@ const FIRST = result({ lookupId: 1, seq: 1, query: '5550000001' });
 // De la más nueva a la más vieja, como la sesión.
 const HISTORY = [LATEST, OTHER_NUMBER, NO_POINT, FIRST];
 
-describe('historial agrupado por número', () => {
-  it('junta las consultas del mismo número, lo más reciente arriba', () => {
-    const groups = groupByNumber(HISTORY);
-
-    expect(groups.map((group) => group.query)).toEqual(['5550000001', '5560000001']);
-    expect(groups[0]?.items.map((item) => item.seq)).toEqual([4, 2, 1]);
-    expect(groups[1]?.sources).toEqual(['fuente_b']);
-  });
-
-  it('el filtro solo mira los dígitos', () => {
-    const groups = groupByNumber(HISTORY);
-
-    expect(filterGroups(groups, '56 00').map((group) => group.query)).toEqual(['5560000001']);
-    expect(filterGroups(groups, '')).toHaveLength(2);
-    expect(filterGroups(groups, '999')).toEqual([]);
+describe('el buscador del historial', () => {
+  it('quita la lada de país y deja solo dígitos, como el servidor', () => {
+    expect(searchDigits('+52 55 6000 0001')).toBe('5560000001');
+    expect(searchDigits('+52 55 60')).toBe('5560');
+    expect(searchDigits('55-60 (00)')).toBe('556000');
+    expect(searchDigits('abc')).toBe('');
   });
 });
 
@@ -93,11 +85,10 @@ describe('horas', () => {
     expect(formatClock('2026-11-27T20:34:00Z')).toBe('14:34');
   });
 
-  it('hace cuánto, en palabras cortas', () => {
-    const at = '2026-11-27T20:00:00Z';
-    expect(relativeTime(at, Date.parse('2026-11-27T20:00:30Z'))).toBe('hace un momento');
-    expect(relativeTime(at, Date.parse('2026-11-27T20:05:10Z'))).toBe('hace 5 min');
-    expect(relativeTime(at, Date.parse('2026-11-27T22:10:00Z'))).toBe('hace 2 h');
+  it('la fecha y la hora, para un informe de varios días', () => {
+    expect(formatWhen('2026-11-27T20:34:00Z')).toBe('27/11/2026 14:34');
+    // A las 2:00 UTC aún es el día anterior en la Ciudad de México.
+    expect(formatWhen('2026-11-28T02:10:00Z')).toBe('27/11/2026 20:10');
   });
 });
 
@@ -125,6 +116,7 @@ describe('todas las consultas, por día', () => {
       receivedAt,
       elapsedMs: 1000,
       result: null,
+      automatic: false,
     };
   }
 
@@ -150,11 +142,27 @@ describe('todas las consultas, por día', () => {
     expect(dayLabel('2026-11-20', now)).toBe('20/11/2026');
   });
 
-  it('cada salida tiene su texto', () => {
-    expect(historyStatusText('found')).toBe('En el globo');
-    expect(historyStatusText('found_without_coordinates')).toBe('Sin coordenadas');
-    expect(historyStatusText('not_found')).toBe('Fuera de alcance');
-    expect(historyStatusText('source_error')).toBe('Error en la consulta');
+  it('cada salida dice solo «Exitoso» o «Error» (o «Cancelada»)', () => {
+    expect(historyStatusText('found')).toBe('Exitoso');
+    expect(historyStatusText('found_without_coordinates')).toBe('Error');
+    expect(historyStatusText('not_found')).toBe('Error');
+    expect(historyStatusText('source_error')).toBe('Error');
     expect(historyStatusText('cancelled')).toBe('Cancelada');
+  });
+
+  it('solo la que trajo ubicación sale bien', () => {
+    expect(historySucceeded('found')).toBe(true);
+    expect(historySucceeded('found_without_coordinates')).toBe(false);
+    expect(historySucceeded('not_found')).toBe(false);
+    expect(historySucceeded('source_error')).toBe(false);
+    expect(historySucceeded('cancelled')).toBe(false);
+  });
+
+  it('el porqué de cada error queda para el ratón', () => {
+    expect(historyStatusDetail('found')).toBeNull();
+    expect(historyStatusDetail('found_without_coordinates')).toBe('Sin coordenadas');
+    expect(historyStatusDetail('not_found')).toBe('Fuera de alcance');
+    expect(historyStatusDetail('source_error')).toBe('Error en la consulta');
+    expect(historyStatusDetail('cancelled')).toBeNull();
   });
 });

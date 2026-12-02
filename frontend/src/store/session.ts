@@ -4,11 +4,21 @@
  * - `pending`: los turnos que se están esperando (pueden ser muchos a la vez:
  *   una consulta tarda hasta unos 4 minutos) y los que terminaron sin datos
  *   («Fuera de alcance» o un error), hasta que la persona quita el aviso.
- * - `history`: las que trajeron datos, de la más nueva a la más vieja, cada
- *   una con su número de orden (`seq`: 1, 2, 3…), el de su punto en el globo.
+ * - `history`: las que trajeron datos en la pestaña o se abrieron del
+ *   historial, de la más nueva a la más vieja, cada una con su número de
+ *   orden (`seq`: 1, 2, 3…), el de su punto en el globo. Hasta
+ *   `HISTORY_LIMIT`, sin soltar las que se ven.
  * - `batch`: los resultados de la tanda en curso. Una tanda empieza cuando no
  *   había nada en curso y termina cuando ya no queda nada: entonces el globo
  *   vuela al resultado o encuadra todos (`useLookups`).
+ * - `selectedIds`: los que se ven, con su ficha en el panel y su zona en el
+ *   globo (Benji, 29/11/2026: «solamente… de la búsqueda que esté
+ *   seleccionada», y varios a la vez con las casillas del historial). Una
+ *   tanda nueva empieza sin ninguno y se van sumando los que llegan, hasta que
+ *   la persona elige en el historial (`following`).
+ * - `openId`: el que tiene abierta la ventana de su ficha (F7). Elegir uno en
+ *   el historial o marcar su casilla la abre; «Ver todos en el mapa» y una
+ *   tanda nueva la cierran (varios a la vez van en la lista, no en ventanas).
  *
  * Vive **solo en memoria** de la pestaña (CLAUDE.md §8): no se guarda en
  * `localStorage` ni en cookies, y se vacía al cambiar de persona (ver
@@ -20,7 +30,7 @@ import { create } from 'zustand';
 
 import type { LookupResult, LookupSource } from '../services/lookups';
 
-/** Cuántas consultas se recuerdan; las más viejas se van. */
+/** Cuántas consultas se recuerdan; las más viejas se van (salvo las que se ven). */
 export const HISTORY_LIMIT = 50;
 
 /** Cómo terminó una consulta que no trajo datos. */
@@ -46,12 +56,33 @@ export interface SessionState {
   pending: PendingLookup[];
   /** De la más nueva a la más vieja. */
   history: LookupResult[];
-  /** El resultado que muestra la tarjeta (`lookupId`), o `null`. */
+  /** Los que se ven (fichas y zonas en el globo), en el orden en que se eligieron. */
+  selectedIds: number[];
+  /** El principal de los que se ven: al que va la cámara. `null` = ninguno. */
   selectedId: number | null;
+  /** La ficha que abre «Más datos» sola: la que se eligió en el historial. */
+  expandedId: number | null;
+  /**
+   * El de la ventana de la ficha (`LookupPopup`, F7): una sola a la vez,
+   * siempre de los que se ven. `null` = cerrada; los demás quedan en la
+   * lista de «a la vista» (Benji, 01/12/2026: «que no se vea todo
+   * amontonado»).
+   */
+  openId: number | null;
+  /**
+   * Si lo que llega en la tanda se suma solo a lo que se ve. Deja de hacerlo
+   * cuando la persona elige en el historial, hasta la tanda siguiente.
+   */
+  following: boolean;
   /** El resultado bajo el ratón en la tabla (se resalta en el globo). */
   hoveredId: number | null;
   /** `lookupId` de los resultados de la tanda en curso. */
   batch: number[];
+  /**
+   * Cuántos resultados con datos llegaron en la pestaña (el globito del
+   * historial). No cuenta los que se abren del historial.
+   */
+  arrived: number;
   /**
    * Cambia cada vez que se vacía la sesión: lo que se pidió antes (otra
    * persona) ya no se anota al llegar.
@@ -72,16 +103,44 @@ export interface SessionState {
   /** Agrega un resultado (con su `seq`) a la tanda y al historial. */
   add: (result: LookupResult) => LookupResult;
   /**
-   * Trae a la sesión una consulta guardada en el servidor (pestaña «Todas»)
+   * Trae a la sesión una consulta guardada en el servidor (el historial)
    * para verla en la ficha y en el globo, sin volver a consultar. No entra a
    * la tanda (no mueve la cámara por su cuenta). Si ya estaba, devuelve la
    * que hay, con su número de orden.
    */
   recall: (result: LookupResult) => LookupResult;
+  /**
+   * Como `recall`, varias a la vez («Ver todos en el mapa»): las nuevas
+   * reciben su número de orden en el orden dado y ninguna de ellas se suelta
+   * por el tope, aunque pasen de `HISTORY_LIMIT`.
+   */
+  recallMany: (results: readonly LookupResult[]) => LookupResult[];
   /** Cierra la tanda: devuelve sus resultados y la vacía. */
   closeBatch: () => number[];
-  /** Elige un resultado para la tarjeta. */
+  /**
+   * Una tanda nueva: no se ve ninguno de antes y lo que llegue se va sumando
+   * (Benji, 29/11/2026: al buscar «se queda la ficha técnica de la búsqueda
+   * anterior»).
+   */
+  startBatch: () => void;
+  /** La persona eligió uno en el historial: se ve solo ese, con «Más datos». */
   select: (lookupId: number) => void;
+  /** La casilla del historial: lo suma a lo que se ve, o lo quita. */
+  toggle: (lookupId: number) => void;
+  /** Que se vean estos («Ver todos en el mapa»). */
+  showOnly: (lookupIds: readonly number[]) => void;
+  /**
+   * «Deseleccionar todos» del historial (F7): no se ve ninguno y lo que
+   * llegue en la tanda ya no se suma solo, hasta la siguiente.
+   */
+  clearSelection: () => void;
+  /** La cámara va a uno de los que llegaron: pasa a ser el principal (y se ve). */
+  focus: (lookupId: number) => void;
+  /**
+   * Abre la ventana de la ficha de uno (si no se veía, se suma a lo que se
+   * ve) o la cierra con `null`.
+   */
+  openCard: (lookupId: number | null) => void;
   hover: (lookupId: number | null) => void;
   /**
    * Cambia el radio de la zona de un resultado (la barrita de la tarjeta), en
@@ -94,12 +153,33 @@ export interface SessionState {
 
 let nextSeq = 1;
 
+/**
+ * Las más nuevas hasta `HISTORY_LIMIT`, sin soltar las de `keep` (las que se
+ * ven): si se fueran, su ficha y su zona desaparecerían con la casilla aún
+ * marcada. Se van primero las más viejas.
+ */
+function keepRecent(history: readonly LookupResult[], keep: readonly number[]): LookupResult[] {
+  const extra = history.length - HISTORY_LIMIT;
+  if (extra <= 0) return [...history];
+  const dropped = new Set<number>();
+  for (let index = history.length - 1; index >= 0 && dropped.size < extra; index -= 1) {
+    const item = history[index];
+    if (item && !keep.includes(item.lookupId)) dropped.add(item.lookupId);
+  }
+  return history.filter((item) => !dropped.has(item.lookupId));
+}
+
 export const useSessionStore = create<SessionState>()((set, get) => ({
   pending: [],
   history: [],
+  selectedIds: [],
   selectedId: null,
+  expandedId: null,
+  openId: null,
+  following: true,
   hoveredId: null,
   batch: [],
+  arrived: 0,
   epoch: 0,
   start: (jobId, source, query, startedAt) => {
     set((state) => ({
@@ -125,29 +205,119 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   add: (result) => {
     const entry = { ...result, seq: nextSeq };
     nextSeq += 1;
-    set((state) => ({
-      history: [entry, ...state.history].slice(0, HISTORY_LIMIT),
-      batch: [...state.batch, entry.lookupId],
-      // Si no había nada elegido, la tarjeta muestra lo primero que llega.
-      selectedId: state.selectedId ?? entry.lookupId,
-    }));
+    set((state) => {
+      // Mientras se sigue la tanda, lo que llega se ve; el principal es lo
+      // primero que llegó.
+      const selectedIds = state.following
+        ? [...state.selectedIds, entry.lookupId]
+        : state.selectedIds;
+      return {
+        history: keepRecent([entry, ...state.history], selectedIds),
+        batch: [...state.batch, entry.lookupId],
+        arrived: state.arrived + 1,
+        ...(state.following && {
+          selectedIds,
+          selectedId: state.selectedId ?? entry.lookupId,
+        }),
+      };
+    });
     return entry;
   },
-  recall: (result) => {
-    const known = get().history.find((item) => item.lookupId === result.lookupId);
-    if (known) return known;
-    const entry = { ...result, seq: nextSeq };
-    nextSeq += 1;
-    set((state) => ({ history: [entry, ...state.history].slice(0, HISTORY_LIMIT) }));
-    return entry;
+  recall: (result) => get().recallMany([result])[0] ?? result,
+  recallMany: (results) => {
+    const known = new Map(get().history.map((item) => [item.lookupId, item]));
+    const fresh: LookupResult[] = [];
+    const entries = results.map((result) => {
+      const found = known.get(result.lookupId);
+      if (found) return found;
+      const entry = { ...result, seq: nextSeq };
+      nextSeq += 1;
+      known.set(entry.lookupId, entry);
+      fresh.push(entry);
+      return entry;
+    });
+    if (fresh.length > 0) {
+      const keep = entries.map((item) => item.lookupId);
+      set((state) => ({
+        // La de número más alto queda arriba, como si hubiera llegado al último.
+        history: keepRecent(
+          [...fresh.reverse(), ...state.history],
+          [...state.selectedIds, ...keep],
+        ),
+      }));
+    }
+    return entries;
   },
   closeBatch: () => {
     const { batch } = get();
     set({ batch: [] });
     return batch;
   },
+  startBatch: () => {
+    set({ selectedIds: [], selectedId: null, expandedId: null, openId: null, following: true });
+  },
   select: (lookupId) => {
-    set({ selectedId: lookupId });
+    set({
+      selectedIds: [lookupId],
+      selectedId: lookupId,
+      expandedId: lookupId,
+      openId: lookupId,
+      following: false,
+    });
+  },
+  toggle: (lookupId) => {
+    set((state) => {
+      if (!state.selectedIds.includes(lookupId)) {
+        return {
+          selectedIds: [...state.selectedIds, lookupId],
+          selectedId: lookupId,
+          expandedId: lookupId,
+          openId: lookupId,
+          following: false,
+        };
+      }
+      const rest = state.selectedIds.filter((id) => id !== lookupId);
+      return {
+        selectedIds: rest,
+        // Si se quita el principal, pasa a serlo el último que se eligió.
+        selectedId: state.selectedId === lookupId ? (rest.at(-1) ?? null) : state.selectedId,
+        expandedId: state.expandedId === lookupId ? null : state.expandedId,
+        openId: state.openId === lookupId ? null : state.openId,
+        following: false,
+      };
+    });
+  },
+  showOnly: (lookupIds) => {
+    set({
+      selectedIds: [...lookupIds],
+      selectedId: lookupIds[0] ?? null,
+      expandedId: null,
+      // Varios a la vez van en la lista; la ventana se abre al elegir uno.
+      openId: null,
+      following: false,
+    });
+  },
+  clearSelection: () => {
+    set({ selectedIds: [], selectedId: null, expandedId: null, following: false });
+  },
+  focus: (lookupId) => {
+    set((state) => ({
+      selectedId: lookupId,
+      selectedIds: state.selectedIds.includes(lookupId)
+        ? state.selectedIds
+        : [...state.selectedIds, lookupId],
+    }));
+  },
+  openCard: (lookupId) => {
+    set((state) => {
+      if (lookupId === null) return { openId: null };
+      return {
+        openId: lookupId,
+        selectedIds: state.selectedIds.includes(lookupId)
+          ? state.selectedIds
+          : [...state.selectedIds, lookupId],
+      };
+    });
   },
   hover: (lookupId) => {
     set({ hoveredId: lookupId });
@@ -168,17 +338,27 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     set((state) => ({
       pending: [],
       history: [],
+      selectedIds: [],
       selectedId: null,
+      expandedId: null,
+      openId: null,
+      following: true,
       hoveredId: null,
       batch: [],
+      arrived: 0,
       epoch: state.epoch + 1,
     }));
   },
 }));
 
-/** La consulta que muestra la tarjeta, o `null`. */
+/** La principal de las que se ven (a la que va la cámara), o `null`. */
 export function selectedLookup(state: SessionState): LookupResult | null {
   return state.history.find((item) => item.lookupId === state.selectedId) ?? null;
+}
+
+/** Las que se ven (sus fichas y sus zonas), de la más nueva a la más vieja. */
+export function selectedLookups(state: SessionState): LookupResult[] {
+  return state.history.filter((item) => state.selectedIds.includes(item.lookupId));
 }
 
 /** Cuántos turnos siguen en curso. */

@@ -5,8 +5,10 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 ## Copia inicial (F0, 25/11/2026)
 
 - **Origen:** `monitor-noticias@a745797` (rama `feat/f12-gateway-oraculo`), extraído con `git archive`. Ni la rama ni los archivos del monitor cambiaron.
-- **Archivos:** 223. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1), y `PhoneSheet.tsx` (F4). Cada uno conserva la ruta que tenía en el monitor.
+- **Archivos:** 223. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1), y `PhoneSheet.tsx` (F4), y `application/clock.py`, `domain/schedule.py` y su prueba (F6, el horario de las búsquedas automáticas, ADR-0002), y `components/Deliveries/schedule.ts` (F6, el mismo horario en la pantalla). Cada uno conserva la ruta que tenía en el monitor.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `a745797` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
+- **Adaptada en otra ruta (F6, ADR-0002):** `backend/app/adapters/delivery/composio_channels.py` dio `backend/app/adapters/mail/composio_mail.py`, escrito en su propio commit y no copiado tal cual: el original importa los puertos de envíos del monitor, que este módulo no tiene. Su fila dice «adaptado» y su «Local» es el archivo nuevo al entrar.
+- **Sacadas a otra ruta (F7):** de `frontend/src/map/newsLayers.ts` y su prueba solo se trajeron `isOnVisibleSide` y `calloutPlacement` (el lado visible del globo y el acomodo de la ficha junto a su punto), con sus pruebas, a `frontend/src/map/callout.ts` y `callout.test.ts`. Las funciones y las pruebas llegaron sin cambios en su propio commit; el resto de ese archivo son capas de noticias. Sus filas dicen «adaptado» y su «Local» es el archivo nuevo al entrar.
 
 ### Sustitución de IP internas
 
@@ -34,6 +36,14 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `nginx/encabezados-reporte.conf` | Es de los reportes PDF |
 | `.env`, `backups/`, `data/`, `geodata/` | Secretos y datos. Los geodatos del mapa base se copian con `make geo-copiar`, fuera del repositorio |
 
+### Piezas copiadas que cambiaron de uso (29/11/2026)
+
+Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
+
+- `frontend/src/components/Explore/useIdleSpin.ts` (y su prueba) ya no se usa. El globo de «Localizar» decide solo cuándo vuelve a girar (a los 8 s sin zona a la vista; viendo una zona, tras 30 s sin tocar nada; nunca con una ficha abierta), en `components/Locate/idleSpin.ts`, que usa `components/Locate/LocateGlobe.tsx`.
+- `frontend/src/map/radar/dome.ts`: la cúpula sobre México ya no se dibuja al buscar; solo se usa su velocidad del haz (`BEAM_SPEED_RAD_S`).
+- `frontend/src/map/radar/shell.ts`: la esfera «Todo el mundo» del monitor es ahora el radar de la búsqueda.
+
 ### Archivos
 
 | Archivo | Origen | Local | Estado | Adaptación |
@@ -50,6 +60,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/adapters/__init__.py` | `39ba3c8efd93` | `39ba3c8efd93` | idéntico | |
 | `backend/app/adapters/cache/__init__.py` | `407690fd82cc` | `407690fd82cc` | idéntico | |
 | `backend/app/adapters/cache/redis_sessions.py` | `c6c084fe3df4` | `c6c084fe3df4` | idéntico | F0, commit 4: prefijo de llaves `localizador:` en vez de `monitor:` (sesiones, ingresos y freno de intentos) |
+| `backend/app/adapters/delivery/composio_channels.py` | `ecb1e85e2c74` | `0813136a5f9c` | adaptado | F6: en `backend/app/adapters/mail/composio_mail.py`. Solo `ComposioEmailSender` (sin adjuntos, conexión de cuentas ni WhatsApp), con una sola cuenta fija, errores como `MailSendError` y el destinatario tapado en el log. Herramienta, argumentos y reintentables, iguales |
 | `backend/app/adapters/health/__init__.py` | `d8f6324246da` | `d8f6324246da` | idéntico | |
 | `backend/app/adapters/health/app_probe.py` | `58c43f7be32e` | `58c43f7be32e` | idéntico | |
 | `backend/app/adapters/health/postgres_probe.py` | `0cacae6651b0` | `0cacae6651b0` | idéntico | F0, commit 2: no exige PostGIS, pg_trgm ni unaccent (el módulo no los usa) |
@@ -72,6 +83,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/api/v1/schemas/health.py` | `32d5ac65dc70` | `32d5ac65dc70` | idéntico | |
 | `backend/app/application/__init__.py` | `71d1a8acaf5a` | `71d1a8acaf5a` | idéntico | |
 | `backend/app/application/audit.py` | `9b68c2ee233a` | `9b68c2ee233a` | idéntico | F0, commit 4: sin las acciones ni la foto de conceptos, búsquedas, reportes y horarios |
+| `backend/app/application/clock.py` | `df73818f178a` | `df73818f178a` | idéntico | |
 | `backend/app/application/ports/__init__.py` | `15c1b499d4cb` | `15c1b499d4cb` | idéntico | |
 | `backend/app/application/ports/access.py` | `278b2f466d7e` | `278b2f466d7e` | idéntico | F0, commit 4: docstring de `delete_user` sin envíos programados |
 | `backend/app/application/ports/audit_trail.py` | `79082f75adee` | `79082f75adee` | idéntico | |
@@ -89,7 +101,8 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/app/domain/credentials.py` | `8cb43edcff49` | `8cb43edcff49` | idéntico |  F1: nombre en Authenticator «Oráculo Localizador» |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
-| `backend/pyproject.toml` | `5a376239b3ac` | `5a376239b3ac` | idéntico | F0, commit 2: nombre propio; sin Celery, IA, extracción, PDF ni RSS |
+| `backend/app/domain/schedule.py` | `dd8fb69960cf` | `dd8fb69960cf` | idéntico | |
+| `backend/pyproject.toml` | `5a376239b3ac` | `5a376239b3ac` | idéntico | F0, commit 2: nombre propio; sin Celery, IA, extracción, PDF ni RSS. F6: `composio` (correo de las búsquedas automáticas) |
 | `backend/tests/__init__.py` | `01115a388431` | `01115a388431` | idéntico | |
 | `backend/tests/conftest.py` | `f54ef4b17ffe` | `f54ef4b17ffe` | idéntico | |
 | `backend/tests/integration/__init__.py` | `28f19ad18d96` | `28f19ad18d96` | idéntico | |
@@ -110,11 +123,12 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `backend/tests/unit/domain/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/domain/test_access.py` | `f0ce04e036e2` | `f0ce04e036e2` | idéntico | |
 | `backend/tests/unit/domain/test_audit_trail.py` | `a32f147e26c1` | `a32f147e26c1` | idéntico | |
+| `backend/tests/unit/domain/test_schedule.py` | `d45eafe89e36` | `d45eafe89e36` | idéntico | |
 | `backend/tests/unit/domain/test_credentials.py` | `7b310ca8cbac` | `7b310ca8cbac` | idéntico |  F1: el QR lleva «Oráculo Localizador» |
 | `backend/tests/unit/fake_access.py` | `bf3141cea540` | `bf3141cea540` | idéntico | |
 | `backend/tests/unit/test_adapters_health.py` | `5d5a4906fb9f` | `5d5a4906fb9f` | idéntico | F0, commit 4: sin las pruebas del revisor de Celery (no se copió) |
 | `backend/tests/unit/test_security_adapters.py` | `45295772f26c` | `45295772f26c` | idéntico | |
-| `backend/uv.lock` | `cc7255362303` | `cc7255362303` | idéntico | F0, commit 2: regenerado con uv lock: solo quita los paquetes que ya no se piden (ninguna versión cambió) |
+| `backend/uv.lock` | `cc7255362303` | `cc7255362303` | idéntico | F0, commit 2: regenerado con uv lock: solo quita los paquetes que ya no se piden (ninguna versión cambió). F6: agrega `composio` 0.31 y lo que arrastra |
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
 | `frontend/.prettierrc.json` | `733f4d43cd40` | `733f4d43cd40` | idéntico | |
 | `frontend/eslint.config.js` | `a80213dc4a8d` | `a80213dc4a8d` | idéntico | |
@@ -141,9 +155,9 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/assets/fonts/roboto-300.woff2` | `299f10a52fe1` | `299f10a52fe1` | idéntico | |
 | `frontend/src/assets/fonts/roboto-400.woff2` | `425c0713a817` | `425c0713a817` | idéntico | |
 | `frontend/src/assets/fonts/roboto-500.woff2` | `5bcc3aa180e7` | `5bcc3aa180e7` | idéntico | |
-| `frontend/src/components/Access/AccessPage.tsx` | `6468bcd368ea` | `6468bcd368ea` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador» |
+| `frontend/src/components/Access/AccessPage.tsx` | `6468bcd368ea` | `6468bcd368ea` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador»; F6: el rol sin morado (superusuario en cian, usuario en gris), con la paleta del módulo; F7: pestaña «Búsquedas» (`TeamLookups`), las búsquedas de todas las personas para el superusuario (tres renglones: la vista, su opción y su rama); F7 (02/12/2026): la raíz lleva `.seccion-tactil`, para que en el celular todo lo que se toca mida 44 px (`styles/secciones-celular.css`) |
 | `frontend/src/components/Access/ApiKeyRow.test.tsx` | `2701ddf137ff` | `2701ddf137ff` | idéntico | |
-| `frontend/src/components/Access/ApiKeyRow.tsx` | `500e54ec2986` | `500e54ec2986` | idéntico | |
+| `frontend/src/components/Access/ApiKeyRow.tsx` | `500e54ec2986` | `500e54ec2986` | idéntico | F7 (02/12/2026): la llave con `min-w-40` en lugar de `min-w-0`; en el celular se encogía hasta una letra por renglón y ahora baja a su propio renglón |
 | `frontend/src/components/Access/AuditTrail.tsx` | `d4bb47554f04` | `d4bb47554f04` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Access/LoginSettings.tsx` | `2949408d9b2c` | `2949408d9b2c` | idéntico | |
 | `frontend/src/components/Access/NewKeyNotice.tsx` | `2e625e8ea026` | `2e625e8ea026` | idéntico | |
@@ -152,7 +166,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `2eaafb51d725` | `2eaafb51d725` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | |
-| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe) |
+| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe); F6: el grupo «Acceso» en gris y no en morado, con la paleta del módulo |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `54aa638244d8` | `54aa638244d8` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
@@ -164,6 +178,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/components/ConfirmDelete.test.tsx` | `49a0b6b93af4` | `49a0b6b93af4` | idéntico | |
 | `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | |
 | `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | |
+| `frontend/src/components/Deliveries/schedule.ts` | `302cdf67bbc8` | `302cdf67bbc8` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |
 | `frontend/src/components/Explore/PhoneSheet.tsx` | `59e4af9e167a` | `59e4af9e167a` | idéntico | F4: de hoja que se abre y se cierra a hoja fija con tres alturas (baja, media y alta), como en las aplicaciones de mapas; sube con el teclado, avisa cuánto tapa para centrar el globo y se arrastra también desde el contenido. Estilos propios en `styles/localizador.css` (`.hoja-localizar`) |
 | `frontend/src/components/Explore/ui.ts` | `edf71feb5cce` | `edf71feb5cce` | idéntico | |
@@ -211,6 +226,8 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 | `frontend/src/map/motion.test.ts` | `16a5f52e0b83` | `16a5f52e0b83` | idéntico | |
 | `frontend/src/map/motion.ts` | `49c272a051cf` | `49c272a051cf` | idéntico | |
 | `frontend/src/map/muro/geometry.ts` | `27fc1a4cb7b2` | `27fc1a4cb7b2` | idéntico | |
+| `frontend/src/map/newsLayers.test.ts` | `89f202767169` | `8b06a7daac97` | adaptado | F7: en `frontend/src/map/callout.test.ts`, solo «lado visible del globo» y «acomodo de la ficha», sin cambios. Después, una prueba del margen de los paneles |
+| `frontend/src/map/newsLayers.ts` | `79270a244c10` | `2e4cd66a7786` | adaptado | F7: en `frontend/src/map/callout.ts`, solo `isOnVisibleSide` y `calloutPlacement`, sin cambios. Después, `calloutPlacement` respeta lo que tapan los paneles de la izquierda (`viewport.left`) |
 | `frontend/src/map/radar/README.md` | `41977857adb3` | `41977857adb3` | idéntico | |
 | `frontend/src/map/radar/dome.test.ts` | `4b127a957ae2` | `4b127a957ae2` | idéntico | |
 | `frontend/src/map/radar/dome.ts` | `962aa33c7b23` | `962aa33c7b23` | idéntico | |

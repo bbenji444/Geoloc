@@ -14,6 +14,8 @@
  * - «Editar» cambia nombre, correo, rol o la desactiva, y tiene la sección
  *   «Seguridad»: restablecer contraseña o reiniciar autenticador.
  * - «Llaves de sistema» son para otros programas (no para personas).
+ * - «Búsquedas» (`TeamLookups`): qué buscó cada persona, con filtros y un
+ *   resumen por persona.
  * - «Bitácora» (`AuditTrail`): quién entró, quién generó cada llave y
  *   quién buscó o cambió algo, con la hora y desde dónde.
  *
@@ -37,9 +39,11 @@ import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
 import { HudSegmented } from '../ui/HudSegmented';
+import { TEXTS } from '../../ui/texts';
 import { SectionHeading } from '../ui/SectionHeading';
 import { ApiKeyRow } from './ApiKeyRow';
 import { AuditTrail } from './AuditTrail';
+import { TeamLookups } from './TeamLookups';
 import { LoginSettings } from './LoginSettings';
 import { SecurityActions } from './SecurityActions';
 import { TemporaryPasswordNotice } from './TemporaryPasswordNotice';
@@ -49,10 +53,12 @@ import { UserKeys } from './UserKeys';
 // Las entradas escalonadas se cortan aquí: una lista larga no debe tardar en aparecer.
 const MAX_STAGGER = 12;
 
-type View = 'personas' | 'bitacora';
+type View = 'personas' | 'bitacora' | 'busquedas';
 const VIEWS: readonly { value: View; label: string }[] = [
   { value: 'personas', label: 'Personas' },
   { value: 'bitacora', label: 'Bitácora' },
+  // Las búsquedas de todas las personas (Benji, 01/12/2026: «saber qué está buscando cada uno»).
+  { value: 'busquedas', label: TEXTS.teamTab },
 ];
 
 function UserItem({
@@ -95,7 +101,7 @@ function UserItem({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <HudChip tone={user.role === 'superuser' ? 'violet' : 'cyan'}>
+            <HudChip tone={user.role === 'superuser' ? 'cyan' : 'slate'}>
               {user.role === 'superuser' ? 'Superusuario' : 'Usuario'}
             </HudChip>
             <HudChip tone={user.is_active ? 'green' : 'slate'} dot>
@@ -156,7 +162,7 @@ export function AccessPage() {
   const list = users.data ?? [];
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-8 sm:px-8">
+    <div className="seccion-tactil h-full overflow-y-auto px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
         <SectionHeading
           kicker="Solo superusuarios"
@@ -180,7 +186,9 @@ export function AccessPage() {
         <div className="mt-6">
           <HudSegmented label="Qué ver" options={VIEWS} value={view} onChange={setView} />
         </div>
-        {view === 'bitacora' ? (
+        {view === 'busquedas' ? (
+          <TeamLookups people={list} />
+        ) : view === 'bitacora' ? (
           <AuditTrail people={list} />
         ) : (
           <>

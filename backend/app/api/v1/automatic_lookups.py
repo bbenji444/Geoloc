@@ -1,0 +1,238 @@
+"""Mis búsquedas automáticas: ``/api/v1/automatic-lookups`` (F6, ADR-0002).
+
+- ``GET``: las propias, con el tope diario (``dailyRuns`` de ``dailyLimit``);
+- ``POST``: crea una (201); si no cumple las reglas, 422 ``invalid_schedule``
+  con ``details.problemas[{campo, mensaje}]``;
+- ``PUT /{id}``: la cambia (también pausar con ``isActive=false``);
+- ``DELETE /{id}``: la borra (204); sus corridas y consultas se quedan;
+- ``GET /{id}/runs``: sus últimas 50 corridas.
+
+De otra persona o inexistente: 404. El número va en el cuerpo y en las
+respuestas, nunca en la URL (especificación, sección 8); las respuestas no se
+guardan en ningún intermediario (``no-store``). Las horas van como «HH:MM».
+
+No hace: no aplica las reglas (``ManageAutomaticLookups``) ni corre las
+búsquedas (el reloj de ``app/main.py``).
+"""
+
+from datetime import date, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Request, Response, status
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+from app.api.auth import CurrentUser, client_ip
+from app.api.errors import error_responses
+from app.application.ports.automatic_lookups import RunRecord
+from app.application.use_cases.automatic_lookups import (
+    AutomaticLookupForm,
+    AutomaticLookupView,
+    ManageAutomaticLookups,
+)
+from app.domain.automatic_lookups import MAX_NOTE_CHARS, RunStatus
+from app.domain.lookup import LookupSource
+from app.domain.schedule import DAYS_PER_WEEK, MAX_RUNS_PER_DAY, format_time, parse_time
+
+
+def _no_store(response: Response) -> None:
+    # Traen números: que ningún intermediario guarde la respuesta.
+    response.headers["Cache-Control"] = "no-store"
+
+
+router = APIRouter(
+    prefix="/automatic-lookups",
+    tags=["búsquedas automáticas"],
+    responses=error_responses(status.HTTP_401_UNAUTHORIZED),
+    dependencies=[Depends(_no_store)],
+)
+
+# Tope de lo que llega antes de revisar las reglas: el número con espacios,
+# guiones y +52 no pasa de 20 caracteres.
+_MAX_QUERY_CHARS = 20
+
+LookupId = Annotated[int, Path(ge=1)]
+
+
+class _CamelModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class AutomaticLookupIn(_CamelModel):
+    """Lo que manda la pantalla al crear o cambiar una."""
+
+    query: str = Field(max_length=_MAX_QUERY_CHARS, description="El número (10 dígitos).")
+    source: LookupSource = Field(description="La compañía: fuente_a (Telcel) o fuente_b (Altán).")
+    note: str = Field(default="", max_length=MAX_NOTE_CHARS * 2, description="Nota opcional.")
+    times: list[str] = Field(
+        max_length=MAX_RUNS_PER_DAY * 2, description="Horas «HH:MM» (hora de la Ciudad de México)."
+    )
+    days: list[int] = Field(
+        default_factory=list,
+        max_length=DAYS_PER_WEEK,
+        description="Días ISO (1 = lunes); vacío = todos.",
+    )
+    ends_on: date = Field(description="Último día en que corre (a 30 días o menos).")
+    notify_email: bool = True
+    is_active: bool = True
+
+    def form(self) -> AutomaticLookupForm:
+        """Como lo pide el caso de uso.
+
+        Raises:
+            ScheduleValidationError: Si una hora no es «HH:MM».
+        """
+        return AutomaticLookupForm(
+            query=self.query,
+            source=self.source,
+            note=self.note,
+            times=tuple(parse_time(value) for value in self.times),
+            days=tuple(self.days),
+            ends_on=self.ends_on,
+            notify_email=self.notify_email,
+            is_active=self.is_active,
+        )
+
+
+class RunOut(_CamelModel):
+    """Una corrida."""
+
+    slot: datetime = Field(description="La hora programada.")
+    status: RunStatus
+    lookup_id: int | None = Field(description="La consulta que hizo (para verla en el mapa).")
+
+    @classmethod
+    def of(cls, run: RunRecord) -> "RunOut":
+        """Desde el caso de uso."""
+        return cls(slot=run.slot, status=run.status, lookup_id=run.lookup_id)
+
+
+class AutomaticLookupOut(_CamelModel):
+    """Una búsqueda automática como la ve su tarjeta."""
+
+    id: int
+    query: str
+    source: LookupSource
+    note: str
+    times: list[str]
+    days: list[int]
+    ends_on: date
+    notify_email: bool
+    is_active: bool
+    expired: bool = Field(description="Si su fecha de fin ya pasó.")
+    runs_per_day: int
+    total_runs: int = Field(description="Consultas que faltan hasta su fecha de fin.")
+    upcoming: list[datetime] = Field(description="Sus siguientes corridas (hasta 3).")
+    last_run: RunOut | None
+
+    @classmethod
+    def of(cls, view: AutomaticLookupView) -> "AutomaticLookupOut":
+        """Desde el caso de uso."""
+        stored = view.stored
+        draft = stored.draft
+        return cls(
+            id=stored.lookup_id,
+            query=draft.query,
+            source=draft.source,
+            note=draft.note,
+            times=[format_time(minutes) for minutes in draft.schedule.times],
+            days=list(draft.schedule.days),
+            ends_on=draft.ends_on,
+            notify_email=draft.notify_email,
+            is_active=draft.is_active,
+            expired=view.expired,
+            runs_per_day=view.runs_per_day,
+            total_runs=view.total_runs,
+            upcoming=list(view.upcoming),
+            last_run=RunOut.of(stored.last_run) if stored.last_run else None,
+        )
+
+
+class AutomaticLookupsOut(_CamelModel):
+    """Mis búsquedas y mi tope."""
+
+    items: list[AutomaticLookupOut]
+    daily_runs: int = Field(description="Corridas al día que suman las prendidas.")
+    daily_limit: int = Field(description="Tope de corridas al día (12; superusuario, 48).")
+
+
+def get_automatic_lookups(request: Request) -> ManageAutomaticLookups:
+    """El caso de uso armado al arrancar (las pruebas lo reemplazan)."""
+    manage: ManageAutomaticLookups = request.app.state.automatic_lookups
+    return manage
+
+
+Manage = Annotated[ManageAutomaticLookups, Depends(get_automatic_lookups)]
+# 422 (invalid_schedule) lo documenta error_responses en todas las rutas.
+_ERRORS = error_responses(status.HTTP_404_NOT_FOUND)
+
+
+@router.get("", response_model=AutomaticLookupsOut, summary="Mis búsquedas automáticas")
+async def list_automatic_lookups(user: CurrentUser, manage: Manage) -> AutomaticLookupsOut:
+    """Las propias, de la más nueva a la más vieja."""
+    mine = await manage.mine(user)
+    return AutomaticLookupsOut(
+        items=[AutomaticLookupOut.of(item) for item in mine.items],
+        daily_runs=mine.daily_runs,
+        daily_limit=mine.daily_limit,
+    )
+
+
+@router.post(
+    "",
+    response_model=AutomaticLookupOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear una búsqueda automática",
+    responses=_ERRORS,
+)
+async def create_automatic_lookup(
+    body: AutomaticLookupIn, request: Request, user: CurrentUser, manage: Manage
+) -> AutomaticLookupOut:
+    """Guarda una nueva; corre desde su siguiente hora."""
+    view = await manage.create(user, client_ip(request), body.form())
+    return AutomaticLookupOut.of(view)
+
+
+@router.put(
+    "/{lookup_id}",
+    response_model=AutomaticLookupOut,
+    summary="Cambiar, pausar o prender una búsqueda automática",
+    responses=_ERRORS,
+)
+async def update_automatic_lookup(
+    lookup_id: LookupId,
+    body: AutomaticLookupIn,
+    request: Request,
+    user: CurrentUser,
+    manage: Manage,
+) -> AutomaticLookupOut:
+    """Cambia una propia."""
+    view = await manage.update(user, client_ip(request), lookup_id, body.form())
+    return AutomaticLookupOut.of(view)
+
+
+@router.delete(
+    "/{lookup_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Borrar una búsqueda automática",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+async def delete_automatic_lookup(
+    lookup_id: LookupId, request: Request, user: CurrentUser, manage: Manage
+) -> Response:
+    """La deja de correr; su historia se queda."""
+    await manage.delete(user, client_ip(request), lookup_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{lookup_id}/runs",
+    response_model=list[RunOut],
+    summary="Sus últimas corridas",
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+async def automatic_lookup_runs(
+    lookup_id: LookupId, _user: CurrentUser, manage: Manage
+) -> list[RunOut]:
+    """Las últimas 50, de la más nueva a la más vieja."""
+    return [RunOut.of(run) for run in await manage.runs(lookup_id)]

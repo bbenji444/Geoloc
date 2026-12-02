@@ -11,11 +11,15 @@
  * - el **punto** de la antena encima, con el aspecto de los puntos precisos
  *   del monitor (`news-point` en su `map/newsLayers.ts`), con el número de
  *   orden de la consulta (1, 2, 3…) adentro;
- * - el **color** dice la compañía: cian de Oráculo para Telcel, violeta para
+ * - el **color** dice la compañía: cian de Oráculo para Telcel, ámbar para
  *   Altán;
- * - si varios números se conectan a la **misma antena**, es un solo punto con
- *   todos sus números («1·4»);
- * - el elegido en la tarjeta o bajo el ratón en la tabla se ve más fuerte;
+ * - si varios números caen en el **mismo lugar** de la pantalla (la misma
+ *   antena, o antenas que a esa distancia se encimarían), es un solo punto
+ *   con cuántos son («×3»), un anillo alrededor y, debajo, sus números
+ *   («1 · 4 · 7»). Al tocarlo se abre en abanico (`map/markerClusters.ts`) y
+ *   en su lugar queda un punto chico, el centro de las patas;
+ * - el elegido en la tarjeta o bajo el ratón en la tabla se ve más fuerte, y
+ *   el de la ventana abierta lleva un anillo blanco;
  * - al llegar un resultado, un **destello**: dos ondas que se abren desde la
  *   antena (`pulseFeatures`);
  * - en **3D** (`structureFeatures`): un muro de luz en el borde de la zona,
@@ -39,30 +43,53 @@ import type {
 } from 'maplibre-gl';
 
 import type { LookupSource } from '../services/lookups';
+import type { MarkerCluster } from './markerClusters';
 import { riseHeights } from './targetMotion';
 
 export const TARGET_SOURCE = 'target';
 export const PULSE_SOURCE = 'target-pulse';
-// Cian de Oráculo (--hud-cyan) para Telcel y un violeta que se distingue de
-// él a simple vista, también de noche, para Altán.
+// Cian de Oráculo (--hud-cyan) para Telcel y el ámbar de la paleta
+// (--hud-amber) para Altán: se distinguen a simple vista, también de noche,
+// sin salirse de los colores del módulo (Benji, 01/12/2026: «cambia el
+// violeta de Altán en el globo por ámbar»).
 export const SOURCE_COLORS: Record<LookupSource, string> = {
   fuente_a: '#00d2ff',
-  fuente_b: '#c084fc',
+  fuente_b: '#ffb020',
 };
 const DEFAULT_COLOR = SOURCE_COLORS.fuente_a;
+// Un grupo con números de Telcel y de Altán: blanco azulado, sin darle la
+// razón a ninguna de las dos (al abrirlo, cada número lleva su color).
+const MIXED_COLOR = '#E2E8F0';
 // El borde claro de los puntos del monitor y el número oscuro encima del color.
 const TARGET_STROKE = '#F8FAFC';
 const LABEL_COLOR = '#03141c';
 // La fuente del mapa base (protomaps): la única con glifos servidos.
 const LABEL_FONT = 'Noto Sans Medium';
+// Un grupo: punto de 13 px con su anillo a 19 px. El centro de un abanico
+// abierto, 5 px: marca el lugar real sin competir con los números.
+const CLUSTER_POINT_PX = 13;
+const CLUSTER_RING_PX = 19;
+const CLUSTER_HALO_PX = 26;
+const HUB_POINT_PX = 5;
+// El anillo blanco de la ventana abierta va 5 px por fuera del de un grupo.
+const OPEN_RING_GAP_PX = 5;
+// Los números de un grupo van debajo de su anillo (en «em» del texto de 10 px).
+const SUBLABEL_OFFSET_EM = 2.6;
+// Contorno oscuro de esos números: se leen sobre el mapa de día y de noche.
+const SUBLABEL_HALO = 'rgba(3, 20, 28, 0.9)';
 // Vértices del círculo: con 96 se ve redondo aun de cerca.
 const RING_STEPS = 96;
 // Radio medio de la Tierra (WGS84), en metros.
 const EARTH_RADIUS_M = 6_371_008.8;
 // Dos resultados son la misma antena si coinciden en 6 decimales (~10 cm).
 const SAME_ANTENNA_DECIMALS = 6;
-// Separa los números de una misma antena: «1·4».
-const SEQ_SEPARATOR = '·';
+// Separa los números de un grupo debajo de su punto: «1 · 4 · 7».
+const SEQ_SEPARATOR = ' · ';
+// Debajo de un grupo caben estos números; si son más, «…» (al abrirlo se ven todos).
+const SUBLABEL_MAX = 5;
+const SUBLABEL_MORE = '…';
+// «×3»: cuántos números hay en el grupo, distinto del número de orden «3».
+const COUNT_PREFIX = '×';
 /** Cuánto dura el destello de un resultado nuevo. */
 export const PULSE_MS = 1600;
 // La segunda onda sale un poco después que la primera.
@@ -90,20 +117,47 @@ export interface GlobeMarker {
 }
 
 interface MarkerProperties {
-  source: LookupSource | 'none';
+  /** La compañía; `'mixed'` en un grupo con números de las dos. */
+  source: LookupSource | 'none' | 'mixed';
   /** Elegido o bajo el ratón. */
   active: boolean;
 }
+
+/**
+ * Qué es un punto del globo: un número solo, un grupo cerrado («×3») o el
+ * centro de un grupo abierto en abanico.
+ */
+export type PointKind = 'single' | 'cluster' | 'hub';
 
 interface PointFeature {
   type: 'Feature';
   geometry: { type: 'Point'; coordinates: Position };
   properties: MarkerProperties & {
-    /** Los números de orden de la antena («1·4»). */
+    kind: PointKind;
+    /** Lo que va adentro: su número de orden («4») o cuántos son («×3»). */
     label: string;
-    /** Los `lookupId` de la antena (para saber cuál se tocó). */
+    /** Debajo de un grupo, sus números («1 · 4 · 7»); vacío en los demás. */
+    sublabel: string;
+    /** Los `lookupId` del punto (para saber cuál se tocó). */
     ids: string;
+    /** La llave del grupo (`clusterKey`): cuál abrir en abanico. */
+    key: string;
+    /** Si es (o trae) el de la ventana abierta. */
+    open: boolean;
   };
+}
+
+/** Cómo van los números en la pantalla (ver `map/markerClusters.ts`). */
+export interface MarkerLayout {
+  /**
+   * Los grupos de lo que se encimaría en pantalla. Sin ellos, cada antena es
+   * su propio grupo (la misma antena nunca se separa).
+   */
+  clusters?: readonly MarkerCluster[];
+  /** El grupo abierto en abanico, o `null`. */
+  spiderKey?: string | null;
+  /** El `lookupId` de la ventana abierta, o `null`. */
+  openId?: number | null;
 }
 
 interface AreaFeature {
@@ -119,7 +173,17 @@ export interface TargetFeatureCollection {
 }
 
 const IS_AREA: FilterSpecification = ['==', ['geometry-type'], 'Polygon'];
-const IS_POINT: FilterSpecification = ['==', ['geometry-type'], 'Point'];
+const POINT_EXPRESSION: ExpressionSpecification = ['==', ['geometry-type'], 'Point'];
+const IS_POINT: FilterSpecification = POINT_EXPRESSION;
+// Los puntos de un tipo (`PointKind`): solo grupos, o todo menos el centro de un abanico.
+const IS_CLUSTER: FilterSpecification = [
+  'all',
+  POINT_EXPRESSION,
+  ['==', ['get', 'kind'], 'cluster'],
+];
+const IS_NOT_HUB: FilterSpecification = ['all', POINT_EXPRESSION, ['!=', ['get', 'kind'], 'hub']];
+const IS_OPEN: FilterSpecification = ['all', POINT_EXPRESSION, ['==', ['get', 'open'], true]];
+const IS_CLUSTER_EXPRESSION: ExpressionSpecification = ['==', ['get', 'kind'], 'cluster'];
 
 /** El color de la compañía de cada elemento. */
 const SOURCE_COLOR: ExpressionSpecification = [
@@ -129,6 +193,8 @@ const SOURCE_COLOR: ExpressionSpecification = [
   SOURCE_COLORS.fuente_b,
   'fuente_a',
   SOURCE_COLORS.fuente_a,
+  'mixed',
+  MIXED_COLOR,
   DEFAULT_COLOR,
 ];
 
@@ -183,40 +249,98 @@ export function groupByAntenna(markers: readonly GlobeMarker[]): GlobeMarker[][]
 }
 
 /**
+ * Los grupos que se dibujan: los de `layout` y, si falta alguno (un
+ * resultado nuevo antes de volver a agrupar), cada antena que quedó fuera.
+ */
+function clustersOf(
+  markers: readonly GlobeMarker[],
+  given: readonly MarkerCluster[] | undefined,
+): GlobeMarker[][] {
+  const byId = new Map(markers.map((marker) => [marker.id, marker]));
+  const placed = new Set<number>();
+  const groups: GlobeMarker[][] = [];
+  for (const cluster of given ?? []) {
+    const members = cluster.ids
+      .map((id) => byId.get(id))
+      .filter((marker): marker is GlobeMarker => marker !== undefined && !placed.has(marker.id));
+    for (const marker of members) placed.add(marker.id);
+    if (members.length > 0) groups.push(members.sort((a, b) => a.seq - b.seq));
+  }
+  const rest = markers.filter((marker) => !placed.has(marker.id));
+  return [...groups, ...groupByAntenna(rest)];
+}
+
+/** Los números de un grupo debajo de su punto, sin pasarse de `SUBLABEL_MAX`. */
+function sublabelOf(group: readonly GlobeMarker[]): string {
+  const seqs = group.map((marker) => String(marker.seq));
+  if (seqs.length <= SUBLABEL_MAX) return seqs.join(SEQ_SEPARATOR);
+  return [...seqs.slice(0, SUBLABEL_MAX), SUBLABEL_MORE].join(SEQ_SEPARATOR);
+}
+
+/** La compañía de un grupo: la de todos, o `'mixed'` si hay de las dos. */
+function sourceOf(group: readonly GlobeMarker[]): MarkerProperties['source'] {
+  const sources = new Set(group.map((marker) => marker.source ?? 'none'));
+  const [only] = sources;
+  return sources.size === 1 && only ? only : 'mixed';
+}
+
+/**
  * Las antenas y sus zonas como GeoJSON (vacío si no hay resultados).
  *
  * @param markers Los resultados con coordenadas.
  * @param activeIds Los `lookupId` que se ven más fuertes (elegido y bajo el ratón).
+ * @param layout Cómo se agrupan en pantalla, cuál está abierto en abanico y
+ *   el de la ventana abierta.
  */
 export function targetFeatures(
   markers: readonly GlobeMarker[],
   activeIds: readonly (number | null)[] = [],
+  layout: MarkerLayout = {},
 ): TargetFeatureCollection {
   const areas: AreaFeature[] = [];
   const points: PointFeature[] = [];
+  const openId = layout.openId ?? null;
   for (const group of groupByAntenna(markers)) {
     const [first] = group;
     if (!first) continue;
     const widest = group.reduce((a, b) => (b.radiusM > a.radiusM ? b : a));
-    const base: MarkerProperties = {
-      source: first.source ?? 'none',
-      active: group.some((marker) => activeIds.includes(marker.id)),
-    };
     areas.push({
       type: 'Feature',
       geometry: {
         type: 'Polygon',
         coordinates: [coverageRing(first.lng, first.lat, widest.radiusM)],
       },
-      properties: { ...base, reference: widest.radiusIsReference },
+      properties: {
+        source: first.source ?? 'none',
+        active: group.some((marker) => activeIds.includes(marker.id)),
+        reference: widest.radiusIsReference,
+      },
     });
+  }
+  for (const group of clustersOf(markers, layout.clusters)) {
+    const [first] = group;
+    if (!first) continue;
+    const key = group.map((marker) => String(marker.id)).join(',');
+    const kind: PointKind =
+      group.length === 1 ? 'single' : key === layout.spiderKey ? 'hub' : 'cluster';
     points.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [first.lng, first.lat] },
       properties: {
-        ...base,
-        label: group.map((marker) => String(marker.seq)).join(SEQ_SEPARATOR),
-        ids: group.map((marker) => String(marker.id)).join(','),
+        source: sourceOf(group),
+        active: group.some((marker) => activeIds.includes(marker.id)),
+        kind,
+        label:
+          kind === 'single'
+            ? String(first.seq)
+            : kind === 'cluster'
+              ? `${COUNT_PREFIX}${String(group.length)}`
+              : '',
+        sublabel: kind === 'cluster' ? sublabelOf(group) : '',
+        ids: key,
+        key,
+        // El centro de un abanico abierto no lleva el anillo: lo lleva su número.
+        open: kind !== 'hub' && group.some((marker) => marker.id === openId),
       },
     });
   }
@@ -242,7 +366,9 @@ export function targetLayers(): (
       type: 'fill',
       source: TARGET_SOURCE,
       filter: IS_AREA,
-      paint: { 'fill-color': SOURCE_COLOR, 'fill-opacity': whenActive(0.18, 0.07) },
+      // Tenue (Benji, 29/11/2026: el radar «más tenue»): lo que se mueve son
+      // las ondas de `map/ripples.ts`, no el relleno.
+      paint: { 'fill-color': SOURCE_COLOR, 'fill-opacity': whenActive(0.09, 0.05) },
     },
     {
       id: 'target-area-line',
@@ -251,8 +377,8 @@ export function targetLayers(): (
       filter: IS_AREA,
       paint: {
         'line-color': SOURCE_COLOR,
-        'line-width': whenActive(1.8, 1.1),
-        'line-opacity': whenActive(0.95, 0.55),
+        'line-width': whenActive(1.3, 0.9),
+        'line-opacity': whenActive(0.7, 0.4),
         // Punteado = radio de referencia, no de la compañía.
         'line-dasharray': ['case', ['get', 'reference'], ['literal', [2, 2]], ['literal', [1, 0]]],
       },
@@ -261,12 +387,33 @@ export function targetLayers(): (
       id: 'target-halo',
       type: 'circle',
       source: TARGET_SOURCE,
-      filter: IS_POINT,
+      filter: IS_NOT_HUB,
       paint: {
         'circle-color': SOURCE_COLOR,
-        'circle-radius': whenActive(22, 16),
-        'circle-opacity': whenActive(0.3, 0.16),
+        'circle-radius': [
+          'case',
+          IS_CLUSTER_EXPRESSION,
+          CLUSTER_HALO_PX,
+          ['get', 'active'],
+          22,
+          16,
+        ],
+        'circle-opacity': whenActive(0.22, 0.12),
         'circle-blur': 0.6,
+      },
+    },
+    {
+      // El anillo de un grupo: se lee como «varios aquí», no como un número más.
+      id: 'target-cluster-ring',
+      type: 'circle',
+      source: TARGET_SOURCE,
+      filter: IS_CLUSTER,
+      paint: {
+        'circle-color': 'rgba(0, 0, 0, 0)',
+        'circle-radius': CLUSTER_RING_PX,
+        'circle-stroke-color': SOURCE_COLOR,
+        'circle-stroke-width': 1.5,
+        'circle-stroke-opacity': whenActive(0.9, 0.6),
       },
     },
     {
@@ -276,10 +423,33 @@ export function targetLayers(): (
       filter: IS_POINT,
       paint: {
         'circle-color': SOURCE_COLOR,
-        // Crece con los números que lleva adentro («1» o «1·4·7»).
-        'circle-radius': ['interpolate', ['linear'], ['length', ['get', 'label']], 1, 8, 7, 15],
+        // Un número: crece con sus cifras. Un grupo, más grande; el centro de
+        // un abanico abierto, chico.
+        'circle-radius': [
+          'match',
+          ['get', 'kind'],
+          'cluster',
+          CLUSTER_POINT_PX,
+          'hub',
+          HUB_POINT_PX,
+          ['interpolate', ['linear'], ['length', ['get', 'label']], 1, 8, 3, 11],
+        ],
         'circle-stroke-color': TARGET_STROKE,
         'circle-stroke-width': whenActive(2, 1.2),
+      },
+    },
+    {
+      // El de la ventana abierta: un anillo blanco que lo distingue de los demás.
+      id: 'target-open-ring',
+      type: 'circle',
+      source: TARGET_SOURCE,
+      filter: IS_OPEN,
+      paint: {
+        'circle-color': 'rgba(0, 0, 0, 0)',
+        'circle-radius': ['case', IS_CLUSTER_EXPRESSION, CLUSTER_RING_PX + OPEN_RING_GAP_PX, 15],
+        'circle-stroke-color': TARGET_STROKE,
+        'circle-stroke-width': 1.6,
+        'circle-stroke-opacity': 0.9,
       },
     },
     {
@@ -290,12 +460,32 @@ export function targetLayers(): (
       layout: {
         'text-field': ['get', 'label'],
         'text-font': [LABEL_FONT],
-        'text-size': 10,
+        'text-size': ['case', IS_CLUSTER_EXPRESSION, 11, 10],
         // El número va siempre, aunque choque con los nombres del mapa.
         'text-allow-overlap': true,
         'text-ignore-placement': true,
       },
       paint: { 'text-color': LABEL_COLOR },
+    },
+    {
+      // Debajo de un grupo, sus números de orden: se sabe cuáles son sin abrirlo.
+      id: 'target-sublabel',
+      type: 'symbol',
+      source: TARGET_SOURCE,
+      filter: IS_CLUSTER,
+      layout: {
+        'text-field': ['get', 'sublabel'],
+        'text-font': [LABEL_FONT],
+        'text-size': 10,
+        'text-offset': [0, SUBLABEL_OFFSET_EM],
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'text-color': TARGET_STROKE,
+        'text-halo-color': SUBLABEL_HALO,
+        'text-halo-width': 1.4,
+      },
     },
   ];
 }
@@ -457,15 +647,15 @@ export function structureLayers(): (LineLayerSpecification | FillExtrusionLayerS
       paint: {
         'line-color': SOURCE_COLOR,
         'line-width': 0.8,
-        'line-opacity': whenActive(0.45, 0.2),
+        'line-opacity': whenActive(0.28, 0.14),
         'line-dasharray': ['literal', [1, 3]],
       },
     },
-    extrusion('target-wall', 'wall', 0.55, true),
+    extrusion('target-wall', 'wall', 0.32, true),
     // La columna antes que su resplandor: el resplandor la envuelve y, si se
     // dibujara primero, su profundidad la taparía.
-    extrusion('target-beacon', 'beacon', 0.9, false),
-    extrusion('target-beacon-glow', 'glow', 0.18, false),
+    extrusion('target-beacon', 'beacon', 0.8, false),
+    extrusion('target-beacon-glow', 'glow', 0.12, false),
   ];
 }
 
@@ -529,7 +719,7 @@ export function sweepLayer(): FillLayerSpecification {
     source: SWEEP_SOURCE,
     paint: {
       'fill-color': SOURCE_COLOR,
-      'fill-opacity': ['*', ['get', 'fade'], ['get', 'fade'], 0.32],
+      'fill-opacity': ['*', ['get', 'fade'], ['get', 'fade'], 0.14],
       'fill-antialias': false,
     },
   };
@@ -629,11 +819,50 @@ export function boundsOf(points: readonly Position[]): [number, number, number, 
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
 
+/** Márgenes de la cámara, en pixeles. */
+export interface Padding {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Lo que hay que pedirle a `cameraForBounds` para que los puntos queden
+ * dentro de `wanted`. MapLibre le suma el margen que ya tiene la cámara
+ * (`getPadding`), así que se pide solo lo que falta (nunca menos de 0).
+ *
+ * @param wanted Margen total que debe quedar libre en cada lado.
+ * @param current Margen que ya tiene la cámara (un lado que no viene es 0).
+ * @example extraPadding({ left: 540, right: 80, top: 142, bottom: 80 }, { left: 460, right: 0, top: 62, bottom: 0 }) // 80 en cada lado
+ */
+export function extraPadding(wanted: Padding, current: Partial<Padding>): Padding {
+  return {
+    left: Math.max(0, wanted.left - (current.left ?? 0)),
+    right: Math.max(0, wanted.right - (current.right ?? 0)),
+    top: Math.max(0, wanted.top - (current.top ?? 0)),
+    bottom: Math.max(0, wanted.bottom - (current.bottom ?? 0)),
+  };
+}
+
+// Las fuentes de las ondas (`map/ripples.ts`), las líneas de distancia
+// (`map/zoneLinks.ts`), los destellos de la búsqueda (`map/scanSparkles.ts`)
+// y el abanico de un grupo (`map/markerClusters.ts`) se nombran aquí para
+// que también pasen al cambiar día/noche.
+export const RIPPLE_SOURCE = 'target-ripples';
+export const LINK_SOURCE = 'zone-links';
+export const SPARKLE_SOURCE = 'scan-sparkles';
+export const SPIDER_SOURCE = 'target-spider';
+
 const OWN_SOURCES: readonly string[] = [
   TARGET_SOURCE,
   STRUCTURE_SOURCE,
   SWEEP_SOURCE,
   PULSE_SOURCE,
+  RIPPLE_SOURCE,
+  LINK_SOURCE,
+  SPARKLE_SOURCE,
+  SPIDER_SOURCE,
 ];
 
 /**

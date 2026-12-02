@@ -27,12 +27,12 @@ _NEXT_ID = text("SELECT nextval(pg_get_serial_sequence('lookups', 'id'))")
 _INSERT = text(
     """
     INSERT INTO lookups (id, user_id, source, query, status, result, duration_ms,
-                         via_gateway, client_ip)
+                         via_gateway, client_ip, automatic_lookup_id)
     VALUES (
         :id,
         COALESCE(NULLIF(:user_id, 0), (SELECT id FROM users WHERE username = :username)),
         :source, :query, :status, CAST(:result AS jsonb), :duration_ms,
-        :via_gateway, CAST(:client_ip AS inet)
+        :via_gateway, CAST(:client_ip AS inet), :automatic_lookup_id
     )
     """
 )
@@ -71,6 +71,7 @@ class PostgresLookupLog:
                     "duration_ms": entry.duration_ms,
                     "via_gateway": entry.via_gateway,
                     "client_ip": entry.client_ip,
+                    "automatic_lookup_id": entry.automatic_lookup_id,
                 },
             )
         return lookup_id

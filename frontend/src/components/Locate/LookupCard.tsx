@@ -23,19 +23,33 @@
  * Para que no se sature (Benji, 27/11/2026): la ubicación va a la vista, con
  * «Copiar coordenadas» y, si el mismo número ya se había consultado, cuánto
  * se movió el punto; la red (con el sitio y sector de la antena) y el
- * dispositivo van en «Más datos», cerrado de entrada. Con punto, la barrita
+ * dispositivo van en «Más datos», cerrado de entrada salvo cuando se elige en
+ * el historial (`expanded`). Con punto, la barrita
  * «Radio de búsqueda» ajusta el radio de su zona (`RadiusSlider`).
+ *
+ * «Agregar a caso» (F7, ADR-0003, solo con la sección «Casos») guarda el
+ * número en una carpeta.
+ * «Automatizar» (F6, solo si el rol tiene la sección «Automáticas») lleva el
+ * número y su compañía al formulario de una búsqueda automática.
+ *
+ * Desde F7 se muestra dentro de la ventana de la ficha (`LookupPopup`), que
+ * pone en el renglón del número sus botones (anterior, siguiente, cerrar),
+ * hace que «Mismo punto que la N.º 11» abra esa ficha y que el IMEI abra la
+ * ficha de su equipo (`deviceSheetSlot.tsx`).
  *
  * No hace: no mueve el globo (lo hacen `useLookups` y la tabla de resultados).
  */
-import { useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
+import { useHasSection } from '../../hooks/useAuth';
 import {
   hasCoordinates,
+  LOOKUP_SOURCES,
   type LookupResult,
   safeExternalUrl,
   sourceName,
 } from '../../services/lookups';
+import { AUTOMATIC_HASH, useAutomaticDraftStore } from '../../store/automaticDraft';
 import { useSessionStore } from '../../store/session';
 import { formatCoordinates } from '../../ui/coordinates';
 import { copyText } from '../../ui/copyText';
@@ -46,13 +60,25 @@ import { movementSincePrevious, movementText } from '../../ui/history';
 import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
+import { AddToCaseButton } from '../Cases/AddToCase';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { PANEL_TITLE } from '../Explore/ui';
 import { RadiusSlider } from './RadiusSlider';
+import { SeqBadge } from './SeqBadge';
 
-function Field({ label, value }: { label: string; value: string | null }) {
+function Field({
+  label,
+  value,
+  onImeiClick,
+}: {
+  label: string;
+  value: string | null;
+  onImeiClick?: (imei: string) => void;
+}) {
   const missingPoint = value === null && label === FIELD_LABELS.coordinates;
+  // El IMEI abre la ficha de su equipo, si hay quien la dibuje (deviceSheetSlot.tsx).
+  const imei = label === FIELD_LABELS.imei && value !== null && onImeiClick ? value : null;
   return (
     <div className="flex justify-between gap-3 py-2 md:py-1">
       <dt className="shrink-0 text-slate-400">{label}</dt>
@@ -65,7 +91,24 @@ function Field({ label, value }: { label: string; value: string | null }) {
               : 'text-slate-100'
         }`}
       >
-        {missingPoint ? TEXTS.noCoordinates : (value ?? '—')}
+        {imei !== null ? (
+          <button
+            type="button"
+            onClick={() => {
+              onImeiClick?.(imei);
+            }}
+            title={TEXTS.imeiOpen}
+            aria-label={`${TEXTS.imeiOpen}: ${imei}`}
+            className="ficha-imei font-mono"
+          >
+            {imei}
+            <Icon name="chevron_right" />
+          </button>
+        ) : missingPoint ? (
+          TEXTS.noCoordinates
+        ) : (
+          (value ?? '—')
+        )}
       </dd>
     </div>
   );
@@ -146,7 +189,80 @@ function DistanceFromMe({ to }: { to: { lat: number; lng: number } }) {
   );
 }
 
-export function LookupCard({ result }: { result: LookupResult }) {
+/**
+ * «Mismo punto que la N.º 11» o «Se movió 340 m desde la N.º 11». Si esa
+ * también se ve, la frase se toca y abre su ficha (F7).
+ */
+function MovementLine({ text, go }: { text: string; go: (() => void) | undefined }) {
+  const style = 'mt-1 flex items-center gap-1.5 text-xs text-sky-200 md:text-[11px]';
+  if (!go) {
+    return (
+      <p className={style}>
+        <Icon name="my_location" />
+        {text}
+      </p>
+    );
+  }
+  return (
+    <button type="button" onClick={go} className={`${style} ficha-salto`}>
+      <Icon name="my_location" />
+      <span className="underline decoration-sky-300/40 underline-offset-2">{text}</span>
+      <Icon name="chevron_right" />
+    </button>
+  );
+}
+
+/**
+ * «Automatizar» (F6, especificación 9.7): lleva el número y su compañía a la
+ * sección «Automáticas», que abre el formulario con ellos. Si en automático
+ * ninguna compañía lo tenía, se propone Telcel (la primera del selector).
+ */
+function automate(result: LookupResult): void {
+  const source = result.source ?? LOOKUP_SOURCES[0]?.value ?? 'fuente_a';
+  useAutomaticDraftStore.getState().offer({ query: result.query, source });
+  window.location.hash = AUTOMATIC_HASH;
+}
+
+interface LookupCardProps {
+  result: LookupResult;
+  /**
+   * Abre «Más datos» y trae la ficha a la vista: se eligió en el historial
+   * (Benji, 29/11/2026: «se tiene que abrir su ficha técnica»).
+   */
+  expanded?: boolean;
+  /** Quita la ficha (y su zona del globo) de lo que se ve. */
+  onRemove?: () => void;
+  /** El ratón entra (`true`) o sale (`false`) de la ficha: su zona late en el globo. */
+  onHover?: (hovering: boolean) => void;
+  /**
+   * Botones del renglón del número en lugar de la «×» de `onRemove` (la
+   * ventana pone ahí anterior, siguiente y cerrar).
+   */
+  headerActions?: ReactNode;
+  /** Sin la raya ni el margen de arriba: va sola, dentro de la ventana. */
+  bare?: boolean;
+  /**
+   * Tocar el IMEI (en «Más datos»): abre la ficha de su equipo. Sin esto, el
+   * IMEI es texto.
+   */
+  onImeiClick?: (imei: string) => void;
+  /**
+   * Lo que hace tocar el «N.º» de «Mismo punto que la N.º 11» o «Se movió…
+   * desde la N.º 11»: abrir esa ficha, si también se ve. `undefined` = no se toca.
+   */
+  seqAction?: (seq: number) => (() => void) | undefined;
+}
+
+export function LookupCard({
+  result,
+  expanded = false,
+  onRemove,
+  onHover,
+  headerActions,
+  bare = false,
+  onImeiClick,
+  seqAction,
+}: LookupCardProps) {
   const link = safeExternalUrl(result.externalUrl);
   const [copied, setCopied] = useState<'si' | 'no' | null>(null);
   const point = hasCoordinates(result) ? { lat: result.lat, lng: result.lng } : null;
@@ -155,12 +271,69 @@ export function LookupCard({ result }: { result: LookupResult }) {
   const movement = movementSincePrevious(history, result);
   const [placeGroup, ...details] = cardGroups(result);
   const coordinates = formatCoordinates(result.lat, result.lng);
+  const cardRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  const phone = formatPhone(result.query);
+  const canAutomate = useHasSection('automaticas');
+
+  // Solo se abre (nunca se cierra sola): si la persona la cerró y vuelve a
+  // elegir otra, esta se queda como la dejó.
+  useEffect(() => {
+    if (!expanded) return;
+    if (moreRef.current) moreRef.current.open = true;
+    // jsdom (pruebas) no sabe desplazar.
+    if (typeof cardRef.current?.scrollIntoView === 'function') {
+      cardRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [expanded]);
+
+  // Si la ficha se va con el ratón encima (su «×», o una búsqueda nueva que
+  // vacía las fichas), no llega `mouseleave`: se avisa al quitarla para que
+  // su zona no se quede dibujada en el globo.
+  const hoveringRef = useRef(false);
+  const onHoverRef = useRef(onHover);
+  useEffect(() => {
+    onHoverRef.current = onHover;
+  }, [onHover]);
+  useEffect(
+    () => () => {
+      if (hoveringRef.current) onHoverRef.current?.(false);
+    },
+    [],
+  );
 
   return (
-    <article aria-label="Resultado" className="entrada-ficha mt-4 border-t border-sky-300/15 pt-3">
-      <h3 className="numero-brota origin-left font-mono text-lg font-semibold text-slate-50 md:text-base">
-        {formatPhone(result.query)}
-      </h3>
+    <article
+      ref={cardRef}
+      aria-label="Resultado"
+      onMouseEnter={() => {
+        hoveringRef.current = true;
+        onHover?.(true);
+      }}
+      onMouseLeave={() => {
+        hoveringRef.current = false;
+        onHover?.(false);
+      }}
+      className={bare ? '' : 'entrada-ficha mt-4 border-t border-sky-300/15 pt-3'}
+    >
+      <div className="flex items-center gap-2">
+        <SeqBadge result={result} />
+        <h3 className="numero-brota min-w-0 flex-1 origin-left font-mono text-lg font-semibold text-slate-50 md:text-base">
+          {phone}
+        </h3>
+        {headerActions}
+        {!headerActions && onRemove && (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`${TEXTS.hideCard} ${phone}`}
+            title={TEXTS.hideCard}
+            className="hud-btn hud-btn--sm grid size-7 shrink-0 place-items-center rounded-full p-0"
+          >
+            <Icon name="close" />
+          </button>
+        )}
+      </div>
       <p className="text-xs text-slate-400 md:text-[11px]">
         {sourceName(result.source)}
         {result.elapsedMs !== undefined &&
@@ -210,10 +383,7 @@ export function LookupCard({ result }: { result: LookupResult }) {
         </p>
         {point && <RadiusSlider result={result} />}
         {movement && (
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-sky-200 md:text-[11px]">
-            <Icon name="my_location" />
-            {movementText(movement)}
-          </p>
+          <MovementLine text={movementText(movement)} go={seqAction?.(movement.fromSeq)} />
         )}
         {coordinates && (
           <div className="mt-2 flex items-center gap-2">
@@ -240,7 +410,7 @@ export function LookupCard({ result }: { result: LookupResult }) {
       </section>
       {/* Red y dispositivo, cerrados de entrada: la ficha no se satura y los
           datos siguen a un toque (y van completos en «Copiar ficha»). */}
-      <details className="mas-datos mt-3">
+      <details ref={moreRef} className="mas-datos mt-3">
         <summary className={`${PANEL_TITLE} flex cursor-pointer list-none items-center gap-1`}>
           <Icon name="expand_more" className="mas-datos__flecha" /> {TEXTS.moreDetails}
         </summary>
@@ -251,13 +421,15 @@ export function LookupCard({ result }: { result: LookupResult }) {
             </h4>
             <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
               {group.fields.map(([label, value]) => (
-                <Field key={label} label={label} value={value} />
+                <Field key={label} label={label} value={value} onImeiClick={onImeiClick} />
               ))}
             </dl>
           </section>
         ))}
       </details>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      {/* ficha-acciones: en el celular todos sus botones miden 44 px de alto,
+          también «Agregar a caso», que viene de Casos (styles/fichas.css). */}
+      <div className="ficha-acciones mt-3 flex flex-wrap items-center gap-2">
         {link && (
           <a
             href={link}
@@ -280,6 +452,21 @@ export function LookupCard({ result }: { result: LookupResult }) {
         >
           {TEXTS.copySummary}
         </HudButton>
+        {canAutomate && (
+          <HudButton
+            size="sm"
+            variant="ghost"
+            className={ACTION}
+            title={TEXTS.automateHint}
+            onClick={() => {
+              automate(result);
+            }}
+          >
+            <Icon name="calendar_today" /> {TEXTS.automate}
+          </HudButton>
+        )}
+        {/* Guardar el número en una carpeta de caso (F7, ADR-0003). */}
+        <AddToCaseButton query={result.query} lookupId={result.lookupId} variant="button" />
         {copied === 'si' && <span className="text-xs text-emerald-300">{TEXTS.copied}</span>}
         {copied === 'no' && <span className="text-xs text-rose-300">{TEXTS.copyFailed}</span>}
       </div>

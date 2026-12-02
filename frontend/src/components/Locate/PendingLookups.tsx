@@ -25,6 +25,7 @@ import { TEXTS } from '../../ui/texts';
 import { waitStatus } from '../../ui/waiting';
 import { PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
 import { Icon } from '../ui/Icon';
+import { ConfirmLookups } from './ConfirmLookups';
 import { WaitRing } from './WaitRing';
 
 // El cronómetro muestra segundos: con un tic por segundo basta.
@@ -52,6 +53,8 @@ function useNow(running: boolean): number {
 
 function Row({ item, now }: { item: PendingLookup; now: number }) {
   const dismiss = useSessionStore((s) => s.dismiss);
+  // «Reintentar» también se confirma (Benji, 29/11/2026: «siempre»).
+  const [asking, setAsking] = useState(false);
   const { outcome } = item;
   const phone = formatPhone(item.query);
 
@@ -120,13 +123,26 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
           type="button"
           aria-label={`${TEXTS.retry}: ${phone}`}
           onClick={() => {
-            void retryLookup(item.jobId);
+            setAsking(true);
           }}
           className={`${SMALL_BUTTON} buscador-boton md:min-w-0`}
         >
           <Icon name="refresh" /> {TEXTS.retry}
         </button>
       </div>
+      {asking && (
+        <ConfirmLookups
+          queries={[item.query]}
+          source={item.source}
+          onConfirm={() => {
+            setAsking(false);
+            void retryLookup(item.jobId);
+          }}
+          onCancel={() => {
+            setAsking(false);
+          }}
+        />
+      )}
     </li>
   );
 }

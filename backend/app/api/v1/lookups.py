@@ -9,8 +9,9 @@ turno (``application/use_cases/lookup_jobs.py``):
 - ``GET /lookups?ids=a,b``: cómo va cada turno (la pantalla pregunta cada
   2 s). Los turnos que no existen o son de otra persona no aparecen;
 - ``DELETE /lookups/{jobId}``: cancela un turno en curso.
-- ``GET /lookups/history``: todas las consultas de la persona, de la más
-  nueva a la más vieja, por páginas (pestaña «Todas» del historial).
+- ``POST /lookups/history``: todas las consultas de la persona, de la más
+  nueva a la más vieja, por páginas, con buscador por dígitos (el
+  historial). Es POST porque lleva dígitos del número.
 
 El número viaja en el **cuerpo** del POST y en las respuestas, nunca en la
 URL: así no queda en los logs de nginx ni del gateway de Oráculo, ni en el
@@ -38,7 +39,13 @@ from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.application.use_cases.lookup_jobs import JobState, LookupJob, LookupJobs
 from app.domain.errors import InvalidRequestError
 from app.domain.lookup import LookupSource, LookupStatus
-from app.domain.lookup_history import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, HistoryQuery, LookupRecord
+from app.domain.lookup_history import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    HistoryQuery,
+    LookupRecord,
+    digits_filter,
+)
 
 router = APIRouter(
     prefix="/lookups",
@@ -118,6 +125,7 @@ class HistoryItemOut(LookupOut):
 
     received_at: datetime = Field(description="Cuándo terminó la consulta (UTC).")
     elapsed_ms: int = Field(description="Cuánto tardó la compañía, en milisegundos.")
+    automatic: bool = Field(description="Si la hizo una búsqueda automática.")
 
     @classmethod
     def of_record(cls, record: LookupRecord) -> "HistoryItemOut":
@@ -140,6 +148,7 @@ class HistoryItemOut(LookupOut):
             external_url=found.external_url if found else None,
             received_at=record.created_at,
             elapsed_ms=record.duration_ms,
+            automatic=record.automatic,
         )
 
 
@@ -240,25 +249,38 @@ async def list_lookups(
     return [JobOut.of(job, now) for job in jobs.status(user, wanted)]
 
 
-@router.get("/history", response_model=HistoryPageOut, summary="Todas mis consultas")
+class HistoryIn(_CamelModel):
+    """Qué parte del historial se pide (en el cuerpo: el buscador lleva dígitos)."""
+
+    located: bool = Field(default=False, description="Solo las que trajeron un punto en el mapa.")
+    digits: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Lo escrito en el buscador; solo cuentan los dígitos (hasta 10).",
+    )
+    before: int | None = Field(
+        default=None, ge=1, description="Cursor: nextBefore de la página anterior."
+    )
+    limit: int = Field(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE)
+
+
+@router.post("/history", response_model=HistoryPageOut, summary="Todas mis consultas")
 async def lookup_history(
-    response: Response,
-    _user: CurrentUser,
-    history: History,
-    *,
-    located: Annotated[
-        bool, Query(description="Solo las que trajeron un punto en el mapa.")
-    ] = False,
-    before: Annotated[
-        int | None, Query(ge=1, description="Cursor: nextBefore de la página anterior.")
-    ] = None,
-    limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+    body: HistoryIn, response: Response, _user: CurrentUser, history: History
 ) -> HistoryPageOut:
     """Las consultas de quien pide, de la más nueva a la más vieja.
 
-    Solo las propias: la persona sale de la sesión, no de un parámetro.
+    Solo las propias: la persona sale de la sesión, no de un parámetro. Es
+    POST, no GET, porque el buscador lleva dígitos del número y el número
+    nunca va en la URL (especificación, sección 8). No cambia nada.
     """
-    page = await history.page(HistoryQuery(located, before, limit))
+    query = HistoryQuery(
+        located=body.located,
+        digits=digits_filter(body.digits),
+        before=body.before,
+        limit=body.limit,
+    )
+    page = await history.page(query)
     # Trae números y ubicaciones: que ningún intermediario la guarde.
     response.headers["Cache-Control"] = "no-store"
     return HistoryPageOut(

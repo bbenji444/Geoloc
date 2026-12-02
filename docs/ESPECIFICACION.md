@@ -43,7 +43,8 @@ Todo esto dentro de Oráculo, con el mismo aspecto que el Monitor de Noticias.
 | **Ubicación** (*location*) | La respuesta normalizada del adaptador (sección 7.2): etiqueta, códigos y coordenadas. |
 | **Adaptador** | La pieza del backend que habla con una fuente y traduce su respuesta cruda a una ubicación. |
 | **Tarjeta** | El bloque del panel izquierdo que muestra una ubicación. |
-| **Historial de sesión** | Las consultas recientes de la pestaña abierta. Se borra al cerrarla. |
+| **Historial** | Todas las consultas propias, guardadas en el servidor, de la más nueva a la más vieja (sección 9.4). |
+| **Sesión** | Lo que llegó o se abrió en la pestaña, con su número de orden (el de su punto en el globo). Se borra al cerrarla. |
 | **Pieza copiada** | Archivo traído del monitor sin cambios (ADR-0001). |
 
 ---
@@ -76,7 +77,7 @@ La fuente conoce el identificador pero no trae ubicación. La tarjeta muestra lo
 El servicio interno está caído. Después de los reintentos, la tarjeta dice «La fuente A no respondió. Intenta de nuevo en unos minutos.», con un botón «Reintentar». La pantalla no se congela.
 
 **H6 — Auditoría.**
-El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bitácora quién consultó qué identificador, contra qué fuente, cuándo y con qué resultado.
+El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bitácora quién consultó qué identificador, contra qué fuente, cuándo y con qué resultado. Está en «Accesos» → «Búsquedas» (01/12/2026): las consultas de todas las personas con filtros por persona, resultado, compañía, días, número y si fue a mano o automática; un resumen por persona arriba (cuántas, % exitosas, la última); «Exportar CSV» de todo lo filtrado (hasta 5000) y, al tocar una con ubicación, se abre en «Localizar» y el globo vuela a ella. Revisarlas también queda en la bitácora de auditoría.
 
 ---
 
@@ -88,19 +89,20 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 - Consulta bajo demanda, con estado de carga y manejo de errores (H3, H4 y H5).
 - Tarjeta de detalle con todos los campos de la ubicación.
 - Vuelo del globo al punto y marcador animado.
-- Historial de la sesión: alternar entre consultas recientes sin volver a consultar.
-- Filtros sobre el historial de la sesión (sección 9.4).
+- Historial: todas las consultas propias, de la más nueva a la más vieja; se abren sin volver a consultar.
+- Filtros sobre el historial (sección 9.4).
 - Acceso por llave y gateway de Oráculo, igual que el monitor.
 - Bitácora de auditoría de cada consulta.
 - Despliegue en una VM de Proxmox con systemd.
+- Carpetas de casos con el trayecto de cada número (F7, ADR-0003; Benji, 01/12/2026: «lo que queremos es tener el rastreo de todo»): sección 9.8.
 
 **No entra (por ahora):**
 
 - Consultas en lote (varios identificadores de una vez).
-- Historial persistente entre sesiones para el analista. La bitácora sí persiste, pero solo la ve el superusuario.
+- ~~Historial persistente entre sesiones para el analista.~~ Entró el 29/11/2026 (Benji: «permitas ver el historial de todas mis búsquedas»): cada quien ve sus consultas guardadas (sección 9.4); la bitácora completa la sigue viendo solo el superusuario.
 - Reportes PDF o exportación.
 - Capas geográficas de INEGI (estados, municipios). Si hace falta mostrar en qué municipio cae el punto, se decide después con un ADR.
-- Consultar el servicio de forma automática o programada.
+- ~~Consultar el servicio de forma automática o programada.~~ Entró el 01/12/2026 (F6, ADR-0002; Benji: «automatizar mis búsquedas… cada cierto tiempo que yo ponga»): búsquedas automáticas a horas fijas, con fecha de fin y tope diario (sección 9.7).
 - Cualquier cambio al Monitor de Noticias.
 
 ---
@@ -137,6 +139,7 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 
 - **No hay worker de Celery.** Una consulta es un solo GET de segundos y se responde en la misma petición. En el monitor, una búsqueda tarda decenas de segundos; aquí no.
 - **No hay IA, ni geocodificación, ni PostGIS.** Las coordenadas llegan hechas.
+- **Las búsquedas automáticas (F6) usan un reloj dentro de la API** (ADR-0002), no Celery: una tarea de asyncio que nace en el `lifespan` revisa cada minuto qué toca, reserva cada corrida en `automatic_lookup_runs` (llave única: búsqueda y hora programada) y la consulta con `RunLookup` a nombre de quien la creó. Los avisos por correo salen de una bandeja con reintentos (`automatic_notices`) por Composio, con la cuenta conectada del monitor.
 - **Redis se queda** porque el freno de intentos fallidos de llave que se copia del monitor guarda ahí sus contadores (ADR-0125 del monitor).
 
 ### 5.2 Capas del backend (hexagonal, igual que el monitor)
@@ -215,6 +218,7 @@ Es el mismo stack del monitor, **menos** lo que este módulo no usa. Cualquier c
 | Teselas | PMTiles autoalojados (mapa base Protomaps) | Igual que el monitor; sin servidores de mapas externos. |
 | Estado UI | Zustand + TanStack Query | Igual que el monitor. |
 | Estilos | Tailwind CSS + `hud.css` y `mando.css` copiados | Homologación visual. |
+| Correo (F6) | Composio (`composio>=0.31,<0.32`) | El mismo del monitor (su ADR-0039) y la misma cuenta conectada: los avisos de las búsquedas automáticas sin otra credencial (ADR-0002). |
 
 **No se incluye:** Celery, PostGIS, trafilatura, LLM, Jinja2 y WeasyPrint.
 
@@ -248,6 +252,21 @@ Seguridad por filas de `lookups` (forzada también para el dueño de la tabla): 
 No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fuente de verdad es el servicio interno.
 
 ---
+
+**Búsquedas automáticas (F6, migración `0005`, ADR-0002)** — cada quien ve y cambia solo las suyas (seguridad por filas con `app_user_id()`); el superusuario y el sistema, todas:
+
+- `automatic_lookups`: `user_id`, `query`, `source`, `note` (nota libre, hasta 80 caracteres), `times smallint[]` (minutos del día, 07:00 = 420), `days smallint[]` (días ISO; vacío = todos), `ends_on date`, `notify_email`, `is_active`, `active_since` (desde cuándo vale su horario: al crearla, cambiarla o prenderla), `created_at`, `updated_at`, `deleted_at` (borrar no quita la historia).
+- `automatic_lookup_runs`: una fila por corrida programada: `run_key` única (búsqueda y hora), `slot`, `status` (`running`, el estado de la consulta, `failed`, `missed` o `cancelled`), `lookup_id`, `error`, `started_at`, `finished_at`. Es el candado contra corridas dobles y el historial de la búsqueda.
+- `automatic_notices`: los correos por mandar (`pending`, `sending`, `sent`, `failed`), con `idempotency_key` única, `attempts`, `next_attempt_at` y `last_error`. Solo los lee el sistema.
+- `lookups.automatic_lookup_id`: de qué búsqueda automática salió la consulta (`null` = a mano).
+
+**Carpetas de casos (F7, migración `0006`, ADR-0003)** — cada quien lee y cambia solo las suyas; el superusuario y el sistema leen todas, pero **nadie cambia las de otro** (ni el superusuario):
+
+- `cases`: `user_id` (el dueño), `name` (1 a 120 caracteres), `notes` (hasta 4000), `status` (`open` o `closed`), `created_at`, `updated_at`, `closed_at` y `deleted_at` (borrar no quita las consultas). Índice (`user_id`, `id`).
+- `case_numbers`: `case_id`, `user_id`, `query` (10 dígitos), `label` (hasta 80 caracteres), `added_at` (desde cuándo sus consultas cuentan para el caso) y `automatic_lookup_id` (su seguimiento, si se le puso). Un número va una sola vez por carpeta (índice único `case_id`, `query`) y puede estar en varias (índice `user_id`, `query`).
+- `case_lookups`: consultas de antes ligadas a mano con «Agregar a caso» (`case_id`, `lookup_id`, `user_id`, `added_at`). Índice por `lookup_id`.
+
+El trayecto no tiene tabla: se arma con `lookups` al pedirlo (sección 9.8).
 
 ## 7. Contrato con el servicio interno
 
@@ -325,6 +344,7 @@ Confirmado con Benji el 26/11/2026 (`backend/app/adapters/sources/http_source.py
 - **Consultas en segundo plano (turnos).** Para no tener una conexión abierta 4 minutos (el navegador solo abre unas 6 por servidor y el gateway de Oráculo corta a los 300 s), cada consulta es un turno: `POST /lookups` responde al momento con su turno, la pantalla pregunta cada 2 s cómo van todos sus turnos con **una sola** petición y puede cancelar cualquiera (sección 8). Los turnos viven en la memoria del proceso de la API (`LookupJobs`), media hora después de terminar; si la API se reinicia, los que estaban en curso se pierden y la pantalla lo avisa. **VERIFICAR antes de producción:** la API corre con un solo proceso de uvicorn; con varios, cada uno tendría sus propios turnos.
 - **Automático** (Benji, 27/11/2026: muchas veces no se sabe la compañía). **La pantalla ya no lo usa** (Benji, 27/11/2026, segunda ronda: «de 3 peticiones realmente se están haciendo 6»): la persona elige Telcel o Altán (sección 9.2). La API lo conserva por si se vuelve a necesitar. Sin compañía elegida, se pregunta a Telcel y a Altán a la vez; la primera que trae ubicación gana y la otra se cancela. Si ninguna la trae, es `not_found` sin compañía; si las dos fallan, el error de la primera. **VERIFICAR con Benji:** la consulta de Altán (`volte_replay`) hace una llamada; en automático, todo número se manda también a Altán.
 - **Cancelar.** Cancela la tarea de la consulta; cada pregunta en curso queda en la bitácora como `cancelled`.
+- **Números de prueba** (Benji, 29/11/2026: ver «la animación y los efectos» sin «gastar créditos reales»; `simulated_source.py`). Con `SOURCE_MODE=http`, los números de `SOURCE_TEST_NUMBERS` no van a la compañía: tras `SOURCE_TEST_DELAY_SECONDS` (8 s) contestan con su respuesta grabada (`backend/tests/fixtures/sources/`, inventada). De fábrica: `5550000001` (Telcel, Zócalo), `5550000004` (Telcel, radio de 850 m) y `5560000001` (Altán, Guadalajara); con la otra compañía, «Fuera de alcance», como lo grabado. Quedan en la bitácora y en el historial como cualquier consulta, con su número inventado.
 - **Varias a la vez.** Hasta 10 consultas simultáneas por compañía (`SOURCE_MAX_CONCURRENCY`) y 50 turnos en curso por persona. La pantalla no se bloquea: cada consulta tiene su cronómetro (sección 9.2).
 
 Lo que sigue sin confirmarse:
@@ -347,8 +367,17 @@ Lo que sigue sin confirmarse:
 | `POST /lookups` | Pide una consulta. Cuerpo: `{"query": "5550000001", "source": "fuente_a"}`; `source: null` = automático (las dos compañías). Responde **202** al momento con el turno (`jobId`, `state`, `query`, `source`, `elapsedMs`, `result`, `error`). Número inválido: 422; más de `LOOKUP_MAX_PER_MINUTE` por minuto o más de 50 en curso: 429. |
 | `GET /lookups?ids=<turno>,<turno>` | Cómo van hasta 100 turnos propios a la vez (los de otra persona o los olvidados no vienen). `state`: `running`, `done` (con `result`, la ubicación de la sección 7.2 con `lookupId` y `status`), `failed` (con `error`) o `cancelled`. |
 | `DELETE /lookups/{jobId}` | Cancela un turno propio en curso. Si no existe o es de otra persona: 404. |
-| `GET /lookups/history?located=<true\|false>&before=<id>&limit=<n>` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Cada una con `lookupId`, `status` (`found`, `found_without_coordinates`, `not_found`, `source_error`, `cancelled`), `query`, `source`, `receivedAt`, `elapsedMs` y la ubicación de la sección 7.2. `located=true`: solo las que trajeron punto. La persona sale de la sesión, nunca de un parámetro: ni el superusuario ve aquí las de otros. `Cache-Control: no-store`. |
-| `GET /lookups/audit?after=<id>&limit=<n>` | Bitácora de consultas, solo superusuario, paginada por cursor. |
+| `POST /lookups/history` con `{located, digits, before, limit}` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Es POST porque `digits` (el buscador) es parte de un número: va en el cuerpo, como el número al consultar. `digits`: solo cuentan los dígitos, hasta 10; encuentra los números que los contienen (también a través de guiones); `null` = sin buscador; más de 10 es un 422 con un mensaje claro.|false>&before=<id>&limit=<n>` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Cada una con `lookupId`, `status` (`found`, `found_without_coordinates`, `not_found`, `source_error`, `cancelled`), `query`, `source`, `receivedAt`, `elapsedMs` y la ubicación de la sección 7.2. `located=true`: solo las que trajeron punto. La persona sale de la sesión, nunca de un parámetro: ni el superusuario ve aquí las de otros. `Cache-Control: no-store`. |
+| `POST /access/lookups` con `{userId, statuses, source, dateFrom, dateTo, digits, origin, purpose, before, limit}` | Las consultas de **todas las personas**, solo superusuario (403 a los demás); es la bitácora de H6 (Benji, 01/12/2026: «los superusuarios podemos ver a todos los usuarios y todo su historial de búsquedas con filtrador»). De la más nueva a la más vieja, de 50 en 50 (hasta 200), por cursor (`before` = `nextBefore`). Cada una como en `/lookups/history` más `userId`, `username`, `displayName` y `viaGateway`. Filtros, todos opcionales: persona, estados (vacío = todos), compañía, días `dateFrom`–`dateTo` (inclusive, en hora de la Ciudad de México, hasta 366 días), `digits` (como el buscador del historial) y `origin` (`manual` o `automatic`). La primera página trae `summary`: por persona, `total`, `found`, `withoutCoordinates`, `notFound`, `errors`, `cancelled`, `automatic`, `successRate` (`found / total`) y `lastAt`. La primera página también deja en `audit_log` quién revisó, desde qué IP y con qué filtros (`team_lookups.viewed`, o `team_lookups.exported` con `purpose: "export"`). Es POST porque `digits` es parte de un número. `Cache-Control: no-store`. |
+| `GET /automatic-lookups` | Las búsquedas automáticas propias (F6) con `dailyRuns` y `dailyLimit`. Cada una: `id`, `query`, `source`, `note`, `times` («HH:MM»), `days`, `endsOn`, `notifyEmail`, `isActive`, `expired`, `runsPerDay`, `totalRuns` (lo que falta hasta la fecha de fin), `upcoming` (las 3 siguientes) y `lastRun`. |
+| `POST /automatic-lookups` | Crea una (201). Cuerpo: `{query, source, note, times, days, endsOn, notifyEmail, isActive}`. Si no cumple las reglas (sección 9.7): 422 `invalid_schedule` con `details.problemas[{campo, mensaje}]`. |
+| `PUT /automatic-lookups/{id}` · `DELETE /automatic-lookups/{id}` | Cambia (también pausar: `isActive=false`) o borra (204) una propia. De otra persona o inexistente: 404. |
+| `GET /automatic-lookups/{id}/runs` | Sus últimas 50 corridas: hora programada, estado y `lookupId`. |
+| `GET /cases` · `POST /cases` | Las carpetas que ve la persona (las suyas; el superusuario, todas, con `own` y `ownerName`), en `items`, o crea una (201) con `{name, notes}`. Cada una: `id`, `name`, `notes`, `status`, `own`, `owner`, `ownerName`, `createdAt`, `updatedAt`, `closedAt` y `numbers`. Si no cumple las reglas: 422 `invalid_case` con `details.problemas[{campo, mensaje}]`. |
+| `GET /cases/{id}` · `PUT /cases/{id}` · `DELETE /cases/{id}` | Una carpeta con sus números (`entries`: `query`, `label`, `addedAt`, `linked`, `lastAt` y `follow`), la cambia (`{name, notes, status}`; cerrar y reabrir es `status`) o la borra (204). Ajena para cambiar: 403 `case_forbidden`; inexistente o ajena sin ser superusuario: 404 `case_not_found`. |
+| `POST /cases/{id}/numbers` · `POST /cases/{id}/numbers/remove` | Agrega un número (`{query, label, lookupId}`; con `lookupId` también liga esa consulta) o lo quita (`{query}`). El número va en el cuerpo. Carpeta cerrada: 409 `case_closed`. |
+| `POST /cases/{id}/track` | El trayecto de un número de la carpeta: `{query, includeAll}`. Responde los puntos de la más vieja a la más nueva (`lookupId`, `at`, `source`, `status`, `lat`, `lng`, `radiusM`, `cellId`, `inCase`, `automatic`), cuántos traen punto, la distancia entre antenas, el inicio, el fin y la velocidad media estimada. No cambia nada. |
+| `POST /cases/{id}/follow` | «Seguir cada X minutos» (201): `{query, source, start, everyMinutes, count, endsOn, notifyEmail}`. Crea la búsqueda automática (F6) y la anota en la carpeta; responde `{case, automatic}`. Mismas reglas y tope que la F6: 422 `invalid_schedule`. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
 **¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. En la URL solo viaja el turno: 32 caracteres al azar que no dicen nada del número. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
@@ -387,7 +416,7 @@ Lo que sigue sin confirmarse:
 └───┴────────────────────────────────────────────────────────────┘
 ```
 
-- **Barra de secciones (izquierda):** el `HudDock` del monitor: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Secciones «Localizar» y «Accesos» (esta última solo para superusuario) y, debajo, el botón «Historial» con un globito que cuenta los resultados (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»; única adaptación del dock, anotada en `docs/piezas-del-monitor.md`). Desde «Accesos», «Historial» lleva primero a «Localizar».
+- **Barra de secciones (izquierda):** el `HudDock` del monitor: misma barra vertical, mismos íconos y «Salir» a Oráculo al final. Secciones «Localizar» y «Accesos» (esta última solo para superusuario) y, debajo, el botón «Historial» con un globito que cuenta los resultados que llegaron en la pestaña (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»; única adaptación del dock, anotada en `docs/piezas-del-monitor.md`). Desde «Accesos», «Historial» lleva primero a «Localizar».
 - **Panel flotante:** pegado a la barra y hecho con `HudPanel`, con la estética oscura y los acentos cian de `hud.css` / `mando.css`. En pantallas angostas se pliega igual que los paneles del monitor.
 - **Globo:** ocupa el resto de la pantalla, con el fondo espacial y la rotación lenta del monitor.
 - **En el celular** el diseño es otro, pensado para el teléfono y no encogido (sección 9.6).
@@ -396,6 +425,7 @@ Lo que sigue sin confirmarse:
 
 - **Compañía: `[Telcel | Altán]`** (Benji, 27/11/2026, segunda ronda: preguntar a las dos «sobresatura el sistema», porque cada número eran dos consultas). El selector del monitor (`HudSegmented`), sin opción «las dos». Vale para toda la lista pegada. Empieza en la última que se usó (se recuerda en el navegador; es una preferencia, no un dato); la primera vez, Telcel. «Reintentar» y «Consultar de nuevo» van a la compañía de la consulta original.
 - **Números:** uno o varios. Se escribe uno o se pega una lista (uno por renglón, o separados por coma, punto y coma o tabulador); cada uno acepta espacios, guiones y +52. Debajo dice cuántos son válidos, cuáles no se entendieron y cuántos ya están en curso. El botón dice «Buscar» o «Buscar 3 números» (en el celular, «Buscar» con el 3 en un círculo). Enter busca; Shift+Enter agrega un renglón.
+- **Confirmar antes de buscar** (Benji, 29/11/2026: «siempre se tiene que confirmar. ¿Estás seguro que el número es tal?»): «Buscar», «Consultar de nuevo» del historial y «Reintentar» abren la ventana «Confirmar búsqueda» (la del monitor, `Deliveries/Modal`) con «¿Estás seguro de que el número es 55 5000 0001?» (con una lista, «¿Estás seguro de buscar estos 3 números?» y cuáles, hasta 8) y la compañía. «Confirmar» queda enfocado (Enter confirma); «Cancelar», Esc o un clic afuera la cierran sin consultar y lo escrito se queda en el campo.
 - **«Pegar»:** con el campo vacío, un botón dentro del campo trae lo copiado (un número de un mensaje, por ejemplo). Solo si el navegador lo permite (https o localhost).
 - **Atajo:** en la computadora, la tecla `/` lleva al campo desde cualquier parte de la pantalla (no si se está escribiendo en otro campo). Debajo del campo vacío se ve «[/] para escribir un número».
 - **Varias a la vez** (Benji, 26 y 27/11/2026: una consulta tarda hasta unos 4 minutos):
@@ -421,53 +451,61 @@ Lo que sigue sin confirmarse:
 | Título | `query` como número (`55 5000 0001`) y, debajo, la compañía que respondió, cuánto tardó y a qué hora se consultó (hora de la Ciudad de México) |
 | Para salir a buscar | Con coordenadas: «Cómo llegar» (la ruta en Google Maps hasta la antena), «Compartir» (el menú del teléfono, con la ficha en texto; solo si el navegador lo tiene) y «¿A qué distancia estoy?», que pide la ubicación del teléfono y dice «a 3.2 km, al noreste». La ubicación propia no sale del teléfono. Las tres solo existen en https o en localhost |
 | **Ubicación de la antena** | Coordenadas (`lat`, `lng` con 5 decimales; «Sin coordenadas» si son nulas) y radio (`≈ 850 m`, o `≈ 1 km (referencia)` si la fuente no lo envía). **«Radio de búsqueda»** (Benji, 27/11/2026: «ajustar el radio… 1 kilómetro, 2 kilómetros, 3… con una barrita»): una barrita de 0.5 a 5 km en pasos de 0.5 km, que empieza en el radio de la compañía o en el de referencia. Al moverla, la zona del globo se estira suave y la cámara se aleja o acerca para que siga cabiendo; el radio dice `≈ 3 km (ajustado)`, también en «Copiar ficha» y en «Copiar resultados». «Restablecer» vuelve al de la compañía. Es por resultado (una zona puede ser urbana y otra rural) y vive solo en la memoria de la pestaña. «Copiar coordenadas» copia solo `lat, lng`. Si el mismo número ya se había consultado con punto en la sesión: «Se movió 345 m desde la N.º 1» o «Mismo punto que la N.º 1» (menos de 15 m) |
-| **Más datos** (cerrado de entrada, para que la ficha no se sature) | **Red:** compañía, `mcc-mnc` (`334-20`), `lac`, `cellId` y «Sitio · sector» (`101610 · 4`): en LTE el Cell ID es sitio × 256 + sector (3GPP TS 36.413), dato del plan de precisión (`docs/plan-precision.md`); no sale con un Cell ID de 2G/3G. **Dispositivo:** `deviceModel` e `imei` |
+| **Más datos** (cerrado de entrada, para que la ficha no se sature; abierto si se eligió en el historial) | **Red:** compañía, `mcc-mnc` (`334-20`), `lac`, `cellId` y «Sitio · sector» (`101610 · 4`): en LTE el Cell ID es sitio × 256 + sector (3GPP TS 36.413), dato del plan de precisión (`docs/plan-precision.md`); no sale con un Cell ID de 2G/3G. **Dispositivo:** `deviceModel` e `imei` |
 | Acciones | «Abrir en Google Maps» → `externalUrl`, en otra pestaña; «Copiar ficha» copia todos los datos en texto (`copyText` del monitor) para un informe, también los de «Más datos» |
 
 Los datos van como `HudChip` donde el monitor usa chips, y la tipografía es la del monitor.
 
-### 9.4 Historial de la sesión y filtros
+### 9.4 Historial y filtros
 
-- **Dónde:** en la computadora, en el panel izquierdo (Benji, 27/11/2026): se abre y cierra con «Historial» de la barra de secciones (o con el botón del panel con el ícono del historial y cuántas hay, «Historial (N)» para el lector de pantalla; la palabra no cabía junto a «Ocultar») y sale junto al panel de la consulta. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Esc o «×» lo cierran. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo como tarjetas (sección 9.6).
-- **Agrupado por número**, el de la consulta más nueva arriba. Al abrirlo, los números entran uno tras otro. Cada número lleva:
-  - la compañía que respondió (con su color) y cuántas veces se consultó;
-  - «Consultar de nuevo» (↻): lo pide otra vez a la compañía que respondió la última vez y pasa a «Consultas en curso»;
-  - si se consultó dos o más veces con punto, cuánto se movió entre las dos últimas («Se movió 345 m desde la N.º 1» o «Mismo punto…»), dato útil para el plan de precisión;
-  - debajo, cada consulta: número de orden (1, 2, 3…, con el color de la compañía: el mismo número y color de su punto en el globo), hora (Ciudad de México), hace cuánto («hace 5 min»), «En el globo» o «Sin coordenadas», y tiempo.
-- Al tocar una consulta, se muestra su tarjeta y el globo vuela al punto, **sin volver a consultar**. Al pasar el ratón, su punto se resalta en el globo.
-- «Copiar resultados» copia la tabla completa (todos los campos de la tarjeta) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. Con dos o más puntos, «Ver todos en el mapa» los encuadra juntos.
-- Conforme llega cada resultado, la tarjeta lo muestra y el globo vuela a él (sección 9.5). Al terminar una tanda con dos o más puntos, la tarjeta muestra el último que llegó con punto.
-- **«Esta sesión | Todas»** (Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas»): arriba del historial, en la computadora y en el celular. «Esta sesión» es todo lo de arriba. «Todas» son las consultas propias guardadas en el servidor (`GET /lookups/history`), también las de otros días:
+- **Dónde:** en la computadora, **fijo a la izquierda y abierto de entrada** (Benji, 29/11/2026: «un historial ya abierto a la izquierda de manera fija y que tú lo puedas ocultar»), pegado a la barra de secciones; el panel de la consulta va a su derecha. «×» lo oculta; «Historial» de la barra de secciones (o el botón del panel con el ícono del historial y cuántos resultados han llegado en la pestaña, «Historial (N)» para el lector de pantalla) lo vuelve a abrir. Esc ya no lo cierra: borra el buscador. Con menos de 1200 px de ancho no caben panel, historial y globo lado a lado (al globo le quedaban ~170 px a 986 px), así que el historial sale en lugar del panel y se cierra al elegir una consulta, para ver su ficha. Abierto o cerrado se recuerda en el navegador (es una preferencia, no un dato). En el celular va en la hoja de abajo, con renglones para el dedo (sección 9.6).
+- **Una sola lista, en orden cronológico** (Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas»; luego, sin «Esta sesión | Todas»: «de arriba la más reciente y abajo la más antigua»). Son todas las consultas propias guardadas en el servidor (`POST /lookups/history`), también las de otros días:
   - de la más nueva a la más vieja, agrupadas por día («Hoy», «Ayer», la fecha, en hora de la Ciudad de México), de 50 en 50 con «Cargar más»;
-  - cada una con la hora, el número, la compañía, cómo terminó (en el globo, sin coordenadas, fuera de alcance, error en la consulta o cancelada) y cuánto tardó;
-  - el filtro «Todas | Con ubicación» deja ver solo las que trajeron punto;
-  - las que trajeron datos se tocan: la ficha las muestra y el globo vuela a ellas **sin volver a consultar** (entran a «Esta sesión» con su número de orden); las que no trajeron datos no se abren;
+  - cada una con la hora, el número, la compañía, cómo terminó y cuánto tardó. Cómo terminó va en una palabra y solo en verde o rojo (Benji, 29/11/2026: «solamente sean verde y rojo» y «solamente pon exitoso y error»): «Exitoso» (verde) si trajo ubicación; «Error» (rojo) si no, con el porqué al pasar el ratón («Fuera de alcance», «Sin coordenadas» o «Error en la consulta»); «Cancelada» (rojo) si la quitó la persona. El punto junto a la compañía lleva el mismo color (antes era el de la compañía, azul o morado);
+  - «Consultar de nuevo» (↻) en cada una: la pide otra vez a la misma compañía y pasa a «Consultas en curso». En la computadora aparece al pasar el ratón por el renglón (o al llegar con el teclado); en el celular y en pantallas sin ratón (tableta) siempre se ve;
+  - lo que termina en la pestaña (con o sin datos, con error o cancelado) entra arriba en cuanto el servidor lo guarda, sin cerrar ni abrir el historial, y se ilumina un momento; también se vuelve a pedir cada vez que se abre;
   - cada quien ve solo las suyas, también el superusuario;
-  - se vuelven a pedir cada vez que se abre la pestaña, para que salgan las recién terminadas.
-- **Filtros** (sobre el historial, no sobre el servicio). Hecho: con cuatro números o más, «Filtrar por número» (solo cuentan los dígitos: «55 12» encuentra 5512…). **VERIFICAR con Benji** si quiere más; la propuesta es:
+  - si al actualizarse falla (por ejemplo, mientras se reinicia el servidor), se queda la lista que ya estaba con «No se pudo actualizar el historial.» y «Reintentar»; si falla al abrirlo, «No se pudieron cargar tus consultas.».
+- **Ya no se agrupa por número** (antes: el número con sus consultas debajo). Cuánto se movió el punto entre dos consultas del mismo número («Se movió 345 m desde la N.º 1» o «Mismo punto…») sigue en la ficha.
+- **Solo se ve lo elegido** (Benji, 29/11/2026: «solamente te dé las animaciones… de la búsqueda que esté seleccionada»): el panel muestra solo las fichas de lo elegido y el globo dibuja solo sus zonas.
+  - Al tocar una consulta con datos se ve solo esa, **sin volver a consultar**: el panel se abre si estaba oculto, su ficha sale con «Más datos» abierto y el globo vuela al punto. Entra a la sesión con su número de orden (1, 2, 3…, el de su punto en el globo). Las que no trajeron datos no se abren.
+  - Cada consulta con datos tiene una **casilla** para verla junto con otras: sus fichas salen una debajo de otra, cada una con su barrita del radio, y en el globo sus zonas con su radar, en paralelo. Al marcar una casilla, la cámara se acerca a la zona de ese número (las demás siguen a la vista); al quitarla, encuadra las que quedan; «Ver todos en el mapa» las encuadra juntas. Con varias, la cámara ya no sigue a una sola barrita: la zona crece en su lugar.
+  - **Tocar el número de una zona en el globo** (Benji, 29/11/2026: «yo selecciono el número 1 y pues me tiene que acercar automáticamente y enfocarlo, tanto en celular como en computadora»): la cámara vuela a esa zona y queda como la principal, sin quitar las demás. Ya de cerca, la cámara nunca se aleja (Benji: «se debería quedar con el zoom cuando selecciono el número»): si la antena ya está al centro se acerca más; si no, se centra en ella con el mismo zoom. Al elegir otra zona cercana (a menos de una pantalla), la cámara se desliza directo en lugar de volar en arco, que primero se alejaba. Se toca en un cuadro de 44 px alrededor del punto (para el dedo); con ratón sale la manita.
+  - **Estados, municipios y localidades, como en el monitor** (Benji, 29/11/2026: «cuando seleccionas un estado o pasas el mouse encima, te dicen dónde estás parado»): con el ratón encima, la región se resalta y un letrero dice su nombre y su clave (el mismo del monitor). Al tocarla, el globo deja de girar, la región queda marcada y la cámara vuela a encuadrarla, con el zoom máximo y la inclinación de su nivel (los del monitor). En el celular no hay «encima»: el nombre sale al tocar y se va a los 2.5 s. Los números de las zonas mandan sobre las regiones. El monitor saca el encuadre de su API de regiones; aquí no hay, así que se arma con los pedazos de la región que ya cargó el mapa (si falta una parte por cargar, encuadra lo que se ve).
+  - La «×» de una ficha la quita de la vista (y su zona del globo); con varias, «Quitar todas».
+  - Al pasar el ratón por una consulta que ya se abrió en la pestaña, su zona se asoma en el globo (y no se queda si el renglón desaparece con el ratón encima).
+  - Una búsqueda nueva empieza sin nada a la vista: ya no se queda abajo la ficha de la anterior.
+- Conforme llega cada resultado de la tanda, su ficha sale y el globo vuela a él (sección 9.5); al terminar una tanda con dos o más puntos, la cámara los encuadra. Si la persona elige algo en el historial mientras tanto, manda ella: lo que llegue después entra al historial sin cambiar lo que se ve.
+- Arriba de la lista, sobre lo que la lista muestra (con el buscador y el filtro):
+  - «Ver todos en el mapa» (con dos o más puntos): los muestra y los encuadra juntos, hasta 50 (el tope de la sesión). Las que aún no tienen número de orden lo reciben de la más vieja a la más nueva; las que ya se abrieron conservan el suyo (el de su punto en el globo);
+  - «Copiar resultados»: la tabla de las que trajeron datos (todos los campos de la tarjeta, con fecha y hora, de la más vieja a la más nueva) separada por tabuladores, para pegarla en una hoja de cálculo o un informe. El N.º va vacío en las que no se han abierto en la pestaña.
+  - Con **dos o más casillas marcadas**, los dos botones actúan solo sobre las marcadas y lo dicen: «Ver seleccionados en el mapa (3)» (cuenta las que tienen punto) y «Copiar seleccionados (3)». Sin casillas, o con una sola (la del renglón que se tocó), actúan sobre toda la lista (Benji, 29/11/2026: «si no tengo nada seleccionado, se selecciona todo por defecto»). Al terminar una tanda, lo que llegó queda marcado, así que actúan sobre esa tanda.
+- **Filtros** (sobre el historial, no sobre el servicio). Hecho (Benji, 29/11/2026: «un recuadro de búsqueda para que el usuario pueda escribir el número»): un buscador siempre visible arriba de la lista, en la computadora y en el celular. Solo cuentan los dígitos («55 12» encuentra 5512…; «+52» se ignora). Pregunta al servidor, así que encuentra también lo que aún no se ha cargado, sin importar cuántas consultas haya. Además, el interruptor «Solo con ubicación» deja ver solo las que trajeron punto. **VERIFICAR con Benji** si quiere más; la propuesta es:
   - por fuente;
   - por resultado (con ubicación, sin coordenadas).
-- **Límite:** se guardan las últimas 50 consultas de la pestaña. Es una propuesta: caben de sobra en memoria y siguen siendo legibles en una lista.
-- **Solo memoria:** «Esta sesión» se pierde al recargar o cerrar la pestaña, a propósito (sección 8 de `CLAUDE.md`). «Todas» tampoco se guarda en el navegador: se pide al servidor cada vez y se borra al cambiar de persona.
+- **Límite de la sesión:** la pestaña guarda en memoria hasta 50 resultados abiertos (los que llegaron o se abrieron del historial), con su número de orden; se van primero los más viejos, pero nunca uno que se esté viendo (si no, su ficha y su zona desaparecerían con la casilla marcada). Es una propuesta: caben de sobra en memoria.
+- **Nada en el navegador:** la sesión se pierde al recargar o cerrar la pestaña, a propósito (sección 8 de `CLAUDE.md`). El historial tampoco se guarda en el navegador: se pide al servidor cada vez y se borra al cambiar de persona.
 
 ### 9.5 Globo
 
 - **Vuelo:** `map/flight.ts` del monitor (el mismo vuelo que lleva el globo a una noticia), con el encuadre de `map/framing.ts`.
 - **A dónde va la cámara** (`store/globe.ts`): `target` (`lng`, `lat`, `label`, `radiusM`, `radiusIsReference`) para volar a una antena, o `frameRequest` (varios `[lng, lat]`) para encuadrar varias.
-- **Antenas y zonas (F4, `map/targetLayer.ts`):** todos los resultados de la sesión con coordenadas quedan en el globo:
+- **Antenas y zonas (F4, `map/targetLayer.ts`):** solo los resultados que se ven (los elegidos, sección 9.4) quedan en el globo, cada uno con su radar, en paralelo; el que está bajo el ratón en el historial se asoma:
   - un punto en la antena con el número de orden adentro y, alrededor, un círculo semitransparente con el radio de cobertura, medido en metros sobre la Tierra: el dispositivo está dentro, no en el punto. Borde continuo si el radio es de la compañía; punteado si es el de referencia (1 km);
-  - el color dice la compañía: cian de Oráculo para Telcel, violeta para Altán;
+  - el color dice la compañía: cian de Oráculo para Telcel, ámbar para Altán;
   - varios números en la misma antena son un solo punto con todos sus números («1·4»);
-  - el resultado de la tarjeta, o el que está bajo el ratón en el historial, se ve más fuerte y va encima;
   - **cada resultado llega plano y se levanta al aterrizar la cámara en él** (Benji, 27/11/2026: animaciones «más puntuales para cada cosa», `map/targetMotion.ts`): el muro sube del piso con un pequeño rebote, la columna sale disparada un instante después, dos ondas se abren desde la antena y, ya completa, empieza el haz del radar. Solo se levanta si se ve (a zoom 8 o más y dentro de la pantalla); si no, espera a que la cámara pase por ahí. Los que ya estaban se dibujan completos. Con «Menos movimiento», todo aparece de una vez;
   - **en 3D** (Benji, 27/11/2026: el círculo plano «se me hace muy básico»), con capas `fill-extrusion` de MapLibre, sin dependencias: un muro de luz bajo en el borde de la zona (9 % del radio de alto), una columna de luz que sale de la antena (70 % del radio) con un resplandor alrededor, y anillos de distancia a un tercio y dos tercios del radio. Las medidas son proporción del radio. La zona elegida es más alta que las demás y sobre ella gira el haz de un radar, a la velocidad del de la cúpula (no con «Menos movimiento»). Al volar a una antena la cámara se inclina 55° (el monitor usa 45° para una nota) para que se lea el relieve.
-- **Mientras se busca:** la cúpula de radar del monitor (`map/radar/dome.ts`, sin cambios) cubre México y la cámara se para frente a ella, algo inclinada; una columna de luz por cada resultado de la tanda. Al terminar se quita.
+- **Mientras se busca** (Benji, 29/11/2026: «a nivel global… unos destellos… de todo el mundo y que el mundo estuviera girando a una velocidad algo rápida»): la cámara se aleja un poco de la vista de globo (0.1 de zoom; era 0.45, Benji la quiso más cerca dos veces el 29/11/2026, también en el celular, en la misma proporción) y la Tierra gira rápido (15°/s). Si el globo ya estaba de lejos, se aleja en 0.9 s mientras ya gira a esa velocidad, sin frenar ni volver a arrancar (Benji, 29/11/2026: «se traba un poquito… que sea casi instantáneo o más natural»); viendo una zona de cerca, vuela como antes dentro de la esfera de radar «Todo el mundo» del monitor (`map/radar/shell.ts`, sin cambios), con un ping por resultado de la tanda. Por todo el planeta, cerca de ciudades grandes, se encienden y apagan destellos (`map/scanSparkles.ts`). Cada resultado con punto suelta un destello grande en su lugar al llegar, antes de que la cámara vuele a él. Al terminar, la esfera destella y se disuelve. Antes era la cúpula sobre México (`map/radar/dome.ts`, que queda copiada sin uso salvo su velocidad del haz).
+- **Ondas de «gota de agua»** (`map/ripples.ts`): sobre cada zona que se ve cae una gota cada 3.6 s, con un destello en la antena y tres ondas que se abren hasta el borde, rápidas al salir y lentas al llegar, y se apagan al crecer. Cada zona lleva su propio compás. La zona, el muro y el haz son más tenues que antes (Benji: «más tenue»).
+- **Distancia entre zonas** (idea propia, `map/zoneLinks.ts`): con dos o más a la vista, una línea punteada une sus antenas en el orden de la consulta (hasta 4), por el camino más corto sobre la Tierra, con la distancia en medio («12.4 km») y una chispa que la recorre. Con «Menos movimiento», sin chispa.
+- **La zona bajo el ratón late** (idea propia): con el ratón sobre la ficha o la consulta del historial de una zona que se ve, esa zona suelta un destello.
 - **Conforme llega cada resultado** (Benji, 27/11/2026: «conforme se vaya terminando un número, se vaya haciendo el acercamiento»), aunque otros sigan en curso, el globo vuela a él con el zoom que deja ver toda la zona junto al panel (`hooks/arrivals.ts`). Los vuelos van en fila, uno cada 4.5 s (el vuelo y un par de segundos para ver dónde cayó), para no brincar entre dos que llegan casi juntos; si llegan varios en la misma respuesta, los encuadra juntos. Si la persona elige un resultado, manda ella: lo que llegue después en esa tanda ya no mueve la cámara. Con «Menos movimiento» no hay espera.
 - **Al terminar una tanda:** con dos o más puntos, al final de la fila la cámara los encuadra todos.
 - **Sin coordenadas:** no hay vuelo ni marcador.
-- **Que nada tape la zona:** la cámara se centra en lo que queda libre debajo del encabezado y a la derecha del menú, el panel y el historial. Al abrir o cerrar el panel o el historial, o al cambiar el tamaño de la ventana, se recentra en la zona elegida con el zoom que la deja caber. Con la ciudad de cerca (zoom 7 o más) la cúpula de radar se esconde, porque teñía de cian todo el mapa.
+- **Que nada tape la zona:** la cámara se centra en lo que queda libre debajo del encabezado y a la derecha del menú, el panel y el historial. Al abrir o cerrar el panel o el historial, o al cambiar el tamaño de la ventana, se recentra en la zona elegida con el zoom que la deja caber.
 - **Con la hoja del celular** (sección 9.6), los vuelos y encuadres se centran en lo que queda libre arriba de ella; si la hoja cambia de altura mientras el globo vuela, se recentra al terminar.
-- **Rotación:** `map/spin.ts`. Gira en reposo y se detiene al consultar o al tocar el globo, igual que en el monitor.
+- **Rotación y zoom** (Benji, 29/11/2026: «que aumentes la velocidad del giro» y «que el mundo tenga una apariencia mucho más cercana»; `map/globeView.ts`): el globo mide 1.6 veces el alto libre (era 1.4; Benji lo quiso «un poquito más grande», 29/11/2026), o vez y media el ancho libre si es más angosto, como el celular de pie (zoom entre 2.2 y 3.2; desde 3 el giro se frena un poco, según la pantalla; el del monitor es 2) y gira a 6°/s, una vuelta por minuto (2.5 veces `map/spin.ts`). Tocar el globo lo detiene. Sin una zona a la vista (zoom menor a 4) vuelve a girar a los 8 s. Viendo una zona, la cámara se queda quieta («Quieto en el resultado») y, tras 30 s sin tocar nada (tampoco el ratón ni el teclado), se aleja a la vista de globo y gira. **«Girar»** (Benji, 29/11/2026: «por si no me quiero esperar los 30 segundos»), abajo a la derecha junto a «Ver de día» y la ⓘ de créditos (en el celular, redondo, debajo del de día/noche), hace eso mismo al momento. Ya no se usa `useIdleSpin` (5 minutos).
 - Pendiente: tocar un punto en el globo para abrir su tarjeta.
 
 ### 9.6 En el celular
@@ -478,9 +516,9 @@ Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Has
 - **Globo en toda la pantalla.** Sin los botones de acercar y alejar (se usa el dedo); «de día / de noche» es un botón redondo arriba a la derecha.
 - **Hoja de abajo** (`PhoneSheet` del monitor, adaptada), con tres alturas:
   - **baja:** solo el buscador y, mientras hay consultas, un renglón con su anillo («2 consultas en curso 0:42 · Preguntando a Telcel y Altán…»);
-  - **media:** la mitad de la pantalla, con los avisos, las consultas en curso, la ficha y los resultados como tarjetas (no tabla);
+  - **media:** la mitad de la pantalla, con los avisos, las consultas en curso, la ficha y el historial (renglones, no tabla);
   - **alta:** casi toda la pantalla, para leer la ficha.
-- **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo volar a México con su cúpula); al llegar un resultado o un aviso sube a la mitad; al tocar una tarjeta o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
+- **Cómo se mueve:** arrastrando el asa o el contenido, o tocando el asa (baja → media → alta → media). Sola: al buscar baja y se cierra el teclado (para ver el globo girar con su radar); al llegar un resultado o un aviso sube a la mitad; al tocar una consulta del historial o «Ver todos en el mapa» queda a la mitad. Sube junto con el teclado.
 - **Medidas:** espacios de 4, 8, 12, 16 y 24 px; letra de 12, 14 y 16 px; el campo mide 48 px con letra de 16 px (con menos, el iPhone acerca la página al tocarlo) y abre el teclado de números; todo lo que se toca mide al menos 44 px (también la barrita del radio).
 - **Animaciones** (en el celular y en la computadora; `styles/localizador.css`), una por momento:
   - al abrir, mientras el globo llega desde el espacio, baja el encabezado y entra el panel por la izquierda (la hoja sube en el celular);
@@ -492,6 +530,63 @@ Benji, 27/11/2026: «tiene que estar pensado como si fuera para teléfono». Has
 - Revisado a 360, 375, 390 y 412 px de ancho, en horizontal (844 × 390, que ya usa el diseño de computadora), en tableta (768 × 1024) y en computadora (986, 1280, 1366 y 1440 px), sin textos cortados ni piezas encimadas: los títulos largos («Consultas en curso» con sus botones) pasan al renglón de abajo en vez de salirse, y «de día / de noche» queda arriba de los créditos del mapa.
 
 ---
+
+### 9.7 Búsquedas automáticas (F6)
+
+Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo quiero y pues se va a estar haciendo el rastreo cada cierto tiempo». Como los envíos programados del monitor (su ADR-0046), con lo que Benji eligió el 01/12/2026 (ADR-0002).
+
+- **Dónde:** la sección «Automáticas» del menú (para todos), y «Automatizar» en la ficha de un resultado, que abre el formulario con su número y su compañía.
+- **El formulario:**
+  - número y compañía;
+  - nota opcional («Caso 123»);
+  - las horas, en hora de la Ciudad de México: hasta 8 al día, con al menos 60 minutos entre ellas, como en el monitor;
+  - los días (L M X J V S D; ninguno = todos);
+  - la fecha de fin: obligatoria, a 30 días o menos de hoy;
+  - avisar por correo (sí/no).
+
+  Dice en vivo cuánto suma al tope diario («9 de 12 consultas al día»).
+- **Antes de guardar se confirma** con el gasto a la vista: «Se consultará 55 •••• 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total».
+- **Tope diario:** 12 corridas al día por usuario y 48 por superusuario, sumando todas las propias en el día de la semana con más corridas.
+- **Cada búsqueda** muestra:
+  - las horas, los días y «Próxima: hoy 15:00»;
+  - la última corrida, con «Exitoso» o «Error»;
+  - «Pausada» o «Terminó», según el caso;
+  - «Pausar», «Editar» y «Borrar», este último con confirmación.
+
+  Al pasar la fecha de fin se apaga sola.
+- **Cada corrida:**
+  - consulta a la compañía elegida a nombre de quien la creó: queda en la bitácora, en el historial con «Automática» y se ve en el globo como cualquier otra;
+  - si el reloj llega más de 10 minutos tarde (la API estaba apagada), queda «Omitida» y no se repite.
+- **Correo** (si se pidió y la cuenta tiene correo en «Accesos»):
+  - asunto «Búsqueda automática: 55 •••• 5088 · Exitoso», más la hora y la nota;
+  - nunca lleva la ubicación, la antena ni el IMEI;
+  - sin correo en la cuenta, el formulario lo avisa.
+
+### 9.8 Casos y trayecto (F7)
+
+Benji (01/12/2026): «lo que queremos es tener el rastreo de todo», «súper pro tipo videojuego», cuidando las animaciones y el detalle. Las decisiones están en el ADR-0003.
+
+- **Dónde:** la sección «Casos» del menú lateral, con su ícono de carpeta animado. «Agregar a caso» también está en cada fila del historial (el ícono de carpeta, junto a «Consultar de nuevo»). La ficha lo integrará al terminar su rediseño (`components/Cases/AddToCase.tsx` dice cómo).
+- **Quién ve qué:** cada persona ve solo sus carpetas. El superusuario ve todas, con el nombre de quien la creó, pero las ajenas son de **solo lectura**.
+- **La lista:** fichas de carpeta con nombre, estado, números y última actualización; filtro «Abiertas», «Cerradas» o «Todas» (abre en «Abiertas»); «+ Nueva carpeta».
+- **La carpeta:**
+  - nombre, notas y estado; «Editar», «Cerrar caso» o «Reabrir», y «Borrar» con confirmación;
+  - cerrada, no se agregan ni se quitan números hasta reabrirla, pero su trayecto se sigue viendo;
+  - los números, con su etiqueta («Sospechoso 1»), cuántas consultas cuentan para el caso y la última;
+  - por número: «Ver trayecto», «Seguir» y «Quitar» (con confirmación; sus consultas siguen en el historial);
+  - «Agregar número» con número y etiqueta. Un número puede estar en varias carpetas.
+- **Qué consultas cuentan:** las que se ligaron con «Agregar a caso» y las hechas desde que el número entró a la carpeta. «Todo su historial» suma las de antes, marcadas «Antes del caso». Nunca las canceladas; hasta 500, las más recientes, en orden de hora.
+- **Seguir cada X minutos:** crea una búsqueda automática de la F6 con una hora de inicio, cada X minutos (60 a 720), cuántas al día (hasta 8, sin pasar de medianoche), fecha de fin (30 días o menos) y correo opcional. Antes de guardar, el formulario muestra las horas que van a salir y lo que cuesta. Cuenta para el tope diario de la F6 (12 por usuario, 48 por superusuario). Quitar el número no borra su búsqueda automática.
+- **El reproductor del trayecto:**
+  - **Al abrirlo**, la cámara baja desde el espacio hasta encuadrar todas las antenas («Vista general»).
+  - **Controles:** play y pausa, 1×/2×/4×/8×, parada anterior o siguiente, y una barra que se arrastra, con una marca por parada (el color es la compañía; hueca, sin coordenadas). Con el teclado: espacio y flechas.
+  - **El marcador** viaja de antena en antena por el globo: un núcleo que brilla, un anillo que gira y una flecha con el rumbo. Deja una estela luminosa que se dibuja poco a poco. En cada parada aparece el radio de la antena (punteado si es el de referencia) y una onda de llegada.
+  - **La cámara** persigue al marcador, inclinada y mirando hacia donde va: de cerca en la calle y de lejos de ciudad a ciudad. Si la persona mueve el globo, deja de seguir; «Cámara: seguir» la regresa.
+  - **El HUD** dice la hora de la consulta (Ciudad de México), el lugar (alcaldía o municipio, de las capas de INEGI), lo recorrido y el total, y la **velocidad estimada**. Esta es la distancia en línea recta entre antenas dividida entre el tiempo que pasó, no la velocidad real. Arriba: «Parada 3 de 9», la compañía, «Sin coordenadas», «Antes del caso» o «Automática».
+  - **Sin sonido.**
+  - **Los tramos duran lo mismo** (3 s a 1×) aunque entre consultas haya horas; la hora real la dice el HUD.
+  - **Una parada sin coordenadas** sale en la línea de tiempo, pero el marcador sigue de largo hacia la siguiente con punto.
+  - **Con «Reducir movimiento»**, va de parada en parada, sin vuelos ni suavizado.
 
 ## 10. Integración con Oráculo
 
@@ -656,6 +751,42 @@ El monitor usa 5432, 6379, 8000, 8080 y 5173.
 - Abrir la IP de la VM directo responde 403.
 - Al reiniciar la VM, el módulo arranca solo.
 
+### F6 — Búsquedas automáticas
+
+Benji, 30/11/2026, aprobada el 01/12/2026 (ADR-0002).
+
+**Tareas**
+- Reglas del horario (`domain/schedule.py` copiado del monitor) y de las búsquedas automáticas: fecha de fin, tope diario y corridas que tocan.
+- Migración `0005`: `automatic_lookups`, `automatic_lookup_runs`, `automatic_notices` y `lookups.automatic_lookup_id`, con seguridad por filas.
+- El reloj dentro de la API (`AUTOMATIC_LOOKUPS_ENABLED`) y `/automatic-lookups`.
+- Avisos por correo con Composio (`MAIL_ENABLED`).
+- Sección «Automáticas», «Automatizar» en la ficha y «Automática» en el historial.
+
+**Configuración** (`.env.example`): `AUTOMATIC_LOOKUPS_ENABLED` (el reloj; apagado de fábrica porque prendido hace consultas reales), `MAIL_ENABLED` (apagado; con `true` exige `COMPOSIO_API_KEY`, `COMPOSIO_USER_ID` y `MAIL_ACCOUNT_ID`), `MAIL_PROVIDER` (`outlook` o `gmail`) y `LOCALIZADOR_URL` (el enlace del correo). Con el correo apagado no se juntan avisos. El correo va al de la cuenta de cada persona (`users.email`, en «Accesos»).
+
+**Criterios de aceptación**
+- Con un número de prueba programado a la hora siguiente, la corrida aparece sola en el historial y en el globo, y su correo llega sin ubicación.
+- Nunca se lanza dos veces la misma corrida, aunque haya dos procesos de la API.
+- El tope diario, las 8 horas y la fecha de fin se respetan en la API, no solo en la pantalla.
+
+### F7 — Casos y trayecto
+
+Benji, 01/12/2026 (ADR-0003). Rama `feat/f7-casos-trayecto`, sobre la F6.
+
+**Tareas**
+- Reglas de las carpetas (`domain/cases.py`): nombre, notas, estado, números, etiquetas, qué consultas cuentan y el horario de «Seguir cada X minutos».
+- Migración `0006`: `cases`, `case_numbers` y `case_lookups`, con seguridad por filas (leer las propias o todas el superusuario; cambiar solo las propias).
+- Casos de uso, repositorio de PostgreSQL y `/cases` (sección 8). El trayecto se arma con `lookups`.
+- Sección «Casos» del menú con su ícono animado, lista de carpetas, vista de carpeta y reproductor del trayecto (sección 9.8).
+- «Agregar a caso» en el historial; la pieza queda lista para la ficha.
+
+**Criterios de aceptación**
+- Una persona no ve las carpetas de otra. El superusuario las ve todas y no puede cambiar ninguna ajena, tampoco llamando a la API directamente.
+- Un número puede estar en varias carpetas. Quitarlo no borra sus consultas ni su búsqueda automática.
+- El trayecto sale en orden de hora, solo con lo que cuenta para el caso, salvo que se pida «Todo su historial».
+- Con números simulados, el reproductor recorre las paradas con play, pausa, las cuatro velocidades y la barra. Las paradas sin coordenadas salen en la línea de tiempo sin mover el marcador. Con «Reducir movimiento» no hay animación.
+- «Seguir cada X minutos» crea una búsqueda automática que respeta el tope y las reglas de la F6.
+
 ---
 
 ## 14. ADRs iniciales
@@ -716,3 +847,5 @@ Si alguna se aparta, se escribe un ADR aquí.
 | 0.2 | 25/11/2026 | ADR-0001 aceptado (copiar de `a745797`, `Origen:` en commits e inventario). La copia y los procesos propios pasan a la F0. |
 | 0.3 | 25/11/2026 | Sección 6: esquema real de la migración `0001` (tablas copiadas, seguridad por filas, `lookups` de solo inserción; las bitácoras solo llevan `created_at`). |
 | 0.4 | 26/11/2026 | Sección 9.5: el punto de conexión del globo (`target` en `store/globe.ts`, `map/targetLayer.ts`). |
+| 0.5 | 01/12/2026 | F6, búsquedas automáticas (ADR-0002): secciones 4, 5.1, 5.4, 6, 8, 9.7 y 13. |
+| 0.6 | 01/12/2026 | F7, carpetas de casos y trayecto (ADR-0003): secciones 4, 6, 8, 9.8 y 13. |

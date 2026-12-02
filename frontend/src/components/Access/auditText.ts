@@ -48,7 +48,7 @@ export const GROUP_LABEL: Record<AuditLine['group'], string> = {
 };
 
 export const GROUP_TONE: Record<AuditLine['group'], ChipTone> = {
-  access: 'violet',
+  access: 'slate',
   searches: 'cyan',
   reports: 'green',
   cases: 'amber',

@@ -1,0 +1,120 @@
+/**
+ * Carpetas de casos con TanStack Query (F7, ADR-0003): la lista, una carpeta
+ * abierta, el trayecto de un número y lo que las cambia.
+ *
+ * Lo que cambia una carpeta vuelve a pedir la lista y esa carpeta (y el
+ * trayecto, porque agregar un número desde una consulta liga esa consulta al
+ * caso). Seguir un número también refresca «Automáticas», porque crea una
+ * búsqueda automática allá. La caché se vacía al cambiar de persona
+ * (`useAuth`).
+ *
+ * Lo usan la sección «Casos» (`components/Cases/`) y el botón «Agregar a
+ * caso» del historial y de la ficha. No hace: no guarda nada en el navegador.
+ */
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import {
+  addCaseNumber,
+  type CaseInput,
+  createCase,
+  deleteCase,
+  fetchTrack,
+  type FollowInput,
+  followNumber,
+  getCase,
+  listCases,
+  type NumberInput,
+  removeCaseNumber,
+  updateCase,
+} from '../services/cases';
+import { AUTOMATIC_KEY } from './useAutomaticLookups';
+
+/** Primera parte de las llaves de esta sección en la caché. */
+export const CASES_KEY = 'cases';
+
+// Con un seguimiento prendido llegan puntos nuevos solos (el reloj del
+// servidor consulta a su hora): la carpeta abierta y su trayecto se vuelven a
+// pedir cada minuto mientras están a la vista (el reloj revisa cada minuto,
+// ADR-0002).
+const REFRESH_MS = 60_000;
+
+export function useCases() {
+  return useQuery({
+    queryKey: [CASES_KEY],
+    queryFn: ({ signal }) => listCases(signal),
+  });
+}
+
+/** Una carpeta con sus números; `null` para no pedir ninguna. */
+export function useCase(id: number | null) {
+  return useQuery({
+    queryKey: [CASES_KEY, 'detail', id],
+    queryFn: ({ signal }) => getCase(id ?? 0, signal),
+    enabled: id !== null,
+    refetchInterval: REFRESH_MS,
+  });
+}
+
+/**
+ * El trayecto de un número del caso. Mientras llega el de «todo el
+ * historial», se queda el anterior a la vista (sin parpadeo).
+ */
+export function useTrack(id: number, query: string | null, includeAll: boolean) {
+  return useQuery({
+    queryKey: [CASES_KEY, 'track', id, query, includeAll],
+    queryFn: ({ signal }) => fetchTrack(id, query ?? '', includeAll, signal),
+    enabled: query !== null,
+    placeholderData: keepPreviousData,
+    refetchInterval: REFRESH_MS,
+  });
+}
+
+function useRefresh() {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: [CASES_KEY] });
+}
+
+/** Crea (`id` nulo) o cambia una carpeta (cerrarla o reabrirla es `status`). */
+export function useSaveCase() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number | null; input: CaseInput }) =>
+      id === null ? createCase(input) : updateCase(id, input),
+    onSuccess: refresh,
+  });
+}
+
+export function useDeleteCase() {
+  const refresh = useRefresh();
+  return useMutation({ mutationFn: (id: number) => deleteCase(id), onSuccess: refresh });
+}
+
+/** Agrega un número (con la consulta de donde salió, si hay) a una carpeta. */
+export function useAddCaseNumber() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number; input: NumberInput }) => addCaseNumber(id, input),
+    onSuccess: refresh,
+  });
+}
+
+export function useRemoveCaseNumber() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, query }: { id: number; query: string }) => removeCaseNumber(id, query),
+    onSuccess: refresh,
+  });
+}
+
+/** Sigue un número cada X minutos: crea su búsqueda automática. */
+export function useFollowNumber() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number; input: FollowInput }) => followNumber(id, input),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: [CASES_KEY] }),
+        client.invalidateQueries({ queryKey: [AUTOMATIC_KEY] }),
+      ]),
+  });
+}

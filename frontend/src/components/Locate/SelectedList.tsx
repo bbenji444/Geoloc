@@ -114,7 +114,7 @@ export function SelectedList() {
           onClick={() => {
             userShowedAll([]);
           }}
-          className="hud-btn hud-btn--sm px-2 py-0.5 text-[11px]"
+          className="lista-vista__quitar-todas hud-btn hud-btn--sm px-2 py-0.5 text-[11px]"
         >
           {TEXTS.hideAllCards}
         </button>

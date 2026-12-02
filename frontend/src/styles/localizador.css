@@ -65,6 +65,20 @@
     padding: 0 6px;
   }
 }
+/* Con cuatro secciones (superusuario), a 375 y 390 px «Accesos» quedaba
+   debajo del botón de la sesión (medido el 02/12/2026: se enciman 13 a
+   28 px). Con menos de 410 px el letrero «Localizador» se queda solo para el
+   lector de pantalla; el logo sigue a la vista. A 414 px ya cabe todo. */
+@media (max-width: 409px) {
+  .encabezado h1.hud-chip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 
 /* ── Hoja de abajo del celular (PhoneSheet) ─────────────────────────────────── */
 .hoja-localizar {
@@ -91,14 +105,18 @@
 .hoja-localizar[data-dragging] {
   transition: none;
 }
-/* El asa: toda la franja de arriba se puede arrastrar o tocar. */
+/* El asa: toda la franja de arriba se puede arrastrar o tocar. Mide 44 px
+   para el dedo (02/12/2026; antes 24 px): sobresale 20 px por arriba de la
+   hoja, sobre el globo, para no taparle «Telcel / Altán» al buscador. La
+   rayita sigue a 12 px de la orilla de la hoja. */
 .hoja-localizar__asa {
   position: absolute;
-  inset: 0 0 auto;
+  inset: -20px 0 auto;
   z-index: 1;
   display: grid;
-  height: 24px;
-  place-items: center;
+  height: 44px;
+  place-items: end center;
+  padding-bottom: 10px;
   touch-action: none;
 }
 .hoja-localizar__asa span {
@@ -154,6 +172,13 @@
 @media (min-width: 768px) {
   .buscador-boton {
     min-height: 40px;
+  }
+}
+/* «Telcel / Altán» (`HudSegmented`, copia del monitor que no se toca) medía
+   29 px de alto en la hoja del celular: aquí, 44 px para el dedo. */
+@media (max-width: 767px) {
+  .hoja-localizar .hud-seg > button {
+    min-height: 44px;
   }
 }
 

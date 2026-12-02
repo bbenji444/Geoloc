@@ -239,17 +239,27 @@
   color: rgb(125 211 252);
 }
 
-/* Celular: todo lo que se toca, 44 px. */
+/* Celular: todo lo que se toca, 44 px. Revisado a 375, 390 y 414 px el
+   02/12/2026: «Más datos», el IMEI y «Agregar a caso» medían 16, 20 y 24 px. */
 @media (max-width: 767px) {
   .ventana-ficha__boton {
     width: 44px;
     height: 44px;
+  }
+  .mas-datos > summary,
+  .ficha-imei,
+  .ficha-acciones .hud-btn {
+    min-height: 44px;
   }
   .lista-vista__abrir {
     min-height: 44px;
   }
   .lista-vista__quitar {
     width: 44px;
+  }
+  /* «Quitar todas» medía 18 px de alto. */
+  .lista-vista__quitar-todas {
+    min-height: 44px;
   }
 }
 

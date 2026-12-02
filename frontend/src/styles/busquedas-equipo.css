@@ -1,0 +1,25 @@
+/* Estilos de «Accesos» → «Búsquedas»: las búsquedas de todas las personas
+   (solo superusuarios, 01/12/2026).
+
+   Se importa al inicio de localizador.css. Lo copiado del monitor (hud.css,
+   mando.css, index.css) no se toca (ADR-0001).
+
+   - `.busqueda-equipo`: un renglón con ubicación, que se toca para verlo en
+     el globo; se ilumina como los renglones del historial propio.
+   - `.resumen-persona`: la tarjeta de cada persona en el resumen; con el
+     teclado, el mismo aro cian que los botones del HUD. */
+
+.busqueda-equipo {
+  transition: background-color 0.15s;
+}
+.busqueda-equipo:hover {
+  background-color: rgb(125 211 252 / 0.08);
+}
+.busqueda-equipo:focus-visible,
+.resumen-persona:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+.resumen-persona[aria-pressed='true'] {
+  box-shadow: inset 2px 0 0 var(--hud-cyan);
+}

@@ -77,7 +77,7 @@ La fuente conoce el identificador pero no trae ubicación. La tarjeta muestra lo
 El servicio interno está caído. Después de los reintentos, la tarjeta dice «La fuente A no respondió. Intenta de nuevo en unos minutos.», con un botón «Reintentar». La pantalla no se congela.
 
 **H6 — Auditoría.**
-El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bitácora quién consultó qué identificador, contra qué fuente, cuándo y con qué resultado.
+El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bitácora quién consultó qué identificador, contra qué fuente, cuándo y con qué resultado. Está en «Accesos» → «Búsquedas» (01/12/2026): las consultas de todas las personas con filtros por persona, resultado, compañía, días, número y si fue a mano o automática; un resumen por persona arriba (cuántas, % exitosas, la última); «Exportar CSV» de todo lo filtrado (hasta 5000) y, al tocar una con ubicación, se abre en «Localizar» y el globo vuela a ella. Revisarlas también queda en la bitácora de auditoría.
 
 ---
 

@@ -87,9 +87,7 @@
   border: 1px solid var(--hud-cyan-line);
   border-bottom: 0;
   border-radius: 16px 16px 0 0;
-  /* Un poco transparente: se adivina el globo detrás (como en el monitor). */
-  background: linear-gradient(180deg, rgb(7 23 35 / 0.9), rgb(4 11 18 / 0.94));
-  backdrop-filter: blur(12px);
+  /* El fondo es de vidrio, como todos los paneles: ver vidrio.css. */
   box-shadow:
     0 -12px 40px rgb(0 0 0 / 0.5),
     0 0 24px rgb(0 210 255 / 0.08);

@@ -427,7 +427,9 @@ export function LookupCard({
           </section>
         ))}
       </details>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      {/* ficha-acciones: en el celular todos sus botones miden 44 px de alto,
+          también «Agregar a caso», que viene de Casos (styles/fichas.css). */}
+      <div className="ficha-acciones mt-3 flex flex-wrap items-center gap-2">
         {link && (
           <a
             href={link}

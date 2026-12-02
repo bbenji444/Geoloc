@@ -210,7 +210,10 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton shrink-0 whitespace-nowrap"
         >
           <Icon name="search" className="text-lg" />
-          <span className="md:hidden">{TEXTS.submit}</span>
+          {/* Con menos de 400 px de pantalla, solo la lupa: con la palabra, a
+              375 y 390 px «Introduce el número» se cortaba (le faltaban ~20 px,
+              medido el 02/12/2026); a 414 px ya caben las dos. */}
+          <span className="max-[399px]:hidden md:hidden">{TEXTS.submit}</span>
           <span className="hidden md:inline">{submitLabel(fresh.length)}</span>
           {fresh.length > 1 && (
             <span className="grid h-5 min-w-5 place-items-center rounded-full bg-cyan-300 px-1 font-mono text-[11px] text-[#03141c] md:hidden">

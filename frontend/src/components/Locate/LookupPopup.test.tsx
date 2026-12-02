@@ -13,14 +13,21 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetArrivalsForTests } from '../../hooks/arrivals';
+import { CALLOUT_MARGIN } from '../../map/callout';
 import type { LookupResult } from '../../services/lookups';
+import { useGlobeStore } from '../../store/globe';
 import { useSessionStore } from '../../store/session';
+import { DOCK_WIDTH_PX, leftCover } from '../../ui/panelCover';
+import { MAP_CONTROLS_RIGHT_PX, POPUP_WIDTH_PX } from '../../ui/popupDock';
 import type { DeviceSheetRenderer } from './deviceSheetSlot';
 import { LookupPopup } from './LookupPopup';
 import { SelectedList } from './SelectedList';
 
 // Unos 5 m al norte: la misma antena para la lista y el globo (< 15 m).
 const NEARBY_DEG = 0.00005;
+// La pantalla de la captura de Benji y la de una tableta acostada.
+const WIDE_SCREEN_PX = 1920;
+const MEDIUM_SCREEN_PX = 900;
 
 const FIRST: LookupResult = {
   lookupId: 101,
@@ -115,6 +122,32 @@ describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
     expect(screen.queryByRole('dialog', { name: /^Ficha del N\.º/ })).toBeNull();
     rerender(page(true));
     expect(popup()).toBeTruthy();
+  });
+
+  it('a 1920 px va a la derecha, de vidrio, sin encimarse con el panel (Benji, 02/12/2026)', () => {
+    vi.stubGlobal('innerWidth', WIDE_SCREEN_PX);
+    useGlobeStore.getState().setPanelOpen(true);
+    useGlobeStore.getState().setHistoryOpen(false);
+    show(FIRST);
+    renderAll();
+    const place = popup().parentElement;
+    const left = Number.parseFloat(place?.style.left ?? '0');
+    expect(left).toBe(WIDE_SCREEN_PX - MAP_CONTROLS_RIGHT_PX - CALLOUT_MARGIN - POPUP_WIDTH_PX);
+    expect(left).toBeGreaterThan(leftCover(true, false));
+    expect(popup().classList.contains('panel-vidrio')).toBe(true);
+  });
+
+  it('a 900 px con el panel abierto no cabe a la derecha: va encima, firme', () => {
+    vi.stubGlobal('innerWidth', MEDIUM_SCREEN_PX);
+    useGlobeStore.getState().setPanelOpen(true);
+    useGlobeStore.getState().setHistoryOpen(false);
+    show(FIRST);
+    renderAll();
+    expect(Number.parseFloat(popup().parentElement?.style.left ?? '0')).toBe(
+      DOCK_WIDTH_PX + CALLOUT_MARGIN,
+    );
+    expect(popup().classList.contains('ventana-ficha--firme')).toBe(true);
+    expect(popup().classList.contains('panel-vidrio')).toBe(false);
   });
 
   it('la lista va en orden, con los del mismo punto juntos, y un renglón abre su ficha', () => {

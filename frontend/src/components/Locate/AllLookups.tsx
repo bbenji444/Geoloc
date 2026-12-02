@@ -159,9 +159,14 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           </span>
         </span>
       </span>
-      <span className="shrink-0 font-mono text-[10.5px] text-slate-500">
-        {formatElapsed(entry.elapsedMs)}
-      </span>
+      {/* En el celular no va la duración: a 375 px le quitaba ~40 px al
+          número (se cortaba en «55 5000 0…») y «EXITOSO» se encimaba con
+          ella. Sigue en la ficha («Respondió en …»). */}
+      {!touch && (
+        <span className="shrink-0 font-mono text-[10.5px] text-slate-500">
+          {formatElapsed(entry.elapsedMs)}
+        </span>
+      )}
     </>
   );
   const layout = `recien-llegado flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-xs ${

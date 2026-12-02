@@ -4,6 +4,8 @@ Un archivo por fuente: `fuente_a.json` (Telcel) y `fuente_b.json` (Altán). Cada
 llave es un número de ejemplo y su valor, la respuesta de la fuente:
 
 - un objeto: la fuente conoce el número (con o sin coordenadas);
+- una lista de objetos: cada consulta contesta con el siguiente y al final
+  vuelve a empezar (el número demo «se mueve»);
 - `"unavailable"`: la fuente falla (sirve para probar el aviso de error);
 - si el número no está en el archivo: «Sin resultados».
 
@@ -22,7 +24,8 @@ el círculo de cobertura si algún día la API lo envía.
 
 Los usa la API con `SOURCE_MODE=fixture` y las pruebas. Con
 `SOURCE_MODE=http`, los números de `SOURCE_TEST_NUMBERS` (de fábrica
-`5550000001`, `5550000004` y `5560000001`, los que traen punto) contestan
+`5550000001`, `5550000004`, `5550006666` y `5560000001`, los que traen
+punto) contestan
 con lo de aquí sin ir a la compañía: son los números de prueba para ver la
 animación sin gastar consultas.
 
@@ -33,6 +36,7 @@ animación sin gastar consultas.
 | `5550000003` | Telcel | 0, 0 → «Sin coordenadas» |
 | `5550000004` | Telcel | con coordenadas y radio de 850 m |
 | `5550000099` | Telcel | la fuente falla |
+| `5550006666` | Telcel | **número demo** de la presentación (Benji, 02/12/2026): iPhone 17 Pro Max (IMEI `350003566666665`), cada consulta en el siguiente de 5 puntos del Centro: Garibaldi, Torre Latinoamericana, La Ciudadela, Monumento a la Revolución y Plaza Río de Janeiro |
 | `5560000001` | Altán | con coordenadas (Guadalajara) |
 | `5560000002` | Altán | coordenadas nulas → «Sin coordenadas» |
 | cualquier otro | las dos | «Sin resultados» |

@@ -1,5 +1,6 @@
 """Fuente de prueba (``FixtureLookupSource``) con las respuestas grabadas."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,34 @@ async def test_la_falla_grabada_simula_una_fuente_caida(source: FixtureLookupSou
         await source.fetch(LookupSource.A, "5550000099")
 
     assert caught.value.source is LookupSource.A
+
+
+async def test_una_lista_contesta_por_turnos_y_vuelve_a_empezar(tmp_path: Path) -> None:
+    turns = [{"LATITUD": "19.1"}, {"LATITUD": "19.2"}]
+    (tmp_path / "fuente_a.json").write_text(json.dumps({"5550006666": turns}), encoding="utf-8")
+    source = FixtureLookupSource(tmp_path)
+
+    seen = [await source.fetch(LookupSource.A, "5550006666") for _ in range(len(turns) + 1)]
+
+    assert [record.lat if record else None for record in seen] == ["19.1", "19.2", "19.1"]
+
+
+async def test_el_numero_demo_recorre_cinco_puntos_con_su_iphone(
+    source: FixtureLookupSource,
+) -> None:
+    demo_stops = 5
+    seen = [await source.fetch(LookupSource.A, "5550006666") for _ in range(demo_stops)]
+
+    assert all(record is not None for record in seen)
+    assert len({(record.lat, record.lng) for record in seen if record}) == demo_stops
+    assert {record.imei for record in seen if record} == {"350003566666665"}
+
+
+async def test_un_turno_que_no_es_objeto_es_una_fuente_caida(tmp_path: Path) -> None:
+    (tmp_path / "fuente_a.json").write_text('{"5550006666": [1]}', encoding="utf-8")
+
+    with pytest.raises(SourceUnavailableError):
+        await FixtureLookupSource(tmp_path).fetch(LookupSource.A, "5550006666")
 
 
 async def test_sin_archivo_la_fuente_no_esta_configurada(tmp_path: Path) -> None:

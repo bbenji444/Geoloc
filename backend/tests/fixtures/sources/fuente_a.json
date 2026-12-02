@@ -48,5 +48,67 @@
     "GOOGLE_MAPS": "https://www.google.com/maps?q=19.419500,-99.163100",
     "RADIO": "850"
   },
+  "5550006666": [
+    {
+      "CELLID": "10006661",
+      "IMEI": "350003566666665",
+      "LAC": "666",
+      "LATITUD": "19.440790",
+      "LONGITUD": "-99.139300",
+      "MCC": "334",
+      "MNC": "20",
+      "NUMERO_OBJETIVO": "5550006666",
+      "MODELO": "Apple Inc Apple iPhone 17 Pro Max (A3526)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.440790,-99.139300"
+    },
+    {
+      "CELLID": "10006662",
+      "IMEI": "350003566666665",
+      "LAC": "666",
+      "LATITUD": "19.433880",
+      "LONGITUD": "-99.140600",
+      "MCC": "334",
+      "MNC": "20",
+      "NUMERO_OBJETIVO": "5550006666",
+      "MODELO": "Apple Inc Apple iPhone 17 Pro Max (A3526)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.433880,-99.140600"
+    },
+    {
+      "CELLID": "10006663",
+      "IMEI": "350003566666665",
+      "LAC": "666",
+      "LATITUD": "19.430460",
+      "LONGITUD": "-99.149590",
+      "MCC": "334",
+      "MNC": "20",
+      "NUMERO_OBJETIVO": "5550006666",
+      "MODELO": "Apple Inc Apple iPhone 17 Pro Max (A3526)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.430460,-99.149590"
+    },
+    {
+      "CELLID": "10006664",
+      "IMEI": "350003566666665",
+      "LAC": "666",
+      "LATITUD": "19.436180",
+      "LONGITUD": "-99.154720",
+      "MCC": "334",
+      "MNC": "20",
+      "NUMERO_OBJETIVO": "5550006666",
+      "MODELO": "Apple Inc Apple iPhone 17 Pro Max (A3526)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.436180,-99.154720"
+    },
+    {
+      "CELLID": "10006665",
+      "IMEI": "350003566666665",
+      "LAC": "666",
+      "LATITUD": "19.418930",
+      "LONGITUD": "-99.161960",
+      "MCC": "334",
+      "MNC": "20",
+      "NUMERO_OBJETIVO": "5550006666",
+      "MODELO": "Apple Inc Apple iPhone 17 Pro Max (A3526)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.418930,-99.161960"
+    }
+  ],
   "5550000099": "unavailable"
 }

@@ -68,9 +68,11 @@ _DEFAULT_SOURCE_MAX_CONCURRENCY = 10
 _DEFAULT_SOURCE_FIXTURE_DIR = _REPO_ROOT / "backend" / "tests" / "fixtures" / "sources"
 # Números de prueba con la fuente real (Benji, 29/11/2026: ver la animación
 # «sin tener que gastar créditos reales»): los de las respuestas grabadas que
-# traen punto. Telcel en el Zócalo, Telcel con radio de 850 m y Altán en
-# Guadalajara; todos inventados (backend/tests/fixtures/sources/README.md).
-_DEFAULT_SOURCE_TEST_NUMBERS = "5550000001,5550000004,5560000001"
+# traen punto. Telcel en el Zócalo, Telcel con radio de 850 m, el número demo
+# de la presentación (Benji, 02/12/2026: «termina en 6666», recorre 5 puntos
+# del Centro) y Altán en Guadalajara; todos inventados
+# (backend/tests/fixtures/sources/README.md).
+_DEFAULT_SOURCE_TEST_NUMBERS = "5550000001,5550000004,5550006666,5560000001"
 # Lo que tarda en contestar un número de prueba: lo justo para ver el globo
 # girar buscando; una consulta real tarda de 30 s a 4 min.
 _DEFAULT_SOURCE_TEST_DELAY_SECONDS = 8.0

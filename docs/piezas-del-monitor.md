@@ -40,7 +40,7 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 
 Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 
-- `frontend/src/components/Explore/useIdleSpin.ts` (y su prueba) ya no se usa. El globo de «Localizar» decide solo cuándo vuelve a girar (a los 8 s sin zona a la vista; viendo una zona, tras 30 s sin tocar nada), en `components/Locate/LocateGlobe.tsx`.
+- `frontend/src/components/Explore/useIdleSpin.ts` (y su prueba) ya no se usa. El globo de «Localizar» decide solo cuándo vuelve a girar (a los 8 s sin zona a la vista; viendo una zona, tras 30 s sin tocar nada; nunca con una ficha abierta), en `components/Locate/idleSpin.ts`, que usa `components/Locate/LocateGlobe.tsx`.
 - `frontend/src/map/radar/dome.ts`: la cúpula sobre México ya no se dibuja al buscar; solo se usa su velocidad del haz (`BEAM_SPEED_RAD_S`).
 - `frontend/src/map/radar/shell.ts`: la esfera «Todo el mundo» del monitor es ahora el radar de la búsqueda.
 

@@ -12,7 +12,8 @@
  * El historial (`HistoryDrawer`) va fijo a la izquierda, abierto de entrada,
  * y se oculta con su «×» (Benji, 29/11/2026). A su derecha, el panel
  * (`LocatePanel`) con la consulta y las fichas de lo que se ve. El globo se
- * corre a lo que queda libre a la derecha de los dos.
+ * corre a lo que queda libre a la derecha de los dos y, con una ficha
+ * abierta, a la izquierda de su ventana (`ui/popupDock.ts`).
  *
  * En el celular (hasta 767 px de ancho) no hay panel a un lado: el globo
  * ocupa toda la pantalla y lo de la consulta va en la hoja de abajo
@@ -52,7 +53,7 @@ export function LocatePage({ active }: LocatePageProps) {
   const closeHistory = useCallback(() => {
     setHistoryOpen(false);
   }, [setHistoryOpen]);
-  const { wide, sideBySide, panelShown, insetLeft } = useLocateLayout();
+  const { wide, sideBySide, panelShown, insetLeft, insetRight } = useLocateLayout();
   // Lo que tapa la hoja del celular.
   const [sheetCover, setSheetCover] = useState(0);
   const night = earth === 'night';
@@ -61,7 +62,12 @@ export function LocatePage({ active }: LocatePageProps) {
     // data-earth: los paneles de vidrio se oscurecen en modo día (ver GLASS en Explore/ui.ts).
     <div data-earth={earth} className="relative h-full overflow-clip">
       <GraphicsBoundary fallback={<GlobeLost />}>
-        <LocateGlobe active={active} insetLeft={insetLeft} insetBottom={wide ? 0 : sheetCover} />
+        <LocateGlobe
+          active={active}
+          insetLeft={insetLeft}
+          insetBottom={wide ? 0 : sheetCover}
+          insetRight={insetRight}
+        />
       </GraphicsBoundary>
       {!wide && (
         <>

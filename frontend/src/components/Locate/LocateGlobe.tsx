@@ -170,6 +170,11 @@ interface LocateGlobeProps {
   insetLeft: number;
   /** Píxeles que tapa la hoja de abajo en el celular (0 si no hay). */
   insetBottom?: number;
+  /**
+   * Píxeles que tapa a la derecha la ventana de la ficha abierta (0 si no
+   * hay): el número queda en el hueco entre los paneles y ella.
+   */
+  insetRight?: number;
 }
 
 // La entrada termina sobre el Atlántico, con México y Europa a la vista.
@@ -341,21 +346,32 @@ function headerInset(): number {
   return document.querySelector<HTMLElement>('header.encabezado')?.offsetHeight ?? 0;
 }
 
-/** El margen de la cámara: el encabezado arriba, el panel a la izquierda y la hoja abajo. */
-function paddingFor(insetLeft: number, insetBottom: number) {
+/**
+ * El margen de la cámara: el encabezado arriba, el panel a la izquierda, la
+ * ventana de la ficha a la derecha y la hoja abajo.
+ */
+function paddingFor(insetLeft: number, insetBottom: number, insetRight = 0) {
   const top = headerInset();
   const room = Math.max(0, window.innerHeight - top - MIN_FREE_HEIGHT_PX);
-  return { left: insetLeft, right: 0, top, bottom: Math.min(insetBottom, room) };
+  return { left: insetLeft, right: insetRight, top, bottom: Math.min(insetBottom, room) };
 }
 
 // Lo que tarda el globo en recentrarse cuando la hoja de abajo cambia de altura.
 const SHEET_EASE_MS = 300;
 
-/** El lado más corto de lo que queda libre de pantalla (sin el encabezado, el panel ni la hoja). */
-function freeSide(map: MapLibreMap, insetLeft: number, insetBottom: number): number {
+/**
+ * El lado más corto de lo que queda libre de pantalla (sin el encabezado, el
+ * panel, la ventana de la ficha ni la hoja).
+ */
+function freeSide(
+  map: MapLibreMap,
+  insetLeft: number,
+  insetBottom: number,
+  insetRight = 0,
+): number {
   const screen = screenOf(map);
   const { top, bottom } = paddingFor(insetLeft, insetBottom);
-  return Math.min(screen.width - insetLeft, screen.height - top - bottom);
+  return Math.min(screen.width - insetLeft - insetRight, screen.height - top - bottom);
 }
 
 /**
@@ -366,6 +382,7 @@ function freeSide(map: MapLibreMap, insetLeft: number, insetBottom: number): num
  * @param insetBottom Lo que tapa la hoja del celular.
  * @param lat Latitud a la que se mira.
  * @param expanded Si el globo está acercado por no tener panel (`frameZoom`).
+ * @param insetRight Lo que tapa la ventana de la ficha a la derecha.
  */
 function globeViewZoom(
   screen: ScreenSize,
@@ -373,9 +390,13 @@ function globeViewZoom(
   insetBottom: number,
   lat: number,
   expanded: boolean,
+  insetRight = 0,
 ): number {
   const { top, bottom } = paddingFor(insetLeft, insetBottom);
-  const free = { width: screen.width - insetLeft, height: screen.height - top - bottom };
+  const free = {
+    width: screen.width - insetLeft - insetRight,
+    height: screen.height - top - bottom,
+  };
   const zoom = globeZoomFor(free, lat);
   return expanded ? zoom + GLOBE_EXPAND_ZOOM : zoom;
 }
@@ -806,7 +827,12 @@ function landPending(map: MapLibreMap, state: TargetsState, animate: boolean): v
   if (landed) animateTargets(map, state, animate);
 }
 
-export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeProps) {
+export function LocateGlobe({
+  active,
+  insetLeft,
+  insetBottom = 0,
+  insetRight = 0,
+}: LocateGlobeProps) {
   const earth = useGlobeStore((s) => s.earth);
   const motion = useGlobeStore((s) => s.motion);
   const spinning = useGlobeStore((s) => s.spinning);
@@ -837,6 +863,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   const earthRef = useRef(earth);
   const insetLeftRef = useRef(insetLeft);
   const insetBottomRef = useRef(insetBottom);
+  const insetRightRef = useRef(insetRight);
   const spinStartRef = useRef(0);
   // El siguiente arranque del giro va sin rampa (ya venía a toda velocidad).
   const skipRampRef = useRef(false);
@@ -895,7 +922,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const targets = targetsRef.current;
     const sparkles = sparklesRef.current;
     // El encuadre del panel desde el principio: la entrada ya llega corrida.
-    map.setPadding(paddingFor(insetLeftRef.current, insetBottomRef.current));
+    map.setPadding(paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current));
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
     const stopAttribution = collapseAttributionOnStart(map.getContainer());
     flyRef.current = smoothFlights(map, () => window.devicePixelRatio);
@@ -1019,7 +1046,12 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       const result = useSessionStore.getState().history.find((item) => item.lookupId === id);
       if (!marker || !result) return;
       userFocusedZone(result);
-      const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+      const free = freeSide(
+        map,
+        insetLeftRef.current,
+        insetBottomRef.current,
+        insetRightRef.current,
+      );
       const zoneZoom = zoomForArea(marker.lat, marker.radiusM, free);
       const current = map.getZoom();
       // De lejos: vuela a la zona entera (como al elegirla en el historial).
@@ -1043,7 +1075,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         map.easeTo({
           center: [marker.lng, marker.lat],
           zoom,
-          padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+          padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
           easing: easeInOutCubic,
           duration,
           essential: false,
@@ -1094,7 +1126,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         map.stop();
       }
       useGlobeStore.getState().setSpinning(false);
-      const inset = paddingFor(insetLeftRef.current, insetBottomRef.current);
+      const inset = paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current);
       const screen = screenOf(map);
       const free = {
         width: screen.width - inset.left - inset.right,
@@ -1355,51 +1387,75 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
   // Con el panel abierto, el centro de la cámara (su `padding`) se corre a la
   // parte libre; al ocultarlo, el globo se centra y crece un poco. Si está
   // girando, el corrimiento lleva su vuelta para que el giro no se detenga.
+  // Igual con la ventana de la ficha a la derecha (Benji, 02/12/2026): al
+  // abrirse, su número se corre al hueco entre los paneles y ella; al
+  // cerrarse, vuelve al centro de lo libre.
   useEffect(() => {
-    const previous = insetLeftRef.current;
+    const previous = { left: insetLeftRef.current, right: insetRightRef.current };
     insetLeftRef.current = insetLeft;
+    insetRightRef.current = insetRight;
     const map = mapRef.current;
-    if (!map || !ready) return;
+    if (!map || !ready) return undefined;
     if (!introFinished) {
       // Durante la entrada el margen se pone de una vez: llega ya encuadrada.
-      map.setPadding(paddingFor(insetLeft, insetBottomRef.current));
-      return;
+      map.setPadding(paddingFor(insetLeft, insetBottomRef.current, insetRight));
+      return undefined;
     }
-    if (previous === insetLeft) return;
-    const framed = frameZoom(map.getZoom(), insetLeft > 0, expandedRef.current);
-    expandedRef.current = framed.expanded;
-    const center = map.getCenter();
-    const turn =
-      spinningRef.current && activeRef.current
-        ? spinDegrees(map.getZoom()) *
-          spinSpeed(motionRef.current, scanningRef.current) *
-          (GLOBE_FRAME_MS / SPIN_STEP_MS)
-        : 0;
-    // Si se está viendo la zona de un resultado (al abrir o cerrar el
-    // historial o el panel), se vuelve a encuadrar en el espacio libre nuevo:
-    // si no, al angostarse quedaba pegada a la orilla derecha.
-    const followed = followRef.current;
-    const zone =
-      followed && map.getZoom() >= RISE_MIN_ZOOM
-        ? targetsRef.current.markers.find((marker) => marker.id === followed.id)
-        : undefined;
-    framingRef.current = true;
-    map.easeTo({
-      padding: paddingFor(insetLeft, insetBottomRef.current),
-      zoom: zone
-        ? zoomForArea(zone.lat, zone.radiusM, freeSide(map, insetLeft, insetBottomRef.current))
-        : framed.zoom,
-      center: zone ? [zone.lng, zone.lat] : [center.lng - turn, center.lat],
-      duration: motionRef.current === 'off' ? 0 : GLOBE_FRAME_MS,
-      easing: easeInOutCubic,
-    });
-    const done = () => {
-      framingRef.current = false;
-      spinStepRef.current();
+    if (previous.left === insetLeft && previous.right === insetRight) return undefined;
+    const reframe = () => {
+      const framed = frameZoom(map.getZoom(), insetLeft > 0, expandedRef.current);
+      expandedRef.current = framed.expanded;
+      const center = map.getCenter();
+      const turn =
+        spinningRef.current && activeRef.current
+          ? spinDegrees(map.getZoom()) *
+            spinSpeed(motionRef.current, scanningRef.current) *
+            (GLOBE_FRAME_MS / SPIN_STEP_MS)
+          : 0;
+      // Si se está viendo la zona de un resultado (al abrir o cerrar el
+      // historial o el panel), se vuelve a encuadrar en el espacio libre nuevo:
+      // si no, al angostarse quedaba pegada a la orilla derecha. Con una ficha
+      // abierta manda la suya: es el número que tiene que quedar a la vista.
+      const watchedId = useSessionStore.getState().openId ?? followRef.current?.id;
+      const zone =
+        watchedId !== undefined && map.getZoom() >= RISE_MIN_ZOOM
+          ? targetsRef.current.markers.find((marker) => marker.id === watchedId)
+          : undefined;
+      framingRef.current = true;
+      map.easeTo({
+        padding: paddingFor(insetLeft, insetBottomRef.current, insetRight),
+        zoom: zone
+          ? zoomForArea(
+              zone.lat,
+              zone.radiusM,
+              freeSide(map, insetLeft, insetBottomRef.current, insetRight),
+            )
+          : framed.zoom,
+        center: zone ? [zone.lng, zone.lat] : [center.lng - turn, center.lat],
+        duration: motionRef.current === 'off' ? 0 : GLOBE_FRAME_MS,
+        easing: easeInOutCubic,
+      });
+      const done = () => {
+        framingRef.current = false;
+        spinStepRef.current();
+      };
+      if (map.isMoving()) map.once('moveend', done);
+      else done();
     };
-    if (map.isMoving()) map.once('moveend', done);
-    else done();
-  }, [insetLeft, ready, introFinished]);
+    // Un vuelo en curso (al resultado que se acaba de abrir) no se corta: a
+    // medio camino la zona todavía no se ve y el número quedaba fuera del
+    // hueco. Al aterrizar, se encuadra con el margen nuevo. Un encuadre
+    // anterior o el giro sí se cortan, como siempre.
+    const flying = map.isMoving() && !spinAnimatingRef.current && !framingRef.current;
+    if (!flying) {
+      reframe();
+      return undefined;
+    }
+    map.once('moveend', reframe);
+    return () => {
+      map.off('moveend', reframe);
+    };
+  }, [insetLeft, insetRight, ready, introFinished]);
 
   // --- Encuadre según la hoja del celular ------------------------------------
   // Cuando la hoja cambia de altura, el centro del globo se recorre a lo que
@@ -1413,13 +1469,13 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const map = mapRef.current;
     if (!map || !ready || previous === insetBottom) return undefined;
     if (!introFinished) {
-      map.setPadding(paddingFor(insetLeftRef.current, insetBottom));
+      map.setPadding(paddingFor(insetLeftRef.current, insetBottom, insetRightRef.current));
       return undefined;
     }
     const recenter = () => {
       framingRef.current = true;
       map.easeTo({
-        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
         duration: motionRef.current === 'off' ? 0 : SHEET_EASE_MS,
         easing: easeInOutCubic,
       });
@@ -1484,8 +1540,9 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         insetBottomRef.current,
         GLOBE_VIEW_LAT,
         expandedRef.current,
+        insetRightRef.current,
       ) - SCAN_ZOOM_OUT;
-    const padding = paddingFor(insetLeftRef.current, insetBottomRef.current);
+    const padding = paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current);
     const near =
       Math.abs(map.getZoom() - zoom) <= SCAN_EASE_MAX_ZOOM_CHANGE &&
       map.getPitch() <= SCAN_EASE_MAX_PITCH;
@@ -1681,8 +1738,9 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
           insetBottomRef.current,
           GLOBE_VIEW_LAT,
           expandedRef.current,
+          insetRightRef.current,
         ),
-        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
         motion: store.motion,
         lastTouch: () => userTouchRef.current,
       });
@@ -1716,8 +1774,9 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
         insetBottomRef.current,
         GLOBE_VIEW_LAT,
         expandedRef.current,
+        insetRightRef.current,
       ),
-      padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+      padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
       motion: motionRef.current,
       lastTouch: () => userTouchRef.current,
     });
@@ -1796,11 +1855,16 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       if (map.isMoving() && !spinAnimatingRef.current) return;
       const zone = targetsRef.current.markers.find((marker) => marker.id === followed.id);
       if (!zone) return;
-      const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+      const free = freeSide(
+        map,
+        insetLeftRef.current,
+        insetBottomRef.current,
+        insetRightRef.current,
+      );
       map.easeTo({
         center: [zone.lng, zone.lat],
         zoom: zoomForArea(zone.lat, zone.radiusM, free),
-        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
         duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
         easing: easeInOutCubic,
       });
@@ -1836,11 +1900,11 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       map.stop();
     }
     useGlobeStore.getState().setSpinning(false);
-    const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+    const free = freeSide(map, insetLeftRef.current, insetBottomRef.current, insetRightRef.current);
     map.easeTo({
       center: [marker.lng, marker.lat],
       zoom: zoomForArea(marker.lat, marker.radiusM, free),
-      padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+      padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
       offset: [0, 0],
       duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
       easing: easeInOutCubic,
@@ -1859,12 +1923,12 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     // Se mide contra el margen con el que va a quedar, no contra el de este
     // instante: si la hoja del celular está cambiando de alto, su animación
     // de margen la corta este vuelo y el globo quedaba descentrado.
-    const padding = paddingFor(insetLeftRef.current, insetBottomRef.current);
+    const padding = paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current);
     const camera = map.cameraForBounds(bounds, {
       padding: extraPadding(
         {
           left: insetLeftRef.current + FRAME_MARGIN_PX,
-          right: FRAME_MARGIN_PX,
+          right: insetRightRef.current + FRAME_MARGIN_PX,
           top: headerInset() + FRAME_MARGIN_PX,
           bottom: insetBottomRef.current + FRAME_MARGIN_PX,
         },
@@ -1898,7 +1962,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
     const { lng, lat } = target;
     // El zoom con el que cabe toda la zona de cobertura en el espacio libre
     // (sin el panel de la izquierda ni la hoja de abajo).
-    const free = freeSide(map, insetLeftRef.current, insetBottomRef.current);
+    const free = freeSide(map, insetLeftRef.current, insetBottomRef.current, insetRightRef.current);
     const zoom = zoomForArea(lat, target.radiusM, free);
     const duration = flyDurationMs(cameraOf(map), { lng, lat, zoom }, 'article', motionRef.current);
     // Si el destino está cerca (a menos de una pantalla de la orilla), se
@@ -1910,7 +1974,7 @@ export function LocateGlobe({ active, insetLeft, insetBottom = 0 }: LocateGlobeP
       move({
         center: [lng, lat],
         zoom,
-        padding: paddingFor(insetLeftRef.current, insetBottomRef.current),
+        padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
         // La antena va al centro de lo libre (sin el panel ni la hoja): la
         // ficha está en el panel, no junto al punto como la nota del monitor,
         // y su corrimiento metía la orilla de la zona debajo del panel.

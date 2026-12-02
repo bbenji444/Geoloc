@@ -139,7 +139,9 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           ~54 px al número, que se cortaba («55 3400 1…»), y «Exitoso» se
           metía debajo de los botones (Benji, 02/12/2026). */}
       {!touch && <span className="w-11 shrink-0 font-mono text-slate-300">{clock}</span>}
-      <span className="min-w-0 flex-1 overflow-hidden">
+      {/* Sin overflow-hidden: recortaba el halo del led (Benji, 02/12/2026).
+          No se sale nada: el número y la compañía se recortan solos. */}
+      <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-mono text-slate-100">{phone}</span>
           {entry.automatic && (

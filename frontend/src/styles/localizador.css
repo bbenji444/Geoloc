@@ -561,34 +561,202 @@ body {
 }
 
 /* ── Menú de secciones en 3D ─────────────────────────────────────────────────
-   Benji (01/12/2026): «dale un poco de movimiento a los ítems de una manera
-   tridimensional» y después «una animación 3D acorde a lo que haga cada
-   icono realmente». Solo en la barra vertical (desde 640 px) y solo si el
-   sistema no pide reducir movimiento:
-   - en reposo, cada ícono flota y se mece en el espacio, desfasado del de al
-     lado, como una ola que baja por la barra;
-   - al pasar el ratón (o con el teclado) sale hacia quien mira y hace lo que
-     dice su sección:
-     · Localizar: el globo gira sobre su eje, como la Tierra, con su órbita;
-     · Automáticas: el calendario arranca su hoja y cae la del día siguiente;
-     · Accesos: se abre como una puerta, sobre su bisagra;
-     · Historial: el reloj se inclina y rebobina, contra las manecillas;
-     · Salir: se aleja hacia el fondo;
-   - la sección elegida repite su animación despacio, con el círculo
-     encendido y un pulso de luz.
-   Se anima el dibujo del ícono (`.hud-icon`), no su círculo, que solo flota.
-   Lo copiado del dock (hud.css) no cambia: esto solo se suma encima. */
-@media (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+   Benji (01/12/2026): movimiento tridimensional en el menú, «acorde a lo que
+   haga cada icono realmente», con creatividad y pensado para la computadora
+   y el celular. Cada sección cuenta lo que hace:
+   - Localizar: el globo gira sobre su eje y lo rodea su órbita;
+   - Automáticas: el calendario pasa sus hojas como un reloj de paletas y
+     de él sale un pulso, como el reloj que lanza cada corrida a su hora;
+   - Accesos: la persona se voltea como un gafete y una línea de luz la
+     escanea, como al revisar una identificación;
+   - Historial: el reloj se recuesta como una carátula y su manecilla de luz
+     barre hacia atrás, rebobinando;
+   - Salir: se hunde hacia el fondo y vuelve a entrar por el otro lado.
+
+   Cuándo se ve:
+   - la sección elegida repite su animación con calma, encendida y con un
+     pulso de luz: es lo que se ve en el celular y en la tableta, que no
+     tienen ratón;
+   - con ratón, al pasar encima se anima a su velocidad y sale hacia quien
+     mira (`hover: hover`, para que en el celular no se quede «pegada»);
+   - al tocar o hacer clic, el ícono se hunde un poco, como un botón físico;
+   - en la barra vertical (desde 640 px) además flotan en ola. En el
+     encabezado del celular no flotan y el pulso es más chico, para no
+     salirse del renglón.
+   Se anima el dibujo del ícono (`.hud-icon`) y una capa de luz propia de
+   cada sección (`::after`); el círculo de hud.css no cambia. Con «Reducir
+   movimiento» del sistema no se anima nada. */
+@media (prefers-reduced-motion: no-preference) {
   .hud-dock {
     /* Profundidad de la escena: con menos, los giros se deforman de más. */
     perspective: 520px;
   }
   .hud-dock-link,
-  .hud-dock-icon {
+  .hud-dock-icon,
+  .hud-dock-icon .hud-icon {
     transform-style: preserve-3d;
   }
   .hud-dock-link {
+    /* Cuánto crece el pulso de Automáticas: en el celular, menos. */
+    --dock-pulso: 1.25;
     transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .hud-dock-link:active {
+    transform: scale(0.88);
+    transition-duration: 0.08s;
+  }
+  .hud-dock-icon {
+    position: relative;
+  }
+  /* El dibujo va encima de su capa de luz; el globito, encima de todo. */
+  .hud-dock-icon .hud-icon {
+    position: relative;
+    z-index: 1;
+  }
+  .globito-historial {
+    z-index: 2;
+    transform: translateZ(10px);
+  }
+
+  /* Lo que hace cada sección: su animación, su capa de luz y su duración. */
+  .hud-dock-link {
+    --dock-accion: none;
+    --dock-capa: none;
+    --dock-duracion: 1.6s;
+  }
+  .hud-dock-link[href='#/localizar'] {
+    --dock-accion: dock-globo;
+  }
+  .hud-dock-link[href='#/automaticas'] {
+    --dock-accion: dock-paletas;
+    --dock-capa: dock-pulso;
+  }
+  .hud-dock-link[href='#/accesos'] {
+    --dock-accion: dock-gafete;
+    --dock-capa: dock-escaneo;
+    --dock-duracion: 2s;
+  }
+  .boton-historial {
+    --dock-accion: dock-rebobina;
+    --dock-capa: dock-barrido;
+  }
+  .hud-dock-exit {
+    --dock-accion: dock-salir;
+  }
+
+  /* La capa de luz de cada sección, apagada hasta que se anima. */
+  .hud-dock-link[href='#/automaticas'] .hud-dock-icon::after,
+  .hud-dock-link[href='#/accesos'] .hud-dock-icon::after,
+  .boton-historial .hud-dock-icon::after {
+    content: '';
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+  }
+  /* Automáticas: un aro que se abre y se desvanece (el pulso del reloj). */
+  .hud-dock-link[href='#/automaticas'] .hud-dock-icon::after {
+    inset: 0;
+    border: 1.5px solid rgb(0 210 255 / 0.85);
+  }
+  /* Accesos: una línea de luz que recorre el círculo de arriba abajo. */
+  .hud-dock-link[href='#/accesos'] .hud-dock-icon::after {
+    inset: 2px;
+    background: linear-gradient(
+      180deg,
+      transparent 44%,
+      rgb(0 210 255 / 0.15) 47%,
+      rgb(0 210 255 / 0.85) 50%,
+      rgb(0 210 255 / 0.15) 53%,
+      transparent 56%
+    );
+    background-size: 100% 300%;
+  }
+  /* Historial: una manecilla de luz con su estela, que gira hacia atrás. */
+  .boton-historial .hud-dock-icon::after {
+    inset: 2px;
+    background: conic-gradient(from 0deg, rgb(0 210 255 / 0.55), transparent 28%);
+  }
+
+  /* La elegida: su animación con calma, encendida y con pulso de luz. */
+  .hud-dock-link[aria-current='page'] .hud-icon,
+  .boton-historial[aria-pressed='true'] .hud-icon {
+    animation: var(--dock-accion) calc(var(--dock-duracion) * 2.5) ease-in-out infinite;
+    filter: drop-shadow(0 0 6px rgb(0 210 255 / 0.9));
+  }
+  .hud-dock-link[aria-current='page'] .hud-dock-icon,
+  .boton-historial[aria-pressed='true'] .hud-dock-icon {
+    animation: dock-brillo 2.4s ease-in-out infinite;
+  }
+  .hud-dock-link[aria-current='page'] .hud-dock-icon::after,
+  .boton-historial[aria-pressed='true'] .hud-dock-icon::after {
+    animation: var(--dock-capa) calc(var(--dock-duracion) * 2.5) ease-in-out infinite;
+  }
+  /* El barrido del historial no se detiene: gira parejo. */
+  .boton-historial[aria-pressed='true'] .hud-dock-icon::after {
+    animation-timing-function: linear;
+  }
+
+  /* Localizar lleva siempre su órbita, como la Tierra (Benji, 01/12/2026:
+     «la aureola de la tierra sí déjala»): tenue en reposo, rápida al pasar
+     el ratón y más gruesa y brillante cuando es la sección elegida. */
+  .hud-dock-link[href='#/localizar'] .hud-dock-icon::after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px solid rgb(0 210 255 / 0.3);
+    border-top-color: rgb(0 210 255 / 0.8);
+    pointer-events: none;
+    transition:
+      border-color 0.25s,
+      box-shadow 0.25s;
+    animation: dock-orbita 7s linear infinite;
+  }
+  .hud-dock-link[href='#/localizar'][aria-current='page'] .hud-dock-icon::after {
+    inset: -6px;
+    border-width: 2px;
+    border-color: rgb(0 210 255 / 0.65);
+    border-top-color: rgb(0 210 255);
+    box-shadow:
+      0 0 12px rgb(0 210 255 / 0.65),
+      inset 0 0 8px rgb(0 210 255 / 0.35);
+    animation: dock-orbita 4s linear infinite;
+  }
+}
+
+/* Con ratón: al pasar encima, cada sección hace lo suyo a su velocidad. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hud-dock-link:hover .hud-dock-icon,
+  .hud-dock-link:focus-visible .hud-dock-icon {
+    background: rgb(0 210 255 / 0.16);
+    box-shadow: 0 0 14px rgb(0 210 255 / 0.4);
+  }
+  .hud-dock-link:hover .hud-icon,
+  .hud-dock-link:focus-visible .hud-icon {
+    animation: var(--dock-accion) var(--dock-duracion) ease-in-out infinite;
+  }
+  .hud-dock-link:hover .hud-dock-icon::after,
+  .hud-dock-link:focus-visible .hud-dock-icon::after {
+    animation: var(--dock-capa) var(--dock-duracion) ease-in-out infinite;
+  }
+  .boton-historial:hover .hud-dock-icon::after {
+    animation-timing-function: linear;
+  }
+  .hud-dock-link[href='#/localizar']:hover .hud-dock-icon::after,
+  .hud-dock-link[href='#/localizar']:focus-visible .hud-dock-icon::after {
+    border-color: rgb(0 210 255 / 0.55);
+    border-top-color: rgb(0 210 255);
+    box-shadow: 0 0 10px rgb(0 210 255 / 0.5);
+    animation: dock-orbita 1.6s linear infinite;
+  }
+}
+
+/* La barra vertical: los íconos flotan en ola y, con ratón, salen hacia
+   quien mira. Ahí sí cabe un pulso más grande. */
+@media (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .hud-dock-link {
+    --dock-pulso: 1.6;
   }
   .hud-dock-icon {
     animation: dock-flota 6s ease-in-out infinite alternate;
@@ -606,101 +774,23 @@ body {
   .hud-dock > :nth-child(5) .hud-dock-icon {
     animation-delay: -3.2s;
   }
-  .hud-dock-link:hover,
-  .hud-dock-link:focus-visible {
-    transform: translateZ(22px);
-  }
-  .hud-dock-link:hover .hud-dock-icon,
-  .hud-dock-link:focus-visible .hud-dock-icon {
-    background: rgb(0 210 255 / 0.16);
-    box-shadow: 0 0 14px rgb(0 210 255 / 0.4);
-  }
-  /* El globito del historial flota un poco delante de su ícono. */
-  .globito-historial {
-    transform: translateZ(10px);
-  }
-
-  /* Lo que hace cada sección: el nombre de su animación y desde dónde gira.
-     Al pasar el ratón, a su velocidad; elegida, el triple de lento. */
-  .hud-dock-icon .hud-icon {
-    --dock-accion: none;
-    --dock-duracion: 1.4s;
-    transform-style: preserve-3d;
-  }
-  .hud-dock-link[href='#/localizar'] .hud-icon {
-    --dock-accion: dock-globo;
-    --dock-duracion: 1.6s;
-  }
-  .hud-dock-link[href='#/automaticas'] .hud-icon {
-    --dock-accion: dock-hoja;
-    transform-origin: 50% 15%;
-  }
-  .hud-dock-link[href='#/accesos'] .hud-icon {
-    --dock-accion: dock-puerta;
-    transform-origin: 10% 50%;
-  }
-  .boton-historial .hud-icon {
-    --dock-accion: dock-rebobina;
-  }
-  .hud-dock-exit .hud-icon {
-    --dock-accion: dock-salir;
-  }
-  .hud-dock-link:hover .hud-icon,
-  .hud-dock-link:focus-visible .hud-icon {
-    animation: var(--dock-accion) var(--dock-duracion) ease-in-out infinite;
-  }
-  .hud-dock-link[aria-current='page'] .hud-icon,
-  .boton-historial[aria-pressed='true'] .hud-icon {
-    animation: var(--dock-accion) calc(var(--dock-duracion) * 3) ease-in-out infinite;
-  }
   .hud-dock-link[aria-current='page'] .hud-dock-icon,
   .boton-historial[aria-pressed='true'] .hud-dock-icon {
     animation:
       dock-flota 6s ease-in-out infinite alternate,
       dock-brillo 2.4s ease-in-out infinite;
   }
-  .hud-dock-link[aria-current='page'] .hud-icon,
-  .boton-historial[aria-pressed='true'] .hud-icon {
-    filter: drop-shadow(0 0 6px rgb(0 210 255 / 0.9));
+}
+@media (min-width: 640px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hud-dock-link:hover,
+  .hud-dock-link:focus-visible {
+    transform: translateZ(22px);
   }
-
-  /* Localizar lleva además su órbita, como la Tierra (Benji, 01/12/2026: «la
-     aureola de la tierra sí déjala»): un anillo inclinado que gira a su
-     alrededor; tenue en reposo, rápido al pasar el ratón y más marcado y
-     brillante cuando es la sección elegida. */
-  .hud-dock-link[href='#/localizar'] .hud-dock-icon {
-    position: relative;
-  }
-  .hud-dock-link[href='#/localizar'] .hud-dock-icon::after {
-    content: '';
-    position: absolute;
-    inset: -5px;
-    border-radius: 50%;
-    border: 1px solid rgb(0 210 255 / 0.3);
-    border-top-color: rgb(0 210 255 / 0.8);
-    pointer-events: none;
-    transition:
-      border-color 0.25s,
-      box-shadow 0.25s;
-    animation: dock-orbita 7s linear infinite;
-  }
-  .hud-dock-link[href='#/localizar']:hover .hud-dock-icon::after,
-  .hud-dock-link[href='#/localizar']:focus-visible .hud-dock-icon::after {
-    border-color: rgb(0 210 255 / 0.55);
-    border-top-color: rgb(0 210 255);
-    box-shadow: 0 0 10px rgb(0 210 255 / 0.5);
-    animation-duration: 1.6s;
-  }
-  .hud-dock-link[href='#/localizar'][aria-current='page'] .hud-dock-icon::after {
-    inset: -6px;
-    border-width: 2px;
-    border-color: rgb(0 210 255 / 0.65);
-    border-top-color: rgb(0 210 255);
-    box-shadow:
-      0 0 12px rgb(0 210 255 / 0.65),
-      inset 0 0 8px rgb(0 210 255 / 0.35);
+  .hud-dock-link:hover:active {
+    transform: translateZ(8px) scale(0.92);
   }
 }
+
 @keyframes dock-flota {
   from {
     transform: translateZ(0) rotateX(8deg) rotateY(-16deg);
@@ -725,78 +815,147 @@ body {
     transform: rotateY(360deg);
   }
 }
-/* Automáticas: la hoja de hoy se levanta y cae la del día siguiente. */
-@keyframes dock-hoja {
-  0%,
-  20% {
-    transform: rotateX(0);
-    opacity: 1;
-  }
-  50% {
-    transform: rotateX(-90deg);
-    opacity: 0.2;
-  }
-  51% {
-    transform: rotateX(90deg);
-    opacity: 0.2;
-  }
-  80%,
-  100% {
-    transform: rotateX(0);
-    opacity: 1;
-  }
-}
-/* Accesos: se abre sobre su bisagra, se queda abierta un momento y cierra. */
-@keyframes dock-puerta {
-  0%,
-  15% {
-    transform: rotateY(0);
-  }
-  45%,
-  65% {
-    transform: rotateY(-70deg);
-  }
-  100% {
-    transform: rotateY(0);
-  }
-}
-/* Historial: inclinado hacia quien mira, da una vuelta hacia atrás. */
-@keyframes dock-rebobina {
-  0% {
-    transform: rotateX(0) rotateZ(0);
-  }
-  25% {
-    transform: rotateX(30deg) rotateZ(0);
-  }
-  75% {
-    transform: rotateX(30deg) rotateZ(-360deg);
-  }
-  100% {
-    transform: rotateX(0) rotateZ(-360deg);
-  }
-}
-/* Salir: se va hacia el fondo y a la derecha, y regresa. */
-@keyframes dock-salir {
-  0%,
-  10% {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-  55% {
-    transform: translate3d(8px, 0, -40px);
-    opacity: 0.2;
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-}
-/* La órbita de Localizar: el anillo, acostado, da vueltas sobre sí mismo. */
+/* Localizar: el anillo, acostado, da vueltas sobre sí mismo. */
 @keyframes dock-orbita {
   from {
     transform: rotateX(68deg) rotateZ(0);
   }
   to {
     transform: rotateX(68deg) rotateZ(360deg);
+  }
+}
+/* Automáticas: dos hojas pasan como en un reloj de paletas (la hoja nueva
+   cae desde arriba), la última llega con un pequeño golpe y descansa. */
+@keyframes dock-paletas {
+  0% {
+    transform: rotateX(0);
+  }
+  14% {
+    transform: rotateX(-90deg);
+  }
+  14.01% {
+    transform: rotateX(90deg);
+  }
+  28% {
+    transform: rotateX(0);
+  }
+  42% {
+    transform: rotateX(-90deg);
+  }
+  42.01% {
+    transform: rotateX(90deg);
+  }
+  56% {
+    transform: rotateX(0) scale(1.15);
+  }
+  66%,
+  100% {
+    transform: rotateX(0) scale(1);
+  }
+}
+/* Automáticas: el pulso sale justo cuando cae la última hoja. */
+@keyframes dock-pulso {
+  0%,
+  52% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  56% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(var(--dock-pulso));
+    opacity: 0;
+  }
+}
+/* Accesos: se voltea a un lado y al otro, como quien muestra su gafete, y
+   al final se acerca un poco: identificación aceptada. */
+@keyframes dock-gafete {
+  0% {
+    transform: rotateY(0);
+  }
+  25% {
+    transform: rotateY(-35deg) rotateX(8deg);
+  }
+  55% {
+    transform: rotateY(35deg) rotateX(8deg);
+  }
+  75% {
+    transform: rotateY(0) translateZ(8px) scale(1.15);
+  }
+  100% {
+    transform: rotateY(0);
+  }
+}
+/* Accesos: la línea de luz baja y sube una vez mientras el gafete gira. */
+@keyframes dock-escaneo {
+  0% {
+    background-position: 0 100%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  40% {
+    background-position: 0 0;
+  }
+  70% {
+    background-position: 0 100%;
+    opacity: 1;
+  }
+  80%,
+  100% {
+    background-position: 0 100%;
+    opacity: 0;
+  }
+}
+/* Historial: se recuesta como una carátula, da una vuelta hacia atrás con
+   un pequeño rebote y se vuelve a parar. */
+@keyframes dock-rebobina {
+  0% {
+    transform: rotateX(0) rotateZ(0);
+  }
+  20% {
+    transform: rotateX(40deg) rotateZ(0);
+  }
+  75% {
+    transform: rotateX(40deg) rotateZ(-380deg);
+  }
+  85% {
+    transform: rotateX(40deg) rotateZ(-360deg);
+  }
+  100% {
+    transform: rotateX(0) rotateZ(-360deg);
+  }
+}
+/* Historial: la manecilla de luz barre contra el reloj. */
+@keyframes dock-barrido {
+  from {
+    transform: rotate(0);
+    opacity: 0.9;
+  }
+  to {
+    transform: rotate(-360deg);
+    opacity: 0.9;
+  }
+}
+/* Salir: se hunde hacia el fondo, desaparece y vuelve a entrar. */
+@keyframes dock-salir {
+  0%,
+  10% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  45% {
+    transform: translate3d(10px, 0, -40px);
+    opacity: 0;
+  }
+  46% {
+    transform: translate3d(-10px, 0, -40px);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
   }
 }

@@ -269,7 +269,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/tsconfig.app.json` | `543b7b96f860` | `543b7b96f860` | idéntico | |
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
-| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081); commit 5: puerto de nginx con valor por omisión (regla de ESLint) |
+| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081); commit 5: puerto de nginx con valor por omisión (regla de ESLint); F7: el proxy de /tiles quita las cookies (con muchas cookies de localhost nginx respondía 400 y el globo quedaba sin mapa) |
 | `nginx/README.md` | `c6756af9d646` | `c6756af9d646` | idéntico | F0, commit 2: reescrito para el nginx propio |
 | `nginx/encabezados-seguridad.conf` | `f25e1e302fe2` | `f25e1e302fe2` | idéntico | F0, commit 2: renombrado a .template (se genera con los demás); sin otros cambios de reglas |
 | `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada. |

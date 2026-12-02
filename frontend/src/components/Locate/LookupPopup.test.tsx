@@ -1,0 +1,243 @@
+// @vitest-environment jsdom
+/**
+ * La lista de lo que se ve y la ventana de la ficha (F7; Benji, 01/12/2026:
+ * «no quiero que se vea todo amontonado, necesito mucho orden»).
+ *
+ * Prueba lo que hace la persona: abrir un renglón, ir al anterior y al
+ * siguiente (botones y flechas), cerrar con Esc, saltar a los del mismo
+ * punto y abrir la ficha del equipo desde el IMEI (el hueco de
+ * `deviceSheetSlot.ts`). No prueba el globo (`LocateGlobe`) ni la cámara.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { resetArrivalsForTests } from '../../hooks/arrivals';
+import type { LookupResult } from '../../services/lookups';
+import { useSessionStore } from '../../store/session';
+import type { DeviceSheetRenderer } from './deviceSheetSlot';
+import { LookupPopup } from './LookupPopup';
+import { SelectedList } from './SelectedList';
+
+// Unos 5 m al norte: la misma antena para la lista y el globo (< 15 m).
+const NEARBY_DEG = 0.00005;
+
+const FIRST: LookupResult = {
+  lookupId: 101,
+  status: 'found',
+  query: '5550000001',
+  source: 'fuente_a',
+  cellId: '10000001',
+  lac: '101',
+  mcc: '334',
+  mnc: '20',
+  imei: '350000000000001',
+  deviceModel: 'Apple Inc Apple iPhone 15 (A0000)',
+  lat: 19.432608,
+  lng: -99.133209,
+  radiusM: null,
+  externalUrl: null,
+};
+const SAME_POINT: LookupResult = {
+  ...FIRST,
+  lookupId: 102,
+  query: '5550000004',
+  lat: 19.432608 + NEARBY_DEG,
+};
+const FAR: LookupResult = {
+  ...FIRST,
+  lookupId: 103,
+  query: '5560000001',
+  source: 'fuente_b',
+  mnc: '140',
+  imei: null,
+  lat: 20.6767,
+  lng: -103.3475,
+};
+
+/** Las tres a la vista (N.º 1, 2 y 3) y, si se pide, una abierta. */
+function show(open: LookupResult | null) {
+  const store = useSessionStore.getState();
+  store.recallMany([FIRST, SAME_POINT, FAR]);
+  store.showOnly([FIRST.lookupId, SAME_POINT.lookupId, FAR.lookupId]);
+  if (open) store.openCard(open.lookupId);
+}
+
+function renderAll(renderDeviceSheet?: DeviceSheetRenderer | null) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <input aria-label="Otro campo" />
+      <SelectedList />
+      {renderDeviceSheet === undefined ? (
+        <LookupPopup layout="float" />
+      ) : (
+        <LookupPopup layout="float" renderDeviceSheet={renderDeviceSheet} />
+      )}
+    </QueryClientProvider>,
+  );
+}
+
+function popup() {
+  return screen.getByRole('dialog', { name: /^Ficha del N\.º/ });
+}
+
+/** El número de la ficha abierta, por el nombre de su ventana. */
+function openSeq() {
+  return popup().getAttribute('aria-label');
+}
+
+describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    resetArrivalsForTests();
+    // Nada sale a la red: la ficha no necesita al servidor para dibujarse.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{"items":[],"nextBefore":null}'))),
+    );
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('la lista va en orden, con los del mismo punto juntos, y un renglón abre su ficha', () => {
+    show(null);
+    renderAll();
+
+    const list = screen.getByRole('region', { name: 'A la vista en el globo' });
+    const rows = within(list).getAllByRole('button', { name: /^Abrir la ficha de/ });
+    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Abrir la ficha de 55 5000 0001',
+      'Abrir la ficha de 55 5000 0004',
+      'Abrir la ficha de 55 6000 0001',
+    ]);
+    // Los dos de la misma antena, bajo «Mismo punto ×2»; el lejano, solo.
+    const group = within(list).getByText('Mismo punto').closest('li');
+    if (!group) throw new Error('Sin el grupo del mismo punto');
+    expect(within(group).getByText('×2')).toBeTruthy();
+    expect(within(group).getAllByRole('button', { name: /^Abrir la ficha de/ })).toHaveLength(2);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const [, second] = rows;
+    if (!second) throw new Error('Sin el segundo renglón');
+    fireEvent.click(second);
+    expect(openSeq()).toBe('Ficha del N.º 2');
+    expect(second.getAttribute('aria-pressed')).toBe('true');
+    expect(within(popup()).getByRole('article', { name: 'Resultado' })).toBeTruthy();
+  });
+
+  it('anterior y siguiente siguen el orden de la lista, con botones y con las flechas', () => {
+    show(FIRST);
+    renderAll();
+
+    expect(openSeq()).toBe('Ficha del N.º 1');
+    expect(within(popup()).getByText('1 de 3')).toBeTruthy();
+    const previous = () =>
+      within(popup()).getByRole<HTMLButtonElement>('button', { name: 'Anterior' });
+    const next = () =>
+      within(popup()).getByRole<HTMLButtonElement>('button', { name: 'Siguiente' });
+    // En la primera no hay anterior (no da la vuelta).
+    expect(previous().disabled).toBe(true);
+
+    fireEvent.click(next());
+    expect(openSeq()).toBe('Ficha del N.º 2');
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(openSeq()).toBe('Ficha del N.º 3');
+    expect(within(popup()).getByText('3 de 3')).toBeTruthy();
+    expect(next().disabled).toBe(true);
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(openSeq()).toBe('Ficha del N.º 2');
+    fireEvent.click(previous());
+    expect(openSeq()).toBe('Ficha del N.º 1');
+
+    // Escribiendo en otro campo, las flechas son del campo.
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Otro campo' }), { key: 'ArrowRight' });
+    expect(openSeq()).toBe('Ficha del N.º 1');
+  });
+
+  it('Esc la cierra, salvo que se esté escribiendo en otro campo; la «×» también', async () => {
+    show(FIRST);
+    renderAll();
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Otro campo' }), { key: 'Escape' });
+    expect(useSessionStore.getState().openId).toBe(FIRST.lookupId);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useSessionStore.getState().openId).toBeNull();
+    // Se va con su animación y luego desaparece; lo que se ve no cambia.
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(useSessionStore.getState().selectedIds).toHaveLength(3);
+
+    act(() => {
+      useSessionStore.getState().openCard(FAR.lookupId);
+    });
+    fireEvent.click(within(popup()).getByRole('button', { name: 'Cerrar la ficha' }));
+    expect(useSessionStore.getState().openId).toBeNull();
+  });
+
+  it('«Mismo punto que» lleva a los otros de la misma antena', () => {
+    show(FIRST);
+    renderAll();
+
+    const same = within(popup()).getByText('Mismo punto que').parentElement;
+    if (!same) throw new Error('Sin «Mismo punto que»');
+    const chips = within(same).getAllByRole('button');
+    expect(chips.map((chip) => chip.textContent)).toEqual(['N.º 2']);
+    const [peer] = chips;
+    if (!peer) throw new Error('Sin el número del mismo punto');
+    fireEvent.click(peer);
+    expect(openSeq()).toBe('Ficha del N.º 2');
+
+    // El lejano no comparte punto con nadie.
+    act(() => {
+      useSessionStore.getState().openCard(FAR.lookupId);
+    });
+    expect(within(popup()).queryByText('Mismo punto que')).toBeNull();
+  });
+
+  it('el IMEI abre la ficha de su equipo; Esc ahí no cierra la ventana', () => {
+    const sheet = vi.fn<DeviceSheetRenderer>(({ imei, onClose }) => (
+      <div role="dialog" aria-label="Equipo">
+        {imei}
+        <button type="button" onClick={onClose}>
+          Cerrar equipo
+        </button>
+      </div>
+    ));
+    show(FIRST);
+    renderAll(sheet);
+
+    fireEvent.click(
+      within(popup()).getByRole('button', { name: 'Ver el equipo de este IMEI: 350000000000001' }),
+    );
+    const device = screen.getByRole('dialog', { name: 'Equipo' });
+    expect(device.textContent).toContain('350000000000001');
+    const [props] = sheet.mock.lastCall ?? [];
+    expect(props?.imei).toBe('350000000000001');
+    expect(typeof props?.onClose).toBe('function');
+
+    // Esc es de la ficha del equipo: la ventana sigue abierta.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useSessionStore.getState().openId).toBe(FIRST.lookupId);
+
+    fireEvent.click(within(device).getByRole('button', { name: 'Cerrar equipo' }));
+    expect(screen.queryByRole('dialog', { name: 'Equipo' })).toBeNull();
+    expect(openSeq()).toBe('Ficha del N.º 1');
+  });
+
+  it('sin quien dibuje la ficha del equipo, el IMEI es solo texto', () => {
+    show(FIRST);
+    renderAll(null);
+
+    expect(within(popup()).getByText('350000000000001')).toBeTruthy();
+    expect(
+      within(popup()).queryByRole('button', { name: /Ver el equipo de este IMEI/ }),
+    ).toBeNull();
+  });
+});

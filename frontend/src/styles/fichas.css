@@ -1,0 +1,392 @@
+/* La ventana de la ficha y la lista de lo que se ve (F7).
+
+   Benji (01/12/2026): «presta mucha atención… lo que no quiero es que se vea
+   todo amontonado, necesito mucho orden». Las fichas ya no se apilan en el
+   panel: cada resultado a la vista es un renglón corto (SelectedList.tsx) y
+   su ficha se abre en una ventana junto a su número del globo
+   (LookupPopup.tsx), como la ficha de una nota en el monitor.
+
+   Lo carga localizador.css (con @import al principio). Los colores son los
+   de hud.css: cian de Oráculo (0 210 255), verde y rojo de neón. Medidas en
+   la escala del módulo: 4, 8, 12, 16 y 24 px; lo que se toca mide 44 px en
+   el celular. Con «Reducir movimiento» del sistema nada se anima. */
+
+/* ── La ventana ───────────────────────────────────────────────────────────── */
+.ventana-ficha__lugar {
+  position: fixed;
+  z-index: 35;
+}
+.ventana-ficha {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-color: rgb(0 210 255 / 0.32);
+  box-shadow:
+    0 18px 48px rgb(0 0 0 / 0.55),
+    0 0 0 1px rgb(0 210 255 / 0.06),
+    0 0 24px rgb(0 210 255 / 0.12);
+}
+.ventana-ficha__desliza {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 16px;
+}
+
+/* Celular: sube desde abajo, encima de la hoja de la consulta. */
+.ventana-ficha--hoja {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 45;
+  max-height: 62dvh;
+  border-radius: 12px 12px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* La barra: de dónde se agarra, en qué número va y sus botones. */
+.ventana-ficha__barra {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.14);
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.1), rgb(0 210 255 / 0.02) 70%);
+}
+.ventana-ficha__barra--arrastre {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.ventana-ficha__barra--arrastre:active {
+  cursor: grabbing;
+}
+/* Seis puntitos de «agarrar». */
+.ventana-ficha__agarre {
+  width: 8px;
+  height: 14px;
+  flex: none;
+  opacity: 0.55;
+  background-image: radial-gradient(circle, rgb(125 211 252) 1.2px, transparent 1.4px);
+  background-size: 4px 4.7px;
+}
+.ventana-ficha__boton {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 1px solid rgb(0 210 255 / 0.22);
+  border-radius: 4px;
+  color: rgb(186 230 253);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+.ventana-ficha__boton:hover:not(:disabled) {
+  border-color: rgb(0 210 255 / 0.6);
+  background: rgb(0 210 255 / 0.12);
+}
+.ventana-ficha__boton:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.ventana-ficha__boton:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.ventana-ficha__boton:focus-visible,
+.ventana-ficha__chip:focus-visible,
+.lista-vista__abrir:focus-visible,
+.lista-vista__quitar:focus-visible,
+.ficha-imei:focus-visible,
+.ficha-salto:focus-visible {
+  outline: 2px solid rgb(0 210 255 / 0.8);
+  outline-offset: 2px;
+}
+
+/* «Mismo punto que N.º 11 · N.º 13». */
+.ventana-ficha__mismo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: rgb(148 163 184);
+}
+.ventana-ficha__chip {
+  border: 1px solid rgb(0 210 255 / 0.35);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgb(224 242 254);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.ventana-ficha__chip:hover {
+  border-color: rgb(0 210 255 / 0.75);
+  background: rgb(0 210 255 / 0.14);
+}
+
+/* La línea guía del número a la ventana, y el puntito en el número. */
+.ventana-ficha__guia {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ventana-ficha__linea {
+  stroke: rgb(226 232 240 / 0.75);
+  stroke-width: 1.2;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.ventana-ficha__punto {
+  fill: #f8fafc;
+}
+
+/* El IMEI que abre la ficha de su equipo y «Mismo punto que la N.º 11». */
+.ficha-imei {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: rgb(165 243 252);
+  text-decoration: underline dotted rgb(0 210 255 / 0.5);
+  text-underline-offset: 3px;
+}
+.ficha-imei:hover {
+  color: #fff;
+}
+.ficha-salto {
+  text-align: left;
+}
+.ficha-salto:hover {
+  color: #fff;
+}
+
+/* ── La lista de lo que se ve ─────────────────────────────────────────────── */
+.lista-vista__fila {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid rgb(0 210 255 / 0.1);
+  border-radius: 4px;
+  background: rgb(0 14 22 / 0.5);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    box-shadow 0.2s ease;
+}
+.lista-vista__fila:hover {
+  border-color: rgb(0 210 255 / 0.35);
+  background: rgb(0 210 255 / 0.05);
+}
+/* La de la ventana abierta: encendida, con una raya cian a la izquierda. */
+.lista-vista__fila--abierta {
+  border-color: rgb(0 210 255 / 0.6);
+  background: rgb(0 210 255 / 0.09);
+  box-shadow: inset 3px 0 0 #00d2ff;
+}
+.lista-vista__abrir {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.lista-vista__quitar {
+  display: grid;
+  width: 32px;
+  flex: none;
+  place-items: center;
+  color: rgb(148 163 184);
+  transition: color 0.15s ease;
+}
+.lista-vista__quitar:hover {
+  color: rgb(253 164 175);
+}
+/* Los del mismo punto: juntos, con una raya que los une. */
+.lista-vista__grupo {
+  border-left: 2px solid rgb(0 210 255 / 0.35);
+  padding-left: 8px;
+}
+.lista-vista__grupo-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgb(125 211 252);
+}
+
+/* Celular: todo lo que se toca, 44 px. */
+@media (max-width: 767px) {
+  .ventana-ficha__boton {
+    width: 44px;
+    height: 44px;
+  }
+  .lista-vista__abrir {
+    min-height: 44px;
+  }
+  .lista-vista__quitar {
+    width: 44px;
+  }
+}
+
+/* ── Movimiento ───────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: no-preference) {
+  /* Entra desde su número: crece, se enciende y la recorre una línea de luz. */
+  .ventana-ficha--flota.ventana-ficha--entra {
+    animation: ventana-entra 0.32s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  }
+  .ventana-ficha--entra::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    height: 2px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgb(0 210 255 / 0.9), transparent);
+    animation: ventana-barrido 0.7s ease-out 0.1s both;
+  }
+  .ventana-ficha--entra::after {
+    animation: ventana-esquinas 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  }
+  .ventana-ficha--flota.ventana-ficha--sale {
+    animation: ventana-sale 0.18s ease-in both;
+  }
+  .ventana-ficha--hoja.ventana-ficha--entra {
+    animation: ventana-sube 0.34s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  }
+  .ventana-ficha--hoja.ventana-ficha--sale {
+    animation: ventana-baja 0.18s ease-in both;
+  }
+  /* La línea se dibuja del número a la ventana; el puntito late. */
+  .ventana-ficha__linea {
+    animation: ventana-linea 0.36s ease-out both;
+  }
+  .ventana-ficha__punto {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ventana-punto 1.8s ease-in-out infinite;
+  }
+  /* Al ir al siguiente, la ficha entra por la derecha; al anterior, por la izquierda. */
+  .ficha-cambio--next {
+    animation: ficha-desde-derecha 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  }
+  .ficha-cambio--prev {
+    animation: ficha-desde-izquierda 0.28s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  }
+  .lista-vista__fila {
+    animation: fila-entra 0.24s ease-out both;
+  }
+}
+
+@keyframes ventana-entra {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+    filter: brightness(1.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes ventana-sale {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+@keyframes ventana-sube {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes ventana-baja {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes ventana-barrido {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(160px);
+  }
+}
+@keyframes ventana-esquinas {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ventana-linea {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ventana-punto {
+  50% {
+    transform: scale(1.7);
+    opacity: 0.6;
+  }
+}
+@keyframes ficha-desde-derecha {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ficha-desde-izquierda {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fila-entra {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

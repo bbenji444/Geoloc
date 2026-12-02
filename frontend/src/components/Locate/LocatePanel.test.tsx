@@ -235,6 +235,23 @@ async function historyEntry(phone: string) {
   });
 }
 
+/**
+ * Los renglones de la lista de lo que se ve (F7): uno por resultado a la
+ * vista, en su orden. Ya no hay una ficha completa por cada uno.
+ */
+function shownRows() {
+  return within(screen.getByRole('region', { name: 'A la vista en el globo' })).getAllByRole(
+    'button',
+    { name: /^Abrir la ficha de/ },
+  );
+}
+
+/** La ficha abierta en su ventana (F7): una sola a la vez. */
+function openCard() {
+  const dialog = screen.getByRole('dialog', { name: /^Ficha del N\.º/ });
+  return within(dialog).getByRole('article', { name: 'Resultado' });
+}
+
 function field() {
   return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Números' });
 }
@@ -481,9 +498,11 @@ describe('panel de «Localizar»', () => {
         .history.map((item) => item.seq)
         .sort(),
     ).toEqual([1, 2, 3]);
-    // Se ven las tres de la tanda, cada una con su ficha; la principal (a la
-    // que va la cámara) es una que sí tiene punto.
-    expect(screen.getAllByRole('article')).toHaveLength(3);
+    // Se ven las tres de la tanda, cada una en su renglón de la lista (F7); la
+    // principal (a la que va la cámara) es una que sí tiene punto. Mientras la
+    // cámara encuadra la tanda, ninguna ventana tapa el globo.
+    expect(shownRows()).toHaveLength(3);
+    expect(screen.queryByRole('dialog', { name: /^Ficha del N\.º/ })).toBeNull();
     expect(selectedLookup(useSessionStore.getState())?.lat).not.toBeNull();
   });
 
@@ -568,10 +587,15 @@ describe('panel de «Localizar»', () => {
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
     expect(screen.queryByRole('region', { name: /Consultas en curso/ })).toBeNull();
-    // Las dos de la tanda se ven; la que tardó 3 s dice cuánto tardó.
-    const cards = screen.getAllByRole('article');
-    expect(cards).toHaveLength(2);
-    expect(cards.some((card) => within(card).queryByText(/Respondió en 0:03/))).toBe(true);
+    // Las dos de la tanda se ven en la lista; abierta en su ventana, la que
+    // tardó 3 s dice cuánto tardó.
+    const rows = shownRows();
+    expect(rows).toHaveLength(2);
+    const said = rows.map((row) => {
+      fireEvent.click(row);
+      return within(openCard()).queryByText(/Respondió en 0:03/) !== null;
+    });
+    expect(said).toContain(true);
   });
 
   it('cancelar una la quita al momento y se lo dice al servidor; «Cancelar todas» las demás', async () => {
@@ -1118,15 +1142,17 @@ describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
     renderPanel();
     ask('5550000001\n5560000001');
     await waitFor(() => {
-      expect(screen.getAllByRole('article')).toHaveLength(2);
+      expect(shownRows()).toHaveLength(2);
     });
     useGlobeStore.getState().setPanelOpen(false);
 
     fireEvent.click(await historyEntry('55 5000 0001'));
 
     expect(useGlobeStore.getState().panelOpen).toBe(true);
-    // getByRole falla si hay más de una: queda una sola ficha.
-    const card = screen.getByRole('article');
+    // getByRole falla si hay más de una: queda una sola ficha, en su ventana.
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(shownRows()).toHaveLength(1);
+    const card = openCard();
     expect(within(card).getByText('55 5000 0001')).toBeTruthy();
     expect(card.querySelector('details')?.open).toBe(true);
   });
@@ -1139,7 +1165,7 @@ describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
       expect(useSessionStore.getState().history).toHaveLength(2);
     });
     fireEvent.click(await historyEntry('55 5000 0001'));
-    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(shownRows()).toHaveLength(1);
 
     fireEvent.click(
       within(historyRegion()).getByRole('checkbox', {
@@ -1147,36 +1173,44 @@ describe('solo se ve lo elegido, y varios a la vez (Benji, 29/11/2026)', () => {
       }),
     );
 
-    const cards = screen.getAllByRole('article');
-    expect(cards).toHaveLength(2);
-    // Cada ficha con su propia barrita del radio.
-    expect(screen.getAllByRole('slider', { name: /Radio de búsqueda/ })).toHaveLength(2);
+    expect(shownRows()).toHaveLength(2);
+    // La recién marcada abre su ficha en la ventana, con su propia barrita del radio.
+    const marked = openCard();
+    expect(within(marked).getByRole('heading', { name: '55 6000 0001' })).toBeTruthy();
+    expect(within(marked).getByRole('slider', { name: /Radio de búsqueda/ })).toBeTruthy();
     // La cámara se acerca a la zona del número que se acaba de marcar.
     expect(useGlobeStore.getState().target).toMatchObject({ lng: -103.3475, lat: 20.6767 });
     expect(useSessionStore.getState().selectedIds).toHaveLength(2);
 
-    // La «×» de una ficha la quita de la vista (y su zona del globo).
+    // La «×» de su renglón la quita de la vista (y su zona del globo y su ventana).
     fireEvent.click(screen.getByRole('button', { name: 'Quitar de la vista 55 6000 0001' }));
-    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(shownRows()).toHaveLength(1);
     expect(useGlobeStore.getState().target).toMatchObject({ lng: -99.133209, lat: 19.432608 });
+    // La que queda abre su ficha, también con su barrita.
+    const [left] = shownRows();
+    if (!left) throw new Error('Sin el renglón que queda');
+    fireEvent.click(left);
+    const kept = openCard();
+    expect(within(kept).getByRole('heading', { name: '55 5000 0001' })).toBeTruthy();
+    expect(within(kept).getByRole('slider', { name: /Radio de búsqueda/ })).toBeTruthy();
   });
 
-  it('con el ratón sobre una ficha su zona late; al quitarla con su «×» ya no queda asomada', async () => {
+  it('con el ratón sobre un renglón su zona late; al quitarlo con su «×» ya no queda asomada', async () => {
     fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
     renderPanel();
     ask('5550000001\n5560000001');
     await waitFor(() => {
-      expect(screen.getAllByRole('article')).toHaveLength(2);
+      expect(shownRows()).toHaveLength(2);
     });
     const remove = screen.getByRole('button', { name: 'Quitar de la vista 55 6000 0001' });
-    const card = remove.closest('article');
-    if (!card) throw new Error('la «×» va dentro de su ficha');
+    const row = remove.closest('li');
+    if (!row) throw new Error('la «×» va dentro de su renglón');
 
-    fireEvent.mouseEnter(card);
+    fireEvent.mouseEnter(row);
     const altan = useSessionStore.getState().history.find((item) => item.query === '5560000001');
     expect(useSessionStore.getState().hoveredId).toBe(altan?.lookupId);
 
-    // La ficha se va con el ratón encima: no llega «mouseleave».
+    // El renglón se va con el ratón encima: no llega «mouseleave».
     fireEvent.click(remove);
     expect(useSessionStore.getState().hoveredId).toBeNull();
   });

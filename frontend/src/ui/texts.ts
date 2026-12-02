@@ -183,6 +183,20 @@ export const TEXTS = {
   automaticRunning: 'En curso',
   automaticMissed: 'Omitida',
   automaticTomorrow: 'mañana',
+  // Las fichas en ventana y la lista de lo que se ve (F7; Benji, 01/12/2026:
+  // «que no se vea todo amontonado, necesito mucho orden»).
+  shownList: 'A la vista en el globo',
+  openCard: 'Abrir la ficha de',
+  cardWindow: (seq: string) => `Ficha del N.º ${seq}`,
+  closeCard: 'Cerrar la ficha',
+  previousCard: 'Anterior',
+  nextCard: 'Siguiente',
+  cardPosition: (index: number, total: number) => `${String(index)} de ${String(total)}`,
+  samePoint: 'Mismo punto',
+  samePointAs: 'Mismo punto que',
+  samePointHint: 'Dieron la misma antena: en el globo van juntos.',
+  dragCard: 'Arrastra la ficha para moverla',
+  imeiOpen: 'Ver el equipo de este IMEI',
   // En la ficha de un resultado y en el historial.
   automate: 'Automatizar',
   automateHint: 'Consultar este número solo, a horas fijas',

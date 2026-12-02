@@ -5,9 +5,10 @@
  *
  * Los pasos van en fila, uno cada `FOCUS_GAP_MS`, para que dos resultados
  * que llegan casi juntos no hagan brincar al globo de un lado a otro:
- * - si en una misma respuesta llega un punto, la cámara vuela a él y la
- *   tarjeta lo muestra;
- * - si llegan varios a la vez, los encuadra juntos;
+ * - si en una misma respuesta llega un punto, la cámara vuela a él y se abre
+ *   la ventana de su ficha;
+ * - si llegan varios a la vez, los encuadra juntos y van en la lista (la
+ *   ventana se cierra);
  * - al cerrar la tanda, con dos o más puntos, los encuadra todos.
  *
  * Si la persona elige un resultado (historial, tarjetas del celular) o marca
@@ -63,13 +64,17 @@ function clearTimer(): void {
 }
 
 function apply(step: Step): void {
-  const { focus } = useSessionStore.getState();
+  const { focus, openCard } = useSessionStore.getState();
   if (step.kind === 'focus') {
     focus(step.result.lookupId);
+    // La ventana de su ficha acompaña a la cámara (F7).
+    openCard(step.result.lookupId);
     focusResult(step.result);
     return;
   }
   focus(step.selectId);
+  // Varios a la vez: van en la lista, no en una ventana sobre uno de ellos.
+  openCard(null);
   useGlobeStore.getState().frame(step.points);
 }
 
@@ -155,6 +160,21 @@ export function userFocusedZone(result: LookupResult): void {
   useSessionStore.setState({ following: false });
 }
 
+/**
+ * La persona abrió la ficha de uno de los que se ven (la lista, «anterior» o
+ * «siguiente» de la ventana, «Mismo punto que la N.º 11»): su ventana se
+ * abre y la cámara vuela a su zona, sin quitar las demás de la vista. Manda
+ * ella hasta la siguiente tanda.
+ */
+export function userOpened(result: LookupResult): void {
+  dropQueue();
+  const session = useSessionStore.getState();
+  session.focus(result.lookupId);
+  session.openCard(result.lookupId);
+  useSessionStore.setState({ following: false });
+  if (hasCoordinates(result)) focusResult(result);
+}
+
 /** La cámara a lo que se ve: a la zona si es una, a todas juntas si son varias. */
 function showSelection(): void {
   const points = selectedLookups(useSessionStore.getState()).filter(hasCoordinates);
@@ -204,7 +224,13 @@ export function followArrivals(results: readonly LookupResult[]): void {
   if (!following()) return;
   const points = results.filter(hasCoordinates);
   const [first] = points;
-  if (!first) return;
+  if (!first) {
+    // Uno solo sin coordenadas: la cámara no se mueve, pero su ficha se abre
+    // para leer «Sin coordenadas» y sus datos.
+    const [only] = results;
+    if (results.length === 1 && only) useSessionStore.getState().openCard(only.lookupId);
+    return;
+  }
   if (points.length === 1) {
     push({ kind: 'focus', result: first });
     return;

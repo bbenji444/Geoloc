@@ -12,6 +12,9 @@
    que se toca mide al menos 44 px de alto en el celular (lo cómodo para el
    dedo). Con «Reducir movimiento» del sistema, nada se anima. */
 
+/* La ventana de la ficha y la lista de lo que se ve (F7), en su propia hoja. */
+@import './fichas.css';
+
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,
    las secciones solo con ícono y la sesión solo con su ícono (Benji,

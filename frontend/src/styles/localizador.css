@@ -16,6 +16,8 @@
 @import './desplegables.css';
 /* «Localizar» y el historial, de vidrio para ver la Tierra detrás (F7). */
 @import './vidrio.css';
+/* «Accesos» → «Búsquedas» (solo superusuarios), en su propia hoja. */
+@import './busquedas-equipo.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,

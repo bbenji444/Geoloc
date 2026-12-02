@@ -14,12 +14,14 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.automatic_lookups import router as automatic_lookups_router
 from app.api.v1.health import router as health_router
 from app.api.v1.lookups import router as lookups_router
+from app.api.v1.team_lookups import router as team_lookups_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(app_config_router)
 api_router.include_router(auth_router)
 api_router.include_router(access_router)
+api_router.include_router(team_lookups_router)
 api_router.include_router(lookups_router)
 api_router.include_router(automatic_lookups_router)
 

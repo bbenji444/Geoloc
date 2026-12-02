@@ -45,6 +45,7 @@ from app.adapters.persistence.automatic_lookups_repository import (
 )
 from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
+from app.adapters.persistence.team_lookups_repository import PostgresTeamLookups
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.sources import build_lookup_source
@@ -63,6 +64,7 @@ from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.lookup import RunLookup
 from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.application.use_cases.lookup_jobs import LookupJobs
+from app.application.use_cases.team_lookups import ReadTeamLookups
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
 
@@ -140,7 +142,11 @@ def _wire_lookups(
     redis: Redis,
     http_client: httpx2.AsyncClient,
 ) -> None:
-    """La consulta: fuente (según ``SOURCE_MODE``), bitácora, freno e historial."""
+    """La consulta: fuente (según ``SOURCE_MODE``), bitácora, freno e historiales.
+
+    Historiales: el propio (``/lookups/history``) y el de todos, solo para
+    superusuarios (``/access/lookups``).
+    """
     run_lookup = RunLookup(
         source=build_lookup_source(settings, http_client),
         log=PostgresLookupLog(engine),
@@ -149,6 +155,7 @@ def _wire_lookups(
     )
     app.state.lookup_jobs = LookupJobs(run_lookup, clock=time.monotonic)
     app.state.lookup_history = ReadLookupHistory(PostgresLookupHistory(engine))
+    app.state.team_lookups = ReadTeamLookups(PostgresTeamLookups(engine))
     app.state.run_lookup = run_lookup
 
 

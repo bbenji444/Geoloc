@@ -304,7 +304,13 @@ export interface HistoryPage {
   nextBefore: number | null;
 }
 
-function parseHistoryEntry(body: unknown): HistoryEntry {
+/**
+ * Valida una consulta del historial tal como la manda la API (`/lookups/history`
+ * y, con quién la hizo, `/access/lookups`).
+ *
+ * @throws {ApiError} `bad_format` si no tiene la forma esperada.
+ */
+export function parseHistoryEntry(body: unknown): HistoryEntry {
   if (typeof body !== 'object' || body === null) throw badFormat();
   const data = body as Record<string, unknown>;
   const { lookupId, status, query, source, receivedAt, elapsedMs, automatic } = data;

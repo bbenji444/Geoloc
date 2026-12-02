@@ -45,6 +45,9 @@ _YEAR = re.compile(r"(?P<year>(?:199[1-9]|20[0-4]\d))$")
 # Una clave de fabricante lleva letras y dígitos y al menos 4 caracteres
 # («SM-S938B», «A2633», «XT2553-1»); «13» o «N/A» no lo son.
 _MIN_CODE_CHARS = 4
+# Lo que la lista pone cuando no sabe algo; no es una variante (la ficha
+# del iPhone 17 Pro mostraba «Variante N/A», 02/12/2026). En mayúsculas.
+_BLANKS = frozenset({"N/A", "NA", "-", "UNKNOWN"})
 _EXPECTED_HEADER = ("Brand", "TAC", "SPECS")
 _CELLS = len(_EXPECTED_HEADER)
 _BOM = "\N{ZERO WIDTH NO-BREAK SPACE}"
@@ -125,7 +128,11 @@ def parse_row(row: list[str]) -> TacEntry | None:
     # Solo se rellenan los que perdieron uno o dos ceros: un «123» no es un TAC.
     fillable = raw_tac.isdigit() and len(raw_tac) >= TAC_LENGTH - _MAX_LOST_ZEROS
     tac = raw_tac.zfill(TAC_LENGTH) if fillable else raw_tac
-    parts = [part.strip() for part in specs.split(",") if part.strip()]
+    parts = [
+        part.strip()
+        for part in specs.split(",")
+        if part.strip() and part.strip().upper() not in _BLANKS
+    ]
     if not is_tac(tac) or not brand or not parts:
         return None
     year = None

@@ -333,6 +333,10 @@ function cameraOf(map: MapLibreMap) {
 // Lo mínimo que se deja libre entre el encabezado y la hoja del celular (con
 // la hoja hasta arriba casi no queda globo; el centro no se sale de la pantalla).
 const MIN_FREE_HEIGHT_PX = 120;
+// Lo que se corre el centro del globo a la derecha con paneles abiertos: el
+// doble de padding de la cámara mueve el centro la mitad, unos 40 px; «muy
+// ligeramente más a la derecha» (Benji, 02/12/2026).
+const GLOBE_NUDGE_RIGHT_PX = 80;
 
 /**
  * El alto del encabezado de Oráculo (`header.encabezado` de App.tsx): flota
@@ -350,7 +354,10 @@ function headerInset(): number {
 function paddingFor(insetLeft: number, insetBottom: number, insetRight = 0) {
   const top = headerInset();
   const room = Math.max(0, window.innerHeight - top - MIN_FREE_HEIGHT_PX);
-  return { left: insetLeft, right: insetRight, top, bottom: Math.min(insetBottom, room) };
+  // Con el panel o el historial abiertos, el centro se corre un poco más a
+  // la derecha que la mitad del hueco libre (Benji, 02/12/2026).
+  const left = insetLeft > 0 ? insetLeft + GLOBE_NUDGE_RIGHT_PX : 0;
+  return { left, right: insetRight, top, bottom: Math.min(insetBottom, room) };
 }
 
 // Lo que tarda el globo en recentrarse cuando la hoja de abajo cambia de altura.

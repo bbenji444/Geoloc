@@ -241,7 +241,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/map/spin.test.ts` | `43948bdef9f4` | `43948bdef9f4` | idéntico | |
 | `frontend/src/map/spin.ts` | `5016991f7e42` | `5016991f7e42` | idéntico | |
 | `frontend/src/map/style.test.ts` | `71be73a354c8` | `71be73a354c8` | idéntico | |
-| `frontend/src/map/style.ts` | `868e1402d35e` | `868e1402d35e` | idéntico | |
+| `frontend/src/map/style.ts` | `868e1402d35e` | `868e1402d35e` | idéntico | F7: países, estados y municipios en dorado muy tenue en vez de gris, azul y violeta (al jefe de Benji no le gustó el morado), con menos opacidad en líneas y rellenos |
 | `frontend/src/map/workers.test.ts` | `4cb740c03154` | `4cb740c03154` | idéntico | |
 | `frontend/src/map/workers.ts` | `0f56c95aa9f9` | `0f56c95aa9f9` | idéntico | |
 | `frontend/src/services/access.test.ts` | `f53f5cb9de41` | `5142959add46` | IP sustituidas | F0, commit 5: la persona de prueba tiene la sección `localizar` |

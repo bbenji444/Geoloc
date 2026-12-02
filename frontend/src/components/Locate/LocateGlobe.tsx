@@ -607,16 +607,27 @@ function newTargetsState(): TargetsState {
   };
 }
 
-/** Vuelve a agrupar con la cámara de ahora; si el grupo abierto se deshizo, el abanico se va. */
+/**
+ * Vuelve a agrupar con la cámara de ahora; si el grupo abierto se deshizo, el
+ * abanico se va, salvo que en él fuera la ficha abierta.
+ */
 function recluster(map: MapLibreMap, state: TargetsState): void {
+  const before = state.clusters;
   state.clusters = clusterMarkers(
     state.markers.filter((marker) => state.grouped.has(marker.id)),
     (lng, lat) => map.project([lng, lat]),
   );
   state.clusterZoom = map.getZoom();
-  const { spider } = state;
+  const { spider, openId } = state;
   if (spider && !state.clusters.some((c) => c.key === spider.key && c.ids.length > 1)) {
-    state.spider = null;
+    // Al acercarse la cámara el grupo cambia (de «×5» a «×4», por ejemplo):
+    // si en el abanico iba la ficha abierta, sigue abierto en su grupo nuevo.
+    const opened = before.find((c) => c.key === spider.key);
+    const wasOpen = openId !== null && opened?.ids.includes(openId) === true;
+    const follow = wasOpen
+      ? state.clusters.find((c) => c.ids.length > 1 && c.ids.includes(openId))
+      : undefined;
+    state.spider = follow ? { ...spider, key: follow.key } : null;
   }
 }
 

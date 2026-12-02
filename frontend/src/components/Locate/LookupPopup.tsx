@@ -13,9 +13,11 @@
  * punto, sus números van debajo y se tocan.
  *
  * - **Computadora y tableta** (`layout="float"`): junto a su número, sin
- *   meterse debajo del encabezado ni de los paneles (`map/callout.ts`). Si el
- *   número no se ve (detrás del globo o sin coordenadas), la ventana se
- *   queda arriba a la derecha, sin línea.
+ *   meterse debajo del encabezado ni de los paneles (`map/callout.ts`). Si a
+ *   la derecha de los paneles no caben la ventana y el globo (a ~900 px), va
+ *   encima de ellos, en el lugar del panel, y la línea la une con su número.
+ *   Si el número no se ve (detrás del globo o sin coordenadas), la ventana
+ *   se queda arriba a la derecha, sin línea.
  * - **Celular** (`layout="sheet"`): sube desde abajo, encima de la hoja de
  *   la consulta, y avisa cuánto tapa para que el globo centre arriba de ella.
  *
@@ -41,11 +43,12 @@ import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 
 import { userOpened } from '../../hooks/arrivals';
-import { calloutPlacement, CALLOUT_MARGIN } from '../../map/callout';
+import { CALLOUT_GAP_X, CALLOUT_MARGIN, calloutPlacement } from '../../map/callout';
 import { hasCoordinates, type LookupResult } from '../../services/lookups';
 import { useMarkerAnchors } from '../../store/markerAnchors';
 import { selectedLookups, useSessionStore } from '../../store/session';
 import { prefersReducedMotion } from '../../ui/motion';
+import { DOCK_WIDTH_PX } from '../../ui/panelCover';
 import { formatPhone } from '../../ui/phone';
 import { groupSelection, neighborOf, samePointPeers, selectionOrder } from '../../ui/selection';
 import { TEXTS } from '../../ui/texts';
@@ -56,12 +59,16 @@ import { LookupCard } from './LookupCard';
 import { useLocateLayout } from './useLocateLayout';
 
 // Ancho de la ventana: el de la ficha del monitor (330 px) no alcanzaba para
-// «Cómo llegar» y «Compartir» lado a lado con su ícono; 360 px sí, y a 900 px
-// de ancho cabe junto al panel de la consulta (quedan ~424 px libres).
+// «Cómo llegar» y «Compartir» lado a lado con su ícono; 360 px sí, y cabe en
+// el lugar del panel de la consulta (24rem = 384 px).
 const POPUP_WIDTH_PX = 360;
-// Con menos lugar libre que esto a la derecha de los paneles, la ventana
-// puede pasar encima de ellos: más vale tapar el panel que cortar la ficha.
-const MIN_FREE_PX = 300;
+// Lo que ocupa la ventana a un lado de su número: ella, su separación y el
+// margen. La cámara deja el número a la mitad de lo libre; si de ahí a la
+// orilla no cabe esto, la ventana tapaba el número (a 900 y a 1280 px con el
+// panel abierto) y mejor va encima de los paneles.
+const BESIDE_NUMBER_PX = POPUP_WIDTH_PX + CALLOUT_GAP_X + CALLOUT_MARGIN;
+// La línea guía no llega a las esquinas de mira de la ventana.
+const LINE_EDGE_PX = 24;
 // Lo que tarda en irse (`ventana-ficha--sale` en styles/fichas.css).
 const EXIT_MS = 180;
 // La línea guía sale del número y no de su centro (el punto mide ~11 px).
@@ -428,23 +435,40 @@ export function LookupPopup({
 
   // --- Computadora y tableta: junto a su número --------------------------------
   const top = headerHeight();
-  const free = viewport.width - insetLeft;
-  const left = free >= MIN_FREE_PX ? insetLeft : 0;
+  // Sin lugar para la ventana junto al número a la derecha de los paneles, va
+  // encima de ellos, en el lugar del panel (como el historial a ~900 px): la
+  // cámara centra el número en lo libre y la línea lo une con la ventana.
+  const overPanels = insetLeft > 0 && (viewport.width - insetLeft) / 2 < BESIDE_NUMBER_PX;
+  const left = overPanels ? 0 : insetLeft;
   const width = Math.min(POPUP_WIDTH_PX, viewport.width - left - 2 * CALLOUT_MARGIN);
   const maxHeight = Math.max(0, viewport.height - top - 2 * CALLOUT_MARGIN);
   const box = { width, height: Math.min(height, maxHeight) };
-  const pinned = anchor?.visible === true && hasCoordinates(current);
-  const base = pinned
-    ? calloutPlacement(anchor, box, { width: viewport.width, height: viewport.height, top, left })
-    : {
-        left: viewport.width - width - CALLOUT_MARGIN,
-        top: top + CALLOUT_MARGIN,
-        lineX: 0,
-        lineY: 0,
-      };
-  // Arrastrada: se suma lo que se movió, sin salirse de la pantalla.
   const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(min, max), Math.max(min, value));
+  const visible = anchor?.visible === true && hasCoordinates(current);
+  const docked = { left: DOCK_WIDTH_PX + CALLOUT_MARGIN, top: top + CALLOUT_MARGIN };
+  const base =
+    visible && !overPanels
+      ? calloutPlacement(anchor, box, { width: viewport.width, height: viewport.height, top, left })
+      : overPanels
+        ? {
+            ...docked,
+            lineX: docked.left + width,
+            lineY: clamp(
+              anchor?.y ?? 0,
+              docked.top + LINE_EDGE_PX,
+              docked.top + box.height - LINE_EDGE_PX,
+            ),
+          }
+        : {
+            left: viewport.width - width - CALLOUT_MARGIN,
+            top: top + CALLOUT_MARGIN,
+            lineX: 0,
+            lineY: 0,
+          };
+  // Encima de los paneles, la línea solo si el número quedó a la derecha.
+  const pinned = visible && (!overPanels || anchor.x > base.lineX);
+  // Arrastrada: se suma lo que se movió, sin salirse de la pantalla.
   const placedLeft = clamp(
     base.left + drag.dx,
     CALLOUT_MARGIN,

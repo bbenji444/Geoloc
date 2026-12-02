@@ -21,6 +21,9 @@
   flex-direction: column;
   overflow: hidden;
   border-color: rgb(0 210 255 / 0.32);
+  /* Opaca: a ~900 px va encima del panel y, de vidrio, su lista se
+     transparentaba y se leían las dos a la vez. */
+  background-color: rgb(3 11 20);
   box-shadow:
     0 18px 48px rgb(0 0 0 / 0.55),
     0 0 0 1px rgb(0 210 255 / 0.06),

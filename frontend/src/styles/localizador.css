@@ -67,21 +67,6 @@
     padding: 0 6px;
   }
 }
-/* Con cuatro secciones (superusuario), a 375 y 390 px «Accesos» quedaba
-   debajo del botón de la sesión (medido el 02/12/2026: se enciman 13 a
-   28 px). Con menos de 410 px el letrero «Localizador» se queda solo para el
-   lector de pantalla; el logo sigue a la vista. A 414 px ya cabe todo. */
-@media (max-width: 409px) {
-  .encabezado h1.hud-chip {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
 /* Con las cuatro secciones (superusuario), en un celular de menos de 420 px
    no cabían logo, nombre del módulo, secciones y sesión: «Accesos» quedaba
    cortado en la orilla (02/12/2026). El nombre del módulo se esconde a la

@@ -463,6 +463,58 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(numbers.sort()).toEqual(['55 5000 0001', '55 6000 0001']);
   });
 
+  it('«Seleccionar todos» marca las que trajeron datos y cambia a «Deseleccionar todos» (F7)', async () => {
+    fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    await screen.findByText('55 5000 0004');
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    await screen.findByText('55 6000 0001');
+    // Con una sola marcada (el renglón que se tocó) todavía ofrece marcar todas.
+    const row = openRow('55 5000 0001');
+    if (!row) throw new Error('Sin el renglón');
+    fireEvent.click(row);
+    expect(screen.queryByRole('button', { name: 'Deseleccionar todos' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar todos' }));
+
+    // La que no trajo datos no tiene casilla: se marcan las otras dos.
+    expect([...useSessionStore.getState().selectedIds].sort()).toEqual([12, 30]);
+    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+    expect(
+      screen
+        .getAllByRole<HTMLInputElement>('checkbox', { name: /Ver también en el globo/ })
+        .every((box) => box.checked),
+    ).toBe(true);
+    expect(screen.getByRole('button', { name: 'Copiar seleccionados (2)' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Seleccionar todos' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deseleccionar todos' }));
+
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([]);
+    expect(state.selectedId).toBeNull();
+    expect(useGlobeStore.getState().target).toBeNull();
+    expect(
+      screen
+        .getAllByRole<HTMLInputElement>('checkbox', { name: /Ver también en el globo/ })
+        .some((box) => box.checked),
+    ).toBe(false);
+    expect(screen.getByRole('button', { name: 'Seleccionar todos' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copiar resultados' })).toBeTruthy();
+  });
+
+  it('con una sola con datos, marcarla la deja lista para desmarcar', async () => {
+    fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    await screen.findByText('55 5000 0004');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar todos' }));
+
+    expect(useSessionStore.getState().selectedIds).toEqual([30]);
+    fireEvent.click(screen.getByRole('button', { name: 'Deseleccionar todos' }));
+    expect(useSessionStore.getState().selectedIds).toEqual([]);
+  });
+
   it('si al actualizarse falla, la lista que ya estaba se queda y lo avisa', async () => {
     const api = fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));

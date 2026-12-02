@@ -304,4 +304,22 @@ describe('lo que se ve: elegidos y casillas (Benji, 29/11/2026)', () => {
     expect(useSessionStore.getState().selectedIds).toEqual([2, 3, 4]);
     expect(useSessionStore.getState().selectedId).toBe(4);
   });
+
+  it('«Deseleccionar todos» no deja ver ninguno y lo que llega ya no se suma (F7)', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().add(result(2));
+    useSessionStore.getState().select(2);
+
+    useSessionStore.getState().clearSelection();
+    useSessionStore.getState().add(result(3));
+
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([]);
+    expect(state.selectedId).toBeNull();
+    expect(state.expandedId).toBeNull();
+    expect(state.following).toBe(false);
+    expect(selectedLookup(state)).toBeNull();
+    // El historial sigue completo.
+    expect(state.history).toHaveLength(3);
+  });
 });

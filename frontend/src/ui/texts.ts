@@ -38,6 +38,8 @@ export const TEXTS = {
   openExternal: 'Abrir en Google Maps',
   copyResults: 'Copiar resultados',
   copyChosen: (count: number) => `Copiar seleccionados (${String(count)})`,
+  selectAll: 'Seleccionar todos',
+  deselectAll: 'Deseleccionar todos',
   colSeq: 'N.º',
   colWhen: 'Fecha y hora',
   colPhone: 'Número',

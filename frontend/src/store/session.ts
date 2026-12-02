@@ -16,6 +16,9 @@
  *   seleccionada», y varios a la vez con las casillas del historial). Una
  *   tanda nueva empieza sin ninguno y se van sumando los que llegan, hasta que
  *   la persona elige en el historial (`following`).
+ * - `openId`: el que tiene abierta la ventana de su ficha (F7). Elegir uno en
+ *   el historial o marcar su casilla la abre; «Ver todos en el mapa» y una
+ *   tanda nueva la cierran (varios a la vez van en la lista, no en ventanas).
  *
  * Vive **solo en memoria** de la pestaña (CLAUDE.md §8): no se guarda en
  * `localStorage` ni en cookies, y se vacía al cambiar de persona (ver
@@ -59,6 +62,13 @@ export interface SessionState {
   selectedId: number | null;
   /** La ficha que abre «Más datos» sola: la que se eligió en el historial. */
   expandedId: number | null;
+  /**
+   * El de la ventana de la ficha (`LookupPopup`, F7): una sola a la vez,
+   * siempre de los que se ven. `null` = cerrada; los demás quedan en la
+   * lista de «a la vista» (Benji, 01/12/2026: «que no se vea todo
+   * amontonado»).
+   */
+  openId: number | null;
   /**
    * Si lo que llega en la tanda se suma solo a lo que se ve. Deja de hacerlo
    * cuando la persona elige en el historial, hasta la tanda siguiente.
@@ -121,6 +131,11 @@ export interface SessionState {
   showOnly: (lookupIds: readonly number[]) => void;
   /** La cámara va a uno de los que llegaron: pasa a ser el principal (y se ve). */
   focus: (lookupId: number) => void;
+  /**
+   * Abre la ventana de la ficha de uno (si no se veía, se suma a lo que se
+   * ve) o la cierra con `null`.
+   */
+  openCard: (lookupId: number | null) => void;
   hover: (lookupId: number | null) => void;
   /**
    * Cambia el radio de la zona de un resultado (la barrita de la tarjeta), en
@@ -155,6 +170,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   selectedIds: [],
   selectedId: null,
   expandedId: null,
+  openId: null,
   following: true,
   hoveredId: null,
   batch: [],
@@ -233,10 +249,16 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     return batch;
   },
   startBatch: () => {
-    set({ selectedIds: [], selectedId: null, expandedId: null, following: true });
+    set({ selectedIds: [], selectedId: null, expandedId: null, openId: null, following: true });
   },
   select: (lookupId) => {
-    set({ selectedIds: [lookupId], selectedId: lookupId, expandedId: lookupId, following: false });
+    set({
+      selectedIds: [lookupId],
+      selectedId: lookupId,
+      expandedId: lookupId,
+      openId: lookupId,
+      following: false,
+    });
   },
   toggle: (lookupId) => {
     set((state) => {
@@ -245,6 +267,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
           selectedIds: [...state.selectedIds, lookupId],
           selectedId: lookupId,
           expandedId: lookupId,
+          openId: lookupId,
           following: false,
         };
       }
@@ -254,6 +277,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         // Si se quita el principal, pasa a serlo el último que se eligió.
         selectedId: state.selectedId === lookupId ? (rest.at(-1) ?? null) : state.selectedId,
         expandedId: state.expandedId === lookupId ? null : state.expandedId,
+        openId: state.openId === lookupId ? null : state.openId,
         following: false,
       };
     });
@@ -263,6 +287,8 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       selectedIds: [...lookupIds],
       selectedId: lookupIds[0] ?? null,
       expandedId: null,
+      // Varios a la vez van en la lista; la ventana se abre al elegir uno.
+      openId: null,
       following: false,
     });
   },
@@ -273,6 +299,17 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         ? state.selectedIds
         : [...state.selectedIds, lookupId],
     }));
+  },
+  openCard: (lookupId) => {
+    set((state) => {
+      if (lookupId === null) return { openId: null };
+      return {
+        openId: lookupId,
+        selectedIds: state.selectedIds.includes(lookupId)
+          ? state.selectedIds
+          : [...state.selectedIds, lookupId],
+      };
+    });
   },
   hover: (lookupId) => {
     set({ hoveredId: lookupId });
@@ -296,6 +333,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       selectedIds: [],
       selectedId: null,
       expandedId: null,
+      openId: null,
       following: true,
       hoveredId: null,
       batch: [],

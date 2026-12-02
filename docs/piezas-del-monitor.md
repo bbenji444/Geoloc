@@ -10,6 +10,8 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 - **Adaptada en otra ruta (F6, ADR-0002):** `backend/app/adapters/delivery/composio_channels.py` dio `backend/app/adapters/mail/composio_mail.py`, escrito en su propio commit y no copiado tal cual: el original importa los puertos de envíos del monitor, que este módulo no tiene. Su fila dice «adaptado» y su «Local» es el archivo nuevo al entrar.
 - **Sacadas a otra ruta (F7):** de `frontend/src/map/newsLayers.ts` y su prueba solo se trajeron `isOnVisibleSide` y `calloutPlacement` (el lado visible del globo y el acomodo de la ficha junto a su punto), con sus pruebas, a `frontend/src/map/callout.ts` y `callout.test.ts`. Las funciones y las pruebas llegaron sin cambios en su propio commit; el resto de ese archivo son capas de noticias. Sus filas dicen «adaptado» y su «Local» es el archivo nuevo al entrar.
 
+- **Reportes de casos (F7, 02/12/2026, ADR-0005):** del reporte del monitor (su ADR-0018) llegaron sin cambios y en su propio commit `templates/report.css` y las fuentes de `fonts/` (Noto Sans, Barlow y Orbitron, con sus licencias y su manifiesto). El PDF del caso las usa tal cual; lo propio va en archivos nuevos (`case-report.css`, `case_report.html.j2`). No se copiaron `report.html.j2`, `report-web.css` ni `report-web.js` (son de noticias: dona, categorías, medios). Tampoco `static_map.py`: usa PostGIS, y el mapa del caso se dibuja en Python (`track_map.py`).
+
 ### Sustitución de IP internas
 
 Benji pidió que ninguna IP interna quede en el repositorio. Once archivos traían IP de la red de Oráculo en ejemplos, pruebas y comentarios. Antes del primer commit se cambiaron por IP reservadas para documentación (RFC 5737), y no se tocó nada más:
@@ -69,6 +71,20 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/adapters/persistence/access_repository.py` | `c9238f9a3efd` | `c9238f9a3efd` | idéntico | F0, commit 4: al borrar a una persona ya no apaga envíos programados (el módulo no tiene `delivery_schedules`) |
 | `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | idéntico | |
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
+| `backend/app/adapters/reports/fonts/LICENSE-Barlow.txt` | `4877e0c1b66f` | `4877e0c1b66f` | idéntico | |
+| `backend/app/adapters/reports/fonts/NotoSans-Bold.ttf` | `1df075a380fc` | `1df075a380fc` | idéntico | |
+| `backend/app/adapters/reports/fonts/NotoSans-Regular.ttf` | `478c558ea716` | `478c558ea716` | idéntico | |
+| `backend/app/adapters/reports/fonts/OFL.txt` | `cee9892f9f0c` | `cee9892f9f0c` | idéntico | |
+| `backend/app/adapters/reports/fonts/README.md` | `38c1d0e58b71` | `38c1d0e58b71` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-400-italic.woff2` | `7a306c56f630` | `7a306c56f630` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-400-normal.woff2` | `b0a8ad37ac45` | `b0a8ad37ac45` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-600-normal.woff2` | `4b52ddd4836b` | `4b52ddd4836b` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-700-normal.woff2` | `2d797dd8b35d` | `2d797dd8b35d` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-semi-condensed-latin-600-normal.woff2` | `f158417e9207` | `f158417e9207` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-semi-condensed-latin-700-normal.woff2` | `fb958c8c20a0` | `fb958c8c20a0` | idéntico | |
+| `backend/app/adapters/reports/fonts/orbitron-400.woff2` | `9320ca80be2f` | `9320ca80be2f` | idéntico | |
+| `backend/app/adapters/reports/fonts/orbitron-700.woff2` | `ee6acc5ad534` | `ee6acc5ad534` | idéntico | |
+| `backend/app/adapters/reports/templates/report.css` | `bff833b9e7c0` | `bff833b9e7c0` | idéntico | |
 | `backend/app/adapters/security/__init__.py` | `a6b7e6ec8741` | `a6b7e6ec8741` | idéntico | |
 | `backend/app/adapters/security/qr.py` | `7d3539bbc4a2` | `7d3539bbc4a2` | idéntico | |
 | `backend/app/adapters/security/secret_box.py` | `e5f7d28a7ebc` | `e5f7d28a7ebc` | idéntico | |

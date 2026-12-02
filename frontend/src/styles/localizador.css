@@ -68,6 +68,21 @@
   }
 }
 
+/* Con las cuatro secciones (superusuario), en un celular de menos de 420 px
+   no cabían logo, nombre del módulo, secciones y sesión: «Accesos» quedaba
+   cortado en la orilla (02/12/2026). El nombre del módulo se esconde a la
+   vista y se queda para el lector de pantalla; el logo sigue. */
+@media (max-width: 419px) {
+  .encabezado:has(.hud-dock-link:nth-child(4)) .hud-chip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* ── Hoja de abajo del celular (PhoneSheet) ─────────────────────────────────── */
 .hoja-localizar {
   border: 1px solid var(--hud-cyan-line);

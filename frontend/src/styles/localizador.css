@@ -22,6 +22,9 @@
 @import './fichas.css';
 /* La ficha del equipo al tocar el IMEI (F7, ADR-0004), en su propia hoja. */
 @import './device-sheet.css';
+/* Las carpetas de casos y el reproductor del trayecto (F7), en su propia
+   hoja. Un @import va antes que cualquier regla. */
+@import './casos.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,
@@ -647,6 +650,11 @@ body {
     --dock-capa: dock-escaneo;
     --dock-duracion: 2s;
   }
+  .hud-dock-link[href='#/casos'] {
+    --dock-accion: dock-expediente;
+    --dock-capa: dock-ruta;
+    --dock-duracion: 2.2s;
+  }
   .boton-historial {
     --dock-accion: dock-rebobina;
     --dock-capa: dock-barrido;
@@ -658,6 +666,7 @@ body {
   /* La capa de luz de cada sección, apagada hasta que se anima. */
   .hud-dock-link[href='#/automaticas'] .hud-dock-icon::after,
   .hud-dock-link[href='#/accesos'] .hud-dock-icon::after,
+  .hud-dock-link[href='#/casos'] .hud-dock-icon::after,
   .boton-historial .hud-dock-icon::after {
     content: '';
     position: absolute;
@@ -682,6 +691,16 @@ body {
       transparent 56%
     );
     background-size: 100% 300%;
+  }
+  /* Casos: un punto de luz que recorre el borde con su estela, como el
+     marcador del trayecto de antena en antena. */
+  .hud-dock-link[href='#/casos'] .hud-dock-icon::after {
+    inset: -3px;
+    background:
+      radial-gradient(circle at 50% 3px, #e6fbff 0 2px, rgb(0 210 255 / 0.9) 3px, transparent 5px),
+      conic-gradient(from -70deg, transparent 0 60%, rgb(0 210 255 / 0.6) 100%);
+    -webkit-mask: radial-gradient(circle, transparent 58%, #000 61%);
+    mask: radial-gradient(circle, transparent 58%, #000 61%);
   }
   /* Historial: una manecilla de luz con su estela, que gira hacia atrás. */
   .boton-historial .hud-dock-icon::after {
@@ -784,6 +803,9 @@ body {
   }
   .hud-dock > :nth-child(5) .hud-dock-icon {
     animation-delay: -3.2s;
+  }
+  .hud-dock > :nth-child(6) .hud-dock-icon {
+    animation-delay: -4s;
   }
   .hud-dock-link[aria-current='page'] .hud-dock-icon,
   .boton-historial[aria-pressed='true'] .hud-dock-icon {
@@ -917,6 +939,48 @@ body {
   80%,
   100% {
     background-position: 0 100%;
+    opacity: 0;
+  }
+}
+/* Casos: el expediente se echa para atrás como al abrir la carpeta, sus
+   hojas se asoman (un vaivén corto) y se cierra con un pequeño golpe. */
+@keyframes dock-expediente {
+  0% {
+    transform: rotateX(0);
+  }
+  25% {
+    transform: rotateX(42deg) translateY(-2px);
+  }
+  38% {
+    transform: rotateX(42deg) translateY(-2px) rotateZ(-8deg);
+  }
+  51% {
+    transform: rotateX(42deg) translateY(-2px) rotateZ(8deg);
+  }
+  64% {
+    transform: rotateX(42deg) translateY(-2px) rotateZ(0);
+  }
+  80% {
+    transform: rotateX(0) scale(1.12);
+  }
+  100% {
+    transform: rotateX(0) scale(1);
+  }
+}
+/* Casos: el punto de luz da una vuelta al ícono y se apaga al llegar. */
+@keyframes dock-ruta {
+  0% {
+    transform: rotate(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(360deg);
     opacity: 0;
   }
 }

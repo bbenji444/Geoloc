@@ -1,0 +1,180 @@
+"""``/api/v1/cases``: forma camelCase, errores, sin caché y el número siempre en el cuerpo."""
+
+from collections.abc import AsyncIterator
+from datetime import datetime, timedelta
+
+import httpx2
+import pytest
+
+from app.api.v1.cases import get_cases
+from app.application.clock import MEXICO_CITY
+from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
+from app.application.use_cases.cases import ManageCases
+from app.core.config import Settings
+from app.domain.cases import TrackPoint
+from app.domain.lookup import LookupSource, LookupStatus
+from app.main import create_app
+from tests.unit.fake_automatic import FakeAutomaticStore
+from tests.unit.fake_cases import NOW, FakeCaseStore
+
+pytestmark = pytest.mark.anyio
+
+URL = "/api/v1/cases"
+NUMBER = "5550000001"
+
+
+@pytest.fixture
+def store() -> FakeCaseStore:
+    return FakeCaseStore()
+
+
+@pytest.fixture
+async def client(store: FakeCaseStore) -> AsyncIterator[httpx2.AsyncClient]:
+    application = create_app(Settings(auth_mode="dev"))
+    automatic = FakeAutomaticStore(datetime(2026, 12, 1, 8, 0, tzinfo=MEXICO_CITY))
+    cases = ManageCases(store, ManageAutomaticLookups(automatic, lambda: automatic.now))
+    application.dependency_overrides[get_cases] = lambda: cases
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=application), base_url="http://localhost"
+    ) as http:
+        yield http
+
+
+async def _create(client: httpx2.AsyncClient) -> int:
+    created = await client.post(URL, json={"name": "Robo en Centro", "notes": "Notas"})
+    assert created.status_code == 201
+    case_id: int = created.json()["id"]
+    return case_id
+
+
+async def test_crear_listar_y_ver_en_camel_case(client: httpx2.AsyncClient) -> None:
+    case_id = await _create(client)
+
+    listed = await client.get(URL)
+    one = await client.get(f"{URL}/{case_id}")
+
+    assert listed.headers["cache-control"] == "no-store"
+    item = listed.json()["items"][0]
+    assert item["id"] == case_id
+    assert item["status"] == "open"
+    assert item["own"] is True
+    assert item["numbers"] == []
+    assert {"createdAt", "updatedAt", "closedAt", "ownerName"} <= item.keys()
+    assert one.json()["entries"] == []
+
+
+async def test_agregar_un_numero_con_su_consulta_y_quitarlo(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    case_id = await _create(client)
+
+    added = await client.post(
+        f"{URL}/{case_id}/numbers",
+        json={"query": "55 5000 0001", "label": "Sospechoso", "lookupId": 12},
+    )
+    removed = await client.post(f"{URL}/{case_id}/numbers/remove", json={"query": NUMBER})
+
+    assert added.status_code == 200
+    entry = added.json()["entries"][0]
+    assert entry["query"] == NUMBER
+    assert entry["label"] == "Sospechoso"
+    assert {"addedAt", "linked", "lastAt", "follow"} <= entry.keys()
+    assert store.items[case_id].links == {12}
+    assert removed.json()["numbers"] == []
+
+
+async def test_errores_con_su_codigo(client: httpx2.AsyncClient, store: FakeCaseStore) -> None:
+    foreign = store.seed_foreign()
+    case_id = await _create(client)
+    await client.put(f"{URL}/{case_id}", json={"name": "Robo", "status": "closed"})
+
+    forbidden = await client.post(f"{URL}/{foreign}/numbers", json={"query": NUMBER})
+    closed = await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+    missing = await client.get(f"{URL}/999")
+    invalid = await client.post(URL, json={"name": "   "})
+
+    assert (forbidden.status_code, forbidden.json()["error"]["code"]) == (403, "case_forbidden")
+    assert (closed.status_code, closed.json()["error"]["code"]) == (409, "case_closed")
+    assert (missing.status_code, missing.json()["error"]["code"]) == (404, "case_not_found")
+    assert (invalid.status_code, invalid.json()["error"]["code"]) == (422, "invalid_case")
+    assert invalid.json()["error"]["details"]["problemas"][0]["campo"] == "name"
+
+
+async def test_el_trayecto_va_por_post_con_el_numero_en_el_cuerpo(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+    store.points[NUMBER] = [
+        TrackPoint(
+            lookup_id=index + 1,
+            at=NOW + timedelta(minutes=10 * index),
+            source=LookupSource.A,
+            status=LookupStatus.FOUND,
+            lat=19.4326 + index / 1000,
+            lng=-99.1332,
+            radius_m=900.0,
+            cell_id="2001",
+            in_case=True,
+            automatic=index == 1,
+        )
+        for index in range(3)
+    ]
+
+    track = await client.post(f"{URL}/{case_id}/track", json={"query": NUMBER})
+
+    assert track.status_code == 200
+    assert track.headers["cache-control"] == "no-store"
+    body = track.json()
+    assert [point["lookupId"] for point in body["points"]] == [1, 2, 3]
+    assert body["points"][1]["automatic"] is True
+    assert body["points"][0]["radiusM"] == 900.0
+    assert body["located"] == 3
+    assert body["distanceM"] > 0
+    assert body["averageKmh"] is not None
+    assert body["includeAll"] is False
+
+
+async def test_el_seguimiento_crea_una_busqueda_automatica(client: httpx2.AsyncClient) -> None:
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+
+    follow = await client.post(
+        f"{URL}/{case_id}/follow",
+        json={
+            "query": NUMBER,
+            "source": "fuente_a",
+            "start": "09:00",
+            "everyMinutes": 60,
+            "count": 3,
+            "endsOn": "2026-12-07",
+        },
+    )
+    bad = await client.post(
+        f"{URL}/{case_id}/follow",
+        json={
+            "query": NUMBER,
+            "source": "fuente_a",
+            "start": "9 am",
+            "everyMinutes": 60,
+            "count": 3,
+            "endsOn": "2026-12-07",
+        },
+    )
+
+    assert follow.status_code == 201
+    body = follow.json()
+    assert body["automatic"]["times"] == ["09:00", "10:00", "11:00"]
+    assert body["automatic"]["note"] == "Caso: Robo en Centro"
+    assert body["case"]["entries"][0]["follow"]["automaticLookupId"] == body["automatic"]["id"]
+    assert bad.status_code == 422
+
+
+async def test_borrar_responde_204(client: httpx2.AsyncClient) -> None:
+    case_id = await _create(client)
+
+    deleted = await client.delete(f"{URL}/{case_id}")
+    again = await client.delete(f"{URL}/{case_id}")
+
+    assert deleted.status_code == 204
+    assert again.status_code == 404

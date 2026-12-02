@@ -1,7 +1,7 @@
 """Ficha del equipo por IMEI: la lista TAC y las fichas guardadas.
 
 Revisión: 0007
-Anterior: 0005 (la 0006 es de otra rama; se reencadena al juntarlas)
+Anterior: 0006 (carpetas de casos; las dos ramas se juntaron en la F7)
 Fecha: 2026-12-01
 
 Benji, 01/12/2026: al tocar el IMEI de una ficha se ve la foto del equipo y
@@ -30,7 +30,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0007"
-down_revision: str | None = "0005"
+down_revision: str | None = "0006"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

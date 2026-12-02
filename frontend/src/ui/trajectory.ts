@@ -1,0 +1,378 @@
+/**
+ * La línea de tiempo del trayecto (F7, ADR-0003): dónde va el marcador, qué
+ * hora marca el reloj y cuánto lleva recorrido en cada instante de la
+ * reproducción.
+ *
+ * La reproducción no sigue el tiempo real (entre dos consultas pueden pasar
+ * horas o días): cada consulta es una **parada** y de una a la siguiente
+ * siempre hay `STEP_MS` a velocidad 1×. En cada parada con coordenadas el
+ * marcador se detiene `DWELL_MS` (llegó a la antena); luego viaja a la
+ * siguiente parada con coordenadas sobre el camino más corto del globo,
+ * arrancando y frenando suave. El reloj del HUD corre de la hora de una
+ * consulta a la de la siguiente mientras el marcador viaja, y se queda
+ * quieto mientras está detenido.
+ *
+ * Las consultas **sin coordenadas** también son paradas (salen en la línea de
+ * tiempo y el reloj pasa por su hora), pero el marcador no salta: sigue de
+ * largo de la antena anterior a la siguiente que sí tiene coordenadas.
+ *
+ * Lo usa `components/Cases/TrajectoryPlayer.tsx`, que pide un cuadro
+ * (`frameAt`) en cada repintado. No hace: no dibuja ni mueve la cámara (eso
+ * es `map/trajectoryLayer.ts` y el reproductor).
+ */
+import { greatCirclePoint } from '../map/zoneLinks';
+import type { TrackPoint } from '../services/cases';
+import { distanceM } from './geo';
+
+/** `[lng, lat]`, como en GeoJSON. */
+export type Position = [number, number];
+
+/** De una parada a la siguiente, a 1× (medido a ojo: se alcanza a leer el HUD). */
+export const STEP_MS = 3000;
+/** Cuánto se queda el marcador en una antena al llegar, a 1×. */
+export const DWELL_MS = 900;
+/** Las velocidades de la reproducción. */
+export const SPEEDS = [1, 2, 4, 8] as const;
+export type Speed = (typeof SPEEDS)[number];
+
+const MS_PER_HOUR = 3_600_000;
+const M_PER_KM = 1000;
+// Un tramo largo (de una ciudad a otra) se dibuja como curva sobre el globo:
+// un vértice cada 20 km, con tope para no cargar la línea.
+const CURVE_STEP_M = 20_000;
+const MAX_CURVE_STEPS = 64;
+
+/** Una consulta en la línea de tiempo. */
+export interface Stop {
+  index: number;
+  point: TrackPoint;
+  /** Cuándo terminó la consulta (milisegundos desde 1970). */
+  at: number;
+  position: Position | null;
+}
+
+/** El viaje entre dos paradas con coordenadas (puede saltarse paradas sin ellas). */
+export interface Leg {
+  /** Parada de salida y de llegada (índices en `stops`). */
+  from: number;
+  to: number;
+  /** Cuándo sale y cuándo llega, en la reproducción (milisegundos a 1×). */
+  departMs: number;
+  arriveMs: number;
+  distanceM: number;
+  /** Velocidad estimada: distancia entre antenas entre el tiempo real que pasó. */
+  speedKmh: number | null;
+  /** Rumbo al salir, en grados desde el norte (0 a 360). */
+  bearing: number;
+  /** El camino dibujado: de la salida a la llegada, curvo si es largo. */
+  path: Position[];
+}
+
+/** La reproducción completa de un trayecto. */
+export interface Timeline {
+  stops: Stop[];
+  legs: Leg[];
+  /** Cuánto dura a 1×, en milisegundos. */
+  durationMs: number;
+  /** Lo recorrido de antena en antena, en metros. */
+  totalDistanceM: number;
+  /** Primera parada con coordenadas (`null` si ninguna tiene). */
+  firstLocated: number | null;
+}
+
+/** Cómo se ve la reproducción en un instante. */
+export interface Frame {
+  /** Instante de la reproducción (milisegundos a 1×). */
+  t: number;
+  /** La última parada a la que llegó la reproducción. */
+  index: number;
+  /** Dónde está el marcador (`null` antes de la primera antena). */
+  position: Position | null;
+  /** Hacia dónde mira, en grados desde el norte. */
+  bearing: number | null;
+  /** Va de una antena a otra (no está detenido). */
+  moving: boolean;
+  /** La hora que marca el reloj (milisegundos desde 1970). */
+  clock: number;
+  traveledM: number;
+  /** Velocidad estimada del tramo en curso (o del último). */
+  speedKmh: number | null;
+  /** La estela: el camino ya recorrido, hasta el marcador. */
+  trail: Position[];
+  /** La última antena a la que llegó (aunque ya haya salido) y hace cuánto: su destello. */
+  arrivedIndex: number | null;
+  sinceArrivalMs: number;
+}
+
+function positionOf(point: TrackPoint): Position | null {
+  return point.lat !== null && point.lng !== null ? [point.lng, point.lat] : null;
+}
+
+function toGeo(position: Position) {
+  return { lng: position[0], lat: position[1] };
+}
+
+const DEG = Math.PI / 180;
+
+/** Rumbo al salir de `from` hacia `to`, en grados desde el norte (0 a 360). */
+export function bearingDeg(from: Position, to: Position): number {
+  const [lat1, lat2] = [from[1] * DEG, to[1] * DEG];
+  const dLng = (to[0] - from[0]) * DEG;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (Math.atan2(y, x) / DEG + 360) % 360;
+}
+
+/** Curva que arranca y frena suave (el marcador no sale ni llega de golpe). */
+export function easeInOutCubic(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+function curve(from: Position, to: Position, meters: number): Position[] {
+  const steps = Math.min(MAX_CURVE_STEPS, Math.max(1, Math.ceil(meters / CURVE_STEP_M)));
+  return Array.from({ length: steps + 1 }, (_, i) =>
+    i === steps ? to : greatCirclePoint(from, to, i / steps),
+  );
+}
+
+/** El instante de la reproducción en que llega a la parada `index`. */
+export function stopTime(index: number, step: number = STEP_MS): number {
+  return index * step;
+}
+
+/**
+ * Arma la línea de tiempo de los puntos de un trayecto (de la consulta más
+ * vieja a la más nueva).
+ *
+ * @example buildTimeline(track.points).durationMs // 3 puntos: 2 × 3000 + 900
+ */
+export function buildTimeline(points: readonly TrackPoint[]): Timeline {
+  const stops: Stop[] = points.map((point, index) => ({
+    index,
+    point,
+    at: Date.parse(point.at),
+    position: positionOf(point),
+  }));
+  const located = stops.filter((stop) => stop.position !== null);
+  const legs: Leg[] = [];
+  for (let i = 1; i < located.length; i += 1) {
+    const a = located[i - 1];
+    const b = located[i];
+    if (!a?.position || !b?.position) continue;
+    const meters = distanceM(toGeo(a.position), toGeo(b.position));
+    const hours = (b.at - a.at) / MS_PER_HOUR;
+    legs.push({
+      from: a.index,
+      to: b.index,
+      departMs: stopTime(a.index) + DWELL_MS,
+      arriveMs: stopTime(b.index),
+      distanceM: meters,
+      speedKmh: hours > 0 ? meters / M_PER_KM / hours : null,
+      bearing: bearingDeg(a.position, b.position),
+      path: curve(a.position, b.position, meters),
+    });
+  }
+  return {
+    stops,
+    legs,
+    durationMs: stops.length === 0 ? 0 : stopTime(stops.length - 1) + DWELL_MS,
+    totalDistanceM: legs.reduce((sum, leg) => sum + leg.distanceM, 0),
+    firstLocated: located[0]?.index ?? null,
+  };
+}
+
+/** Una parada sin coordenadas en medio de un tramo no detiene el marcador ni el reloj. */
+function passesThrough(timeline: Timeline, index: number): boolean {
+  return timeline.legs.some((leg) => leg.from < index && index < leg.to);
+}
+
+function clockAt(timeline: Timeline, t: number, index: number): number {
+  const stop = timeline.stops[index];
+  const next = timeline.stops[index + 1];
+  if (!stop) return 0;
+  if (!next) return stop.at;
+  const start = stopTime(index) + (passesThrough(timeline, index) ? 0 : DWELL_MS);
+  const share = Math.min(1, Math.max(0, (t - start) / (stopTime(index + 1) - start)));
+  return stop.at + (next.at - stop.at) * share;
+}
+
+function partialPath(leg: Leg, share: number): Position[] {
+  const steps = leg.path.length - 1;
+  const done = leg.path.slice(0, Math.floor(share * steps) + 1);
+  const from = leg.path[0];
+  const to = leg.path[steps];
+  if (!from || !to) return done;
+  return [...done, greatCirclePoint(from, to, share)];
+}
+
+/**
+ * Cómo se ve la reproducción en el instante `t`.
+ *
+ * @param timeline La línea de tiempo (`buildTimeline`).
+ * @param t Instante de la reproducción, en milisegundos a 1× (se recorta a la duración).
+ */
+export function frameAt(timeline: Timeline, t: number): Frame {
+  const time = Math.min(Math.max(t, 0), timeline.durationMs);
+  const last = Math.max(0, timeline.stops.length - 1);
+  const index = Math.min(last, Math.floor(time / STEP_MS));
+  const trail: Position[] = [];
+  let traveledM = 0;
+  let position: Position | null = null;
+  let bearing: number | null = null;
+  let speedKmh: number | null = null;
+  let moving = false;
+  for (const leg of timeline.legs) {
+    if (time >= leg.arriveMs) {
+      // Tramo terminado: completo en la estela.
+      trail.push(...(trail.length > 0 ? leg.path.slice(1) : leg.path));
+      traveledM += leg.distanceM;
+      position = leg.path[leg.path.length - 1] ?? null;
+      bearing = leg.bearing;
+      speedKmh = leg.speedKmh;
+      continue;
+    }
+    if (time > leg.departMs) {
+      const share = easeInOutCubic((time - leg.departMs) / (leg.arriveMs - leg.departMs));
+      const partial = partialPath(leg, share);
+      trail.push(...(trail.length > 0 ? partial.slice(1) : partial));
+      traveledM += leg.distanceM * share;
+      position = partial[partial.length - 1] ?? null;
+      bearing = leg.bearing;
+      speedKmh = leg.speedKmh;
+      moving = true;
+    }
+    break;
+  }
+  const first = timeline.firstLocated;
+  if (position === null && first !== null && time >= stopTime(first)) {
+    position = timeline.stops[first]?.position ?? null;
+    bearing = timeline.legs[0]?.bearing ?? null;
+  }
+  const arrived = lastArrival(timeline, time);
+  return {
+    t: time,
+    index,
+    position,
+    bearing,
+    moving,
+    clock: clockAt(timeline, time, index),
+    traveledM,
+    speedKmh,
+    trail: trail.length > 1 ? trail : [],
+    arrivedIndex: arrived,
+    sinceArrivalMs: arrived === null ? 0 : time - stopTime(arrived),
+  };
+}
+
+function lastArrival(timeline: Timeline, time: number): number | null {
+  let found: number | null = null;
+  for (const stop of timeline.stops) {
+    if (stop.position !== null && stopTime(stop.index) <= time) found = stop.index;
+  }
+  return found;
+}
+
+/**
+ * El siguiente paso con «Reducir movimiento»: de parada en parada, sin
+ * viaje animado.
+ *
+ * @returns El instante de la siguiente parada, o `null` si ya es la última.
+ */
+export function nextStopTime(timeline: Timeline, t: number): number | null {
+  const next = Math.floor(t / STEP_MS) + 1;
+  return next < timeline.stops.length ? stopTime(next) : null;
+}
+
+/** El instante de la parada anterior (o el inicio de la actual si ya pasó de ella). */
+export function previousStopTime(t: number): number {
+  const index = Math.floor(t / STEP_MS);
+  const start = stopTime(index);
+  // Si apenas llegó a la parada, «anterior» es la de antes, no volver a esta.
+  return t - start > DWELL_MS / 2 ? start : stopTime(Math.max(0, index - 1));
+}
+
+/**
+ * La velocidad para leerla en el HUD.
+ *
+ * @example formatSpeed(4.24) // '4.2 km/h'
+ * @example formatSpeed(null) // '—'
+ */
+export function formatSpeed(kmh: number | null): string {
+  if (kmh === null || !Number.isFinite(kmh)) return '—';
+  return kmh < 100
+    ? `${(Math.round(kmh * 10) / 10).toFixed(1)} km/h`
+    : `${String(Math.round(kmh))} km/h`;
+}
+
+// Metros por pixel en el ecuador a zoom 0 (teselas de 512 px de MapLibre).
+const METERS_PER_PIXEL_Z0 = 78_271.517;
+/** Zoom de la cámara que sigue al marcador: ni más lejos ni más cerca. */
+export const CHASE_MIN_ZOOM = 4;
+export const CHASE_MAX_ZOOM = 15.5;
+// El tramo ocupa más o menos la mitad del ancho: se ve de dónde viene y a dónde va.
+const CHASE_LEG_SHARE = 0.5;
+
+/**
+ * El zoom para seguir al marcador en un tramo de `meters` metros: tramos de
+ * calle de cerca, de ciudad a ciudad de lejos.
+ *
+ * @param meters Largo del tramo (0 = detenido: se usa el zoom más cercano).
+ * @param lat Latitud (los metros por pixel cambian con ella).
+ * @param widthPx Ancho del mapa en pixeles.
+ */
+export function chaseZoom(meters: number, lat: number, widthPx: number): number {
+  if (meters <= 0 || widthPx <= 0) return CHASE_MAX_ZOOM;
+  const metersPerPixel = meters / (widthPx * CHASE_LEG_SHARE);
+  const zoom = Math.log2((METERS_PER_PIXEL_Z0 * Math.cos(lat * DEG)) / metersPerPixel);
+  return Math.min(CHASE_MAX_ZOOM, Math.max(CHASE_MIN_ZOOM, zoom));
+}
+
+/**
+ * Cuánto girar para ir de un rumbo a otro por el lado corto (−180 a 180).
+ *
+ * @example shortestTurn(350, 10) // 20
+ */
+export function shortestTurn(from: number, to: number): number {
+  return ((((to - from) % 360) + 540) % 360) - 180;
+}
+
+/** El tramo en curso o, detenido, el último que terminó (para el zoom de la cámara). */
+export function legAt(timeline: Timeline, t: number): Leg | null {
+  let found: Leg | null = null;
+  for (const leg of timeline.legs) {
+    if (leg.departMs > t) break;
+    found = leg;
+  }
+  return found ?? timeline.legs[0] ?? null;
+}
+
+const HUD_DATE = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Mexico_City',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+const HUD_TIME = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Mexico_City',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * El reloj del HUD (Ciudad de México), con segundos: se ve correr.
+ *
+ * @example formatHudClock(Date.parse('2026-12-01T20:34:10Z')) // { date: '01/12/2026', time: '14:34:10' }
+ */
+export function formatHudClock(ms: number): { date: string; time: string } {
+  const date = new Date(ms);
+  return { date: HUD_DATE.format(date), time: HUD_TIME.format(date) };
+}
+
+/** Dónde va la parada `index` en la barra de tiempo, de 0 a 1. */
+export function stopShare(timeline: Timeline, index: number): number {
+  return timeline.durationMs === 0 ? 0 : stopTime(index) / timeline.durationMs;
+}

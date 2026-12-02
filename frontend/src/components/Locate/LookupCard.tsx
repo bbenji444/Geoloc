@@ -27,6 +27,8 @@
  * el historial (`expanded`). Con punto, la barrita
  * «Radio de búsqueda» ajusta el radio de su zona (`RadiusSlider`).
  *
+ * «Agregar a caso» (F7, ADR-0003, solo con la sección «Casos») guarda el
+ * número en una carpeta.
  * «Automatizar» (F6, solo si el rol tiene la sección «Automáticas») lleva el
  * número y su compañía al formulario de una búsqueda automática.
  *
@@ -58,6 +60,7 @@ import { movementSincePrevious, movementText } from '../../ui/history';
 import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
+import { AddToCaseButton } from '../Cases/AddToCase';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { PANEL_TITLE } from '../Explore/ui';
@@ -460,6 +463,8 @@ export function LookupCard({
             <Icon name="calendar_today" /> {TEXTS.automate}
           </HudButton>
         )}
+        {/* Guardar el número en una carpeta de caso (F7, ADR-0003). */}
+        <AddToCaseButton query={result.query} lookupId={result.lookupId} variant="button" />
         {copied === 'si' && <span className="text-xs text-emerald-300">{TEXTS.copied}</span>}
         {copied === 'no' && <span className="text-xs text-rose-300">{TEXTS.copyFailed}</span>}
       </div>

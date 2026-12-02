@@ -36,6 +36,9 @@
  * defecto»).
  * Si al actualizarse falla, se queda la lista que ya estaba, con un aviso.
  * Las que hizo una búsqueda automática (F6) llevan la etiqueta «Automática».
+ * Con la sección «Casos» (F7), cada renglón lleva también «Agregar a caso»
+ * (`Cases/AddToCase`), que guarda el número en una carpeta con esa consulta
+ * ligada.
  *
  * Lo usan el historial del panel izquierdo (`HistoryDrawer`) y el del celular
  * (`SessionHistory`); `touch` agranda los renglones para el dedo (44 px).
@@ -71,6 +74,7 @@ import {
 import { resultsTable } from '../../ui/lookupFields';
 import { formatPhone, PHONE_DIGITS } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
+import { AddToCaseButton } from '../Cases/AddToCase';
 import { HudButton } from '../ui/HudButton';
 import { HudSwitch } from '../ui/HudSwitch';
 import { Icon } from '../ui/Icon';
@@ -94,6 +98,11 @@ const FAILURE_COLOR = { dot: 'bg-rose-400', text: 'text-rose-300' };
 function recallResult(result: LookupResult): LookupResult {
   return useSessionStore.getState().recall(result);
 }
+
+// Las acciones del renglón (agregar a caso, volver a consultar) aparecen al
+// pasar el ratón. Sin ratón (tableta) no hay «pasar el ratón»: se ven siempre.
+const ROW_ACTION_HIDDEN =
+  'opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100';
 
 interface RowProps {
   entry: HistoryEntry;
@@ -190,6 +199,14 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
       ) : (
         <div className={`${layout} opacity-80`}>{content}</div>
       )}
+      {/* «Agregar a caso» (F7): solo con la sección «casos». Con esta consulta
+          ligada, su punto cuenta en el trayecto del caso. */}
+      <AddToCaseButton
+        variant="icon"
+        query={entry.query}
+        lookupId={lookupId}
+        className={touch ? 'size-11' : `size-7 ${ROW_ACTION_HIDDEN}`}
+      />
       <button
         type="button"
         aria-label={`${TEXTS.rerun} ${phone}`}
@@ -198,10 +215,7 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           onRerun(entry);
         }}
         className={`hud-btn hud-btn--sm grid shrink-0 place-items-center rounded-full p-0 ${
-          touch
-            ? 'size-11'
-            : // Sin ratón (tableta) no hay «pasar el ratón»: se ve siempre.
-              'size-7 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+          touch ? 'size-11' : `size-7 ${ROW_ACTION_HIDDEN}`
         }`}
       >
         <Icon name="refresh" />

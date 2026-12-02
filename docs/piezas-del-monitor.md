@@ -8,6 +8,7 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 - **Archivos:** 223. 216 llegaron en el commit de copia (205 idénticos byte por byte y 11 con una sola sustitución mecánica, abajo). Después, idénticos y cada uno en su propio commit: `GraphicsBoundary.tsx` (F0) y `EarthToggle.tsx`, `useIdleSpin.ts`, `useMediaQuery.ts` y sus pruebas (F1), y `PhoneSheet.tsx` (F4), y `application/clock.py`, `domain/schedule.py` y su prueba (F6, el horario de las búsquedas automáticas, ADR-0002), y `components/Deliveries/schedule.ts` (F6, el mismo horario en la pantalla). Cada uno conserva la ruta que tenía en el monitor.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `a745797` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
 - **Adaptada en otra ruta (F6, ADR-0002):** `backend/app/adapters/delivery/composio_channels.py` dio `backend/app/adapters/mail/composio_mail.py`, escrito en su propio commit y no copiado tal cual: el original importa los puertos de envíos del monitor, que este módulo no tiene. Su fila dice «adaptado» y su «Local» es el archivo nuevo al entrar.
+- **Sacadas a otra ruta (F7):** de `frontend/src/map/newsLayers.ts` y su prueba solo se trajeron `isOnVisibleSide` y `calloutPlacement` (el lado visible del globo y el acomodo de la ficha junto a su punto), con sus pruebas, a `frontend/src/map/callout.ts` y `callout.test.ts`. Las funciones y las pruebas llegaron sin cambios en su propio commit; el resto de ese archivo son capas de noticias. Sus filas dicen «adaptado» y su «Local» es el archivo nuevo al entrar.
 
 ### Sustitución de IP internas
 
@@ -225,6 +226,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/map/motion.test.ts` | `16a5f52e0b83` | `16a5f52e0b83` | idéntico | |
 | `frontend/src/map/motion.ts` | `49c272a051cf` | `49c272a051cf` | idéntico | |
 | `frontend/src/map/muro/geometry.ts` | `27fc1a4cb7b2` | `27fc1a4cb7b2` | idéntico | |
+| `frontend/src/map/newsLayers.test.ts` | `89f202767169` | `8b06a7daac97` | adaptado | F7: en `frontend/src/map/callout.test.ts`, solo «lado visible del globo» y «acomodo de la ficha», sin cambios |
+| `frontend/src/map/newsLayers.ts` | `79270a244c10` | `2e4cd66a7786` | adaptado | F7: en `frontend/src/map/callout.ts`, solo `isOnVisibleSide` y `calloutPlacement`, sin cambios |
 | `frontend/src/map/radar/README.md` | `41977857adb3` | `41977857adb3` | idéntico | |
 | `frontend/src/map/radar/dome.test.ts` | `4b127a957ae2` | `4b127a957ae2` | idéntico | |
 | `frontend/src/map/radar/dome.ts` | `962aa33c7b23` | `962aa33c7b23` | idéntico | |

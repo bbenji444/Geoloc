@@ -141,6 +141,12 @@ export const TEXTS = {
   automaticTimes: '¿A qué horas? (hora de la Ciudad de México)',
   automaticNewTime: 'Hora nueva',
   automaticAddTime: '+ Agregar hora',
+  // El selector de hora de la consola (`HudTimePicker`, F7).
+  timePickerDialog: (label: string) => `Elegir hora: ${label}`,
+  timePickerHours: 'Horas',
+  timePickerMinutes: 'Minutos',
+  timePickerDone: 'Listo',
+  timePickerEmpty: '--:--',
   automaticRemoveTime: (time: string) => `Quitar las ${time}`,
   automaticMaxTimes: (max: number) => `Máximo ${String(max)} horas al día.`,
   automaticDays: '¿Qué días?',

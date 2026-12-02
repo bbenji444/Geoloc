@@ -12,6 +12,9 @@
    que se toca mide al menos 44 px de alto en el celular (lo cómodo para el
    dedo). Con «Reducir movimiento» del sistema, nada se anima. */
 
+/* Los desplegables (menú, calendario y hora) con un mismo trato (F7). */
+@import './desplegables.css';
+
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,
    las secciones solo con ícono y la sesión solo con su ícono (Benji,

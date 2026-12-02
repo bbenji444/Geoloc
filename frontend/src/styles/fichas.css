@@ -21,8 +21,12 @@
   flex-direction: column;
   overflow: hidden;
   border-color: rgb(0 210 255 / 0.32);
-  /* Opaca: a ~900 px va encima del panel y, de vidrio, su lista se
-     transparentaba y se leían las dos a la vez. */
+}
+/* A la derecha, sobre el globo, es de vidrio como los paneles
+   (`panel-vidrio`, styles/vidrio.css; Benji, 02/12/2026). Firme cuando va
+   encima de otra cosa: encima de los paneles (~900 px) o encima de la hoja
+   del celular; de vidrio se leían las dos a la vez. */
+.ventana-ficha--firme {
   background-color: rgb(3 11 20);
   box-shadow:
     0 18px 48px rgb(0 0 0 / 0.55),

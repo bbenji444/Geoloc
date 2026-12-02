@@ -7,14 +7,17 @@
    clase `panel-vidrio`.
 
    Quién lo usa: se importa al inicio de localizador.css; la clase la ponen
-   `LocatePanel` y `HistoryDrawer` (computadora y tableta). La hoja del
+   `LocatePanel` y `HistoryDrawer` (computadora y tableta), y la ventana de
+   la ficha (`LookupPopup`) cuando va a la derecha, sobre el globo (Benji,
+   02/12/2026; encima de los paneles va firme, ver fichas.css). La hoja del
    celular (`LocateSheet`) no cambia: tapa la parte baja del globo y ahí el
    texto necesita fondo firme.
 
    Ojo: el monitor quitó `backdrop-filter` el 27/10/2026 porque con la
    tarjeta Intel integrada el globo se redibujaba cada cuadro y se reiniciaba
-   (Explore/ui.ts). Aquí el desenfoque es moderado y solo en dos paneles; si
-   vuelve a pasar, basta quitar las dos líneas de `backdrop-filter`.
+   (Explore/ui.ts). Aquí el desenfoque es moderado y solo en los dos paneles y
+   la ventana de la ficha; si vuelve a pasar, basta quitar las líneas de
+   `backdrop-filter`.
 
    Qué NO hace: no cambia los paneles de otras secciones ni las ventanas
    (Modal), que siguen opacos. */

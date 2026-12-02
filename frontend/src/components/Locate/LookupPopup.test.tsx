@@ -124,7 +124,7 @@ describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
     expect(popup()).toBeTruthy();
   });
 
-  it('a 1920 px va a la derecha, sin encimarse con el panel (Benji, 02/12/2026)', () => {
+  it('a 1920 px va a la derecha, de vidrio, sin encimarse con el panel (Benji, 02/12/2026)', () => {
     vi.stubGlobal('innerWidth', WIDE_SCREEN_PX);
     useGlobeStore.getState().setPanelOpen(true);
     useGlobeStore.getState().setHistoryOpen(false);
@@ -134,9 +134,10 @@ describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
     const left = Number.parseFloat(place?.style.left ?? '0');
     expect(left).toBe(WIDE_SCREEN_PX - MAP_CONTROLS_RIGHT_PX - CALLOUT_MARGIN - POPUP_WIDTH_PX);
     expect(left).toBeGreaterThan(leftCover(true, false));
+    expect(popup().classList.contains('panel-vidrio')).toBe(true);
   });
 
-  it('a 900 px con el panel abierto no cabe a la derecha: va encima de los paneles', () => {
+  it('a 900 px con el panel abierto no cabe a la derecha: va encima, firme', () => {
     vi.stubGlobal('innerWidth', MEDIUM_SCREEN_PX);
     useGlobeStore.getState().setPanelOpen(true);
     useGlobeStore.getState().setHistoryOpen(false);
@@ -145,6 +146,8 @@ describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
     expect(Number.parseFloat(popup().parentElement?.style.left ?? '0')).toBe(
       DOCK_WIDTH_PX + CALLOUT_MARGIN,
     );
+    expect(popup().classList.contains('ventana-ficha--firme')).toBe(true);
+    expect(popup().classList.contains('panel-vidrio')).toBe(false);
   });
 
   it('la lista va en orden, con los del mismo punto juntos, y un renglón abre su ficha', () => {

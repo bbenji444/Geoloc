@@ -15,13 +15,16 @@
  * - **Computadora y tableta** (`layout="float"`): pegada a la orilla
  *   derecha, debajo del encabezado, a la izquierda de los botones de acercar
  *   y arriba de «Girar el globo», sin encimarse con nada (Benji, 02/12/2026).
- *   El globo se corre al hueco entre los paneles y ella (`insetRight` de
- *   `useLocateLayout`) y la línea guía une su número con la orilla
- *   izquierda de la ventana. Si ese hueco queda muy angosto (~900 px con
- *   el panel abierto; `ui/popupDock.ts`), va encima de los paneles, en el
- *   lugar del de más a la izquierda. Se puede arrastrar por su barra.
+ *   Es de vidrio, como los paneles (`styles/vidrio.css`): se ve el mapa
+ *   detrás. El globo se corre al hueco entre los paneles y ella
+ *   (`insetRight` de `useLocateLayout`) y la línea guía une su número con
+ *   la orilla izquierda de la ventana. Si ese hueco queda muy angosto
+ *   (~900 px con el panel abierto; `ui/popupDock.ts`), va encima de los
+ *   paneles, en el lugar del de más a la izquierda, firme (de vidrio se
+ *   leerían las dos cosas a la vez). Se puede arrastrar por su barra.
  * - **Celular** (`layout="sheet"`): sube desde abajo, encima de la hoja de
- *   la consulta, y avisa cuánto tapa para que el globo centre arriba de ella.
+ *   la consulta, firme, y avisa cuánto tapa para que el globo centre arriba
+ *   de ella.
  *
  * Teclado: Esc la cierra; ← y → van al anterior y al siguiente (salvo
  * escribiendo en un campo o moviendo la barrita del radio). Al cambiar de
@@ -48,6 +51,7 @@ import { userOpened } from '../../hooks/arrivals';
 import { useViewport } from '../../hooks/useViewport';
 import { CALLOUT_MARGIN } from '../../map/callout';
 import { hasCoordinates, type LookupResult } from '../../services/lookups';
+import { useGlobeStore } from '../../store/globe';
 import { useMarkerAnchors } from '../../store/markerAnchors';
 import { selectedLookups, useSessionStore } from '../../store/session';
 import { prefersReducedMotion } from '../../ui/motion';
@@ -292,6 +296,7 @@ export function LookupPopup({
   // --- Medidas y lugar -------------------------------------------------------
   const viewport = useViewport();
   const { popupDock: dock } = useLocateLayout();
+  const earth = useGlobeStore((s) => s.earth);
   const anchor = useMarkerAnchors((s) => (openId === null ? undefined : s.anchors[openId]));
   const [height, setHeight] = useState(0);
   useLayoutEffect(() => {
@@ -406,7 +411,7 @@ export function LookupPopup({
           ref={windowRef}
           role="dialog"
           aria-label={label}
-          className={`ventana-ficha ventana-ficha--hoja ${GLASS} ${motion}`}
+          className={`ventana-ficha ventana-ficha--hoja ventana-ficha--firme ${GLASS} ${motion}`}
         >
           {bar(false)}
           <div className="ventana-ficha__desliza">{body}</div>
@@ -460,6 +465,8 @@ export function LookupPopup({
   const lineY = edgeY + (placedTop - docked.top);
   // La línea solo si el número queda del lado del globo (no detrás de la ventana).
   const pinned = visible && (onRight ? anchor.x < lineX : anchor.x > lineX);
+  // De vidrio a la derecha, sobre el globo; firme encima de los paneles.
+  const surface = onRight ? 'panel-vidrio' : 'ventana-ficha--firme';
 
   return createPortal(
     <>
@@ -477,7 +484,10 @@ export function LookupPopup({
           <circle cx={anchor.x} cy={anchor.y} r={ANCHOR_DOT_R} className="ventana-ficha__punto" />
         </svg>
       )}
+      {/* data-earth: de día el vidrio se oscurece (styles/vidrio.css); la
+          ventana vive en <body>, fuera de la pantalla que lo lleva. */}
       <div
+        data-earth={earth}
         className="ventana-ficha__lugar"
         style={{ left: placedLeft, top: placedTop, width }}
         onPointerMove={moveDrag}
@@ -489,7 +499,7 @@ export function LookupPopup({
           role="dialog"
           aria-label={label}
           style={{ maxHeight }}
-          className={`ventana-ficha ventana-ficha--flota ${GLASS} ${motion}`}
+          className={`ventana-ficha ventana-ficha--flota ${GLASS} ${surface} ${motion}`}
         >
           {bar(true)}
           <div className="ventana-ficha__desliza">{body}</div>

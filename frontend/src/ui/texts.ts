@@ -208,3 +208,128 @@ export const FIELD_LABELS = {
 export function submitLabel(count: number): string {
   return count > 1 ? `${TEXTS.submit} ${String(count)} números` : TEXTS.submit;
 }
+
+/**
+ * Frases de «Casos» (F7, ADR-0003): carpetas, números, seguimiento y la
+ * reproducción del trayecto. Aparte de `TEXTS` para revisarlas juntas.
+ */
+export const CASE_TEXTS = {
+  section: 'Casos',
+  title: 'Carpetas de casos',
+  description:
+    'Junta los números de un caso y mira su trayecto en el globo: de antena en antena, con la hora, la distancia y la velocidad estimada.',
+  readOnlyAll: 'Como superusuario ves todas las carpetas; las de otras personas, solo para leer.',
+  newCase: '+ Nueva carpeta',
+  newTitle: 'Nueva carpeta',
+  editTitle: 'Editar carpeta',
+  name: 'Nombre del caso',
+  namePlaceholder: 'Ej. Robo en el Centro, CI-123/2026',
+  notes: 'Notas',
+  notesPlaceholder: 'Lo que ayude a quien abra la carpeta: hechos, fechas, a quién avisar…',
+  create: 'Crear carpeta',
+  save: 'Guardar cambios',
+  saving: 'Guardando…',
+  loading: 'Cargando carpetas…',
+  empty: 'Todavía no hay carpetas. Crea una y agrega los números del caso.',
+  emptyFilter: 'No hay carpetas con este filtro.',
+  filterLabel: 'Mostrar',
+  filterOpen: 'Abiertas',
+  filterClosed: 'Cerradas',
+  filterAll: 'Todas',
+  open: 'Abierta',
+  closed: 'Cerrada',
+  close: 'Cerrar caso',
+  reopen: 'Reabrir',
+  edit: 'Editar',
+  delete: 'Borrar',
+  deleteWhat: (name: string) => `la carpeta «${name}»`,
+  back: 'Carpetas',
+  caseNumber: (id: number) => `Carpeta ${String(id)}`,
+  numbersCount: (count: number) => (count === 1 ? '1 número' : `${String(count)} números`),
+  updated: (when: string) => `Actualizada ${when}`,
+  createdBy: (name: string) => `De ${name}`,
+  readOnly: 'Solo lectura',
+  readOnlyHint: (name: string) =>
+    `Esta carpeta es de ${name}: la puedes ver, pero solo quien la creó la cambia.`,
+  someoneElse: 'otra persona',
+  closedHint: 'Carpeta cerrada: reábrela para agregar números o seguirlos.',
+  numbersTitle: 'Números del caso',
+  noNumbers: 'Esta carpeta todavía no tiene números.',
+  addNumber: 'Agregar número',
+  label: 'Etiqueta (opcional)',
+  labelPlaceholder: 'Ej. Sospechoso 1, víctima…',
+  add: 'Agregar',
+  adding: 'Agregando…',
+  linked: (count: number) =>
+    count === 1 ? '1 consulta en el caso' : `${String(count)} consultas en el caso`,
+  lastAt: (when: string) => `última ${when}`,
+  watchTrack: 'Ver trayecto',
+  watching: 'En pantalla',
+  follow: 'Seguir',
+  followHint: 'Consultarlo solo cada cierto tiempo (búsqueda automática)',
+  following: (every: string) => `Seguimiento ${every}`,
+  followPaused: 'Seguimiento en pausa',
+  remove: 'Quitar',
+  removeWhat: (number: string) => `${number} de la carpeta`,
+  removeHint: 'Su búsqueda automática, si tiene, sigue en «Automáticas».',
+  // El seguimiento (cada X minutos).
+  followTitle: 'Seguir número',
+  followIntro: (masked: string) =>
+    `Se crea una búsqueda automática de ${masked} con la nota del caso. La ves y la pausas en «Automáticas».`,
+  followStart: 'Primera consulta',
+  followEvery: 'Cada',
+  followCount: 'Consultas al día',
+  followTimes: (times: string) => `Horas: ${times}.`,
+  followFits: (count: number) => `Con esta frecuencia caben hasta ${String(count)} al día.`,
+  followSave: 'Empezar seguimiento',
+  everyMinutes: (minutes: number) =>
+    minutes % 60 === 0
+      ? `cada ${String(minutes / 60)} ${minutes === 60 ? 'hora' : 'horas'}`
+      : `cada ${String(minutes)} min`,
+  // El reproductor del trayecto.
+  trackTitle: 'Trayecto',
+  trackPick: 'Elige un número para ver su trayecto.',
+  trackLoading: 'Trazando el trayecto…',
+  trackEmpty: 'Este número todavía no tiene consultas en el caso.',
+  trackEmptyHint: 'Activa «Todo su historial» para ver también las consultas de antes del caso.',
+  trackNoCoordinates:
+    'Ninguna de estas consultas trae coordenadas: la línea de tiempo sigue, pero no hay recorrido que dibujar.',
+  includeAll: 'Todo su historial',
+  includeAllHint: 'También las consultas de antes de agregarlo al caso',
+  play: 'Reproducir',
+  pause: 'Pausar',
+  replay: 'Repetir',
+  previous: 'Parada anterior',
+  next: 'Parada siguiente',
+  speed: 'Velocidad',
+  timeline: 'Línea de tiempo del trayecto',
+  followCamera: 'Cámara: seguir',
+  overview: 'Vista general',
+  hudTime: 'Hora',
+  hudPlace: 'Lugar',
+  hudDistance: 'Recorrido',
+  hudSpeed: 'Velocidad',
+  hudSpeedEstimated: 'estimada',
+  hudStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
+  hudNoCoordinates: 'Sin coordenadas',
+  hudNoCoordinatesHint: 'Esta consulta no trajo ubicación: el marcador sigue de largo.',
+  hudOutsideCase: 'Antes del caso',
+  hudSearching: 'Ubicando…',
+  hudSpeedHint:
+    'Distancia en línea recta entre antenas entre el tiempo que pasó: una estimación, no la velocidad real.',
+  radius: (meters: string) => `Radio ${meters}`,
+  stopTick: (index: number, when: string, located: boolean) =>
+    `Parada ${String(index)}, ${when}${located ? '' : ', sin coordenadas'}`,
+  // «Agregar a caso» (historial y ficha).
+  addToCase: 'Agregar a caso',
+  addToCaseHint: 'Guardar este número en una carpeta de caso',
+  addToCaseTitle: 'Agregar a una carpeta',
+  addToCaseIntro: (masked: string) =>
+    `Elige la carpeta para ${masked}. Si ya estaba, solo se liga esta consulta.`,
+  addToCaseNone: 'No tienes carpetas abiertas. Crea una aquí mismo:',
+  addToCaseQuick: 'Nombre de la carpeta nueva',
+  addToCaseCreate: 'Crear y agregar',
+  alreadyIn: 'Ya está',
+  addedTo: (name: string) => `Agregado a «${name}».`,
+  openCase: 'Abrir carpeta',
+} as const;

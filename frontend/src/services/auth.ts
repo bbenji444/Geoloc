@@ -12,8 +12,8 @@ import { badFormat, requestJson } from './http';
 
 export type Role = 'superuser' | 'user';
 
-/** Pestañas que existen en la pantalla (especificación, secciones 9.1 y 9.7). */
-export type Section = 'localizar' | 'automaticas' | 'accesos';
+/** Pestañas que existen en la pantalla (especificación, secciones 9.1, 9.7 y 9.8). */
+export type Section = 'localizar' | 'automaticas' | 'casos' | 'accesos';
 
 /** La persona que entró. */
 export interface Me {

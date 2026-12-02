@@ -1,0 +1,124 @@
+/**
+ * El HUD del trayecto (F7), como el tablero de un videojuego: la hora que
+ * marca el reloj, el lugar donde va el marcador, lo recorrido y la velocidad
+ * estimada, más la parada en la que va.
+ *
+ * Las cuatro cifras van abajo, sobre el globo, en recuadros con esquinas de
+ * mira (`styles/casos.css`). Arriba, la parada («Parada 3 de 12») con su
+ * compañía y lo que la distingue: sin coordenadas, de antes del caso o hecha
+ * por una búsqueda automática.
+ *
+ * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
+ */
+import { sourceName } from '../../services/lookups';
+import { formatCoordinates } from '../../ui/coordinates';
+import { formatDistance } from '../../ui/geo';
+import { CASE_TEXTS, TEXTS } from '../../ui/texts';
+import { formatHudClock, formatSpeed, type Frame, type Timeline } from '../../ui/trajectory';
+import { HudChip } from '../ui/HudChip';
+import { CaseIcon, type CaseIconName } from './CaseIcon';
+
+interface GaugeProps {
+  icon: CaseIconName;
+  label: string;
+  value: string;
+  detail?: string;
+  title?: string;
+  /** Cifra que cambia en cada cuadro: el lector de pantalla no la repite. */
+  live?: boolean;
+}
+
+function Gauge({ icon, label, value, detail, title, live = false }: GaugeProps) {
+  return (
+    <div className="trayecto-medidor" title={title}>
+      <span className="trayecto-medidor-rotulo">
+        <CaseIcon name={icon} />
+        {label}
+      </span>
+      <span className="trayecto-medidor-valor" aria-live={live ? 'off' : 'polite'}>
+        {value}
+      </span>
+      {detail && <span className="trayecto-medidor-detalle">{detail}</span>}
+    </div>
+  );
+}
+
+interface TrajectoryHudProps {
+  timeline: Timeline;
+  frame: Frame;
+  /** El nombre del lugar bajo el marcador (`null` si no se sabe). */
+  place: string | null;
+}
+
+/** Arriba: la parada en la que va y lo que la distingue. */
+export function TrajectoryStopChips({ timeline, frame }: Omit<TrajectoryHudProps, 'place'>) {
+  const stop = timeline.stops[frame.index];
+  if (!stop) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <HudChip tone="cyan" dot live={frame.moving}>
+        {CASE_TEXTS.hudStop(frame.index + 1, timeline.stops.length)}
+      </HudChip>
+      <HudChip tone={stop.point.source === 'fuente_b' ? 'amber' : 'cyan'}>
+        {sourceName(stop.point.source)}
+      </HudChip>
+      {!stop.position && (
+        <HudChip tone="amber" className="trayecto-sin-coordenadas">
+          <span title={CASE_TEXTS.hudNoCoordinatesHint}>{CASE_TEXTS.hudNoCoordinates}</span>
+        </HudChip>
+      )}
+      {!stop.point.inCase && <HudChip tone="slate">{CASE_TEXTS.hudOutsideCase}</HudChip>}
+      {stop.point.automatic && (
+        <HudChip tone="violet">
+          <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>
+        </HudChip>
+      )}
+    </div>
+  );
+}
+
+/** Abajo: hora, lugar, recorrido y velocidad. */
+export function TrajectoryHud({ timeline, frame, place }: TrajectoryHudProps) {
+  const clock = formatHudClock(frame.clock);
+  const where = frame.position
+    ? (place ?? formatCoordinates(frame.position[1], frame.position[0]) ?? '—')
+    : '—';
+  const stop = timeline.stops[frame.arrivedIndex ?? -1];
+  const radius = stop?.point.radiusM;
+  return (
+    <div className="trayecto-hud">
+      <Gauge
+        icon="schedule"
+        label={CASE_TEXTS.hudTime}
+        value={clock.time}
+        detail={clock.date}
+        live
+      />
+      <Gauge
+        icon="place"
+        label={CASE_TEXTS.hudPlace}
+        value={where}
+        detail={
+          radius === null || radius === undefined
+            ? undefined
+            : CASE_TEXTS.radius(formatDistance(radius))
+        }
+      />
+      <Gauge
+        icon="straighten"
+        label={CASE_TEXTS.hudDistance}
+        value={formatDistance(frame.traveledM)}
+        detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
+        live
+      />
+      <Gauge
+        icon="speed"
+        label={CASE_TEXTS.hudSpeed}
+        value={formatSpeed(frame.speedKmh)}
+        detail={CASE_TEXTS.hudSpeedEstimated}
+        title={CASE_TEXTS.hudSpeedHint}
+        live
+      />
+    </div>
+  );
+}

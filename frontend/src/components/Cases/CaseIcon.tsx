@@ -1,0 +1,48 @@
+/**
+ * Íconos de «Casos» y del reproductor del trayecto (F7).
+ *
+ * Usa la misma letra (Material Icons) y la misma clase `.hud-icon` que
+ * `ui/Icon.tsx`, pero con su propia lista cerrada: `Icon.tsx` es una copia
+ * del monitor y no se edita (ADR-0001, `docs/piezas-del-monitor.md`). Los
+ * nombres se revisaron en el navegador el 01/12/2026: cada uno se dibuja
+ * como un solo ícono (si la ligadura no se formara, se leería la palabra).
+ *
+ * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
+ */
+
+export type CaseIconName =
+  | 'add'
+  | 'create_new_folder'
+  | 'fast_forward'
+  | 'folder'
+  | 'folder_open'
+  | 'gps_fixed'
+  | 'lock'
+  | 'navigation'
+  | 'pause'
+  | 'place'
+  | 'play_arrow'
+  | 'replay'
+  | 'schedule'
+  | 'skip_next'
+  | 'skip_previous'
+  | 'speed'
+  | 'straighten'
+  | 'timeline'
+  | 'zoom_out_map';
+
+interface CaseIconProps {
+  name: CaseIconName;
+  /** Clases extra: tamaño (`text-lg`), color… */
+  className?: string;
+}
+
+export function CaseIcon({ name, className }: CaseIconProps) {
+  return (
+    <span
+      aria-hidden="true"
+      data-icon={name}
+      className={className ? `hud-icon ${className}` : 'hud-icon'}
+    />
+  );
+}

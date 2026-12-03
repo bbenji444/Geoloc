@@ -24,11 +24,11 @@ MapLibre 6 se publica solo como módulo (`export {…}`). `render.py` (`classic_
 - `export {…}` pasa a ser `globalThis.maplibregl = {…}`;
 - `import.meta.url` pasa a ser `document.baseURI`.
 
-El worker va aparte, como texto. La página lo convierte en un `blob:` y se lo da a MapLibre con `setWorkerUrl`. Así no se pide ningún archivo.
+El worker va aparte, como texto, convertido en script clásico (`classic_worker`: se le quita su único `export {…}`). La página lo pone en una URL `data:` que acaba en `.cjs` y se la da a MapLibre con `setWorkerUrl`. Con esa terminación MapLibre arranca un worker clásico (lo baja con `fetch` y lo vuelve `blob:`), y desde `file://` Chrome sí lo deja correr; un worker módulo desde `blob:null` lo rechaza y el mapa se queda sin dibujar. Así no se pide ningún archivo.
 
 ## Para actualizarlo
 
 1. Sube la versión en `frontend/package.json` (con su propio commit, como dice la especificación §5.4).
 2. Copia los mismos tres archivos y la licencia desde `frontend/node_modules/maplibre-gl/`.
 3. Anota las huellas nuevas (`sha256sum *.mjs *.css LICENSE-maplibre.txt`).
-4. Corre `make test`: las pruebas de `test_report_render.py` revisan que la conversión siga funcionando.
+4. Corre `make test`: las pruebas de `test_report_render.py` revisan que la conversión siga funcionando y que MapLibre siga arrancando un worker clásico cuando la URL acaba en `.cjs`.

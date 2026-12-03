@@ -102,7 +102,9 @@ _DEFAULT_DEVICE_TAC_LIST_PAGE = "https://github.com/MoazEb/tac-database"
 # el mapa»). Las teselas estándar de OpenStreetMap: gratis y sin llave (las
 # oscuras de CARTO ya salen con «API KEY REQUIRED», probado el 02/12/2026).
 # Su política pide User-Agent propio y uso ligero: un PDF baja unas 40 y se
-# guardan en memoria. Vacío = el plano táctico sin calles.
+# guardan en memoria. Vacío = el plano táctico sin calles. El HTML guarda
+# hasta 200 dentro del archivo (embedded_tiles.py); esa misma política no
+# permite el uso sin conexión: riesgo abierto del ADR-0005, punto 7.
 _DEFAULT_REPORT_TILES_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 # Espera por tesela: un PDF sin calles es mejor que uno que tarda.
 _DEFAULT_REPORT_TILES_TIMEOUT_SECONDS = 4.0
@@ -230,7 +232,7 @@ class Settings(BaseSettings):
     device_commons_api_url: str = _DEFAULT_DEVICE_COMMONS_API_URL
     device_catalog_user_agent: str = Field(default=_DEFAULT_DEVICE_USER_AGENT, min_length=1)
 
-    # --- Calles de fondo del mapa del PDF (ADR-0005) ---
+    # --- Calles de fondo del mapa del PDF y del HTML (ADR-0005) ---
     report_tiles_url: str = _DEFAULT_REPORT_TILES_URL
     report_tiles_timeout_seconds: float = Field(default=_DEFAULT_REPORT_TILES_TIMEOUT_SECONDS, gt=0)
     device_catalog_timeout_seconds: float = Field(

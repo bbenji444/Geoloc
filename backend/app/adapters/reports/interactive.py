@@ -5,8 +5,10 @@ El HTML es **un solo archivo** que se abre sin servidor. Lleva adentro:
 - los datos del reporte en un bloque JSON (``payload``), escapado para que
   ningún texto (notas, etiquetas, nombres) pueda cerrar el ``<script>``;
 - MapLibre GL convertido en script normal (``classic_script``) y su worker
-  como texto, porque el módulo ESM no se puede importar desde ``file://``;
-- las fuentes en ``data:`` (``embed_fonts``).
+  como texto de un worker clásico (``classic_worker``): desde ``file://``
+  Chrome no deja importar módulos ni arrancar un worker módulo;
+- las fuentes en ``data:`` (``embed_fonts``);
+- las calles de la zona en base64 (``embedded_tiles.py``), en el mismo JSON.
 
 El script de la página (``templates/interactive.js``) lee el JSON y arma
 todo con ``textContent``: nunca mete texto de los datos como HTML.
@@ -35,6 +37,7 @@ from app.adapters.reports.dwell import (
     places,
     site_key,
 )
+from app.adapters.reports.embedded_tiles import STREETS_CREDIT, EmbeddedTiles
 from app.adapters.reports.labels import (
     coords_text,
     distance_text,
@@ -58,6 +61,8 @@ _WOFF2_URL = re.compile(r'url\("([\w.-]+\.woff2)"\)')
 # El único ``export {…}`` de un módulo ESM ya empaquetado (al final).
 _EXPORT = re.compile(r"export\s*\{([^}]*)\}\s*;?")
 _SOURCE_MAP = re.compile(r"^//# sourceMappingURL=.*$", re.MULTILINE)
+# Un ``import … from "…"`` o ``import "…"`` al inicio de una línea o tras ``;``.
+_STATIC_IMPORT = re.compile(r"(?:^|[;}])\s*import\s*(?:[\w*{][^;]*?from\s*)?[\"'`]", re.MULTILINE)
 # «a as B» en un export: tres palabras (el nombre local, «as» y el público).
 _ALIAS_WORDS = 3
 # Lo que cerraría el <script> que lleva el código o los datos.
@@ -148,9 +153,36 @@ def classic_script(module: str, global_name: str) -> str:
     return inline_safe(f'(function(){{"use strict";\n{body}\n}})();')
 
 
-def module_text(module: str) -> str:
-    """El worker de MapLibre listo para ir como texto en la página (sin su mapa de fuentes)."""
-    return inline_safe(_SOURCE_MAP.sub("", module))
+def classic_worker(module: str) -> str:
+    """El worker de MapLibre (módulo ESM) como script clásico, listo para ir como texto.
+
+    Abierto con doble clic (``file://``), Chrome no arranca un worker módulo
+    desde ``blob:`` («Refused to cross-origin redirects of the top-level
+    worker script», comprobado en Chrome 158 el 02/12/2026); uno clásico sí.
+    Sin worker MapLibre no dibuja nada que no sea HTML: ni calles, ni ruta,
+    ni calor. El worker empaquetado solo exporta su clase al final
+    (``export{RS as default}``) y se arranca solo; ese ``export`` se quita.
+
+    Args:
+        module: El código de ``maplibre-gl-worker.mjs``.
+
+    Returns:
+        El worker como script clásico, sin su mapa de fuentes.
+
+    Raises:
+        ValueError: Si no trae exactamente un ``export {…}``, si le queda un
+            ``import`` o un ``import.meta``, o si trae ``</script``.
+    """
+    body = _SOURCE_MAP.sub("", module)
+    exports = list(_EXPORT.finditer(body))
+    if len(exports) != 1:
+        msg = f"Se esperaba un solo «export {{…}}» en el worker y hay {len(exports)}."
+        raise ValueError(msg)
+    body = body[: exports[0].start()] + body[exports[0].end() :]
+    if "import.meta" in body or _STATIC_IMPORT.search(body):
+        msg = "El worker trae un «import»: no puede correr como script clásico."
+        raise ValueError(msg)
+    return inline_safe(body)
 
 
 def payload_json(payload: dict[str, Any]) -> str:
@@ -281,11 +313,25 @@ def _place(place: Place) -> dict[str, Any]:
     }
 
 
-def payload(data: ReportData) -> dict[str, Any]:
+def _basemap(tiles: EmbeddedTiles | None) -> dict[str, Any] | None:
+    if tiles is None:
+        return None
+    return {
+        "tiles": tiles.tiles,
+        "minZoom": tiles.min_zoom,
+        "maxZoom": tiles.max_zoom,
+        "bounds": list(tiles.bounds),
+        "credit": STREETS_CREDIT,
+    }
+
+
+def payload(data: ReportData, tiles: EmbeddedTiles | None = None) -> dict[str, Any]:
     """Todo lo que necesita el script del HTML, con los textos ya en español.
 
     Args:
         data: El reporte.
+        tiles: Las calles de la zona (``embedded_tiles.embed_tiles``), o
+            ``None`` si no hay (el mapa queda en el fondo oscuro).
 
     Returns:
         Un diccionario que se puede pasar a ``payload_json``.
@@ -334,4 +380,5 @@ def payload(data: ReportData) -> dict[str, Any]:
             "speed": speed_text(totals.average_kmh),
             "hours": hours_text(totals.hours),
         },
+        "basemap": _basemap(tiles),
     }

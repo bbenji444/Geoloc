@@ -39,12 +39,21 @@
  *   parada anterior o siguiente.
  * - Con «Reducir movimiento» del sistema, avanza de parada en parada sin
  *   viaje animado.
+ * - **«Recorrido / Mapa de calor»** (Benji, 02/12/2026: «mide el calor
+ *   equivalente al tiempo que estuvo ahí»): junto a las cámaras. El calor
+ *   junta las antenas de todos los números que se ven, cada una pesa su
+ *   tiempo de permanencia (`ui/trajectoryHeat.ts`), con su leyenda. Al
+ *   cambiar a calor se pausa la reproducción (no hay nada que mover).
+ * - **Fluidez**: el reloj repinta este componente en cada cuadro, así que
+ *   lo que no cambia con el reloj (los chips de los números y los botones
+ *   de cámara) va aparte y memorizado (`memo`), con funciones estables.
  *
  * Lo usa `CaseFolder`. No hace: no cambia la carpeta.
  */
 import {
   type CSSProperties,
   type KeyboardEvent,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -62,6 +71,7 @@ import { prefersReducedMotion } from '../../ui/motion';
 import { formatPhone } from '../../ui/phone';
 import { CASE_TEXTS } from '../../ui/texts';
 import { formatHudClock, type Frame, frameAt } from '../../ui/trajectory';
+import { HEAT_LEGEND } from '../../ui/trajectoryHeat';
 import {
   buildLanesFor,
   COINCIDENCE_M,
@@ -76,6 +86,7 @@ import {
 } from '../../ui/trajectoryLanes';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { HudChip } from '../ui/HudChip';
+import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
 import { HudSwitch } from '../ui/HudSwitch';
 import { CaseIcon } from './CaseIcon';
@@ -108,6 +119,220 @@ function useSameItems<T>(items: readonly T[]): readonly T[] {
   return same ? kept : items;
 }
 
+/** Cómo se ve el trayecto: el recorrido animado o el mapa de calor. */
+type ViewMode = 'route' | 'heat';
+const VIEW_MODES: readonly { value: ViewMode; label: string }[] = [
+  { value: 'route', label: CASE_TEXTS.viewModeRoute },
+  { value: 'heat', label: CASE_TEXTS.viewModeHeat },
+];
+
+/** La leyenda del mapa de calor: la rampa con tiempos reales (no cambia). */
+const HeatLegend = memo(function HeatLegend() {
+  return (
+    <div className="trayecto-calor-leyenda" title={CASE_TEXTS.heatLegendHint}>
+      <span className="trayecto-calor-leyenda-titulo">{CASE_TEXTS.heatLegendTitle}</span>
+      <span className="trayecto-calor-leyenda-extremos">
+        <span>{HEAT_LEGEND.from}</span>
+        <span>{HEAT_LEGEND.to}</span>
+      </span>
+      <span className="trayecto-calor-leyenda-rampa" aria-hidden="true" />
+      <span className="trayecto-calor-leyenda-marcas">
+        {HEAT_LEGEND.marks.map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+      </span>
+    </div>
+  );
+});
+
+interface LaneChipsProps {
+  caseId: number;
+  entries: readonly CaseNumber[];
+  visible: readonly string[];
+  leadQuery: string;
+  chosenColor: (query: string) => string | undefined;
+  onFollow: (query: string) => void;
+  onToggle: (query: string) => void;
+}
+
+/**
+ * Los chips de los números (seguir, mostrar u ocultar y color). No dependen
+ * del reloj: memorizados, no se repintan en cada cuadro de la reproducción.
+ */
+const LaneChips = memo(function LaneChips({
+  caseId,
+  entries,
+  visible,
+  leadQuery,
+  chosenColor,
+  onFollow,
+  onToggle,
+}: LaneChipsProps) {
+  const setLaneColor = useCasesStore((state) => state.setLaneColor);
+  return (
+    <div
+      className="trayecto-carriles"
+      role="group"
+      aria-label={CASE_TEXTS.lanesLabel}
+      title={CASE_TEXTS.lanesHint}
+    >
+      {entries.map((item, index) => {
+        const lead = item.query === leadQuery;
+        const on = visible.includes(item.query);
+        const color = chosenColor(item.query) ?? laneColor(index);
+        const short = laneShortName(item);
+        return (
+          <div
+            key={item.query}
+            className="trayecto-carril"
+            data-on={on}
+            data-lead={lead}
+            style={{ '--carril-color': color } as CSSProperties}
+          >
+            {/* Tocar el número: la cámara lo sigue (y se ve, si no se veía). */}
+            <button
+              type="button"
+              className="trayecto-carril-ver"
+              aria-pressed={lead}
+              title={CASE_TEXTS.laneFollowHint}
+              onClick={() => {
+                onFollow(item.query);
+              }}
+            >
+              {lead ? (
+                <CaseIcon name="gps_fixed" className="trayecto-carril-mira" />
+              ) : (
+                <span className="trayecto-carril-punto" aria-hidden="true" />
+              )}
+              <span className="trayecto-carril-cifra">{formatPhone(item.query)}</span>
+              {item.label && <span className="trayecto-carril-etiqueta">{item.label}</span>}
+              {lead && <span className="trayecto-carril-principal">{CASE_TEXTS.lanePrimary}</span>}
+            </button>
+            <button
+              type="button"
+              className="trayecto-carril-mostrar"
+              aria-pressed={on}
+              aria-label={CASE_TEXTS.laneShow(short)}
+              disabled={lead}
+              title={lead ? CASE_TEXTS.laneFollowedHint : CASE_TEXTS.laneShow(short)}
+              onClick={() => {
+                onToggle(item.query);
+              }}
+            >
+              <CaseIcon name={on ? 'visibility' : 'visibility_off'} />
+            </button>
+            <LaneColorPicker
+              name={short}
+              color={color}
+              onPick={(picked) => {
+                setLaneColor(laneColorKey(caseId, item.query), picked);
+              }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
+interface CameraControlsProps {
+  /** Con varios números: a quién sigue la cámara (para cambiarlo). */
+  lead?: { query: string; color: string };
+  options: readonly { value: string; label: string }[];
+  follow: boolean;
+  globe: boolean;
+  mode: ViewMode;
+  onFollow: (query: string) => void;
+  onToggleFollow: () => void;
+  onOverview: () => void;
+  onToggleGlobe: () => void;
+  onMode: (mode: ViewMode) => void;
+}
+
+/** Recorrido o calor y las cámaras. Memorizado: no cambia con el reloj. */
+const CameraControls = memo(function CameraControls({
+  lead,
+  options,
+  follow,
+  globe,
+  mode,
+  onFollow,
+  onToggleFollow,
+  onOverview,
+  onToggleGlobe,
+  onMode,
+}: CameraControlsProps) {
+  return (
+    <div className="trayecto-camaras">
+      <HudSegmented
+        label={CASE_TEXTS.viewModeLabel}
+        options={VIEW_MODES}
+        value={mode}
+        onChange={onMode}
+      />
+      {/* Con varios números, a cuál sigue la cámara, a la vista y para
+          cambiarlo (también con su chip o su marcador). */}
+      {lead && (
+        <span
+          className="trayecto-camara-quien"
+          style={{ '--carril-color': lead.color } as CSSProperties}
+        >
+          <span className="trayecto-camara-quien-texto" aria-hidden="true">
+            {CASE_TEXTS.cameraTarget}
+          </span>
+          <HudSelect
+            size="sm"
+            label={CASE_TEXTS.cameraTargetLabel}
+            value={lead.query}
+            options={options}
+            onChange={onFollow}
+          />
+        </span>
+      )}
+      {/* En el celular se ve el texto corto (casos.css); el lector de
+          pantalla siempre dice el largo. */}
+      {mode === 'route' && (
+        <button
+          type="button"
+          className="trayecto-camara"
+          aria-pressed={follow}
+          aria-label={CASE_TEXTS.followCamera}
+          onClick={onToggleFollow}
+        >
+          <CaseIcon name="gps_fixed" />
+          <span className="trayecto-camara-largo">{CASE_TEXTS.followCamera}</span>
+          <span className="trayecto-camara-corto">{CASE_TEXTS.followCameraShort}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        className="trayecto-camara"
+        aria-label={CASE_TEXTS.overview}
+        onClick={onOverview}
+      >
+        <CaseIcon name="zoom_out_map" />
+        <span className="trayecto-camara-largo">{CASE_TEXTS.overview}</span>
+        <span className="trayecto-camara-corto">{CASE_TEXTS.overviewShort}</span>
+      </button>
+      <button
+        type="button"
+        className="trayecto-camara trayecto-camara--globo"
+        aria-pressed={globe}
+        aria-label={globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeView}
+        onClick={onToggleGlobe}
+      >
+        <CaseIcon name={globe ? 'close' : 'public'} />
+        <span className="trayecto-camara-largo">
+          {globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeView}
+        </span>
+        <span className="trayecto-camara-corto">
+          {globe ? CASE_TEXTS.globeViewExitShort : CASE_TEXTS.globeViewShort}
+        </span>
+      </button>
+    </div>
+  );
+});
+
 export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerProps) {
   const [includeAll, setIncludeAll] = useState(false);
   // Los números que se ven; el principal (el que sigue la cámara) es `entry`,
@@ -137,7 +362,6 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const { master, stopLane } = laneSet;
   // Los colores elegidos se aplican aparte: no rearman la reproducción.
   const laneColors = useCasesStore((state) => state.laneColors);
-  const setLaneColor = useCasesStore((state) => state.setLaneColor);
   const chosenColor = useCallback(
     (query: string) => laneColors[laneColorKey(caseId, query)],
     [laneColors, caseId],
@@ -191,6 +415,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const [globe, setGlobe] = useState(false);
   const [overviewKey, setOverviewKey] = useState(0);
   const [place, setPlace] = useState<string | null>(null);
+  const [mode, setMode] = useState<ViewMode>('route');
   // Lo que tapa el globo (las paradas arriba, el HUD abajo): la cámara
   // encuadra entre los dos. Un solo objeto para que el mapa no reencuadre en
   // cada cuadro.
@@ -218,13 +443,47 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     if (!playback.playing && located) setFollow(true);
     playback.toggle();
   };
-  const toggleLane = (query: string) => {
-    // El principal no se quita: la cámara y el HUD lo siguen.
-    if (query === leadQuery) return;
-    setShown((current) =>
-      current.includes(query) ? current.filter((item) => item !== query) : [...current, query],
-    );
-  };
+  const toggleLane = useCallback(
+    (query: string) => {
+      // El principal no se quita: la cámara y el HUD lo siguen.
+      if (query === leadQuery) return;
+      setShown((current) =>
+        current.includes(query) ? current.filter((item) => item !== query) : [...current, query],
+      );
+    },
+    [leadQuery],
+  );
+  const toggleFollow = useCallback(() => {
+    setFollow((current) => !current);
+  }, []);
+  const showOverview = useCallback(() => {
+    setFollow(false);
+    setOverviewKey((key) => key + 1);
+  }, []);
+  const toggleGlobe = useCallback(() => {
+    setFollow(false);
+    setGlobe((current) => !current);
+  }, []);
+  const { pause } = playback;
+  const changeMode = useCallback(
+    (value: ViewMode) => {
+      setMode(value);
+      // En calor no hay nada que mover: la reproducción y la cámara se detienen.
+      if (value === 'heat') {
+        pause();
+        setFollow(false);
+      }
+    },
+    [pause],
+  );
+  const cameraLead = useMemo(
+    () => (multi && leadLane ? { query: leadLane.query, color: leadLane.color } : undefined),
+    [multi, leadLane],
+  );
+  const cameraOptions = useMemo(
+    () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane) })),
+    [lanes],
+  );
   // Seguir a otro número: se ve (si no se veía) y pasa a ser el principal.
   // Si ya se veía, no toca el reloj: la reproducción sigue donde iba.
   const followLane = useCallback(
@@ -299,70 +558,15 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           )}
         </p>
         {entries.length > 1 && (
-          <div
-            className="trayecto-carriles"
-            role="group"
-            aria-label={CASE_TEXTS.lanesLabel}
-            title={CASE_TEXTS.lanesHint}
-          >
-            {entries.map((item, index) => {
-              const lead = item.query === leadQuery;
-              const on = visible.includes(item.query);
-              const color = chosenColor(item.query) ?? laneColor(index);
-              const short = laneShortName(item);
-              return (
-                <div
-                  key={item.query}
-                  className="trayecto-carril"
-                  data-on={on}
-                  data-lead={lead}
-                  style={{ '--carril-color': color } as CSSProperties}
-                >
-                  {/* Tocar el número: la cámara lo sigue (y se ve, si no se veía). */}
-                  <button
-                    type="button"
-                    className="trayecto-carril-ver"
-                    aria-pressed={lead}
-                    title={CASE_TEXTS.laneFollowHint}
-                    onClick={() => {
-                      followLane(item.query);
-                    }}
-                  >
-                    {lead ? (
-                      <CaseIcon name="gps_fixed" className="trayecto-carril-mira" />
-                    ) : (
-                      <span className="trayecto-carril-punto" aria-hidden="true" />
-                    )}
-                    <span className="trayecto-carril-cifra">{formatPhone(item.query)}</span>
-                    {item.label && <span className="trayecto-carril-etiqueta">{item.label}</span>}
-                    {lead && (
-                      <span className="trayecto-carril-principal">{CASE_TEXTS.lanePrimary}</span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="trayecto-carril-mostrar"
-                    aria-pressed={on}
-                    aria-label={CASE_TEXTS.laneShow(short)}
-                    disabled={lead}
-                    title={lead ? CASE_TEXTS.laneFollowedHint : CASE_TEXTS.laneShow(short)}
-                    onClick={() => {
-                      toggleLane(item.query);
-                    }}
-                  >
-                    <CaseIcon name={on ? 'visibility' : 'visibility_off'} />
-                  </button>
-                  <LaneColorPicker
-                    name={short}
-                    color={color}
-                    onPick={(picked) => {
-                      setLaneColor(laneColorKey(caseId, item.query), picked);
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </div>
+          <LaneChips
+            caseId={caseId}
+            entries={entries}
+            visible={visible}
+            leadQuery={leadQuery}
+            chosenColor={chosenColor}
+            onFollow={followLane}
+            onToggle={toggleLane}
+          />
         )}
       </header>
 
@@ -381,6 +585,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             onUserMove={onUserMove}
             onPlace={onPlace}
             covers={covers}
+            heat={mode === 'heat'}
           />
         </GraphicsBoundary>
         <div className="trayecto-vineta" aria-hidden="true" />
@@ -408,75 +613,21 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             </div>
           )}
           {located && (
-            <div className="trayecto-camaras">
-              {/* Con varios números, a cuál sigue la cámara, a la vista y
-                  para cambiarlo (también con su chip o su marcador). */}
-              {multi && leadLane && (
-                <span
-                  className="trayecto-camara-quien"
-                  style={{ '--carril-color': leadLane.color } as CSSProperties}
-                >
-                  <span className="trayecto-camara-quien-texto" aria-hidden="true">
-                    {CASE_TEXTS.cameraTarget}
-                  </span>
-                  <HudSelect
-                    size="sm"
-                    label={CASE_TEXTS.cameraTargetLabel}
-                    value={leadLane.query}
-                    options={lanes.map((lane) => ({ value: lane.query, label: laneName(lane) }))}
-                    onChange={followLane}
-                  />
-                </span>
-              )}
-              {/* En el celular se ve el texto corto (casos.css); el lector
-                  de pantalla siempre dice el largo. */}
-              <button
-                type="button"
-                className="trayecto-camara"
-                aria-pressed={follow}
-                aria-label={CASE_TEXTS.followCamera}
-                onClick={() => {
-                  setFollow((current) => !current);
-                }}
-              >
-                <CaseIcon name="gps_fixed" />
-                <span className="trayecto-camara-largo">{CASE_TEXTS.followCamera}</span>
-                <span className="trayecto-camara-corto">{CASE_TEXTS.followCameraShort}</span>
-              </button>
-              <button
-                type="button"
-                className="trayecto-camara"
-                aria-label={CASE_TEXTS.overview}
-                onClick={() => {
-                  setFollow(false);
-                  setOverviewKey((key) => key + 1);
-                }}
-              >
-                <CaseIcon name="zoom_out_map" />
-                <span className="trayecto-camara-largo">{CASE_TEXTS.overview}</span>
-                <span className="trayecto-camara-corto">{CASE_TEXTS.overviewShort}</span>
-              </button>
-              <button
-                type="button"
-                className="trayecto-camara trayecto-camara--globo"
-                aria-pressed={globe}
-                aria-label={globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeView}
-                onClick={() => {
-                  setFollow(false);
-                  setGlobe(!globe);
-                }}
-              >
-                <CaseIcon name={globe ? 'close' : 'public'} />
-                <span className="trayecto-camara-largo">
-                  {globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeView}
-                </span>
-                <span className="trayecto-camara-corto">
-                  {globe ? CASE_TEXTS.globeViewExitShort : CASE_TEXTS.globeViewShort}
-                </span>
-              </button>
-            </div>
+            <CameraControls
+              lead={cameraLead}
+              options={cameraOptions}
+              follow={follow}
+              globe={globe}
+              mode={mode}
+              onFollow={followLane}
+              onToggleFollow={toggleFollow}
+              onOverview={showOverview}
+              onToggleGlobe={toggleGlobe}
+              onMode={changeMode}
+            />
           )}
         </div>
+        {mode === 'heat' && located && <HeatLegend />}
         {waiting && !tracks.error && <p className="trayecto-aviso">{CASE_TEXTS.trackLoading}</p>}
         {tracks.error && (
           <p role="alert" className="trayecto-aviso text-rose-300">
@@ -494,7 +645,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
         {!empty && !waiting && !located && (
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}
-        {master.stops.length > 0 && (
+        {master.stops.length > 0 && mode === 'route' && (
           <TrajectoryHud
             timeline={hudTimeline}
             frame={hudFrame}

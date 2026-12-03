@@ -32,6 +32,12 @@
  * compañía y la estela cian con degradado), salvo que la persona le haya
  * elegido color (`tinted`). Cambiar un color solo repinta.
  *
+ * **Mapa de calor** (`heat`): esconde el recorrido (rutas, estelas, antenas
+ * y marcadores) y enseña una capa `heatmap` con las antenas de todos los
+ * números que se ven; cada consulta pesa el tiempo que el número se quedó
+ * ahí (`ui/trajectoryHeat.ts`). La capa se agrega una sola vez, al cargar
+ * el mapa (también el de pantalla completa), y solo se prende o apaga.
+ *
  * Con «Reducir movimiento» no hay vuelos ni suavizado: la cámara salta.
  *
  * Lo usa `TrajectoryPlayer`. No hace: no lleva el reloj de la reproducción
@@ -59,11 +65,16 @@ import { SOURCE_COLORS } from '../../map/targetLayer';
 import {
   FLASH_SOURCE,
   flashFeatures,
+  HEAT_LAYER,
+  HEAT_SOURCE,
+  heatFeatures,
+  heatLayer,
   LANES_TRAIL_SOURCE,
   lanesTrailFeatures,
   mergeCollections,
   RELATIONS_SOURCE,
   relationFeatures,
+  ROUTE_MODE_LAYERS,
   ROUTE_SOURCE,
   routeFeatures,
   STOPS_SOURCE,
@@ -82,6 +93,7 @@ import {
   shortestTurn,
   type Timeline,
 } from '../../ui/trajectory';
+import { heatPoints } from '../../ui/trajectoryHeat';
 
 // La entrada: el globo completo sobre México, antes de bajar al trayecto.
 const SPACE_CENTER: [number, number] = [-99.13, 19.43];
@@ -152,10 +164,29 @@ function useSameTimelines(lanes: readonly MapLane[]): readonly Timeline[] {
   return same ? kept : timelines;
 }
 
+/**
+ * Las medidas del mapa y de lo que lo tapa. Se leen solo cuando algo cambia
+ * de tamaño (`ResizeObserver`), no en cada cuadro: leer `offsetTop` o
+ * `clientHeight` justo después de que React cambió el HUD obliga al
+ * navegador a recalcular el acomodo de toda la página antes de pintar.
+ */
+interface Layout {
+  width: number;
+  height: number;
+  /** Lo que tapan arriba y abajo, en pixeles, ya con aire y tope. */
+  top: number;
+  bottom: number;
+}
+
+/** La clave de una línea: cuántos vértices tiene y dónde acaba (cambia si se movió). */
+function lineKey(points: readonly Position[]): string {
+  const last = points.at(-1);
+  return last ? `${String(points.length)}@${String(last[0])},${String(last[1])}` : '';
+}
+
 /** Cuántos pixeles tapa `cover` desde su orilla del mapa, con aire (0 si no hay nada). */
-function covered(map: MapLibreMap, cover: HTMLElement | null, edge: 'top' | 'bottom'): number {
+function covered(height: number, cover: HTMLElement | null, edge: 'top' | 'bottom'): number {
   if (!cover) return 0;
-  const height = map.getCanvas().clientHeight;
   const reach = edge === 'top' ? cover.offsetTop + cover.offsetHeight : height - cover.offsetTop;
   return Math.min(Math.max(0, reach) + COVER_GAP_PX, height * MAX_COVER_SHARE);
 }
@@ -181,6 +212,8 @@ interface TrajectoryMapProps {
   onPickLane?: (query: string) => void;
   /** Lo que tapa el mapa arriba y abajo: la cámara encuadra entre los dos. */
   covers: MapCovers;
+  /** Modo «Mapa de calor»: el tiempo en cada antena en vez del recorrido. */
+  heat?: boolean;
 }
 
 function markerElement(): HTMLDivElement {
@@ -226,6 +259,8 @@ function setData(map: MapLibreMap, source: string, data: TrajectoryCollection) {
 interface LaneMarker {
   marker: Marker;
   lastArrival: number | null;
+  /** Lo último que se le puso: si no cambió, no se toca el DOM. */
+  lastKey: string;
 }
 
 /** Pone el marcador de un número donde dice su cuadro (o lo quita si aún no hay). */
@@ -240,17 +275,23 @@ function placeMarker(
   const element = marker.getElement();
   if (!frame.position) {
     marker.remove();
+    entry.lastKey = '';
     return;
   }
-  marker.setLngLat(frame.position);
-  if (!element.isConnected) marker.addTo(map);
   const stop = frame.arrivedIndex === null ? undefined : lane.timeline.stops[frame.arrivedIndex];
   // Con varios números (o con color elegido), el color dice el número; con
   // uno, la compañía.
   const color = tint ?? SOURCE_COLORS[stop?.point.source ?? 'fuente_a'];
-  element.style.setProperty('--trayecto-color', color);
-  element.style.setProperty('--trayecto-rumbo', `${String(frame.bearing ?? 0)}deg`);
-  element.classList.toggle('en-movimiento', frame.moving);
+  const key = `${String(frame.position)}|${String(frame.bearing)}|${color}|${String(frame.moving)}`;
+  // Detenido en una antena (o en pausa) no hay nada que mover ni repintar.
+  if (key !== entry.lastKey || !element.isConnected) {
+    entry.lastKey = key;
+    marker.setLngLat(frame.position);
+    if (!element.isConnected) marker.addTo(map);
+    element.style.setProperty('--trayecto-color', color);
+    element.style.setProperty('--trayecto-rumbo', `${String(frame.bearing ?? 0)}deg`);
+    element.classList.toggle('en-movimiento', frame.moving);
+  }
   if (frame.arrivedIndex !== entry.lastArrival) {
     entry.lastArrival = frame.arrivedIndex;
     // Vuelve a lanzar la onda: quitar la clase, forzar el repintado (medir
@@ -274,6 +315,7 @@ export function TrajectoryMap({
   onPlace,
   onPickLane,
   covers,
+  heat = false,
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -298,7 +340,11 @@ export function TrajectoryMap({
   const globeRef = useRef(globe);
   const camera = useRef({ bearing: 0, zoom: 0, at: 0, primed: false });
   const lastStops = useRef('');
-  const lastPlace = useRef(0);
+  // Lo último que se mandó a cada fuente que cambia con el cuadro: si es lo
+  // mismo, no se vuelve a mandar (cada `setData` rehace la fuente en el worker).
+  const sent = useRef({ trail: '', lanesTrail: '', relations: '', flash: '' });
+  const lastPlace = useRef({ at: 0, key: '' });
+  const layoutRef = useRef<Layout>({ width: 0, height: 0, top: 0, bottom: 0 });
 
   // --- Creación del mapa ---------------------------------------------------
   useEffect(() => {
@@ -342,10 +388,19 @@ export function TrajectoryMap({
       map.addSource(ROUTE_SOURCE, { type: 'geojson', data: EMPTY });
       // `lineMetrics` para el degradado de la estela (cola de cometa).
       map.addSource(TRAIL_SOURCE, { type: 'geojson', lineMetrics: true, data: EMPTY });
-      for (const source of [LANES_TRAIL_SOURCE, RELATIONS_SOURCE, STOPS_SOURCE, FLASH_SOURCE]) {
-        map.addSource(source, { type: 'geojson', data: EMPTY });
+      for (const source of [
+        HEAT_SOURCE,
+        LANES_TRAIL_SOURCE,
+        RELATIONS_SOURCE,
+        STOPS_SOURCE,
+        FLASH_SOURCE,
+      ]) {
+        if (!map.getSource(source)) map.addSource(source, { type: 'geojson', data: EMPTY });
       }
-      for (const layer of trajectoryLayers()) map.addLayer(layer);
+      // El calor va abajo del recorrido (y una sola vez: idempotente).
+      for (const layer of [heatLayer(), ...trajectoryLayers()]) {
+        if (!map.getLayer(layer.id)) map.addLayer(layer);
+      }
       setReady(true);
     });
     // Tocar una antena de un número (con varios a la vista): la cámara lo sigue.
@@ -368,6 +423,29 @@ export function TrajectoryMap({
       map.remove();
     };
   }, []);
+
+  // --- Medidas: solo cuando algo cambia de tamaño ---------------------------
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const measure = () => {
+      const height = container.clientHeight;
+      layoutRef.current = {
+        width: container.clientWidth,
+        height,
+        top: covered(height, covers.top.current, 'top'),
+        bottom: covered(height, covers.bottom.current, 'bottom'),
+      };
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const element of [container, covers.top.current, covers.bottom.current]) {
+      if (element) observer.observe(element);
+    }
+    return () => {
+      observer.disconnect();
+    };
+  }, [covers, ready]);
 
   // --- Las rutas, del color de cada número (también al cambiar un color) ---
   useEffect(() => {
@@ -399,8 +477,10 @@ export function TrajectoryMap({
     }
     for (const lane of lanes) {
       const entry = markers.get(lane.query);
-      if (entry) entry.lastArrival = null;
-      else {
+      if (entry) {
+        entry.lastArrival = null;
+        entry.lastKey = '';
+      } else {
         const element = markerElement();
         const query = lane.query;
         // Tocar el marcador de un número (con varios a la vista): la cámara lo sigue.
@@ -410,11 +490,14 @@ export function TrajectoryMap({
           pickRef.current?.(query);
         });
         const marker = new Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' });
-        markers.set(query, { marker, lastArrival: null });
+        markers.set(query, { marker, lastArrival: null, lastKey: '' });
       }
     }
     lastStops.current = '';
+    sent.current = { trail: '', lanesTrail: '', relations: '', flash: '' };
     camera.current.primed = false;
+    // Aquí sí se mide (una vez por trayecto, no en cada cuadro).
+    const height = map.getCanvas().clientHeight;
     const positions = lanes.flatMap((lane) =>
       lane.timeline.stops.flatMap((stop) => (stop.position ? [stop.position] : [])),
     );
@@ -435,8 +518,8 @@ export function TrajectoryMap({
     map.fitBounds(bounds, {
       // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista.
       padding: {
-        top: Math.max(OVERVIEW_PADDING, covered(map, covers.top.current, 'top')),
-        bottom: Math.max(OVERVIEW_PADDING, covered(map, covers.bottom.current, 'bottom')),
+        top: Math.max(OVERVIEW_PADDING, covered(height, covers.top.current, 'top')),
+        bottom: Math.max(OVERVIEW_PADDING, covered(height, covers.bottom.current, 'bottom')),
         left: OVERVIEW_PADDING,
         right: OVERVIEW_PADDING,
       },
@@ -446,6 +529,27 @@ export function TrajectoryMap({
       duration,
     });
   }, [shapes, ready, overviewKey, reduced, covers]);
+
+  // --- El mapa de calor: sus puntos (cambian con los trayectos) ------------
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    // Con varios números se juntan todos: la capa suma lo que coincide.
+    const points = lanesRef.current.flatMap((lane) => heatPoints(lane.timeline.stops));
+    setData(map, HEAT_SOURCE, heatFeatures(points));
+  }, [shapes, ready]);
+
+  // --- Recorrido o calor: solo se prenden o apagan capas -------------------
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    for (const id of ROUTE_MODE_LAYERS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', heat ? 'none' : 'visible');
+    }
+    map.setLayoutProperty(HEAT_LAYER, 'visibility', heat ? 'visible' : 'none');
+    // Los marcadores son HTML: se esconden con una clase (casos.css).
+    containerRef.current?.classList.toggle('trayecto-calor', heat);
+  }, [heat, ready]);
 
   // --- Cada cuadro: estelas, antenas, destellos, marcadores y cámara -------
   useEffect(() => {
@@ -462,18 +566,35 @@ export function TrajectoryMap({
       );
     // La estela de cometa (cian con degradado) solo acepta un color: con
     // varios números o con un color elegido, cada estela va de su color.
-    if (shown.some(({ tint }) => tint !== undefined)) {
-      setData(map, TRAIL_SOURCE, EMPTY);
+    // Cada fuente se manda solo si cambió: detenido en una antena, en pausa o
+    // sin coincidencias, no se rehace nada.
+    const last = sent.current;
+    const tinted = shown.some(({ tint }) => tint !== undefined);
+    const lanesTrailKey = tinted
+      ? shown.map(({ lane, frame }) => `${lane.color}:${lineKey(frame.trail)}`).join(';')
+      : '';
+    const trailKey = !tinted && shown[0] ? lineKey(shown[0].frame.trail) : '';
+    if (trailKey !== last.trail) {
+      last.trail = trailKey;
+      setData(map, TRAIL_SOURCE, !tinted && shown[0] ? trailFeatures(shown[0].frame) : EMPTY);
+    }
+    if (lanesTrailKey !== last.lanesTrail) {
+      last.lanesTrail = lanesTrailKey;
       setData(
         map,
         LANES_TRAIL_SOURCE,
-        lanesTrailFeatures(shown.map(({ lane, frame }) => ({ frame, color: lane.color }))),
+        tinted
+          ? lanesTrailFeatures(shown.map(({ lane, frame }) => ({ frame, color: lane.color })))
+          : EMPTY,
       );
-    } else {
-      setData(map, TRAIL_SOURCE, shown[0] ? trailFeatures(shown[0].frame) : EMPTY);
-      setData(map, LANES_TRAIL_SOURCE, EMPTY);
     }
-    setData(map, RELATIONS_SOURCE, relationFeatures(relations));
+    const relationsKey = relations
+      .map((pair) => `${String(pair.from)}>${String(pair.to)}`)
+      .join(';');
+    if (relationsKey !== last.relations) {
+      last.relations = relationsKey;
+      setData(map, RELATIONS_SOURCE, relationFeatures(relations));
+    }
     // Las antenas pesan (círculos): solo cuando cambia alguna parada o el
     // color de un número.
     const stopsKey = shown
@@ -493,13 +614,15 @@ export function TrajectoryMap({
         ),
       );
     }
-    setData(
-      map,
-      FLASH_SOURCE,
-      mergeCollections(
-        shown.map(({ lane, frame, tint }) => flashFeatures(lane.timeline, frame, tint)),
-      ),
+    const flash = mergeCollections(
+      shown.map(({ lane, frame, tint }) => flashFeatures(lane.timeline, frame, tint)),
     );
+    // Mientras late el destello cambia en cada cuadro; vacío, se manda una vez.
+    const flashKey = flash.features.length === 0 ? '' : String(performance.now());
+    if (flashKey !== last.flash) {
+      last.flash = flashKey;
+      setData(map, FLASH_SOURCE, flash);
+    }
     for (const { lane, frame, tint } of shown) {
       const entry = markersRef.current.get(lane.query);
       if (entry) placeMarker(map, entry, lane, frame, tint);
@@ -518,7 +641,8 @@ export function TrajectoryMap({
       const now = performance.now();
       const cam = camera.current;
       const leg = legAt(lead.lane.timeline, frame.t);
-      const targetZoom = chaseZoom(leg?.distanceM ?? 0, position[1], map.getCanvas().clientWidth);
+      const layout = layoutRef.current;
+      const targetZoom = chaseZoom(leg?.distanceM ?? 0, position[1], layout.width);
       const targetBearing = frame.bearing ?? cam.bearing;
       // La primera vez (o con «Reducir movimiento»), directo; después, suave.
       const share =
@@ -539,9 +663,9 @@ export function TrajectoryMap({
         bearing: cam.bearing,
         pitch: CHASE_PITCH,
         padding: {
-          top: map.getCanvas().clientHeight * CHASE_TOP_SHARE,
+          top: layout.height * CHASE_TOP_SHARE,
           // El marcador va arriba del HUD, no debajo de él.
-          bottom: covered(map, covers.bottom.current, 'bottom'),
+          bottom: layout.bottom,
           left: 0,
           right: 0,
         },
@@ -550,14 +674,20 @@ export function TrajectoryMap({
       camera.current.primed = false;
     }
 
+    // Leer las teselas pesa: andando, unas 3 veces por segundo; detenido, una
+    // sola vez por lugar (antes se leía en cada cuadro mientras esperaba).
     const now = performance.now();
-    if (now - lastPlace.current >= PLACE_EVERY_MS || !frame.moving) {
-      lastPlace.current = now;
+    const placeKey = String(position);
+    const place = lastPlace.current;
+    const due = frame.moving ? now - place.at >= PLACE_EVERY_MS : placeKey !== place.key;
+    if (due) {
+      place.at = now;
+      place.key = placeKey;
       const point = map.project(position);
       const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
       onPlace(layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null);
     }
-  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace, covers]);
+  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace]);
 
   // MapLibre le pone `position: relative` a su contenedor: el que llena la
   // escena es el de afuera.

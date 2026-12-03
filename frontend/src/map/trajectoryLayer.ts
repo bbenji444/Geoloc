@@ -32,12 +32,14 @@ import type {
   CircleLayerSpecification,
   ExpressionSpecification,
   FillLayerSpecification,
+  HeatmapLayerSpecification,
   LineLayerSpecification,
   SymbolLayerSpecification,
 } from 'maplibre-gl';
 
 import { REFERENCE_RADIUS_M } from '../services/lookups';
 import type { Frame, Position, Timeline } from '../ui/trajectory';
+import type { HeatPoint } from '../ui/trajectoryHeat';
 import { coverageRing, SOURCE_COLORS } from './targetLayer';
 
 export const ROUTE_SOURCE = 'trayecto-ruta';
@@ -226,6 +228,88 @@ function byState(current: number, past: number, pending = past): ExpressionSpeci
 // La estela se apaga hacia el inicio: la cola del cometa.
 function trailGradient(start: string, end: string): ExpressionSpecification {
   return ['interpolate', ['linear'], ['line-progress'], 0, start, 0.65, end, 1, end];
+}
+
+export const HEAT_SOURCE = 'trayecto-calor';
+export const HEAT_LAYER = 'trayecto-calor';
+/** Las capas que se esconden en el modo «Mapa de calor» (todas las del recorrido). */
+export const ROUTE_MODE_LAYERS = [
+  'trayecto-ruta',
+  'trayecto-radio',
+  'trayecto-radio-borde',
+  'trayecto-radio-borde-referencia',
+  'trayecto-estela-halo',
+  'trayecto-estela',
+  'trayecto-estela-nucleo',
+  'trayecto-estelas-halo',
+  'trayecto-estelas',
+  'trayecto-relacion',
+  'trayecto-destello',
+  'trayecto-parada',
+  'trayecto-parada-numero',
+] as const;
+
+/** Los puntos del mapa de calor: uno por consulta con coordenadas, con su peso. */
+export function heatFeatures(points: readonly HeatPoint[]): TrajectoryCollection {
+  return collection(
+    points.map((point) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: point.position },
+      properties: { weight: point.weight },
+    })),
+  );
+}
+
+/**
+ * La rampa del calor (ADR-0005, `HEAT_RAMP`): peso → color y opacidad, la
+ * misma del reporte. Seis paradas: nada, 15 min tenue, 30 min, 1 h cian,
+ * 2 h ámbar y 3 h o más rosa (los cálidos son los del HUD, `styles/hud.css`).
+ */
+export const HEAT_RAMP: readonly (readonly [number, string])[] = [
+  [0, 'rgba(0, 95, 127, 0)'],
+  [0.0833, 'rgba(0, 95, 127, 0.35)'],
+  [0.1667, 'rgba(0, 144, 184, 0.55)'],
+  [0.3333, 'rgba(0, 210, 255, 0.70)'],
+  [0.6667, 'rgba(255, 176, 32, 0.85)'],
+  [1, 'rgba(255, 51, 51, 0.92)'],
+];
+// El centro del núcleo gaussiano de MapLibre vale peso × intensidad / √(2π):
+// con intensidad √(2π) la densidad en el centro de un sitio es su peso y el
+// color cae en sus horas (ADR-0005).
+const SQRT_TWO_PI = Math.sqrt(2 * Math.PI);
+// De lejos los sitios se enciman y se sumarían de más: la intensidad baja a
+// la mitad en zoom 9 y llega completa en zoom 13 (ADR-0005).
+const HEAT_INTENSITY_BY_ZOOM = [
+  9,
+  SQRT_TWO_PI * 0.5,
+  11,
+  SQRT_TWO_PI * 0.75,
+  13,
+  SQRT_TWO_PI,
+] as const;
+// Radio en pixeles por zoom (ADR-0005): de lejos un punto, de cerca la zona
+// de la antena, sin volverse una sábana.
+const HEAT_RADIUS_BY_ZOOM = [9, 18, 11, 34, 13, 64, 15, 120, 18, 300] as const;
+
+/** La capa del mapa de calor (se agrega una sola vez, escondida). */
+export function heatLayer(): HeatmapLayerSpecification {
+  return {
+    id: HEAT_LAYER,
+    type: 'heatmap',
+    source: HEAT_SOURCE,
+    layout: { visibility: 'none' },
+    paint: {
+      'heatmap-weight': ['get', 'weight'],
+      'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], ...HEAT_INTENSITY_BY_ZOOM],
+      'heatmap-radius': ['interpolate', ['linear'], ['zoom'], ...HEAT_RADIUS_BY_ZOOM],
+      'heatmap-color': [
+        'interpolate',
+        ['linear'],
+        ['heatmap-density'],
+        ...HEAT_RAMP.flatMap(([density, color]) => [density, color]),
+      ] as ExpressionSpecification,
+    },
+  };
 }
 
 /** Las capas del trayecto, en orden (la primera queda abajo). */

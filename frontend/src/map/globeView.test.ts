@@ -16,8 +16,8 @@ const PHONE = { width: 375, height: 750 };
 
 describe('la vista de globo de cerca (Benji, 29/11/2026)', () => {
   it('el globo mide lo mismo en cualquier pantalla: más alta, más zoom', () => {
-    // Con GLOBE_FILL_SHARE = 2.2 (02/12/2026: «mucho más cerca»).
-    expect(globeZoomFor(LAPTOP, 0)).toBeCloseTo(3.43, 2);
+    // Con GLOBE_FILL_SHARE = 2.6 (02/12/2026: «todavía un poquito más»).
+    expect(globeZoomFor(LAPTOP, 0)).toBeCloseTo(3.67, 2);
     expect(globeZoomFor({ ...LAPTOP, height: 700 }, 0)).toBeLessThan(globeZoomFor(LAPTOP, 0));
   });
 
@@ -27,7 +27,8 @@ describe('la vista de globo de cerca (Benji, 29/11/2026)', () => {
   });
 
   it('más cerca que el globo del monitor (zoom 2), sin pasarse de los límites', () => {
-    expect(globeZoomFor({ width: 1000, height: 300 }, 0)).toBe(MIN_GLOBE_ZOOM);
+    // Una pantalla muy baja (250 px libres) llega al mínimo.
+    expect(globeZoomFor({ width: 1000, height: 250 }, 0)).toBe(MIN_GLOBE_ZOOM);
     expect(globeZoomFor({ width: 4000, height: 4000 }, 0)).toBe(MAX_GLOBE_ZOOM);
     expect(MIN_GLOBE_ZOOM).toBeGreaterThan(2);
     expect(globeZoomFor({ width: 0, height: 0 }, 0)).toBe(MIN_GLOBE_ZOOM);

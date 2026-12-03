@@ -17,8 +17,9 @@ import { type MotionPreset, spinFactor } from './motion';
 // El globo mide esta parte del alto libre de la pantalla: antes, con zoom 2
 // fijo, cabía entero con aire; ahora se sale por arriba y por abajo. Era 1.4;
 // Benji lo quiso «un poquito más grande» (29/11/2026, segunda vez): 1.6. El
-// 02/12/2026, con su jefe: «mucho más grande, realmente más cerca»: 2.2.
-export const GLOBE_FILL_SHARE = 2.2;
+// 02/12/2026, con su jefe: «mucho más grande, realmente más cerca»: 2.2. Ese
+// mismo día, «todavía un poquito más… para que tenga mayor impacto»: 2.6.
+export const GLOBE_FILL_SHARE = 2.6;
 // En una pantalla angosta (el celular de pie) manda el ancho: el lado que se
 // mide no pasa de vez y media el ancho libre. Con solo el alto, en el celular
 // el globo medía casi tres veces el ancho y ya no se veía redondo.
@@ -30,9 +31,10 @@ const GLOBE_RADIUS_Z0_PX = 512 / (2 * Math.PI);
 // frene: desde SLOW_SPIN_ZOOM = 3 de map/spin.ts va más lento, y a 3.2 gira al
 // 80 % (era 2.95; con 1.6 una pantalla de escritorio ya pasaba de 3). Con
 // 2.2 (02/12/2026) el tope sube a 3.6: ahí gira al 40 %, pero de tan cerca la
-// superficie pasa igual de rápido por la pantalla.
+// superficie pasa igual de rápido por la pantalla. Con 2.6, a 3.9: si no, en
+// una pantalla de escritorio el tope cortaba el acercamiento nuevo.
 export const MIN_GLOBE_ZOOM = 2.2;
-export const MAX_GLOBE_ZOOM = 3.6;
+export const MAX_GLOBE_ZOOM = 3.9;
 // El giro del monitor (4°/s por 0.6 con «movimiento lento») por este factor:
 // 6°/s, una vuelta por minuto.
 export const LOCATE_SPIN_FACTOR = 2.5;
@@ -53,7 +55,7 @@ const DEG = Math.PI / 180;
  * @param free Ancho y alto de la pantalla sin el encabezado, los paneles ni la hoja.
  * @param lat Latitud del centro de la cámara.
  * @returns Zoom entre `MIN_GLOBE_ZOOM` y `MAX_GLOBE_ZOOM`.
- * @example globeZoomFor({ width: 1100, height: 800 }, 0) // ≈ 3.43
+ * @example globeZoomFor({ width: 1100, height: 800 }, 0) // ≈ 3.67
  */
 export function globeZoomFor(free: { width: number; height: number }, lat: number): number {
   const side = Math.min(free.height, free.width * GLOBE_WIDTH_ALLOWANCE);

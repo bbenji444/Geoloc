@@ -22,6 +22,12 @@ id)``; para el volumen de una persona basta.
 (``case_numbers.added_at``), también las de su seguimiento automático. Nunca
 las canceladas.
 
+**El historial para «Agregar número»** (``history_numbers`` y
+``history_lookups``) lee solo las consultas de quien pide
+(``user_id = app_user_id()``): son las únicas que puede ligar a su carpeta,
+y así ni el superusuario ve aquí números de otras personas. No usa índices
+nuevos: recorre las consultas de la persona por ``lookups_user_id``.
+
 No hace: no aplica las reglas (``domain/cases.py``) ni crea búsquedas
 automáticas.
 """
@@ -36,7 +42,15 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.adapters.persistence.lookup_history_repository import record_of
 from app.application.audit import AuditEntry
-from app.application.ports.cases import CaseDetail, CaseFollow, CaseNumber, CaseSummary
+from app.application.ports.cases import (
+    CaseDetail,
+    CaseFollow,
+    CaseNumber,
+    CaseSummary,
+    HistoryNumber,
+    LookupLinks,
+)
+from app.domain.automatic_lookups import PHONE_DIGITS
 from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, CaseStatus, TrackPoint
 from app.domain.lookup import LookupStatus
 
@@ -135,13 +149,60 @@ _ADD_NUMBER = text(
     RETURNING id
     """
 )
-# Solo una consulta propia y de ese número; si no, no se liga nada.
+# Solo consultas propias y de ese número; las demás no se ligan. Con
+# ``every``, todas las suyas que cuentan (sin las canceladas).
 _LINK = text(
     f"""
     INSERT INTO case_lookups (case_id, lookup_id, user_id)
     SELECT :id, l.id, l.user_id FROM lookups l
-    WHERE l.id = :lookup_id AND l.user_id = app_user_id() AND {_DIGITS} = :query
+    WHERE l.user_id = app_user_id() AND {_DIGITS} = :query
+      AND (l.id = ANY(CAST(:ids AS bigint[]))
+           OR (CAST(:every AS boolean) AND l.status = ANY(CAST(:statuses AS text[]))))
     ON CONFLICT DO NOTHING
+    """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
+)
+# Los números del historial propio que empiezan con lo escrito («Agregar
+# número»). Compara los últimos 10 dígitos con ``left`` y no con LIKE: así
+# ningún ``%`` o ``_`` se vuelve comodín. Recorre las consultas de quien pide
+# por el índice ``lookups_user_id (user_id, id)``, como el historial.
+_HISTORY_NUMBERS = text(
+    f"""
+    SELECT d.query, count(*) AS lookups,
+           count(*) FILTER (
+               WHERE jsonb_typeof(l.result -> 'lat') = 'number'
+                 AND jsonb_typeof(l.result -> 'lng') = 'number'
+           ) AS located,
+           max(l.created_at) AS last_at,
+           EXISTS (
+               SELECT 1 FROM case_numbers n WHERE n.case_id = :id AND n.query = d.query
+           ) AS in_case
+    FROM lookups l
+    CROSS JOIN LATERAL (SELECT {_DIGITS} AS query) d
+    WHERE l.user_id = app_user_id()
+      AND l.status = ANY(CAST(:statuses AS text[]))
+      AND length(d.query) = :digits
+      AND left(d.query, length(CAST(:prefix AS text))) = :prefix
+    GROUP BY d.query
+    ORDER BY max(l.created_at) DESC, d.query
+    LIMIT :n
+    """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
+)
+# Las consultas propias de un número, de la más nueva a la más vieja, por
+# cursor sobre ``id`` (nunca OFFSET). Cada una dice si ya cuenta para la
+# carpeta: el número puede no estar todavía en ella (``n`` vacía).
+_HISTORY_LOOKUPS = text(
+    f"""
+    SELECT l.id, l.created_at, l.source, l.query, l.status, l.result, l.duration_ms,
+           l.automatic_lookup_id IS NOT NULL AS automatic,
+           coalesce(n.case_id IS NOT NULL AND {_IN_CASE}, false) AS in_case
+    FROM lookups l
+    LEFT JOIN case_numbers n ON n.case_id = :id AND n.query = :query
+    WHERE l.user_id = app_user_id()
+      AND l.status = ANY(CAST(:statuses AS text[]))
+      AND {_DIGITS} = :query
+      AND (CAST(:before AS bigint) IS NULL OR l.id < CAST(:before AS bigint))
+    ORDER BY l.id DESC
+    LIMIT :n
     """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
 )
 _UNLINK = text(
@@ -259,6 +320,11 @@ def track_point(row: RowMapping | Mapping[str, Any]) -> TrackPoint:
         cell_id=found.cell_id if found else None,
         in_case=bool(row["in_case"]),
         automatic=record.automatic,
+        lac=found.lac if found else None,
+        mcc=found.mcc if found else None,
+        mnc=found.mnc if found else None,
+        imei=found.imei if found else None,
+        device_model=found.device_model if found else None,
     )
 
 
@@ -322,7 +388,7 @@ class PostgresCases:
         case_id: int,
         query: str,
         label: str,
-        lookup_id: int | None,
+        links: LookupLinks,
         audit: AuditEntry,
     ) -> bool:
         """Ver ``CaseStorePort.add_number``."""
@@ -330,8 +396,17 @@ class PostgresCases:
         async with self._engine.begin() as conn:
             if (await conn.execute(_ADD_NUMBER, values)).first() is None:
                 return False
-            if lookup_id is not None:
-                await conn.execute(_LINK, {"id": case_id, "lookup_id": lookup_id, "query": query})
+            if links.any:
+                await conn.execute(
+                    _LINK,
+                    {
+                        "id": case_id,
+                        "query": query,
+                        "ids": list(links.ids),
+                        "every": links.every,
+                        "statuses": _TRACK_STATUSES,
+                    },
+                )
             await conn.execute(_TOUCH, {"id": case_id})
             await _audit(conn, audit, case_id)
         return True
@@ -381,6 +456,47 @@ class PostgresCases:
                     "statuses": _TRACK_STATUSES,
                     "include_all": include_all,
                     "n": MAX_TRACK_POINTS,
+                },
+            )
+            return [track_point(row) for row in rows.mappings()]
+
+    async def history_numbers(self, case_id: int, prefix: str, limit: int) -> list[HistoryNumber]:
+        """Ver ``CaseStorePort.history_numbers``."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                _HISTORY_NUMBERS,
+                {
+                    "id": case_id,
+                    "prefix": prefix,
+                    "digits": PHONE_DIGITS,
+                    "statuses": _TRACK_STATUSES,
+                    "n": limit,
+                },
+            )
+            return [
+                HistoryNumber(
+                    query=row["query"],
+                    lookups=int(row["lookups"]),
+                    located=int(row["located"]),
+                    last_at=row["last_at"],
+                    in_case=bool(row["in_case"]),
+                )
+                for row in rows.mappings()
+            ]
+
+    async def history_lookups(
+        self, case_id: int, query: str, before: int | None, limit: int
+    ) -> list[TrackPoint]:
+        """Ver ``CaseStorePort.history_lookups``."""
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                _HISTORY_LOOKUPS,
+                {
+                    "id": case_id,
+                    "query": query,
+                    "before": before,
+                    "statuses": _TRACK_STATUSES,
+                    "n": limit,
                 },
             )
             return [track_point(row) for row in rows.mappings()]

@@ -89,7 +89,7 @@ async def test_una_lista_contesta_por_turnos_y_vuelve_a_empezar(tmp_path: Path) 
     assert [record.lat if record else None for record in seen] == ["19.1", "19.2", "19.1"]
 
 
-async def test_el_numero_demo_recorre_cinco_puntos_con_su_iphone(
+async def test_el_numero_demo_recorre_cinco_puntos_con_su_galaxy(
     source: FixtureLookupSource,
 ) -> None:
     demo_stops = 5
@@ -97,7 +97,7 @@ async def test_el_numero_demo_recorre_cinco_puntos_con_su_iphone(
 
     assert all(record is not None for record in seen)
     assert len({(record.lat, record.lng) for record in seen if record}) == demo_stops
-    assert {record.imei for record in seen if record} == {"350003566666665"}
+    assert {record.imei for record in seen if record} == {"357189436666663"}
 
 
 async def test_un_turno_que_no_es_objeto_es_una_fuente_caida(tmp_path: Path) -> None:

@@ -16,6 +16,13 @@
  * tiempo y el reloj pasa por su hora), pero el marcador no salta: sigue de
  * largo de la antena anterior a la siguiente que sí tiene coordenadas.
  *
+ * **Varios números a la vez** (`ui/trajectoryLanes.ts`): la reproducción es
+ * una sola; cada consulta de cualquiera de ellos ocupa un **turno** (`slot`)
+ * de la línea común, en orden de hora. La línea de tiempo de cada número
+ * guarda en qué turno cae cada una de sus paradas: así su marcador llega a
+ * cada antena a su hora en la línea común. Con un solo número, el turno de
+ * cada parada es su propio índice (todo queda como antes).
+ *
  * Lo usa `components/Cases/TrajectoryPlayer.tsx`, que pide un cuadro
  * (`frameAt`) en cada repintado. No hace: no dibuja ni mueve la cámara (eso
  * es `map/trajectoryLayer.ts` y el reproductor).
@@ -45,6 +52,8 @@ const MAX_CURVE_STEPS = 64;
 /** Una consulta en la línea de tiempo. */
 export interface Stop {
   index: number;
+  /** Su turno en la línea de tiempo común (con un solo número, igual a `index`). */
+  slot: number;
   point: TrackPoint;
   /** Cuándo terminó la consulta (milisegundos desde 1970). */
   at: number;
@@ -142,19 +151,31 @@ export function stopTime(index: number, step: number = STEP_MS): number {
   return index * step;
 }
 
+/** Para un número dentro de una reproducción de varios (`ui/trajectoryLanes.ts`). */
+export interface TimelineSlots {
+  /** El turno de cada punto en la línea común (crecientes, uno por punto). */
+  slots: readonly number[];
+  /** Cuántos turnos tiene la línea común (fija la duración de todos). */
+  count: number;
+}
+
 /**
  * Arma la línea de tiempo de los puntos de un trayecto (de la consulta más
  * vieja a la más nueva).
  *
+ * @param shared Los turnos de sus puntos en una línea común de varios números;
+ *   sin él, cada punto es su propio turno.
  * @example buildTimeline(track.points).durationMs // 3 puntos: 2 × 3000 + 900
  */
-export function buildTimeline(points: readonly TrackPoint[]): Timeline {
+export function buildTimeline(points: readonly TrackPoint[], shared?: TimelineSlots): Timeline {
   const stops: Stop[] = points.map((point, index) => ({
     index,
+    slot: shared?.slots[index] ?? index,
     point,
     at: Date.parse(point.at),
     position: positionOf(point),
   }));
+  const slotCount = shared?.count ?? stops.length;
   const located = stops.filter((stop) => stop.position !== null);
   const legs: Leg[] = [];
   for (let i = 1; i < located.length; i += 1) {
@@ -166,8 +187,8 @@ export function buildTimeline(points: readonly TrackPoint[]): Timeline {
     legs.push({
       from: a.index,
       to: b.index,
-      departMs: stopTime(a.index) + DWELL_MS,
-      arriveMs: stopTime(b.index),
+      departMs: stopTime(a.slot) + DWELL_MS,
+      arriveMs: stopTime(b.slot),
       distanceM: meters,
       speedKmh: hours > 0 ? meters / M_PER_KM / hours : null,
       // En la misma antena no hay hacia dónde ir: se queda mirando hacia
@@ -179,7 +200,7 @@ export function buildTimeline(points: readonly TrackPoint[]): Timeline {
   return {
     stops,
     legs,
-    durationMs: stops.length === 0 ? 0 : stopTime(stops.length - 1) + DWELL_MS,
+    durationMs: slotCount === 0 ? 0 : stopTime(slotCount - 1) + DWELL_MS,
     totalDistanceM: legs.reduce((sum, leg) => sum + leg.distanceM, 0),
     firstLocated: located[0]?.index ?? null,
   };
@@ -195,9 +216,20 @@ function clockAt(timeline: Timeline, t: number, index: number): number {
   const next = timeline.stops[index + 1];
   if (!stop) return 0;
   if (!next) return stop.at;
-  const start = stopTime(index) + (passesThrough(timeline, index) ? 0 : DWELL_MS);
-  const share = Math.min(1, Math.max(0, (t - start) / (stopTime(index + 1) - start)));
+  const start = stopTime(stop.slot) + (passesThrough(timeline, index) ? 0 : DWELL_MS);
+  const share = Math.min(1, Math.max(0, (t - start) / (stopTime(next.slot) - start)));
   return stop.at + (next.at - stop.at) * share;
+}
+
+/** La última parada cuyo turno ya llegó en el instante `time` (0 si ninguna). */
+function stopIndexAt(timeline: Timeline, time: number): number {
+  const slot = Math.floor(time / STEP_MS);
+  let found = 0;
+  for (const stop of timeline.stops) {
+    if (stop.slot > slot) break;
+    found = stop.index;
+  }
+  return found;
 }
 
 function partialPath(leg: Leg, share: number): Position[] {
@@ -217,8 +249,7 @@ function partialPath(leg: Leg, share: number): Position[] {
  */
 export function frameAt(timeline: Timeline, t: number): Frame {
   const time = Math.min(Math.max(t, 0), timeline.durationMs);
-  const last = Math.max(0, timeline.stops.length - 1);
-  const index = Math.min(last, Math.floor(time / STEP_MS));
+  const index = stopIndexAt(timeline, time);
   const trail: Position[] = [];
   let traveledM = 0;
   let position: Position | null = null;
@@ -249,12 +280,13 @@ export function frameAt(timeline: Timeline, t: number): Frame {
     }
     break;
   }
-  const first = timeline.firstLocated;
-  if (position === null && first !== null && time >= stopTime(first)) {
-    position = timeline.stops[first]?.position ?? null;
+  const first = timeline.firstLocated === null ? undefined : timeline.stops[timeline.firstLocated];
+  if (position === null && first && time >= stopTime(first.slot)) {
+    position = first.position;
     bearing = timeline.legs[0]?.bearing ?? null;
   }
   const arrived = lastArrival(timeline, time);
+  const arrivedSlot = arrived === null ? null : (timeline.stops[arrived]?.slot ?? null);
   return {
     t: time,
     index,
@@ -266,14 +298,14 @@ export function frameAt(timeline: Timeline, t: number): Frame {
     speedKmh,
     trail: trail.length > 1 ? trail : [],
     arrivedIndex: arrived,
-    sinceArrivalMs: arrived === null ? 0 : time - stopTime(arrived),
+    sinceArrivalMs: arrivedSlot === null ? 0 : time - stopTime(arrivedSlot),
   };
 }
 
 function lastArrival(timeline: Timeline, time: number): number | null {
   let found: number | null = null;
   for (const stop of timeline.stops) {
-    if (stop.position !== null && stopTime(stop.index) <= time) found = stop.index;
+    if (stop.position !== null && stopTime(stop.slot) <= time) found = stop.index;
   }
   return found;
 }
@@ -378,5 +410,6 @@ export function formatHudClock(ms: number): { date: string; time: string } {
 
 /** Dónde va la parada `index` en la barra de tiempo, de 0 a 1. */
 export function stopShare(timeline: Timeline, index: number): number {
-  return timeline.durationMs === 0 ? 0 : stopTime(index) / timeline.durationMs;
+  const slot = timeline.stops[index]?.slot ?? index;
+  return timeline.durationMs === 0 ? 0 : stopTime(slot) / timeline.durationMs;
 }

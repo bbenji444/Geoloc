@@ -24,7 +24,7 @@ from app.application.use_cases.cases import (
     follow_note,
 )
 from app.domain.access import AuthUser, Role
-from app.domain.cases import CaseStatus, TrackPoint
+from app.domain.cases import HISTORY_PAGE_SIZE, MAX_LINK_LOOKUPS, CaseStatus, TrackPoint
 from app.domain.errors import (
     CaseClosedError,
     CaseForbiddenError,
@@ -279,3 +279,96 @@ async def test_si_el_numero_se_quita_a_la_mitad_la_busqueda_no_queda_huerfana(
 
 def test_la_nota_del_seguimiento_se_recorta() -> None:
     assert follow_note("x" * 200) == "Caso: " + "x" * 74
+
+
+# --- «Agregar número» con el historial propio (02/12/2026) -------------------
+
+OTHER = "5550000004"
+
+
+async def test_el_desplegable_sugiere_numeros_del_historial_por_su_principio(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    store.history = {
+        NUMBER: [_point(1, 0, in_case=False, lat=19.43), _point(2, 5, in_case=False, lat=None)],
+        OTHER: [_point(3, 30, in_case=False, lat=19.44)],
+        "5559999999": [_point(4, 40, in_case=False, lat=19.45)],
+    }
+
+    found = await cases.history_numbers(case_id, "+52 55 500")
+
+    # El consultado más recientemente primero; el que ya está lo dice.
+    assert [(item.query, item.in_case) for item in found] == [(OTHER, False), (NUMBER, True)]
+    assert (found[1].lookups, found[1].located) == (2, 1)
+    with pytest.raises(CaseValidationError):
+        await cases.history_numbers(case_id, "5")
+    with pytest.raises(CaseValidationError):
+        await cases.history_numbers(case_id, "555 000 000 12")
+
+
+async def test_el_historial_de_una_carpeta_ajena_no_se_busca(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    foreign = store.seed_foreign()
+
+    with pytest.raises(CaseForbiddenError):
+        await cases.history_numbers(foreign, "55")
+    with pytest.raises(CaseForbiddenError):
+        await cases.history_lookups(foreign, NUMBER, None)
+    with pytest.raises(CaseNotFoundError):
+        await cases.history_numbers(99, "55")
+
+
+async def test_las_consultas_de_un_numero_van_por_paginas_con_cursor(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    store.history = {
+        NUMBER: [_point(index, index, in_case=False, lat=19.43) for index in range(1, 61)]
+    }
+
+    first = await cases.history_lookups(case_id, "55 5000 0001", None)
+    second = await cases.history_lookups(case_id, NUMBER, first.next_before)
+
+    assert len(first.items) == HISTORY_PAGE_SIZE
+    assert first.items[0].lookup_id == 60
+    assert first.next_before == 11
+    assert [point.lookup_id for point in second.items] == list(range(10, 0, -1))
+    assert second.next_before is None
+
+
+async def test_agregar_un_numero_con_varias_consultas_o_todas(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    store.history = {
+        NUMBER: [_point(index, index, in_case=False, lat=19.43) for index in (1, 2, 3)]
+    }
+
+    await cases.add_number(ANA, IP, case_id, NUMBER, label="Víctima", lookup_ids=[2, 1, 2])
+    chosen = await cases.history_lookups(case_id, NUMBER, None)
+    await cases.add_number(ANA, IP, case_id, NUMBER, link_all=True)
+    everything = await cases.history_lookups(case_id, NUMBER, None)
+
+    assert [point.in_case for point in chosen.items] == [False, True, True]
+    assert all(point.in_case for point in everything.items)
+    # Sin repetir, en el orden elegido; y «todas» queda dicho en la bitácora.
+    assert store.audits[1].payload == {
+        "numero": "55 •••• 0001",
+        "consulta": None,
+        "consultas": [2, 1],
+    }
+    assert store.audits[2].payload == {"numero": "55 •••• 0001", "consulta": None, "todas": True}
+
+
+async def test_no_se_ligan_mas_consultas_de_las_que_caben(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+
+    with pytest.raises(CaseValidationError):
+        await cases.add_number(ANA, IP, case_id, NUMBER, lookup_ids=range(1, MAX_LINK_LOOKUPS + 2))
+
+    assert store.items[case_id].numbers == {}

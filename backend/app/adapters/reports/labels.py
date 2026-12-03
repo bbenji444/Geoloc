@@ -1,0 +1,150 @@
+"""Textos, fechas y cifras en español que comparten el PDF y el HTML (ADR-0005).
+
+Adaptado de ``labels.py`` del reporte del monitor (``mexico_datetime`` y
+``mexico_time``, sin cambios). Lo demás es del localizador: los nombres de
+las compañías y de cada estado de una consulta (los mismos de la pantalla),
+y cómo se escriben distancias, velocidades, coordenadas y el número.
+
+Lo usan ``render.py`` (filtros de la plantilla) y ``interactive.py`` (los
+datos del HTML), para que una consulta se describa igual en los dos
+formatos y en la pantalla.
+
+No hace: no arma ningún documento.
+"""
+
+from datetime import datetime
+
+from app.application.clock import MEXICO_CITY
+from app.domain.lookup import LookupSource, LookupStatus
+
+# Los nombres que ve el analista (especificación §7.1 y
+# ``frontend/src/services/lookups.ts``).
+SOURCE_LABEL = {LookupSource.A: "Telcel", LookupSource.B: "Altán"}
+# Las mismas palabras que el detalle del historial de la pantalla
+# (``ui/history.ts``, ``historyStatusDetail``; «Exitoso» si trajo punto).
+STATUS_LABEL = {
+    LookupStatus.FOUND: "Exitoso",
+    LookupStatus.FOUND_WITHOUT_COORDINATES: "Sin coordenadas",
+    LookupStatus.NOT_FOUND: "Fuera de alcance",
+    LookupStatus.SOURCE_ERROR: "Error en la consulta",
+    LookupStatus.CANCELLED: "Cancelada",
+}
+_METERS_PER_KM = 1000
+# Debajo de un kilómetro se dice en metros («850 m»): «0.9 km» se lee peor.
+_KM_FROM_M = 1000
+_MINUTES_PER_HOUR = 60
+_HOURS_PER_DAY = 24
+# Un número de México tiene 10 dígitos: «55 5000 6666».
+_PHONE_DIGITS = 10
+# Seis decimales de grado son ~10 cm: más que eso es ruido.
+_COORD_DECIMALS = 6
+
+
+def mexico_datetime(value: datetime | None) -> str:
+    """Fecha y hora en la Ciudad de México ("16/10/2026 11:38").
+
+    Args:
+        value: Momento con zona horaria, o ``None``.
+
+    Returns:
+        El texto, o "Sin fecha".
+    """
+    if value is None:
+        return "Sin fecha"
+    return value.astimezone(MEXICO_CITY).strftime("%d/%m/%Y %H:%M")
+
+
+def mexico_time(value: datetime | None) -> str:
+    """Hora en la Ciudad de México ("07:00").
+
+    Args:
+        value: Momento con zona horaria, o ``None``.
+
+    Returns:
+        El texto, o "sin hora".
+    """
+    if value is None:
+        return "sin hora"
+    return value.astimezone(MEXICO_CITY).strftime("%H:%M")
+
+
+def mexico_seconds(value: datetime | None) -> str:
+    """Fecha y hora con segundos ("16/10/2026 11:38:05"), para la tabla de consultas."""
+    if value is None:
+        return "Sin fecha"
+    return value.astimezone(MEXICO_CITY).strftime("%d/%m/%Y %H:%M:%S")
+
+
+def source_name(value: LookupSource | str) -> str:
+    """El nombre de la compañía ("Telcel"), o el id si no se conoce."""
+    try:
+        return SOURCE_LABEL[LookupSource(value)]
+    except ValueError:
+        return str(value)
+
+
+def status_name(value: LookupStatus | str) -> str:
+    """Cómo terminó la consulta, en palabras de la pantalla."""
+    try:
+        return STATUS_LABEL[LookupStatus(value)]
+    except ValueError:
+        return str(value)
+
+
+def distance_text(meters: float | None) -> str:
+    """Una distancia legible ("850 m", "12.4 km"); "—" si no hay.
+
+    Example:
+        >>> distance_text(12400)
+        '12.4 km'
+    """
+    if meters is None:
+        return "—"
+    if meters < _KM_FROM_M:
+        return f"{meters:,.0f} m"
+    return f"{meters / _METERS_PER_KM:,.1f} km"
+
+
+def speed_text(kmh: float | None) -> str:
+    """Una velocidad estimada ("38 km/h"); "—" si no hay."""
+    if kmh is None:
+        return "—"
+    return f"{kmh:,.0f} km/h"
+
+
+def hours_text(hours: float | None) -> str:
+    """Un lapso legible ("45 min", "3 h 20 min", "2 d 4 h"); "—" si no hay.
+
+    Example:
+        >>> hours_text(3 + 1 / 3)
+        '3 h 20 min'
+    """
+    if hours is None:
+        return "—"
+    minutes = round(hours * _MINUTES_PER_HOUR)
+    if minutes < _MINUTES_PER_HOUR:
+        return f"{minutes} min"
+    whole_hours, rest = divmod(minutes, _MINUTES_PER_HOUR)
+    if whole_hours < _HOURS_PER_DAY:
+        return f"{whole_hours} h {rest} min" if rest else f"{whole_hours} h"
+    days, left = divmod(whole_hours, _HOURS_PER_DAY)
+    return f"{days} d {left} h" if left else f"{days} d"
+
+
+def coords_text(lat: float | None, lng: float | None) -> str:
+    """Las coordenadas como las copia el analista ("19.432600, -99.133200")."""
+    if lat is None or lng is None:
+        return "Sin coordenadas"
+    return f"{lat:.{_COORD_DECIMALS}f}, {lng:.{_COORD_DECIMALS}f}"
+
+
+def phone_text(query: str) -> str:
+    """El número con espacios ("55 5000 6666"), como la pantalla.
+
+    Example:
+        >>> phone_text("5550006666")
+        '55 5000 6666'
+    """
+    if len(query) != _PHONE_DIGITS or not query.isdigit():
+        return query
+    return f"{query[:2]} {query[2:6]} {query[6:]}"

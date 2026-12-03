@@ -10,8 +10,9 @@
  *   persona mueve el globo con la mano, deja de seguir (`onUserMove`).
  * - Con «Vista en globo» el reproductor llena la pantalla y este mapa se
  *   vuelve a crear allá (`globe`): sale con la Tierra completa y baja con
- *   zoom, más despacio, hasta el trayecto; Play lo recorre como siempre. De lejos el marcador se vuelve una baliza que
- *   late (`.trayecto-lejos`), porque la ruta mide unos pocos pixeles.
+ *   zoom, más despacio, hasta el trayecto; Play lo recorre como siempre. De
+ *   lejos el marcador se vuelve una baliza que late (`.trayecto-lejos`),
+ *   porque la ruta mide unos pocos pixeles.
  * - El marcador es HTML (`Marker` acostado sobre el mapa): un núcleo que
  *   brilla, un anillo que gira, una flecha con el rumbo y una onda al llegar
  *   a cada antena (`styles/casos.css`).
@@ -22,10 +23,17 @@
  *   (`covers`: las paradas arriba, el HUD abajo); en el celular el HUD tapa
  *   casi un tercio del mapa.
  *
+ * **Varios números a la vez** (`lanes`, el «mapa de relaciones»): cada uno
+ * con su ruta, su estela, sus antenas y su marcador, del color de su número.
+ * La vista general encuadra a todos; «Cámara: seguir» va detrás del número
+ * principal (`primary`). Entre dos marcadores que coinciden
+ * se dibuja una línea tenue (`relations`). Con un solo número todo se ve como
+ * siempre (colores de la compañía y la estela cian con degradado).
+ *
  * Con «Reducir movimiento» no hay vuelos ni suavizado: la cámara salta.
  *
  * Lo usa `TrajectoryPlayer`. No hace: no lleva el reloj de la reproducción
- * (recibe el cuadro ya calculado, `frame`) ni pide datos a la API.
+ * (recibe los cuadros ya calculados, `frames`) ni pide datos a la API.
  */
 import 'maplibre-gl/dist/maplibre-gl.css';
 
@@ -49,6 +57,11 @@ import { SOURCE_COLORS } from '../../map/targetLayer';
 import {
   FLASH_SOURCE,
   flashFeatures,
+  LANES_TRAIL_SOURCE,
+  lanesTrailFeatures,
+  mergeCollections,
+  RELATIONS_SOURCE,
+  relationFeatures,
   ROUTE_SOURCE,
   routeFeatures,
   STOPS_SOURCE,
@@ -59,7 +72,14 @@ import {
   trajectoryLayers,
 } from '../../map/trajectoryLayer';
 import { useGlobeStore } from '../../store/globe';
-import { chaseZoom, type Frame, legAt, shortestTurn, type Timeline } from '../../ui/trajectory';
+import {
+  chaseZoom,
+  type Frame,
+  legAt,
+  type Position,
+  shortestTurn,
+  type Timeline,
+} from '../../ui/trajectory';
 
 // La entrada: el globo completo sobre México, antes de bajar al trayecto.
 const SPACE_CENTER: [number, number] = [-99.13, 19.43];
@@ -78,9 +98,7 @@ const CAMERA_SMOOTH_MS = 450;
 const PLACE_EVERY_MS = 350;
 // Las capas de INEGI de donde sale el lugar, de la más chica a la más grande.
 const PLACE_LAYERS = ['municipalities-fill', 'states-fill', 'countries-fill'];
-// A pantalla completa la bajada desde el espacio dura más que la entrada en
-// el recuadro: es el momento de impacto de la presentación (Benji, 02/12/2026:
-// «se hiciera el zoom y pues se hiciera el trayecto en el globo completo»).
+// A pantalla completa la bajada desde el espacio dura más: se luce el zoom.
 const FULLSCREEN_DIVE_MS = 4200;
 // Abajo de este zoom el marcador es una baliza (la ruta ya no se distingue).
 const FAR_ZOOM = 6;
@@ -91,11 +109,19 @@ const MAX_SMOOTH_DT_MS = 100;
 const MAX_COVER_SHARE = 0.3;
 // Aire entre lo que tapa y lo que se encuadra.
 const COVER_GAP_PX = 16;
+const EMPTY: TrajectoryCollection = { type: 'FeatureCollection', features: [] };
 
 /** Lo que tapa el globo arriba (paradas y cámara) y abajo (el HUD). */
 export interface MapCovers {
   top: RefObject<HTMLElement | null>;
   bottom: RefObject<HTMLElement | null>;
+}
+
+/** Un número en el globo: su línea de tiempo y su color. */
+export interface MapLane {
+  query: string;
+  color: string;
+  timeline: Timeline;
 }
 
 /** Cuántos pixeles tapa `cover` desde su orilla del mapa, con aire (0 si no hay nada). */
@@ -107,10 +133,16 @@ function covered(map: MapLibreMap, cover: HTMLElement | null, edge: 'top' | 'bot
 }
 
 interface TrajectoryMapProps {
-  timeline: Timeline;
-  frame: Frame;
+  /** Los números que se ven (con uno solo, el trayecto de siempre). */
+  lanes: readonly MapLane[];
+  /** El cuadro de cada número, en el mismo orden que `lanes`. */
+  frames: readonly Frame[];
+  /** El número que sigue la cámara (índice en `lanes`). */
+  primary: number;
+  /** Los marcadores que coinciden: una línea tenue entre cada par. */
+  relations: readonly { from: Position; to: Position }[];
   follow: boolean;
-  /** «Vista en globo»: el reproductor a pantalla completa. */
+  /** «Vista en globo»: el reproductor a pantalla completa (entra desde la Tierra entera). */
   globe: boolean;
   reduced: boolean;
   /** Cambia cada vez que se pide la vista general (botón). */
@@ -145,43 +177,53 @@ function placeOf(features: MapGeoJSONFeature[]): string | null {
   return names.length > 0 ? names.join(' · ') : null;
 }
 
-/**
- * La vista general: encuadra todas las antenas del trayecto entre lo que
- * tapa el globo arriba y abajo, sin inclinación ni giro.
- */
-function frameRoute(map: MapLibreMap, timeline: Timeline, covers: MapCovers, duration: number) {
-  const positions = timeline.stops.flatMap((stop) => (stop.position ? [stop.position] : []));
-  const first = positions[0];
-  if (!first) return;
-  const bounds = positions.reduce(
-    (box, position) => box.extend(position),
-    new LngLatBounds(first, first),
-  );
-  // Sin el corrimiento de la persecución (marcador en el tercio de abajo).
-  // Va antes del vuelo: cambiarlo después lo cortaría.
-  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-  map.fitBounds(bounds, {
-    // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista.
-    padding: {
-      top: Math.max(OVERVIEW_PADDING, covered(map, covers.top.current, 'top')),
-      bottom: Math.max(OVERVIEW_PADDING, covered(map, covers.bottom.current, 'bottom')),
-      left: OVERVIEW_PADDING,
-      right: OVERVIEW_PADDING,
-    },
-    maxZoom: OVERVIEW_MAX_ZOOM,
-    pitch: 0,
-    bearing: 0,
-    duration,
-  });
-}
-
 function setData(map: MapLibreMap, source: string, data: TrajectoryCollection) {
   void map.getSource<GeoJSONSource>(source)?.setData(data);
 }
 
+/** El marcador de un número y lo que recuerda entre cuadros. */
+interface LaneMarker {
+  marker: Marker;
+  lastArrival: number | null;
+}
+
+/** Pone el marcador de un número donde dice su cuadro (o lo quita si aún no hay). */
+function placeMarker(
+  map: MapLibreMap,
+  entry: LaneMarker,
+  lane: MapLane,
+  frame: Frame,
+  multi: boolean,
+) {
+  const { marker } = entry;
+  const element = marker.getElement();
+  if (!frame.position) {
+    marker.remove();
+    return;
+  }
+  marker.setLngLat(frame.position);
+  if (!element.isConnected) marker.addTo(map);
+  const stop = frame.arrivedIndex === null ? undefined : lane.timeline.stops[frame.arrivedIndex];
+  // Con varios números, el color dice el número; con uno, la compañía.
+  const color = multi ? lane.color : SOURCE_COLORS[stop?.point.source ?? 'fuente_a'];
+  element.style.setProperty('--trayecto-color', color);
+  element.style.setProperty('--trayecto-rumbo', `${String(frame.bearing ?? 0)}deg`);
+  element.classList.toggle('en-movimiento', frame.moving);
+  if (frame.arrivedIndex !== entry.lastArrival) {
+    entry.lastArrival = frame.arrivedIndex;
+    // Vuelve a lanzar la onda: quitar la clase, forzar el repintado (medir
+    // el elemento lo obliga), ponerla.
+    element.classList.remove('llego');
+    element.getBoundingClientRect();
+    if (frame.arrivedIndex !== null) element.classList.add('llego');
+  }
+}
+
 export function TrajectoryMap({
-  timeline,
-  frame,
+  lanes,
+  frames,
+  primary,
+  relations,
   follow,
   globe,
   reduced,
@@ -192,22 +234,25 @@ export function TrajectoryMap({
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  const markerRef = useRef<Marker | null>(null);
+  const markersRef = useRef(new Map<string, LaneMarker>());
   const [ready, setReady] = useState(false);
   // De día o de noche, como esté el globo de «Localizar» al abrir el trayecto.
   const earthRef = useRef(useGlobeStore.getState().earth);
   const userMoveRef = useRef(onUserMove);
-  const timelineRef = useRef(timeline);
+  const lanesRef = useRef(lanes);
+  const framesRef = useRef(frames);
+  const primaryRef = useRef(primary);
   useEffect(() => {
     userMoveRef.current = onUserMove;
-    timelineRef.current = timeline;
+    lanesRef.current = lanes;
+    framesRef.current = frames;
+    primaryRef.current = primary;
   });
-  const camera = useRef({ bearing: 0, zoom: 0, at: 0, primed: false });
   // Cada mapa (el del recuadro o el de pantalla completa) entra una vez desde el espacio.
   const introDone = useRef(false);
   const globeRef = useRef(globe);
+  const camera = useRef({ bearing: 0, zoom: 0, at: 0, primed: false });
   const lastStops = useRef('');
-  const lastArrival = useRef<number | null>(null);
   const lastPlace = useRef(0);
 
   // --- Creación del mapa ---------------------------------------------------
@@ -233,12 +278,7 @@ export function TrajectoryMap({
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
     map.addControl(new AttributionControl({ compact: true }), 'top-right');
     const stopAttribution = collapseAttributionOnStart(map.getContainer());
-    const marker = new Marker({
-      element: markerElement(),
-      rotationAlignment: 'map',
-      pitchAlignment: 'map',
-    });
-    markerRef.current = marker;
+    const markers = markersRef.current;
     // Solo lo que hace la mano cuenta (los movimientos de la cámara no traen
     // `originalEvent`).
     const handOnly = (event: { originalEvent?: unknown }) => {
@@ -254,91 +294,154 @@ export function TrajectoryMap({
     markFar();
     map.on('zoom', markFar);
     map.on('load', () => {
-      map.addSource(ROUTE_SOURCE, { type: 'geojson', data: routeFeatures(timelineRef.current) });
+      map.addSource(ROUTE_SOURCE, { type: 'geojson', data: EMPTY });
       // `lineMetrics` para el degradado de la estela (cola de cometa).
-      map.addSource(TRAIL_SOURCE, {
-        type: 'geojson',
-        lineMetrics: true,
-        data: { type: 'FeatureCollection', features: [] },
-      });
-      map.addSource(STOPS_SOURCE, {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
-      });
-      map.addSource(FLASH_SOURCE, {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
-      });
+      map.addSource(TRAIL_SOURCE, { type: 'geojson', lineMetrics: true, data: EMPTY });
+      for (const source of [LANES_TRAIL_SOURCE, RELATIONS_SOURCE, STOPS_SOURCE, FLASH_SOURCE]) {
+        map.addSource(source, { type: 'geojson', data: EMPTY });
+      }
       for (const layer of trajectoryLayers()) map.addLayer(layer);
       setReady(true);
     });
     return () => {
       stopAttribution();
-      marker.remove();
-      markerRef.current = null;
+      for (const entry of markers.values()) entry.marker.remove();
+      markers.clear();
       mapRef.current = null;
       map.remove();
     };
   }, []);
 
-  // --- Un trayecto nuevo: su ruta y la vista general ------------------------
+  // --- Trayectos nuevos: sus rutas, sus marcadores y la vista general -------
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    setData(map, ROUTE_SOURCE, routeFeatures(timeline));
+    const multi = lanes.length > 1;
+    setData(
+      map,
+      ROUTE_SOURCE,
+      mergeCollections(
+        lanes.map((lane) => routeFeatures(lane.timeline, multi ? lane.color : undefined)),
+      ),
+    );
+    // Un marcador por número: se crean los nuevos y se quitan los que ya no se ven.
+    const markers = markersRef.current;
+    for (const [query, entry] of markers) {
+      if (!lanes.some((lane) => lane.query === query)) {
+        entry.marker.remove();
+        markers.delete(query);
+      }
+    }
+    for (const lane of lanes) {
+      const entry = markers.get(lane.query);
+      if (entry) entry.lastArrival = null;
+      else {
+        const marker = new Marker({
+          element: markerElement(),
+          rotationAlignment: 'map',
+          pitchAlignment: 'map',
+        });
+        markers.set(lane.query, { marker, lastArrival: null });
+      }
+    }
     lastStops.current = '';
-    lastArrival.current = null;
     camera.current.primed = false;
+    const positions = lanes.flatMap((lane) =>
+      lane.timeline.stops.flatMap((stop) => (stop.position ? [stop.position] : [])),
+    );
+    const first = positions[0];
+    if (!first) return;
+    const bounds = positions.reduce(
+      (box, position) => box.extend(position),
+      new LngLatBounds(first, first),
+    );
     // La primera vez entra desde el espacio (a pantalla completa, más
     // despacio); después, solo se reencuadra.
     const intro = globeRef.current ? FULLSCREEN_DIVE_MS : INTRO_MS;
-    frameRoute(map, timeline, covers, reduced ? 0 : introDone.current ? OVERVIEW_MS : intro);
+    const duration = reduced ? 0 : introDone.current ? OVERVIEW_MS : intro;
     introDone.current = true;
-  }, [timeline, ready, overviewKey, reduced, covers]);
+    // Sin el corrimiento de la persecución (marcador en el tercio de abajo).
+    // Va antes del vuelo: cambiarlo después lo cortaría.
+    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    map.fitBounds(bounds, {
+      // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista.
+      padding: {
+        top: Math.max(OVERVIEW_PADDING, covered(map, covers.top.current, 'top')),
+        bottom: Math.max(OVERVIEW_PADDING, covered(map, covers.bottom.current, 'bottom')),
+        left: OVERVIEW_PADDING,
+        right: OVERVIEW_PADDING,
+      },
+      maxZoom: OVERVIEW_MAX_ZOOM,
+      pitch: 0,
+      bearing: 0,
+      duration,
+    });
+  }, [lanes, ready, overviewKey, reduced, covers]);
 
-  // --- Cada cuadro: estela, antenas, destello, marcador y cámara -----------
+  // --- Cada cuadro: estelas, antenas, destellos, marcadores y cámara -------
   useEffect(() => {
     const map = mapRef.current;
-    const marker = markerRef.current;
-    if (!map || !marker || !ready) return;
-    setData(map, TRAIL_SOURCE, trailFeatures(frame));
-    // Las antenas pesan (círculos): solo cuando cambia la parada.
-    const stopsKey = `${String(frame.index)}|${String(frame.arrivedIndex)}`;
+    if (!map || !ready) return;
+    const multi = lanes.length > 1;
+    const shown = lanes
+      .map((lane, i) => ({ lane, frame: frames[i] }))
+      .filter((item): item is { lane: MapLane; frame: Frame } => item.frame !== undefined);
+    if (multi) {
+      setData(map, TRAIL_SOURCE, EMPTY);
+      setData(
+        map,
+        LANES_TRAIL_SOURCE,
+        lanesTrailFeatures(shown.map(({ lane, frame }) => ({ frame, color: lane.color }))),
+      );
+    } else {
+      setData(map, TRAIL_SOURCE, shown[0] ? trailFeatures(shown[0].frame) : EMPTY);
+      setData(map, LANES_TRAIL_SOURCE, EMPTY);
+    }
+    setData(map, RELATIONS_SOURCE, relationFeatures(relations));
+    // Las antenas pesan (círculos): solo cuando cambia alguna parada.
+    const stopsKey = shown
+      .map(({ frame }) => `${String(frame.index)}|${String(frame.arrivedIndex)}`)
+      .join(';');
     if (stopsKey !== lastStops.current) {
       lastStops.current = stopsKey;
-      setData(map, STOPS_SOURCE, stopFeatures(timeline, frame));
+      setData(
+        map,
+        STOPS_SOURCE,
+        mergeCollections(
+          shown.map(({ lane, frame }) =>
+            stopFeatures(lane.timeline, frame, multi ? lane.color : undefined),
+          ),
+        ),
+      );
     }
-    setData(map, FLASH_SOURCE, flashFeatures(timeline, frame));
+    setData(
+      map,
+      FLASH_SOURCE,
+      mergeCollections(
+        shown.map(({ lane, frame }) =>
+          flashFeatures(lane.timeline, frame, multi ? lane.color : undefined),
+        ),
+      ),
+    );
+    for (const { lane, frame } of shown) {
+      const entry = markersRef.current.get(lane.query);
+      if (entry) placeMarker(map, entry, lane, frame, multi);
+    }
 
-    const element = marker.getElement();
-    if (!frame.position) {
-      marker.remove();
-      return;
-    }
-    marker.setLngLat(frame.position);
-    if (!element.isConnected) marker.addTo(map);
-    const stop = frame.arrivedIndex === null ? undefined : timeline.stops[frame.arrivedIndex];
-    element.style.setProperty('--trayecto-color', SOURCE_COLORS[stop?.point.source ?? 'fuente_a']);
-    element.style.setProperty('--trayecto-rumbo', `${String(frame.bearing ?? 0)}deg`);
-    element.classList.toggle('en-movimiento', frame.moving);
-    if (frame.arrivedIndex !== lastArrival.current) {
-      lastArrival.current = frame.arrivedIndex;
-      // Vuelve a lanzar la onda: quitar la clase, forzar el repintado (medir
-      // el elemento lo obliga), ponerla.
-      element.classList.remove('llego');
-      element.getBoundingClientRect();
-      if (frame.arrivedIndex !== null) element.classList.add('llego');
-    }
+    // La cámara va detrás del principal; si aún no llega a su primera antena,
+    // detrás del primero que ya tenga dónde estar.
+    const lead =
+      (frames[primary]?.position ? shown.find(({ lane }) => lane === lanes[primary]) : undefined) ??
+      shown.find(({ frame }) => frame.position !== null);
+    const position = lead?.frame.position;
+    if (!lead || !position) return;
+    const frame = lead.frame;
 
     if (follow) {
       const now = performance.now();
       const cam = camera.current;
-      const leg = legAt(timeline, frame.t);
-      const targetZoom = chaseZoom(
-        leg?.distanceM ?? 0,
-        frame.position[1],
-        map.getCanvas().clientWidth,
-      );
+      const leg = legAt(lead.lane.timeline, frame.t);
+      const targetZoom = chaseZoom(leg?.distanceM ?? 0, position[1], map.getCanvas().clientWidth);
       const targetBearing = frame.bearing ?? cam.bearing;
       // La primera vez (o con «Reducir movimiento»), directo; después, suave.
       const share =
@@ -354,7 +457,7 @@ export function TrajectoryMap({
       cam.at = now;
       cam.primed = true;
       map.jumpTo({
-        center: frame.position,
+        center: position,
         zoom: cam.zoom,
         bearing: cam.bearing,
         pitch: CHASE_PITCH,
@@ -373,11 +476,11 @@ export function TrajectoryMap({
     const now = performance.now();
     if (now - lastPlace.current >= PLACE_EVERY_MS || !frame.moving) {
       lastPlace.current = now;
-      const point = map.project(frame.position);
+      const point = map.project(position);
       const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
       onPlace(layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null);
     }
-  }, [frame, timeline, ready, follow, reduced, onPlace, covers]);
+  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace, covers]);
 
   // MapLibre le pone `position: relative` a su contenedor: el que llena la
   // escena es el de afuera.

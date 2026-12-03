@@ -454,4 +454,71 @@ export const CASE_TEXTS = {
   alreadyIn: 'Ya está',
   addedTo: (name: string) => `Agregado a «${name}».`,
   openCase: 'Abrir carpeta',
+  // «Agregar número» con el historial propio (Benji, 02/12/2026: «que
+  // conforme yo voy escribiendo el número, me vaya saliendo el dropdown con
+  // las opciones disponibles, con su respectiva fecha y hora»).
+  historyListLabel: 'Números de tu historial',
+  historySearching: 'Buscando en tu historial…',
+  historyNoMatches: 'Ningún número de tu historial empieza así.',
+  historyNumberDetail: (lookups: number, located: number, when: string) =>
+    `${lookups === 1 ? '1 consulta' : `${String(lookups)} consultas`} · ${String(located)} con ubicación · última ${when}`,
+  historyInCase: 'Ya en la carpeta',
+  historyLookupsTitle: (phone: string) => `Consultas de ${phone} en tu historial`,
+  historyLookupsHint:
+    'Marca las que cuentan para el caso. Las que hagas desde que lo agregues cuentan solas.',
+  historyLoading: 'Cargando sus consultas…',
+  historyEmpty:
+    'Este número no tiene consultas en tu historial: cuentan las que hagas desde que lo agregues.',
+  historyAll: 'Todas sus consultas',
+  historyAllHint: 'También las que no se ven en la lista (las más viejas).',
+  historyMore: 'Ver más',
+  historyLocated: 'Con ubicación',
+  historyNotLocated: 'Sin ubicación',
+  historyAlreadyLinked: 'Ya cuenta',
+  historyChosen: (count: number) =>
+    count === 1 ? '1 consulta elegida' : `${String(count)} consultas elegidas`,
+  historyRow: (when: string, company: string, located: boolean) =>
+    `${when}, ${company}, ${located ? 'con ubicación' : 'sin ubicación'}`,
+  linkFromHistory: 'Consultas del historial',
+  linkFromHistoryHint: 'Agregar al caso consultas que ya habías hecho de este número',
+  linkFromHistoryTitle: 'Agregar consultas del historial',
+  linkSave: 'Ligar al caso',
+  linking: 'Ligando…',
+  linkedDone: (count: number) =>
+    count === 1 ? 'Se ligó 1 consulta al caso.' : `Se ligaron ${String(count)} consultas al caso.`,
+  // Varios números en el trayecto (Benji, 02/12/2026: «que tú puedas ver un
+  // número, otro o ambos al mismo tiempo»).
+  lanesLabel: 'Números en el trayecto',
+  lanesHint: 'Toca un número para verlo junto al principal; la cámara sigue al principal.',
+  lanePrimary: 'Principal',
+  coincidence: (a: string, b: string, meters: string, minutes: number) =>
+    `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
+  coincidenceHint: (meters: number, minutes: number) =>
+    `Los dos marcadores están a menos de ${String(meters)} m y sus consultas se hicieron con menos de ${String(minutes)} minutos de diferencia.`,
+} as const;
+
+/**
+ * «Generar reporte» de una carpeta o de una consulta (F7, ADR-0005). «Generando…»
+ * es la frase del monitor para el mismo momento.
+ */
+export const REPORT_TEXTS = {
+  generate: 'Generar reporte',
+  generateHint: 'Descargar el reporte en PDF o en HTML interactivo con mapa',
+  caseTitle: 'Reporte de la carpeta',
+  lookupTitle: 'Reporte de la consulta',
+  caseIntro: (name: string) =>
+    `Trae los números de «${name}», cada consulta con su hora, compañía, coordenadas, antena e IMEI, la ficha del equipo, el trayecto con distancia y velocidad estimada, y las búsquedas automáticas.`,
+  lookupIntro:
+    'Trae la consulta con su hora, compañía, coordenadas, antena e IMEI, y la ficha del equipo.',
+  pdf: 'PDF',
+  pdfHint: 'Para imprimir o mandar: portada, resumen, tabla de consultas y mapa del trayecto.',
+  html: 'HTML interactivo',
+  htmlHint:
+    'Un solo archivo que se abre en el navegador: mapa con calles, reproducción del trayecto, filtros y fichas.',
+  includeAll: 'Todo el historial de cada número',
+  includeAllHint: 'Si no, solo las consultas que cuentan para el caso.',
+  generating: 'Generando…',
+  done: 'Listo: revisa tus descargas.',
+  audit: 'Cada reporte queda en la bitácora: quién, de qué y en qué formato.',
+  confidential: 'Es confidencial: no lo reenvíes fuera del área.',
 } as const;

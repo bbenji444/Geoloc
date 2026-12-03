@@ -10,6 +10,8 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 - **Adaptada en otra ruta (F6, ADR-0002):** `backend/app/adapters/delivery/composio_channels.py` dio `backend/app/adapters/mail/composio_mail.py`, escrito en su propio commit y no copiado tal cual: el original importa los puertos de envíos del monitor, que este módulo no tiene. Su fila dice «adaptado» y su «Local» es el archivo nuevo al entrar.
 - **Sacadas a otra ruta (F7):** de `frontend/src/map/newsLayers.ts` y su prueba solo se trajeron `isOnVisibleSide` y `calloutPlacement` (el lado visible del globo y el acomodo de la ficha junto a su punto), con sus pruebas, a `frontend/src/map/callout.ts` y `callout.test.ts`. Las funciones y las pruebas llegaron sin cambios en su propio commit; el resto de ese archivo son capas de noticias. Sus filas dicen «adaptado» y su «Local» es el archivo nuevo al entrar.
 
+- **Reportes de casos (F7, 02/12/2026, ADR-0005):** del reporte del monitor (su ADR-0018) llegaron sin cambios y en su propio commit `templates/report.css` y las fuentes de `fonts/` (Noto Sans, Barlow y Orbitron, con sus licencias y su manifiesto). El PDF del caso las usa tal cual; lo propio va en archivos nuevos (`case-report.css`, `case_report.html.j2`). No se copiaron `report.html.j2`, `report-web.css` ni `report-web.js` (son de noticias: dona, categorías, medios). Tampoco `static_map.py`: usa PostGIS, y el mapa del caso se dibuja en Python (`track_map.py`). Se escribieron adaptados, sin pasar por una copia idéntica (como `composio_mail.py`: el original importa piezas de noticias que este módulo no tiene), `labels.py`, `render.py`, `README.md`, `__init__.py`, la red de la portada de `oraculo.py` (en `cover.py`) y `frontend/src/hooks/useDownloads.ts`; sus filas dicen «adaptado» y qué cambió. MapLibre GL 6.14.0 (`vendor/`, BSD-3) no es del monitor: su origen y su SHA-256 están en `vendor/README.md`.
+
 ### Sustitución de IP internas
 
 Benji pidió que ninguna IP interna quede en el repositorio. Once archivos traían IP de la red de Oráculo en ejemplos, pruebas y comentarios. Antes del primer commit se cambiaron por IP reservadas para documentación (RFC 5737), y no se tocó nada más:
@@ -51,7 +53,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `.editorconfig` | `58788ae2561a` | `58788ae2561a` | idéntico | |
 | `.gitattributes` | `a447828ca80a` | `a447828ca80a` | idéntico | |
 | `.gitignore` | `7715fff10cec` | `7715fff10cec` | idéntico | F0, commit 2: geodata/ completo, secretos sueltos y respuestas crudas de las fuentes; sin rutas de reportes de noticias |
-| `.pre-commit-config.yaml` | `4eb4d0eb9f57` | `4eb4d0eb9f57` | idéntico | |
+| `.pre-commit-config.yaml` | `4eb4d0eb9f57` | `4eb4d0eb9f57` | idéntico | F7: MapLibre (`backend/app/adapters/reports/vendor/`, ADR-0005) queda fuera del tope de 1 MB y de los hooks que reescriben espacios y finales de línea: va sin cambios, con su SHA-256 en el manifiesto |
 | `Makefile` | `b9c6fcc5da9f` | `b9c6fcc5da9f` | idéntico | F0, commit 2: sin Celery, geodatos de INEGI ni comandos de noticias; agrega geo-copiar y verificar-copia |
 | `backend/alembic.ini` | `f202f0afde74` | `f202f0afde74` | idéntico | |
 | `backend/alembic/env.py` | `caec4568c342` | `caec4568c342` | idéntico | |
@@ -69,6 +71,25 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/adapters/persistence/access_repository.py` | `c9238f9a3efd` | `c9238f9a3efd` | idéntico | F0, commit 4: al borrar a una persona ya no apaga envíos programados (el módulo no tiene `delivery_schedules`) |
 | `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | idéntico | |
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
+| `backend/app/adapters/reports/README.md` | `82bf22acc46a` | `504c2f25bfcd` | adaptado | F7 (ADR-0005): la misma tabla de qué hace cada archivo, con los del reporte de casos (PDF, HTML interactivo, mapa en SVG, MapLibre en `vendor/`) |
+| `backend/app/adapters/reports/__init__.py` | `c741d048937b` | `9289c54039c4` | adaptado | F7 (ADR-0005): la línea dice «carpeta o consulta» en vez de «búsqueda» |
+| `backend/app/adapters/reports/fonts/LICENSE-Barlow.txt` | `4877e0c1b66f` | `4877e0c1b66f` | idéntico | |
+| `backend/app/adapters/reports/fonts/NotoSans-Bold.ttf` | `1df075a380fc` | `1df075a380fc` | idéntico | |
+| `backend/app/adapters/reports/fonts/NotoSans-Regular.ttf` | `478c558ea716` | `478c558ea716` | idéntico | |
+| `backend/app/adapters/reports/fonts/OFL.txt` | `cee9892f9f0c` | `cee9892f9f0c` | idéntico | |
+| `backend/app/adapters/reports/fonts/README.md` | `38c1d0e58b71` | `38c1d0e58b71` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-400-italic.woff2` | `7a306c56f630` | `7a306c56f630` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-400-normal.woff2` | `b0a8ad37ac45` | `b0a8ad37ac45` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-600-normal.woff2` | `4b52ddd4836b` | `4b52ddd4836b` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-700-normal.woff2` | `2d797dd8b35d` | `2d797dd8b35d` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-semi-condensed-latin-600-normal.woff2` | `f158417e9207` | `f158417e9207` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-semi-condensed-latin-700-normal.woff2` | `fb958c8c20a0` | `fb958c8c20a0` | idéntico | |
+| `backend/app/adapters/reports/fonts/orbitron-400.woff2` | `9320ca80be2f` | `9320ca80be2f` | idéntico | |
+| `backend/app/adapters/reports/fonts/orbitron-700.woff2` | `ee6acc5ad534` | `ee6acc5ad534` | idéntico | |
+| `backend/app/adapters/reports/labels.py` | `1463ad0061b5` | `2881e2ae36d5` | adaptado | F7 (ADR-0005): `mexico_datetime` y `mexico_time` iguales; en vez de nivel, precisión y proveedor de noticias, compañía, estado de la consulta, segundos, distancia, velocidad, lapso, coordenadas y número con espacios |
+| `backend/app/adapters/reports/oraculo.py` | `663ed03883f6` | `a28bba14b5f4` | adaptado | F7 (ADR-0005): en `backend/app/adapters/reports/cover.py`, solo `network_svg` (la red de la portada), con uno de cada cinco nodos en esmeralda. Lo demás (dona, categorías, hechos) es de noticias |
+| `backend/app/adapters/reports/render.py` | `214976ad5850` | `f35963f5b54d` | adaptado | F7 (ADR-0005): el mismo Jinja con autoescape, las mismas fuentes locales y WeasyPrint sin internet (ahora `file:` y `data:`, por la foto del equipo). La plantilla es `case_report.html.j2` con `case-report.css`; la vista en pantalla del monitor pasa a un HTML interactivo de un solo archivo (`interactive.py`, que trae el `web_css` del monitor como `embed_fonts`). Sin CSV, GeoJSON ni mapa con PostGIS |
+| `backend/app/adapters/reports/templates/report.css` | `bff833b9e7c0` | `bff833b9e7c0` | idéntico | |
 | `backend/app/adapters/security/__init__.py` | `a6b7e6ec8741` | `a6b7e6ec8741` | idéntico | |
 | `backend/app/adapters/security/qr.py` | `7d3539bbc4a2` | `7d3539bbc4a2` | idéntico | |
 | `backend/app/adapters/security/secret_box.py` | `e5f7d28a7ebc` | `e5f7d28a7ebc` | idéntico | |
@@ -214,6 +235,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/hooks/useAccess.ts` | `c34127516fca` | `c34127516fca` | idéntico | |
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
 | `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió); F1: al cambiar de persona quita la ubicación del globo; F4: también vacía el historial de consultas de la sesión |
+| `frontend/src/hooks/useDownloads.ts` | `fdcefe295b13` | `bdad77efb65a` | adaptado | F7 (ADR-0005): `saveFile` igual; en vez de las descargas de una búsqueda (PDF, CSV, GeoJSON, imprimir), `useReportDownload` pide el reporte de una carpeta o de una consulta en PDF o HTML |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
 | `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | F4: carga `styles/localizador.css` (lo propio del módulo) después de las hojas copiadas |
@@ -250,7 +272,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/services/appConfig.ts` | `5a7d557d7eab` | `a52ef88a85ff` | IP sustituidas | |
 | `frontend/src/services/auth.ts` | `281692a8f15f` | `281692a8f15f` | idéntico | F0, commit 5: secciones `localizar` y `accesos` |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
-| `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada` |
+| `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada`; F7: `requestFile` también manda un cuerpo JSON (los reportes de casos piden con POST y el id en el cuerpo, ADR-0005) |
 | `frontend/src/store/camera.ts` | `6e6f6e77d795` | `6e6f6e77d795` | idéntico | |
 | `frontend/src/styles/hud.css` | `aac3dc713dad` | `aac3dc713dad` | idéntico | |
 | `frontend/src/styles/index.css` | `fd8634449805` | `fd8634449805` | idéntico | |

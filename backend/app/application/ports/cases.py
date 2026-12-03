@@ -6,6 +6,9 @@ de un parámetro: la seguridad por filas de la migración 0006 deja leer las
 propias (y todas al superusuario) y cambiar **solo las propias**. Cada cambio
 se guarda con su registro de auditoría en la misma transacción.
 
+También busca en el historial **propio** los números y las consultas que se
+pueden ligar a una carpeta («Agregar número» con su desplegable).
+
 No hace: no decide reglas (``domain/cases.py``) ni crea las búsquedas
 automáticas del seguimiento (``ManageAutomaticLookups``).
 """
@@ -55,6 +58,44 @@ class CaseNumber:
     linked: int
     last_at: datetime | None
     follow: CaseFollow | None
+
+
+@dataclass(frozen=True, slots=True)
+class LookupLinks:
+    """Qué consultas del historial se ligan a mano al agregar un número.
+
+    Attributes:
+        ids: Las elegidas en la lista (``lookups.id``).
+        every: Todas las suyas de ese número (la casilla «Todas»), aunque no
+            se hayan cargado en la pantalla.
+    """
+
+    ids: tuple[int, ...] = ()
+    every: bool = False
+
+    @property
+    def any(self) -> bool:
+        """Si hay algo que ligar."""
+        return self.every or bool(self.ids)
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryNumber:
+    """Un número del historial propio que empieza con lo que se escribió.
+
+    Attributes:
+        query: Sus 10 dígitos.
+        lookups: Cuántas consultas suyas hay (sin las canceladas).
+        located: Cuántas de ellas traen coordenadas.
+        last_at: La más reciente.
+        in_case: Si ya está en la carpeta.
+    """
+
+    query: str
+    lookups: int
+    located: int
+    last_at: datetime
+    in_case: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +184,7 @@ class CaseStorePort(Protocol):
         case_id: int,
         query: str,
         label: str,
-        lookup_id: int | None,
+        links: LookupLinks,
         audit: AuditEntry,
     ) -> bool:
         """Agrega un número a una propia (si ya estaba, cambia su etiqueta).
@@ -152,9 +193,9 @@ class CaseStorePort(Protocol):
             case_id: La carpeta.
             query: Los 10 dígitos.
             label: Su etiqueta (vacía = la deja como estaba si ya existía).
-            lookup_id: Una consulta suya que se liga al caso (la que se
-                eligió en el historial o la ficha); se ignora si no es de
-                quien pide o es de otro número.
+            links: Las consultas suyas que se ligan al caso (las que se
+                eligieron en el historial o la ficha, o todas); se ignoran
+                las que no son de quien pide o son de otro número.
             audit: Su registro de auditoría.
 
         Returns:
@@ -190,5 +231,35 @@ class CaseStorePort(Protocol):
         Returns:
             Los puntos, o ``None`` si no puede ver la carpeta o el número no
             está en ella.
+        """
+        ...
+
+    async def history_numbers(self, case_id: int, prefix: str, limit: int) -> list[HistoryNumber]:
+        """Los números del historial **propio** que empiezan con ``prefix``.
+
+        Solo las consultas de quien pide (las únicas que se pueden ligar a su
+        carpeta), sin las canceladas; del consultado más recientemente al
+        más viejo.
+
+        Args:
+            case_id: La carpeta (para decir cuáles ya están en ella).
+            prefix: Los primeros dígitos (de 2 a 10).
+            limit: Cuántos a lo más.
+        """
+        ...
+
+    async def history_lookups(
+        self, case_id: int, query: str, before: int | None, limit: int
+    ) -> list[TrackPoint]:
+        """Las consultas propias de un número, de la más nueva a la más vieja.
+
+        Pagina por cursor: con ``before``, solo las de ``id`` menor. Cada una
+        dice si ya cuenta para la carpeta (``in_case``). Sin las canceladas.
+
+        Args:
+            case_id: La carpeta.
+            query: Los 10 dígitos.
+            before: El ``id`` de la última de la página anterior.
+            limit: Cuántas a lo más.
         """
         ...

@@ -1,6 +1,7 @@
 /**
  * Carpetas de casos con TanStack Query (F7, ADR-0003): la lista, una carpeta
- * abierta, el trayecto de un número y lo que las cambia.
+ * abierta, el trayecto de uno o varios números, el historial propio para
+ * «Agregar número» y lo que las cambia.
  *
  * Lo que cambia una carpeta vuelve a pedir la lista y esa carpeta (y el
  * trayecto, porque agregar un número desde una consulta liga esa consulta al
@@ -11,13 +12,21 @@
  * Lo usan la sección «Casos» (`components/Cases/`) y el botón «Agregar a
  * caso» del historial y de la ficha. No hace: no guarda nada en el navegador.
  */
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import {
   addCaseNumber,
   type CaseInput,
   createCase,
   deleteCase,
+  fetchHistoryLookups,
   fetchTrack,
   type FollowInput,
   followNumber,
@@ -25,6 +34,7 @@ import {
   listCases,
   type NumberInput,
   removeCaseNumber,
+  searchHistoryNumbers,
   updateCase,
 } from '../services/cases';
 import { AUTOMATIC_KEY } from './useAutomaticLookups';
@@ -66,6 +76,53 @@ export function useTrack(id: number, query: string | null, includeAll: boolean) 
     enabled: query !== null,
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH_MS,
+  });
+}
+
+/**
+ * Los trayectos de varios números del caso a la vez (el reproductor con
+ * varios números). Cada uno usa la misma llave que `useTrack`: si ya se había
+ * pedido, sale de la caché. `data` queda en el orden de `queries` y no cambia
+ * de identidad mientras no cambie nada (para no rearmar la reproducción).
+ */
+export function useTracks(id: number, queries: readonly string[], includeAll: boolean) {
+  return useQueries({
+    queries: queries.map((query) => ({
+      queryKey: [CASES_KEY, 'track', id, query, includeAll],
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchTrack(id, query, includeAll, signal),
+      placeholderData: keepPreviousData,
+      refetchInterval: REFRESH_MS,
+    })),
+    combine: (results) => ({
+      data: results.map((result) => result.data),
+      isPending: results.some((result) => result.isPending),
+      error: results.find((result) => result.error)?.error ?? null,
+    }),
+  });
+}
+
+/**
+ * Los números del historial propio que empiezan con `prefix` (el desplegable
+ * de «Agregar número»); `null` para no buscar. Mientras llegan los de un
+ * prefijo más largo, se quedan los anteriores (la lista no parpadea).
+ */
+export function useHistoryNumbers(caseId: number, prefix: string | null) {
+  return useQuery({
+    queryKey: [CASES_KEY, 'history-numbers', caseId, prefix],
+    queryFn: ({ signal }) => searchHistoryNumbers(caseId, prefix ?? '', signal),
+    enabled: prefix !== null,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Las consultas propias de un número, de 50 en 50 («Ver más» pide la siguiente página). */
+export function useHistoryLookups(caseId: number, query: string | null) {
+  return useInfiniteQuery({
+    queryKey: [CASES_KEY, 'history-lookups', caseId, query],
+    queryFn: ({ pageParam, signal }) => fetchHistoryLookups(caseId, query ?? '', pageParam, signal),
+    initialPageParam: null as number | null,
+    getNextPageParam: (page) => page.nextBefore,
+    enabled: query !== null,
   });
 }
 

@@ -186,8 +186,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `8e9d9ae9c054` | `8e9d9ae9c054` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `2eaafb51d725` | `2eaafb51d725` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador» |
-| `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | |
-| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe); F6: el grupo «Acceso» en gris y no en morado, con la paleta del módulo |
+| `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | F7 (QA, 03/12/2026): pruebas de las frases del localizador (casos, búsquedas automáticas, búsquedas del equipo y reportes) |
+| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe); F6: el grupo «Acceso» en gris y no en morado, con la paleta del módulo; F7 (QA, 03/12/2026): frases de lo que registra el localizador (casos con su `nombre`, números de un caso, búsquedas automáticas, búsquedas del equipo y reportes), que salían como «Benjamín: automatic_lookup.deleted» |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `54aa638244d8` | `54aa638244d8` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |

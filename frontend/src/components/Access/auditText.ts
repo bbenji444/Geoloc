@@ -72,6 +72,17 @@ const GROUP_OF_PREFIX: Record<string, Exclude<AuditGroup, 'all'>> = {
   relationship: 'cases',
   concept: 'concepts',
   category: 'concepts',
+  // Del localizador (F6 y F7): las búsquedas automáticas y la revisión de
+  // las búsquedas del equipo.
+  automatic_lookup: 'searches',
+  team_lookups: 'searches',
+};
+
+// Lo que se hace con una búsqueda automática al editarla (F6).
+const AUTOMATIC_VERBS: Record<string, string> = {
+  updated: 'editó',
+  paused: 'pausó',
+  resumed: 'reanudó',
 };
 
 // Quienes no son personas: comandos, la carga inicial, el modo desarrollo.
@@ -118,6 +129,12 @@ function record(value: unknown): Record<string, unknown> {
 
 function quoted(value: string | null): string {
   return value ? `«${value}»` : '';
+}
+
+/** « PDF» o « HTML» después de «el reporte», si el registro lo dice. */
+function formatOf(details: Record<string, unknown>): string {
+  const format = text(details.formato);
+  return format ? ` ${format.toUpperCase()}` : '';
 }
 
 /** Arma la frase de un registro. */
@@ -211,6 +228,39 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
       const format = text(d.formato);
       return line(`${who} generó un reporte${format ? ` ${format.toUpperCase()}` : ''}`);
     }
+    // Lo del localizador (F6 y F7). Los números van tapados («55 •••• 0004»).
+    case 'report.case_generated': {
+      const name = text(d.nombre);
+      return line(
+        `${who} generó el reporte${formatOf(d)} ${name ? `del caso ${quoted(name)}` : 'de un caso'}`,
+      );
+    }
+    case 'report.lookup_generated':
+      return line(`${who} generó el reporte${formatOf(d)} de una consulta`, text(d.numero));
+    case 'case.number_added':
+      return line(`${who} agregó un número a un caso`, text(d.numero));
+    case 'case.number_removed':
+      return line(`${who} quitó un número de un caso`, text(d.numero));
+    case 'case.follow_started':
+      return line(
+        `${who} empezó a seguir un número de un caso con una búsqueda automática`,
+        text(d.numero),
+      );
+    case 'automatic_lookup.created':
+      return line(`${who} creó una búsqueda automática`, text(d.numero));
+    case 'automatic_lookup.updated':
+    case 'automatic_lookup.paused':
+    case 'automatic_lookup.resumed':
+      return line(
+        `${who} ${AUTOMATIC_VERBS[verb] ?? 'editó'} una búsqueda automática`,
+        text(record(d.after).numero),
+      );
+    case 'automatic_lookup.deleted':
+      return line(`${who} borró una búsqueda automática`);
+    case 'team_lookups.viewed':
+      return line(`${who} revisó las búsquedas del equipo`);
+    case 'team_lookups.exported':
+      return line(`${who} exportó las búsquedas del equipo`);
     case 'case.article_added':
       return line(`${who} agregó una nota a un caso`);
     case 'case.article_removed':
@@ -248,8 +298,17 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
     const b = text(record(d.entity_b).label);
     return line(`${who} ${action} un vínculo${a && b ? ` entre «${a}» y «${b}»` : ''}`);
   }
+  // El monitor guarda el nombre en `name`; el localizador, en `nombre`.
+  const after = record(d.after);
+  const before = record(d.before);
   const name =
-    text(d.label) ?? text(record(d.after).name) ?? text(record(d.before).name) ?? text(d.name);
+    text(d.label) ??
+    text(after.name) ??
+    text(before.name) ??
+    text(d.name) ??
+    text(after.nombre) ??
+    text(before.nombre) ??
+    text(d.nombre);
   const subject = name ? `${noun[0]} ${quoted(name)}`.trim() : noun[1];
   return line(`${who} ${action} ${subject}`);
 }

@@ -10,7 +10,7 @@
  *
  * No hace: no lanza la consulta (lo hace quien la abre, en `onConfirm`).
  */
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { type LookupSource, sourceName } from '../../services/lookups';
 import { formatPhone } from '../../ui/phone';
@@ -32,9 +32,22 @@ interface ConfirmLookupsProps {
 
 export function ConfirmLookups({ queries, source, onConfirm, onCancel }: ConfirmLookupsProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef(onCancel);
   const [first] = queries;
   const shown = queries.slice(0, MAX_SHOWN);
   const more = queries.length - shown.length;
+
+  // La ventana del monitor vuelve a enfocar su panel cada vez que cambia su
+  // `onClose`, y quien la abre pasa uno nuevo en cada render: con una consulta
+  // en curso se vuelve a dibujar cada segundo, «Confirmar» perdía el foco y
+  // Enter ya no confirmaba (QA, 03/12/2026). Se le pasa siempre el mismo, que
+  // llama al `onCancel` más reciente.
+  useEffect(() => {
+    cancelRef.current = onCancel;
+  });
+  const close = useCallback(() => {
+    cancelRef.current();
+  }, []);
 
   // La ventana enfoca su panel al abrirse (después de este efecto): en el
   // cuadro siguiente se pasa a «Confirmar».
@@ -48,7 +61,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
   }, []);
 
   return (
-    <Modal title={TEXTS.confirmTitle} onClose={onCancel}>
+    <Modal title={TEXTS.confirmTitle} onClose={close}>
       <p className="text-sm text-slate-200">
         {queries.length === 1 && first !== undefined ? (
           <>

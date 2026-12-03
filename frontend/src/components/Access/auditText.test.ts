@@ -115,3 +115,84 @@ describe('frases de la bitácora', () => {
     expect(AUDIT_GROUPS[0]).toEqual({ value: 'all', label: 'Todo' });
   });
 });
+
+// Lo que registra el localizador (F6 y F7): antes salía «Benjamín:
+// automatic_lookup.deleted» con la etiqueta «Otro», y los casos sin su nombre
+// («creó un caso»), porque el localizador lo guarda en `nombre` (QA, 03/12/2026).
+describe('frases de la bitácora del localizador', () => {
+  const describe_ = (action: string, details: Record<string, unknown> = {}) =>
+    describeAudit(event(action, details), PEOPLE);
+
+  it('las carpetas de casos dicen su nombre', () => {
+    const named = { nombre: 'Robo Polanco', estado: 'open' };
+    expect(describe_('case.created', named).text).toBe('Benjamín creó el caso «Robo Polanco»');
+    expect(
+      describe_('case.updated', { before: named, after: { ...named, nombre: 'Robo' } }).text,
+    ).toBe('Benjamín editó el caso «Robo»');
+    expect(describe_('case.closed', { before: named, after: named }).text).toBe(
+      'Benjamín cerró el caso «Robo Polanco»',
+    );
+    expect(describe_('case.deleted').text).toBe('Benjamín borró un caso');
+  });
+
+  it('los números de un caso, con el número tapado aparte', () => {
+    const added = describe_('case.number_added', { numero: '55 •••• 0004', consulta: 7 });
+    expect(added).toMatchObject({
+      text: 'Benjamín agregó un número a un caso',
+      extra: '55 •••• 0004',
+      group: 'cases',
+    });
+    expect(describe_('case.number_removed', { numero: '55 •••• 0004' }).text).toBe(
+      'Benjamín quitó un número de un caso',
+    );
+    expect(describe_('case.follow_started', { numero: '55 •••• 0004' }).text).toBe(
+      'Benjamín empezó a seguir un número de un caso con una búsqueda automática',
+    );
+  });
+
+  it('las búsquedas automáticas, en el grupo de búsquedas', () => {
+    const draft = { numero: '55 •••• 6666', fuente: 'fuente_a', activa: true };
+    const created = describe_('automatic_lookup.created', draft);
+    expect(created).toMatchObject({
+      text: 'Benjamín creó una búsqueda automática',
+      extra: '55 •••• 6666',
+      group: 'searches',
+    });
+    const change = { before: draft, after: { ...draft, activa: false } };
+    expect(describe_('automatic_lookup.updated', change).text).toBe(
+      'Benjamín editó una búsqueda automática',
+    );
+    expect(describe_('automatic_lookup.paused', change).text).toBe(
+      'Benjamín pausó una búsqueda automática',
+    );
+    expect(describe_('automatic_lookup.resumed', change).text).toBe(
+      'Benjamín reanudó una búsqueda automática',
+    );
+    expect(describe_('automatic_lookup.paused', change).extra).toBe('55 •••• 6666');
+    expect(describe_('automatic_lookup.deleted').text).toBe(
+      'Benjamín borró una búsqueda automática',
+    );
+  });
+
+  it('las búsquedas del equipo y los reportes', () => {
+    expect(describe_('team_lookups.viewed', { compania: 'fuente_a' })).toMatchObject({
+      text: 'Benjamín revisó las búsquedas del equipo',
+      group: 'searches',
+    });
+    expect(describe_('team_lookups.exported').text).toBe(
+      'Benjamín exportó las búsquedas del equipo',
+    );
+    expect(
+      describe_('report.case_generated', { formato: 'pdf', nombre: 'Robo Polanco', numeros: 2 }),
+    ).toMatchObject({
+      text: 'Benjamín generó el reporte PDF del caso «Robo Polanco»',
+      group: 'reports',
+    });
+    expect(
+      describe_('report.lookup_generated', { formato: 'html', numero: '55 •••• 0004' }),
+    ).toMatchObject({
+      text: 'Benjamín generó el reporte HTML de una consulta',
+      extra: '55 •••• 0004',
+    });
+  });
+});

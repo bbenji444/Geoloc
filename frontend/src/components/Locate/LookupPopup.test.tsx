@@ -241,6 +241,37 @@ describe('la lista de lo que se ve y la ventana de la ficha (F7)', () => {
     expect(useSessionStore.getState().openId).toBeNull();
   });
 
+  it('con una ventana encima («Confirmar búsqueda», «Agregar a caso»), Esc y las flechas son de ella', () => {
+    // Antes, Esc en «Confirmar búsqueda» cerraba esa ventana y también la
+    // ficha que estaba abierta detrás (QA, 03/12/2026).
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    const confirm = document.createElement('button');
+    confirm.textContent = 'Confirmar';
+    dialog.append(confirm);
+    document.body.append(dialog);
+    // Como la ventana del monitor: su Esc llega primero y, cuando le llega a
+    // la ficha, React ya la quitó de la página.
+    const closeDialog = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dialog.remove();
+    };
+    window.addEventListener('keydown', closeDialog);
+    show(FIRST);
+    renderAll();
+
+    try {
+      fireEvent.keyDown(confirm, { key: 'ArrowRight' });
+      expect(openSeq()).toBe('Ficha del N.º 1');
+      fireEvent.keyDown(confirm, { key: 'Escape' });
+      expect(dialog.isConnected).toBe(false);
+      expect(useSessionStore.getState().openId).toBe(FIRST.lookupId);
+    } finally {
+      window.removeEventListener('keydown', closeDialog);
+      dialog.remove();
+    }
+  });
+
   it('«Mismo punto que» lleva a los otros de la misma antena', () => {
     show(FIRST);
     renderAll();

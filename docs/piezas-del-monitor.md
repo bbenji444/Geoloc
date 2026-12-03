@@ -118,7 +118,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/core/logging.py` | `8283f95ba707` | `8283f95ba707` | idéntico | F3: httpx2 en WARNING, porque su log de cada petición llevaría la URL con el token y el número |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
-| `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | |
+| `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | F7 (QA, 03/12/2026): «Búsquedas» suma `automatic_lookup` y `team_lookups` (sin ellas salía siempre vacío); prueba en `tests/unit/application/test_audit_groups.py` |
 | `backend/app/domain/credentials.py` | `8cb43edcff49` | `8cb43edcff49` | idéntico |  F1: nombre en Authenticator «Oráculo Localizador» |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
@@ -186,8 +186,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `8e9d9ae9c054` | `8e9d9ae9c054` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `2eaafb51d725` | `2eaafb51d725` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador» |
-| `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | |
-| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe); F6: el grupo «Acceso» en gris y no en morado, con la paleta del módulo |
+| `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | F7 (QA, 03/12/2026): pruebas de las frases del localizador (casos, búsquedas automáticas, búsquedas del equipo y reportes) |
+| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe); F6: el grupo «Acceso» en gris y no en morado, con la paleta del módulo; F7 (QA, 03/12/2026): frases de lo que registra el localizador (casos con su `nombre`, números de un caso, búsquedas automáticas, búsquedas del equipo y reportes), que salían como «Benjamín: automatic_lookup.deleted» |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `54aa638244d8` | `54aa638244d8` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |

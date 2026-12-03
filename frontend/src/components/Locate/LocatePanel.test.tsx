@@ -886,6 +886,20 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(screen.queryByRole('button', { name: 'Pegar' })).toBeNull();
   });
 
+  it('con varios números, «Buscar» lleva la cuenta en un círculo en toda pantalla', () => {
+    // El panel mide lo mismo en el celular y en la computadora: con «Buscar 2
+    // números» el campo se quedaba en 62 px útiles y cada número se partía en
+    // tres renglones (QA, 03/12/2026). El nombre completo queda para el
+    // lector de pantalla.
+    fakeApi({});
+    renderPanel();
+    fireEvent.change(field(), { target: { value: '55 5000 0001\n55 5000 0004' } });
+
+    const submit = screen.getByRole('button', { name: 'Buscar 2 números' });
+    expect(submit.textContent).not.toContain('números');
+    expect(within(submit).getByText('2')).toBeTruthy();
+  });
+
   it('la ficha lleva la hora de la consulta y «Compartir» si el teléfono lo tiene, sin «Cómo llegar» ni distancia', async () => {
     fakeApi({ '5550000001': FOUND });
     const share = vi.fn((data: ShareData) =>

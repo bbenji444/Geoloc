@@ -38,6 +38,7 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 import { NARROW_MAX_WIDTH } from './map/framing';
 import { safeOraculoUrl } from './services/appConfig';
 import type { Me, Section } from './services/auth';
+import { useGlobeStore } from './store/globe';
 import { CASE_TEXTS, TEXTS } from './ui/texts';
 
 // Cada sección con su icono y el nombre que cabe debajo de él en el menú.
@@ -172,6 +173,7 @@ function Localizador({ me }: { me: Me }) {
   }, [me]);
 
   const outsideLocate = tab !== 'localizar';
+  const earth = useGlobeStore((s) => s.earth);
   return (
     <div className="relative h-dvh font-sans text-slate-100">
       {/* En «Localizar», el universo que sigue al globo. */}
@@ -190,8 +192,14 @@ function Localizador({ me }: { me: Me }) {
         {outsideLocate && <Constellation />}
       </div>
       {/* El encabezado de Oráculo, igual que en el monitor: la marca a la
-          izquierda, la sesión a la derecha y el menú de secciones (HudDock). */}
-      <header className="encabezado entrada-encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5">
+          izquierda, la sesión a la derecha y el menú de secciones (HudDock).
+          data-earth: en «Localizar» va sobre el mapa y, de día, la barra de
+          secciones y la cápsula oscurecen su vidrio como los paneles
+          (styles/vidrio.css); sin él quedaban casi ilegibles (QA, 03/12/2026). */}
+      <header
+        data-earth={outsideLocate ? undefined : earth}
+        className="encabezado entrada-encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5"
+      >
         {/* Un solo renglón también en el celular (localizador.css): la marca,
             las secciones solo con su ícono y la sesión. */}
         <div className="flex w-full min-w-0 items-center gap-2 sm:gap-5">

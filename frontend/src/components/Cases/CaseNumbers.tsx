@@ -14,7 +14,10 @@
  *   desplegable con los números que empiezan así) y, con el número
  *   completo, muestra sus consultas para escoger cuáles cuentan para el
  *   caso (`HistoryPicker`). Benji, 02/12/2026: agregó un número que ya
- *   había buscado y le salió «0 consultas en el caso».
+ *   había buscado y le salió «0 consultas en el caso». Arriba, el filtro
+ *   «Con ubicación · Sin ubicación · Todas» (de entrada, «Con ubicación»)
+ *   vale para el desplegable, la lista y «Todas sus consultas»; también en
+ *   «Consultas del historial».
  *
  * Cada tarjeta va en renglones: el número (nunca se parte) y su etiqueta,
  * sus datos, su seguimiento y, abajo, las acciones con espacio para el dedo.
@@ -27,7 +30,13 @@ import { type CSSProperties, useId, useState } from 'react';
 
 import { useAddCaseNumber, useRemoveCaseNumber } from '../../hooks/useCases';
 import { type CaseDetail, caseFieldErrors, type CaseNumber } from '../../services/cases';
-import { choicePayload, type LookupChoice, NO_CHOICE } from '../../ui/caseHistory';
+import {
+  choicePayload,
+  DEFAULT_LOOKUP_FILTER,
+  type LookupChoice,
+  type LookupFilter,
+  NO_CHOICE,
+} from '../../ui/caseHistory';
 import { followGap } from '../../ui/cases';
 import { formatWhen } from '../../ui/history';
 import { formatPhone, normalizePhone } from '../../ui/phone';
@@ -37,7 +46,7 @@ import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { CaseIcon } from './CaseIcon';
-import { HistoryLookupList, HistoryNumberField } from './HistoryPicker';
+import { HistoryLookupList, HistoryNumberField, LookupFilterControl } from './HistoryPicker';
 
 // Las entradas escalonadas se cortan aquí, como en «Automáticas».
 const MAX_STAGGER = 12;
@@ -58,11 +67,20 @@ function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: Num
   const [linking, setLinking] = useState(false);
   const every = entry.follow ? followGap(entry.follow.times) : null;
   return (
+    // Tocar la tarjeta (fuera de sus botones) es como «Ver trayecto»: el
+    // número pasa a ser el que sigue la cámara. El número es un botón que se
+    // estira sobre toda la tarjeta (casos.css), así también va con teclado.
     <div className="caso-numero" data-watching={watching}>
-      <p className="caso-numero-cabeza">
+      <button
+        type="button"
+        className="caso-numero-cabeza"
+        aria-pressed={watching}
+        title={CASE_TEXTS.watchCardHint}
+        onClick={onWatch}
+      >
         <span className="caso-numero-cifra">{formatPhone(entry.query)}</span>
         {entry.label && <span className="caso-numero-etiqueta">{entry.label}</span>}
-      </p>
+      </button>
       <p className="caso-numero-datos">
         <span>{CASE_TEXTS.linked(entry.linked)}</span>
         {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
@@ -137,18 +155,25 @@ function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: Num
   );
 }
 
-/** La elección de consultas de un número; se olvida al cambiar de número. */
-function useChoiceFor(query: string | null): [LookupChoice, (choice: LookupChoice) => void] {
-  const [state, setState] = useState<{ query: string | null; choice: LookupChoice }>({
-    query,
+/**
+ * La elección de consultas de un número; se olvida al cambiar de número o de
+ * filtro (las marcadas con otro filtro ya no se verían en la lista).
+ */
+function useChoiceFor(
+  query: string | null,
+  filter: LookupFilter,
+): [LookupChoice, (choice: LookupChoice) => void] {
+  const key = query === null ? null : `${query}|${filter}`;
+  const [state, setState] = useState<{ key: string | null; choice: LookupChoice }>({
+    key,
     choice: NO_CHOICE,
   });
-  if (state.query !== query) setState({ query, choice: NO_CHOICE });
-  const choice = state.query === query ? state.choice : NO_CHOICE;
+  if (state.key !== key) setState({ key, choice: NO_CHOICE });
+  const choice = state.key === key ? state.choice : NO_CHOICE;
   return [
     choice,
     (next) => {
-      setState({ query, choice: next });
+      setState({ key, choice: next });
     },
   ];
 }
@@ -162,7 +187,8 @@ interface LinkHistoryModalProps {
 /** «Consultas del historial» desde la tarjeta de un número que ya está en la carpeta. */
 function LinkHistoryModal({ caseId, query, onClose }: LinkHistoryModalProps) {
   const add = useAddCaseNumber();
-  const [choice, setChoice] = useChoiceFor(query);
+  const [filter, setFilter] = useState<LookupFilter>(DEFAULT_LOOKUP_FILTER);
+  const [choice, setChoice] = useChoiceFor(query, filter);
   const empty = !choice.all && choice.ids.size === 0;
   return (
     <Modal title={CASE_TEXTS.linkFromHistoryTitle} onClose={onClose}>
@@ -172,12 +198,19 @@ function LinkHistoryModal({ caseId, query, onClose }: LinkHistoryModalProps) {
           event.preventDefault();
           if (empty || add.isPending) return;
           add.mutate(
-            { id: caseId, input: { query, ...choicePayload(choice) } },
+            { id: caseId, input: { query, ...choicePayload(choice, filter) } },
             { onSuccess: onClose },
           );
         }}
       >
-        <HistoryLookupList caseId={caseId} query={query} choice={choice} onChange={setChoice} />
+        <LookupFilterControl value={filter} onChange={setFilter} />
+        <HistoryLookupList
+          caseId={caseId}
+          query={query}
+          choice={choice}
+          onChange={setChoice}
+          filter={filter}
+        />
         {add.error && (
           <p role="alert" className="mt-2 text-xs text-rose-300">
             {add.error.message}
@@ -202,7 +235,9 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
   const [phone, setPhone] = useState('');
   const [label, setLabel] = useState('');
   const query = normalizePhone(phone);
-  const [choice, setChoice] = useChoiceFor(query);
+  // El mismo filtro para el desplegable y para la lista de sus consultas.
+  const [filter, setFilter] = useState<LookupFilter>(DEFAULT_LOOKUP_FILTER);
+  const [choice, setChoice] = useChoiceFor(query, filter);
   const fields = caseFieldErrors(add.error);
   return (
     <form
@@ -211,7 +246,7 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
         event.preventDefault();
         if (query === null || add.isPending) return;
         add.mutate(
-          { id: caseId, input: { query, label, ...choicePayload(choice) } },
+          { id: caseId, input: { query, label, ...choicePayload(choice, filter) } },
           {
             onSuccess: () => {
               setPhone('');
@@ -222,10 +257,13 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
         );
       }}
     >
-      <p className="hud-kicker mb-2">
-        <CaseIcon name="add" />
-        {CASE_TEXTS.addNumber}
-      </p>
+      <div className="caso-agregar-cabeza">
+        <p className="hud-kicker">
+          <CaseIcon name="add" />
+          {CASE_TEXTS.addNumber}
+        </p>
+        <LookupFilterControl value={filter} onChange={setFilter} />
+      </div>
       <div className="caso-agregar-campos">
         <div>
           <label htmlFor={`${id}-phone`} className="sr-only">
@@ -236,6 +274,7 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
             id={`${id}-phone`}
             value={phone}
             placeholder={TEXTS.queryPlaceholder}
+            filter={filter}
             onChange={setPhone}
             onPick={(number) => {
               setPhone(formatPhone(number.query));
@@ -273,7 +312,13 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
       {/* Con el número completo (elegido o escrito), sus consultas de antes
           para escoger cuáles cuentan para el caso. */}
       {query !== null && (
-        <HistoryLookupList caseId={caseId} query={query} choice={choice} onChange={setChoice} />
+        <HistoryLookupList
+          caseId={caseId}
+          query={query}
+          choice={choice}
+          onChange={setChoice}
+          filter={filter}
+        />
       )}
       {Object.values(fields)
         .flat()

@@ -10,6 +10,10 @@
  * - La elección (`LookupChoice`): las casillas marcadas o «Todas». «Todas»
  *   también cuenta las consultas que todavía no se cargan (otras páginas):
  *   el servidor las liga todas (`linkAll`).
+ * - El filtro (`LookupFilter`): «Con ubicación», «Sin ubicación» o «Todas»;
+ *   de entrada, «Con ubicación» (Benji, 02/12/2026: «por default siempre
+ *   solo las que tienen ubicación»). Se manda al servidor (`located`), que
+ *   filtra las listas y también lo que liga «Todas».
  *
  * Lo usan `components/Cases/HistoryPicker.tsx` y `CaseNumbers`. No hace: no
  * llama a la API.
@@ -86,9 +90,42 @@ export function choiceCount(choice: LookupChoice, pending: number): number {
   return choice.all ? pending : choice.ids.size;
 }
 
+/** Qué consultas del historial se ven: con ubicación, sin ella o todas. */
+export type LookupFilter = 'located' | 'unlocated' | 'all';
+
+/** Los filtros en el orden del control segmentado. */
+export const LOOKUP_FILTERS: readonly LookupFilter[] = ['located', 'unlocated', 'all'];
+
+/** De entrada, solo las que trajeron ubicación (las que sirven para el trayecto). */
+export const DEFAULT_LOOKUP_FILTER: LookupFilter = 'located';
+
+/**
+ * El filtro como lo pide el servidor (`located`).
+ *
+ * @example filterLocated('located') // true
+ * @example filterLocated('all') // null
+ */
+export function filterLocated(filter: LookupFilter): boolean | null {
+  if (filter === 'all') return null;
+  return filter === 'located';
+}
+
 /** Lo que se manda al servidor (`lookupIds` y `linkAll` de `addCaseNumber`). */
-export function choicePayload(choice: LookupChoice): { lookupIds: number[]; linkAll: boolean } {
-  return choice.all
+export function choicePayload(choice: LookupChoice): { lookupIds: number[]; linkAll: boolean };
+/**
+ * Con el filtro de la lista, «Todas» liga solo las que pasan el filtro
+ * (`located`); las marcadas una por una no cambian.
+ */
+export function choicePayload(
+  choice: LookupChoice,
+  filter: LookupFilter,
+): { lookupIds: number[]; linkAll: boolean; located?: boolean | null };
+export function choicePayload(
+  choice: LookupChoice,
+  filter?: LookupFilter,
+): { lookupIds: number[]; linkAll: boolean; located?: boolean | null } {
+  if (!choice.all) return { lookupIds: [...choice.ids].sort((a, b) => a - b), linkAll: false };
+  return filter === undefined
     ? { lookupIds: [], linkAll: true }
-    : { lookupIds: [...choice.ids].sort((a, b) => a - b), linkAll: false };
+    : { lookupIds: [], linkAll: true, located: filterLocated(filter) };
 }

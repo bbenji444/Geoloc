@@ -329,6 +329,11 @@ export interface NumberInput {
   lookupIds?: readonly number[];
   /** Todas sus consultas (la casilla «Todas»), aunque no se hayan cargado. */
   linkAll?: boolean;
+  /**
+   * Con `linkAll`, el filtro de la lista: `true` solo las que traen
+   * ubicación, `false` solo las que no; `null` o sin él, todas.
+   */
+  located?: boolean | null;
 }
 
 /** Agrega un número a una carpeta propia y abierta (si ya estaba, solo liga las consultas). */
@@ -340,7 +345,10 @@ export async function addCaseNumber(id: number, input: NumberInput): Promise<Cas
   };
   // Solo si se eligieron: «Agregar a caso» manda la forma de siempre.
   if (input.lookupIds && input.lookupIds.length > 0) body.lookupIds = [...input.lookupIds];
-  if (input.linkAll) body.linkAll = true;
+  if (input.linkAll) {
+    body.linkAll = true;
+    if (typeof input.located === 'boolean') body.located = input.located;
+  }
   return parseCase(await requestJson(caseUrl(id, '/numbers'), { method: 'POST', body }));
 }
 
@@ -375,36 +383,51 @@ function parseHistoryNumber(body: unknown): HistoryNumber {
   return { query, lookups, located, lastAt, inCase };
 }
 
+/** El filtro «con ubicación» de las listas del historial, solo si se pide uno. */
+function locatedFilter(located: boolean | null): { located?: boolean } {
+  return located === null ? {} : { located };
+}
+
 /**
  * Los números del historial propio que empiezan con `prefix` (el desplegable
  * de «Agregar número»). Lo escrito va en el cuerpo, nunca en la URL.
  *
+ * @param located `true`: solo los que tienen alguna consulta con ubicación;
+ *   `false`: alguna sin ella; `null`: todos.
  * @throws {ApiError} `invalid_case` (422) si hay menos de 2 dígitos o más de 10.
  */
 export async function searchHistoryNumbers(
   id: number,
   prefix: string,
   signal?: AbortSignal,
+  located: boolean | null = null,
 ): Promise<HistoryNumber[]> {
   const body = await requestJson(caseUrl(id, '/history/numbers'), {
     method: 'POST',
-    body: { prefix },
+    body: { prefix, ...locatedFilter(located) },
     signal,
   });
   if (!isObject(body) || !Array.isArray(body.items)) throw badFormat();
   return body.items.map(parseHistoryNumber);
 }
 
-/** Las consultas propias de un número, de 50 en 50 (`before` = `nextBefore` de la anterior). */
+/**
+ * Las consultas propias de un número, de 50 en 50 (`before` = `nextBefore` de
+ * la anterior).
+ *
+ * @param located `true`: solo las que traen ubicación; `false`: solo las que
+ *   no; `null`: todas. El servidor filtra, así ninguna página sale vacía.
+ */
 export async function fetchHistoryLookups(
   id: number,
   query: string,
   before: number | null,
   signal?: AbortSignal,
+  located: boolean | null = null,
 ): Promise<HistoryLookupPage> {
   const body = await requestJson(caseUrl(id, '/history/lookups'), {
     method: 'POST',
-    body: { query, before },
+    body: { query, before, ...locatedFilter(located) },
     signal,
   });
   if (!isObject(body) || typeof body.query !== 'string' || !Array.isArray(body.items)) {

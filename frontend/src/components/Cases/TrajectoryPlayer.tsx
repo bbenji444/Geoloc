@@ -10,11 +10,22 @@
  *   número (las de antes del caso salen marcadas «Antes del caso»).
  * - **Varios números a la vez** (Benji, 02/12/2026: «que tú puedas ver un
  *   número, otro o ambos al mismo tiempo»): si la carpeta tiene más de uno,
- *   arriba sale un chip por número con su color. El principal (el de «Ver
- *   trayecto») siempre se ve; tocar otro lo suma o lo quita. Todos comparten
- *   una sola línea de tiempo: Play mueve a cada uno según la hora de sus
- *   consultas. Si dos coinciden cerca (lugar y hora), el HUD avisa
- *   «Coincidencia» y el globo los une con una línea tenue.
+ *   arriba sale un chip por número con su color. Tocar un número lo suma o
+ *   lo quita. Todos comparten un solo reloj: Play mueve a cada uno según la
+ *   hora de sus consultas, y la línea de tiempo lleva una pista por número
+ *   con un mismo cursor. Si dos coinciden cerca (lugar y hora), el HUD
+ *   avisa «Coincidencia» y el globo los une con una línea tenue.
+ * - **A quién se sigue** (Benji, 02/12/2026: «el usuario tiene que poder
+ *   elegir de qué número o persona; o sea, alternar entre uno y otro»): el
+ *   principal es el `watching` de la carpeta. Lo cambian «Ver trayecto» o
+ *   la tarjeta del número, tocar su chip, tocar su marcador o una antena
+ *   suya en el globo, y el selector «Cámara:». La cámara va detrás de él, su
+ *   chip se resalta con la mira y el HUD dice sus cifras («Siguiendo a …»).
+ *   Si ya se veía, cambiar de principal no reinicia la reproducción. El ojo
+ *   de cada chip lo muestra u oculta; el principal no se oculta.
+ * - **Su color**: el círculo de cada chip abre la paleta
+ *   (`LaneColorPicker`). Se recuerda por carpeta y número solo en la memoria
+ *   de la pestaña (`store/cases.ts`) y tampoco reinicia la reproducción.
  * - Al dar Play, la cámara sigue al marcador del principal; si la persona
  *   mueve el globo, deja de seguir hasta que vuelva a pedirlo («Cámara:
  *   seguir»). «Vista general» encuadra a todos los que se ven.
@@ -45,6 +56,7 @@ import { createPortal } from 'react-dom';
 import { useTracks } from '../../hooks/useCases';
 import { useTrajectoryPlayback } from '../../hooks/useTrajectoryPlayback';
 import type { CaseNumber, Track } from '../../services/cases';
+import { useCasesStore } from '../../store/cases';
 import { formatDistance } from '../../ui/geo';
 import { prefersReducedMotion } from '../../ui/motion';
 import { formatPhone } from '../../ui/phone';
@@ -55,16 +67,22 @@ import {
   COINCIDENCE_M,
   COINCIDENCE_MS,
   coincidencesAt,
+  followedIndex,
   laneColor,
+  laneColorKey,
   laneName,
+  laneShortName,
+  tintLanes,
 } from '../../ui/trajectoryLanes';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { HudChip } from '../ui/HudChip';
+import { HudSelect } from '../ui/HudSelect';
 import { HudSwitch } from '../ui/HudSwitch';
 import { CaseIcon } from './CaseIcon';
+import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
-import { TrajectoryTimeline } from './TrajectoryTimeline';
+import { type TimelineLane, TrajectoryTimeline } from './TrajectoryTimeline';
 
 interface TrajectoryPlayerProps {
   caseId: number;
@@ -92,44 +110,82 @@ function useSameItems<T>(items: readonly T[]): readonly T[] {
 
 export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerProps) {
   const [includeAll, setIncludeAll] = useState(false);
-  // Los otros números que se ven junto al principal.
-  const [extra, setExtra] = useState<readonly string[]>([]);
-  const visible = useMemo(
-    () => [
-      entry.query,
-      ...entries
-        .map((item) => item.query)
-        .filter((query) => query !== entry.query && extra.includes(query)),
-    ],
-    [entries, entry.query, extra],
-  );
+  // Los números que se ven; el principal (el que sigue la cámara) es `entry`,
+  // el `watching` de la carpeta: lo cambian «Ver trayecto», la tarjeta del
+  // número, su chip, su marcador o el selector «Cámara:».
+  const [shown, setShown] = useState<readonly string[]>([entry.query]);
+  const watch = useCasesStore((state) => state.watch);
+  // Otro principal: se suma a los que se ven (los demás se quedan).
+  const [forEntry, setForEntry] = useState(entry.query);
+  if (forEntry !== entry.query) {
+    setForEntry(entry.query);
+    setShown((current) => (current.includes(entry.query) ? current : [...current, entry.query]));
+  }
+  const leadQuery = entry.query;
+  // En el orden de la carpeta: cada número tiene siempre la misma pista.
+  const visibleNow = useMemo(() => {
+    const queries = entries.map((item) => item.query).filter((query) => shown.includes(query));
+    // Mientras la carpeta se actualiza, el de «Ver trayecto» puede no estar aún.
+    return queries.length > 0 ? queries : [entry.query];
+  }, [entries, entry.query, shown]);
+  // La misma lista mientras no cambien los números: cambiar de principal
+  // entre los que ya se ven no rearma (ni reinicia) la reproducción.
+  const visible = useSameItems(visibleNow);
   const tracks = useTracks(caseId, visible, includeAll);
   const data = useSameItems<Track | undefined>(tracks.data);
   const laneSet = useMemo(() => buildLanesFor(entries, visible, data), [entries, visible, data]);
-  const { master, lanes, stopLane } = laneSet;
+  const { master, stopLane } = laneSet;
+  // Los colores elegidos se aplican aparte: no rearman la reproducción.
+  const laneColors = useCasesStore((state) => state.laneColors);
+  const setLaneColor = useCasesStore((state) => state.setLaneColor);
+  const chosenColor = useCallback(
+    (query: string) => laneColors[laneColorKey(caseId, query)],
+    [laneColors, caseId],
+  );
+  const lanes = useMemo(() => tintLanes(laneSet.lanes, chosenColor), [laneSet.lanes, chosenColor]);
   const multi = lanes.length > 1;
+  const primary = followedIndex(lanes, leadQuery);
 
   const [reduced] = useState(prefersReducedMotion);
   const playback = useTrajectoryPlayback(master, reduced);
   const frame = useMemo(() => frameAt(master, playback.t), [master, playback.t]);
+  // Los cuadros dependen de las líneas de tiempo, no de los colores.
+  const baseLanes = laneSet.lanes;
   const laneFrames = useMemo<Frame[]>(
-    () => (multi ? lanes.map((lane) => frameAt(lane.timeline, playback.t)) : [frame]),
-    [multi, lanes, playback.t, frame],
+    () => (multi ? baseLanes.map((lane) => frameAt(lane.timeline, playback.t)) : [frame]),
+    [multi, baseLanes, playback.t, frame],
   );
   const coincidences = useMemo(
-    () => (multi ? coincidencesAt(lanes, laneFrames) : []),
-    [multi, lanes, laneFrames],
+    () => (multi ? coincidencesAt(baseLanes, laneFrames) : []),
+    [multi, baseLanes, laneFrames],
   );
   const mapLanes = useMemo<MapLane[]>(
-    () => lanes.map((lane) => ({ query: lane.query, color: lane.color, timeline: lane.timeline })),
+    () =>
+      lanes.map((lane) => ({
+        query: lane.query,
+        color: lane.color,
+        tinted: lane.tinted,
+        timeline: lane.timeline,
+      })),
+    [lanes],
+  );
+  const timelineLanes = useMemo<TimelineLane[]>(
+    () =>
+      lanes.map((lane) => ({
+        query: lane.query,
+        name: laneShortName(lane),
+        color: lane.color,
+        timeline: lane.timeline,
+      })),
     [lanes],
   );
   // Las cifras de abajo: con varios números, las del principal con el reloj común.
-  const leadLane = lanes[0];
-  const leadFrame = laneFrames[0] ?? frame;
+  const leadLane = lanes[primary];
+  const leadFrame = laneFrames[primary] ?? frame;
   const hudTimeline = multi && leadLane ? leadLane.timeline : master;
   const hudFrame = multi ? { ...leadFrame, clock: frame.clock } : frame;
   const stopOwner = multi ? lanes[stopLane[frame.index] ?? 0] : undefined;
+  const leadEntry = entries.find((item) => item.query === leadLane?.query) ?? entry;
 
   const [follow, setFollow] = useState(false);
   const [globe, setGlobe] = useState(false);
@@ -163,10 +219,20 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     playback.toggle();
   };
   const toggleLane = (query: string) => {
-    setExtra((current) =>
+    // El principal no se quita: la cámara y el HUD lo siguen.
+    if (query === leadQuery) return;
+    setShown((current) =>
       current.includes(query) ? current.filter((item) => item !== query) : [...current, query],
     );
   };
+  // Seguir a otro número: se ve (si no se veía) y pasa a ser el principal.
+  // Si ya se veía, no toca el reloj: la reproducción sigue donde iba.
+  const followLane = useCallback(
+    (query: string) => {
+      watch(query);
+    },
+    [watch],
+  );
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (OWN_KEYS_TAGS.includes((event.target as HTMLElement).tagName)) return;
     if (event.key === ' ') {
@@ -206,7 +272,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const player = (
     <section
       ref={sectionRef}
-      aria-label={`${CASE_TEXTS.trackTitle} ${formatPhone(entry.query)}`}
+      aria-label={`${CASE_TEXTS.trackTitle} ${formatPhone(leadEntry.query)}`}
       // El reproductor recibe el foco para sus atajos de teclado.
       tabIndex={-1}
       onKeyDown={onKeyDown}
@@ -223,11 +289,12 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           {CASE_TEXTS.includeAll}
           <HudSwitch checked={includeAll} onChange={setIncludeAll} label={CASE_TEXTS.includeAll} />
         </label>
+        {/* El número que sigue la cámara (sus cifras son las del HUD). */}
         <p className="trayecto-numero">
-          <span className="trayecto-numero-cifra">{formatPhone(entry.query)}</span>
-          {entry.label && (
-            <span className="trayecto-etiqueta" title={entry.label}>
-              {entry.label}
+          <span className="trayecto-numero-cifra">{formatPhone(leadEntry.query)}</span>
+          {leadEntry.label && (
+            <span className="trayecto-etiqueta" title={leadEntry.label}>
+              {leadEntry.label}
             </span>
           )}
         </p>
@@ -239,28 +306,60 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             title={CASE_TEXTS.lanesHint}
           >
             {entries.map((item, index) => {
-              const lead = item.query === entry.query;
+              const lead = item.query === leadQuery;
               const on = visible.includes(item.query);
+              const color = chosenColor(item.query) ?? laneColor(index);
+              const short = laneShortName(item);
               return (
-                <button
+                <div
                   key={item.query}
-                  type="button"
                   className="trayecto-carril"
-                  aria-pressed={on}
-                  disabled={lead}
-                  title={lead ? CASE_TEXTS.lanePrimary : undefined}
-                  style={{ '--carril-color': laneColor(index) } as CSSProperties}
-                  onClick={() => {
-                    toggleLane(item.query);
-                  }}
+                  data-on={on}
+                  data-lead={lead}
+                  style={{ '--carril-color': color } as CSSProperties}
                 >
-                  <span className="trayecto-carril-punto" aria-hidden="true" />
-                  <span className="trayecto-carril-cifra">{formatPhone(item.query)}</span>
-                  {item.label && <span className="trayecto-carril-etiqueta">{item.label}</span>}
-                  {lead && (
-                    <span className="trayecto-carril-principal">{CASE_TEXTS.lanePrimary}</span>
-                  )}
-                </button>
+                  {/* Tocar el número: la cámara lo sigue (y se ve, si no se veía). */}
+                  <button
+                    type="button"
+                    className="trayecto-carril-ver"
+                    aria-pressed={lead}
+                    title={CASE_TEXTS.laneFollowHint}
+                    onClick={() => {
+                      followLane(item.query);
+                    }}
+                  >
+                    {lead ? (
+                      <CaseIcon name="gps_fixed" className="trayecto-carril-mira" />
+                    ) : (
+                      <span className="trayecto-carril-punto" aria-hidden="true" />
+                    )}
+                    <span className="trayecto-carril-cifra">{formatPhone(item.query)}</span>
+                    {item.label && <span className="trayecto-carril-etiqueta">{item.label}</span>}
+                    {lead && (
+                      <span className="trayecto-carril-principal">{CASE_TEXTS.lanePrimary}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="trayecto-carril-mostrar"
+                    aria-pressed={on}
+                    aria-label={CASE_TEXTS.laneShow(short)}
+                    disabled={lead}
+                    title={lead ? CASE_TEXTS.laneFollowedHint : CASE_TEXTS.laneShow(short)}
+                    onClick={() => {
+                      toggleLane(item.query);
+                    }}
+                  >
+                    <CaseIcon name={on ? 'visibility' : 'visibility_off'} />
+                  </button>
+                  <LaneColorPicker
+                    name={short}
+                    color={color}
+                    onPick={(picked) => {
+                      setLaneColor(laneColorKey(caseId, item.query), picked);
+                    }}
+                  />
+                </div>
               );
             })}
           </div>
@@ -272,7 +371,8 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           <TrajectoryMap
             lanes={mapLanes}
             frames={laneFrames}
-            primary={0}
+            primary={primary}
+            onPickLane={followLane}
             relations={coincidences}
             follow={follow}
             globe={globe}
@@ -309,6 +409,25 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           )}
           {located && (
             <div className="trayecto-camaras">
+              {/* Con varios números, a cuál sigue la cámara, a la vista y
+                  para cambiarlo (también con su chip o su marcador). */}
+              {multi && leadLane && (
+                <span
+                  className="trayecto-camara-quien"
+                  style={{ '--carril-color': leadLane.color } as CSSProperties}
+                >
+                  <span className="trayecto-camara-quien-texto" aria-hidden="true">
+                    {CASE_TEXTS.cameraTarget}
+                  </span>
+                  <HudSelect
+                    size="sm"
+                    label={CASE_TEXTS.cameraTargetLabel}
+                    value={leadLane.query}
+                    options={lanes.map((lane) => ({ value: lane.query, label: laneName(lane) }))}
+                    onChange={followLane}
+                  />
+                </span>
+              )}
               {/* En el celular se ve el texto corto (casos.css); el lector
                   de pantalla siempre dice el largo. */}
               <button
@@ -376,7 +495,15 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}
         {master.stops.length > 0 && (
-          <TrajectoryHud timeline={hudTimeline} frame={hudFrame} place={place} hudRef={hudRef} />
+          <TrajectoryHud
+            timeline={hudTimeline}
+            frame={hudFrame}
+            place={place}
+            hudRef={hudRef}
+            lane={
+              multi && leadLane ? { name: laneName(leadLane), color: leadLane.color } : undefined
+            }
+          />
         )}
       </div>
 
@@ -386,6 +513,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           playback={{ ...playback, toggle: togglePlay }}
           reached={frame.index}
           clockText={`${clock.date} ${clock.time}`}
+          lanes={timelineLanes}
         />
       )}
     </section>

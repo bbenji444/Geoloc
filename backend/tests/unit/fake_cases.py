@@ -102,8 +102,14 @@ class FakeCaseStore:
             stored.numbers[query] = CaseNumber(query, label, NOW, 0, None, None)
         elif label:
             stored.numbers[query] = replace(current, label=label)
-        mine = {point.lookup_id for point in self.history.get(query, [])}
-        stored.links.update(mine if links.every else links.ids)
+        mine = {
+            point.lookup_id
+            for point in self.history.get(query, [])
+            if _passes(point, links.located)
+        }
+        stored.links.update(links.ids)
+        if links.every:
+            stored.links.update(mine)
         stored.summary = replace(stored.summary, numbers=tuple(stored.numbers))
         self.audits.append(audit)
         return True
@@ -136,7 +142,9 @@ class FakeCaseStore:
         points = self.points.get(query, [])
         return points if include_all else [point for point in points if point.in_case]
 
-    async def history_numbers(self, case_id: int, prefix: str, limit: int) -> list[HistoryNumber]:
+    async def history_numbers(
+        self, case_id: int, prefix: str, limit: int, *, located: bool | None = None
+    ) -> list[HistoryNumber]:
         stored = self._visible(case_id)
         found = [
             HistoryNumber(
@@ -147,12 +155,20 @@ class FakeCaseStore:
                 in_case=stored is not None and query in stored.numbers,
             )
             for query, points in self.history.items()
-            if query.startswith(prefix) and points
+            if query.startswith(prefix)
+            and points
+            and any(_passes(point, located) for point in points)
         ]
         return sorted(found, key=lambda item: item.last_at, reverse=True)[:limit]
 
     async def history_lookups(
-        self, case_id: int, query: str, before: int | None, limit: int
+        self,
+        case_id: int,
+        query: str,
+        before: int | None,
+        limit: int,
+        *,
+        located: bool | None = None,
     ) -> list[TrackPoint]:
         stored = self._visible(case_id)
         links = stored.links if stored else set()
@@ -160,5 +176,10 @@ class FakeCaseStore:
         return [
             replace(point, in_case=point.lookup_id in links)
             for point in points
-            if before is None or point.lookup_id < before
+            if (before is None or point.lookup_id < before) and _passes(point, located)
         ][:limit]
+
+
+def _passes(point: TrackPoint, located: bool | None) -> bool:
+    """Si la consulta pasa el filtro «con ubicación / sin ubicación / todas»."""
+    return located is None or point.located is located

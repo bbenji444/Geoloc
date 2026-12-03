@@ -26,7 +26,9 @@ las canceladas.
 ``history_lookups``) lee solo las consultas de quien pide
 (``user_id = app_user_id()``): son las únicas que puede ligar a su carpeta,
 y así ni el superusuario ve aquí números de otras personas. No usa índices
-nuevos: recorre las consultas de la persona por ``lookups_user_id``.
+nuevos: recorre las consultas de la persona por ``lookups_user_id``. Las dos
+listas y «Todas» (``LookupLinks.located``) se filtran aquí por si la
+consulta trae ubicación, para que la paginación no salga con páginas vacías.
 
 No hace: no aplica las reglas (``domain/cases.py``) ni crea búsquedas
 automáticas.
@@ -70,6 +72,13 @@ _DIGITS = "right(regexp_replace(l.query, '[^0-9]', '', 'g'), 10)"
 _IN_CASE = (
     "(l.created_at >= n.added_at OR EXISTS ("
     "SELECT 1 FROM case_lookups k WHERE k.case_id = n.case_id AND k.lookup_id = l.id))"
+)
+# La consulta trae ubicación: latitud y longitud numéricas en su resultado (la
+# misma regla de «con coordenadas» del trayecto). Nunca es NULL: una consulta
+# sin resultado cuenta como «sin ubicación» en el filtro.
+_LOCATED = (
+    "coalesce(jsonb_typeof(l.result -> 'lat') = 'number'"
+    " AND jsonb_typeof(l.result -> 'lng') = 'number', false)"
 )
 
 _SUMMARY_COLUMNS = """
@@ -150,14 +159,17 @@ _ADD_NUMBER = text(
     """
 )
 # Solo consultas propias y de ese número; las demás no se ligan. Con
-# ``every``, todas las suyas que cuentan (sin las canceladas).
+# ``every``, todas las suyas que cuentan (sin las canceladas) y que pasan el
+# filtro de ubicación de la lista (``located``; NULL = todas).
 _LINK = text(
     f"""
     INSERT INTO case_lookups (case_id, lookup_id, user_id)
     SELECT :id, l.id, l.user_id FROM lookups l
     WHERE l.user_id = app_user_id() AND {_DIGITS} = :query
       AND (l.id = ANY(CAST(:ids AS bigint[]))
-           OR (CAST(:every AS boolean) AND l.status = ANY(CAST(:statuses AS text[]))))
+           OR (CAST(:every AS boolean) AND l.status = ANY(CAST(:statuses AS text[]))
+               AND (CAST(:located AS boolean) IS NULL
+                    OR {_LOCATED} = CAST(:located AS boolean))))
     ON CONFLICT DO NOTHING
     """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
 )
@@ -168,10 +180,7 @@ _LINK = text(
 _HISTORY_NUMBERS = text(
     f"""
     SELECT d.query, count(*) AS lookups,
-           count(*) FILTER (
-               WHERE jsonb_typeof(l.result -> 'lat') = 'number'
-                 AND jsonb_typeof(l.result -> 'lng') = 'number'
-           ) AS located,
+           count(*) FILTER (WHERE {_LOCATED}) AS located,
            max(l.created_at) AS last_at,
            EXISTS (
                SELECT 1 FROM case_numbers n WHERE n.case_id = :id AND n.query = d.query
@@ -183,6 +192,7 @@ _HISTORY_NUMBERS = text(
       AND length(d.query) = :digits
       AND left(d.query, length(CAST(:prefix AS text))) = :prefix
     GROUP BY d.query
+    HAVING CAST(:located AS boolean) IS NULL OR bool_or({_LOCATED} = CAST(:located AS boolean))
     ORDER BY max(l.created_at) DESC, d.query
     LIMIT :n
     """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
@@ -201,6 +211,7 @@ _HISTORY_LOOKUPS = text(
       AND l.status = ANY(CAST(:statuses AS text[]))
       AND {_DIGITS} = :query
       AND (CAST(:before AS bigint) IS NULL OR l.id < CAST(:before AS bigint))
+      AND (CAST(:located AS boolean) IS NULL OR {_LOCATED} = CAST(:located AS boolean))
     ORDER BY l.id DESC
     LIMIT :n
     """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
@@ -404,6 +415,7 @@ class PostgresCases:
                         "query": query,
                         "ids": list(links.ids),
                         "every": links.every,
+                        "located": links.located,
                         "statuses": _TRACK_STATUSES,
                     },
                 )
@@ -460,7 +472,9 @@ class PostgresCases:
             )
             return [track_point(row) for row in rows.mappings()]
 
-    async def history_numbers(self, case_id: int, prefix: str, limit: int) -> list[HistoryNumber]:
+    async def history_numbers(
+        self, case_id: int, prefix: str, limit: int, *, located: bool | None = None
+    ) -> list[HistoryNumber]:
         """Ver ``CaseStorePort.history_numbers``."""
         async with self._engine.connect() as conn:
             rows = await conn.execute(
@@ -470,6 +484,7 @@ class PostgresCases:
                     "prefix": prefix,
                     "digits": PHONE_DIGITS,
                     "statuses": _TRACK_STATUSES,
+                    "located": located,
                     "n": limit,
                 },
             )
@@ -485,7 +500,13 @@ class PostgresCases:
             ]
 
     async def history_lookups(
-        self, case_id: int, query: str, before: int | None, limit: int
+        self,
+        case_id: int,
+        query: str,
+        before: int | None,
+        limit: int,
+        *,
+        located: bool | None = None,
     ) -> list[TrackPoint]:
         """Ver ``CaseStorePort.history_lookups``."""
         async with self._engine.connect() as conn:
@@ -496,6 +517,7 @@ class PostgresCases:
                     "query": query,
                     "before": before,
                     "statuses": _TRACK_STATUSES,
+                    "located": located,
                     "n": limit,
                 },
             )

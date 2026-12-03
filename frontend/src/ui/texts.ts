@@ -469,7 +469,20 @@ export const CASE_TEXTS = {
   historyEmpty:
     'Este número no tiene consultas en tu historial: cuentan las que hagas desde que lo agregues.',
   historyAll: 'Todas sus consultas',
-  historyAllHint: 'También las que no se ven en la lista (las más viejas).',
+  historyAllHint: 'También las que no se ven en la lista (las más viejas), con el filtro elegido.',
+  // El filtro de las consultas del historial (Benji, 02/12/2026: «por
+  // default siempre solo las que tienen ubicación»).
+  historyFilterLabel: 'Qué consultas ver',
+  historyFilterLocated: 'Con ubicación',
+  historyFilterNotLocated: 'Sin ubicación',
+  historyFilterAll: 'Todas',
+  historyAllFiltered: (located: boolean) =>
+    located ? 'Todas sus consultas con ubicación' : 'Todas sus consultas sin ubicación',
+  historyEmptyFiltered: (located: boolean) =>
+    located
+      ? 'Este número no tiene consultas con ubicación en tu historial. Elige «Todas» para ver las demás.'
+      : 'Este número no tiene consultas sin ubicación en tu historial.',
+  historyNoMatchesFiltered: 'Ningún número de tu historial empieza así con ese filtro.',
   historyMore: 'Ver más',
   historyLocated: 'Con ubicación',
   historyNotLocated: 'Sin ubicación',
@@ -488,8 +501,22 @@ export const CASE_TEXTS = {
   // Varios números en el trayecto (Benji, 02/12/2026: «que tú puedas ver un
   // número, otro o ambos al mismo tiempo»).
   lanesLabel: 'Números en el trayecto',
-  lanesHint: 'Toca un número para verlo junto al principal; la cámara sigue al principal.',
+  lanesHint:
+    'Toca un número para que la cámara lo siga. El ojo lo muestra u oculta en el mapa y el círculo cambia su color.',
   lanePrimary: 'Principal',
+  // Benji, 02/12/2026: «el usuario tiene que poder elegir de qué número o
+  // persona; o sea, alternar entre uno y otro».
+  laneFollowHint: 'Seguir a este número: la cámara y las cifras de abajo serán las suyas.',
+  laneShow: (name: string) => `Ver en el mapa: ${name}`,
+  laneFollowedHint: 'Lo sigue la cámara: elige seguir a otro para poder ocultarlo.',
+  watchCardHint: 'Seguir este número en el trayecto',
+  cameraTarget: 'Cámara:',
+  cameraTargetLabel: 'A quién sigue la cámara',
+  laneMarkerHint: 'Toca el marcador o una antena de un número para seguirlo.',
+  // «Que el usuario pueda personalizar los colores… según el número».
+  laneColorButton: (name: string) => `Color de ${name}`,
+  laneColorOption: (color: string) => `Color ${color}`,
+  hudFollowing: (name: string) => `Siguiendo a ${name}`,
   coincidence: (a: string, b: string, meters: string, minutes: number) =>
     `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
   coincidenceHint: (meters: number, minutes: number) =>

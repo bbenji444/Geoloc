@@ -15,6 +15,12 @@
  *   Ciudad de México, compañía y si traen ubicación), con una casilla cada
  *   una y «Todas sus consultas». Las que ya cuentan para el caso salen
  *   marcadas y sin poder cambiarse. De 50 en 50 con «Ver más».
+ * - `LookupFilterControl`: «Con ubicación · Sin ubicación · Todas» (Benji,
+ *   02/12/2026: «solo deben venir las consultas que fueron exitosas para
+ *   seguimiento… pero por default siempre solo las que tienen ubicación»).
+ *   Filtra en el servidor las dos listas, y «Todas sus consultas» liga solo
+ *   las que pasan el filtro. Quien usa estas piezas guarda el filtro y lo
+ *   pasa a las dos.
  *
  * Lo usan `CaseNumbers` (al agregar un número y desde su tarjeta). No hace:
  * no guarda nada; quien lo usa manda la elección (`ui/caseHistory.ts`).
@@ -36,9 +42,11 @@ import type { HistoryNumber } from '../../services/cases';
 import { sourceName } from '../../services/lookups';
 import {
   choiceCount,
+  filterLocated,
   historyPrefix,
   isChosen,
   type LookupChoice,
+  type LookupFilter,
   SEARCH_DELAY_MS,
   toggleAll,
   toggleChoice,
@@ -49,9 +57,36 @@ import { type MenuPlacement, menuPlacement, moveIndex } from '../../ui/select';
 import { CASE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
+import { HudSegmented } from '../ui/HudSegmented';
 
 // Las primeras opciones entran escalonadas; las demás, juntas (como HudSelect).
 const MAX_STAGGER = 8;
+
+const FILTER_OPTIONS: readonly { value: LookupFilter; label: string }[] = [
+  { value: 'located', label: CASE_TEXTS.historyFilterLocated },
+  { value: 'unlocated', label: CASE_TEXTS.historyFilterNotLocated },
+  { value: 'all', label: CASE_TEXTS.historyFilterAll },
+];
+
+/** «Con ubicación · Sin ubicación · Todas»: qué consultas del historial se ven. */
+export function LookupFilterControl({
+  value,
+  onChange,
+}: {
+  value: LookupFilter;
+  onChange: (filter: LookupFilter) => void;
+}) {
+  return (
+    <div className="caso-historial-filtro">
+      <HudSegmented
+        label={CASE_TEXTS.historyFilterLabel}
+        options={FILTER_OPTIONS}
+        value={value}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
 
 /** Lo que se escribió, ya quieto: no se busca en cada tecla al escribir rápido. */
 function useSettled<T>(value: T, delayMs: number): T {
@@ -76,6 +111,8 @@ interface HistoryNumberFieldProps {
   /** Se eligió un número del historial. */
   onPick: (number: HistoryNumber) => void;
   placeholder: string;
+  /** El filtro de las consultas: solo los números que tienen alguna que lo pase. */
+  filter?: LookupFilter;
 }
 
 export function HistoryNumberField({
@@ -85,6 +122,7 @@ export function HistoryNumberField({
   onChange,
   onPick,
   placeholder,
+  filter = 'all',
 }: HistoryNumberFieldProps) {
   const listId = `${id}-historial`;
   const optionId = (index: number) => `${listId}-${String(index)}`;
@@ -94,7 +132,7 @@ export function HistoryNumberField({
   const [active, setActive] = useState(-1);
   const [place, setPlace] = useState<MenuPlacement | null>(null);
   const prefix = useSettled(historyPrefix(value), SEARCH_DELAY_MS);
-  const search = useHistoryNumbers(caseId, open ? prefix : null);
+  const search = useHistoryNumbers(caseId, open ? prefix : null, filterLocated(filter));
   const items = prefix === null ? [] : (search.data ?? []);
   const showing = open && prefix !== null;
 
@@ -223,7 +261,9 @@ export function HistoryNumberField({
             )}
             {!status && items.length === 0 && (
               <li className="caso-historial-aviso" aria-disabled="true">
-                {CASE_TEXTS.historyNoMatches}
+                {filter === 'all'
+                  ? CASE_TEXTS.historyNoMatches
+                  : CASE_TEXTS.historyNoMatchesFiltered}
               </li>
             )}
             {items.map((item, index) => (
@@ -270,11 +310,20 @@ interface HistoryLookupListProps {
   query: string;
   choice: LookupChoice;
   onChange: (choice: LookupChoice) => void;
+  /** Qué consultas se ven (y cuáles liga «Todas sus consultas»). */
+  filter: LookupFilter;
 }
 
-export function HistoryLookupList({ caseId, query, choice, onChange }: HistoryLookupListProps) {
+export function HistoryLookupList({
+  caseId,
+  query,
+  choice,
+  onChange,
+  filter,
+}: HistoryLookupListProps) {
   const headingId = useId();
-  const lookups = useHistoryLookups(caseId, query);
+  const located = filterLocated(filter);
+  const lookups = useHistoryLookups(caseId, query, located);
   const items = lookups.data?.pages.flatMap((page) => page.items) ?? [];
   const pending = items.filter((item) => !item.inCase).map((item) => item.lookupId);
   const loaded = lookups.data !== undefined;
@@ -291,7 +340,9 @@ export function HistoryLookupList({ caseId, query, choice, onChange }: HistoryLo
         </p>
       )}
       {loaded && items.length === 0 && (
-        <p className="caso-historial-nota">{CASE_TEXTS.historyEmpty}</p>
+        <p className="caso-historial-nota">
+          {located === null ? CASE_TEXTS.historyEmpty : CASE_TEXTS.historyEmptyFiltered(located)}
+        </p>
       )}
       {items.length > 0 && (
         <>
@@ -343,7 +394,9 @@ export function HistoryLookupList({ caseId, query, choice, onChange }: HistoryLo
           <div className="caso-historial-pie">
             <span aria-live="polite">
               {choice.all
-                ? CASE_TEXTS.historyAll
+                ? located === null
+                  ? CASE_TEXTS.historyAll
+                  : CASE_TEXTS.historyAllFiltered(located)
                 : CASE_TEXTS.historyChosen(choiceCount(choice, pending.length))}
             </span>
             {lookups.hasNextPage && (

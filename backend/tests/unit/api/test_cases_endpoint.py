@@ -238,6 +238,42 @@ async def test_agregar_un_numero_y_ligar_las_consultas_elegidas(
     assert bad.status_code == 422
 
 
+async def test_el_historial_se_filtra_por_ubicacion_en_el_cuerpo(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    case_id = await _create(client)
+    store.history = {NUMBER: [_history_point(4, lat=19.43), _history_point(5, lat=None)]}
+
+    located = await client.post(
+        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": True}
+    )
+    missing = await client.post(
+        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": False}
+    )
+    every = await client.post(
+        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": None}
+    )
+    numbers = await client.post(
+        f"{URL}/{case_id}/history/numbers", json={"prefix": "5550", "located": False}
+    )
+    linked = await client.post(
+        f"{URL}/{case_id}/numbers", json={"query": NUMBER, "linkAll": True, "located": True}
+    )
+    bad = await client.post(
+        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": "quizá"}
+    )
+
+    assert [point["lookupId"] for point in located.json()["items"]] == [4]
+    assert [point["lookupId"] for point in missing.json()["items"]] == [5]
+    assert [point["lookupId"] for point in every.json()["items"]] == [5, 4]
+    assert [item["query"] for item in numbers.json()["items"]] == [NUMBER]
+    assert linked.status_code == 200
+    assert store.items[case_id].links == {4}
+    assert store.last_links is not None
+    assert store.last_links.located is True
+    assert bad.status_code == 422
+
+
 async def test_borrar_responde_204(client: httpx2.AsyncClient) -> None:
     case_id = await _create(client)
 

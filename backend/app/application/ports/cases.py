@@ -68,10 +68,15 @@ class LookupLinks:
         ids: Las elegidas en la lista (``lookups.id``).
         every: Todas las suyas de ese número (la casilla «Todas»), aunque no
             se hayan cargado en la pantalla.
+        located: Con ``every``, el filtro que se veía en la lista: ``True``
+            solo las que traen coordenadas, ``False`` solo las que no y
+            ``None`` todas. Las elegidas una por una (``ids``) se ligan
+            siempre.
     """
 
     ids: tuple[int, ...] = ()
     every: bool = False
+    located: bool | None = None
 
     @property
     def any(self) -> bool:
@@ -234,7 +239,9 @@ class CaseStorePort(Protocol):
         """
         ...
 
-    async def history_numbers(self, case_id: int, prefix: str, limit: int) -> list[HistoryNumber]:
+    async def history_numbers(
+        self, case_id: int, prefix: str, limit: int, *, located: bool | None = None
+    ) -> list[HistoryNumber]:
         """Los números del historial **propio** que empiezan con ``prefix``.
 
         Solo las consultas de quien pide (las únicas que se pueden ligar a su
@@ -245,11 +252,20 @@ class CaseStorePort(Protocol):
             case_id: La carpeta (para decir cuáles ya están en ella).
             prefix: Los primeros dígitos (de 2 a 10).
             limit: Cuántos a lo más.
+            located: ``True``: solo los que tienen alguna consulta con
+                coordenadas; ``False``: alguna sin ellas; ``None``: todos. Las
+                cuentas de cada número siguen siendo de todas sus consultas.
         """
         ...
 
     async def history_lookups(
-        self, case_id: int, query: str, before: int | None, limit: int
+        self,
+        case_id: int,
+        query: str,
+        before: int | None,
+        limit: int,
+        *,
+        located: bool | None = None,
     ) -> list[TrackPoint]:
         """Las consultas propias de un número, de la más nueva a la más vieja.
 
@@ -261,5 +277,8 @@ class CaseStorePort(Protocol):
             query: Los 10 dígitos.
             before: El ``id`` de la última de la página anterior.
             limit: Cuántas a lo más.
+            located: ``True``: solo las que traen coordenadas; ``False``: solo
+                las que no; ``None``: todas. Se filtra en la base, así ninguna
+                página sale vacía por el filtro.
         """
         ...

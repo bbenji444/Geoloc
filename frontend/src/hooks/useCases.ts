@@ -106,20 +106,32 @@ export function useTracks(id: number, queries: readonly string[], includeAll: bo
  * de «Agregar número»); `null` para no buscar. Mientras llegan los de un
  * prefijo más largo, se quedan los anteriores (la lista no parpadea).
  */
-export function useHistoryNumbers(caseId: number, prefix: string | null) {
+export function useHistoryNumbers(
+  caseId: number,
+  prefix: string | null,
+  located: boolean | null = null,
+) {
   return useQuery({
-    queryKey: [CASES_KEY, 'history-numbers', caseId, prefix],
-    queryFn: ({ signal }) => searchHistoryNumbers(caseId, prefix ?? '', signal),
+    queryKey: [CASES_KEY, 'history-numbers', caseId, prefix, located],
+    queryFn: ({ signal }) => searchHistoryNumbers(caseId, prefix ?? '', signal, located),
     enabled: prefix !== null,
     placeholderData: keepPreviousData,
   });
 }
 
-/** Las consultas propias de un número, de 50 en 50 («Ver más» pide la siguiente página). */
-export function useHistoryLookups(caseId: number, query: string | null) {
+/**
+ * Las consultas propias de un número, de 50 en 50 («Ver más» pide la
+ * siguiente página), con el filtro de ubicación (`null` = todas).
+ */
+export function useHistoryLookups(
+  caseId: number,
+  query: string | null,
+  located: boolean | null = null,
+) {
   return useInfiniteQuery({
-    queryKey: [CASES_KEY, 'history-lookups', caseId, query],
-    queryFn: ({ pageParam, signal }) => fetchHistoryLookups(caseId, query ?? '', pageParam, signal),
+    queryKey: [CASES_KEY, 'history-lookups', caseId, query, located],
+    queryFn: ({ pageParam, signal }) =>
+      fetchHistoryLookups(caseId, query ?? '', pageParam, signal, located),
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.nextBefore,
     enabled: query !== null,

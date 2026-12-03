@@ -26,9 +26,11 @@
  * **Varios números a la vez** (`lanes`, el «mapa de relaciones»): cada uno
  * con su ruta, su estela, sus antenas y su marcador, del color de su número.
  * La vista general encuadra a todos; «Cámara: seguir» va detrás del número
- * principal (`primary`). Entre dos marcadores que coinciden
- * se dibuja una línea tenue (`relations`). Con un solo número todo se ve como
- * siempre (colores de la compañía y la estela cian con degradado).
+ * que la persona eligió seguir (`primary`); cambiarlo no vuelve a encuadrar.
+ * Entre dos marcadores que coinciden se dibuja una línea tenue
+ * (`relations`). Con un solo número todo se ve como siempre (colores de la
+ * compañía y la estela cian con degradado), salvo que la persona le haya
+ * elegido color (`tinted`). Cambiar un color solo repinta.
  *
  * Con «Reducir movimiento» no hay vuelos ni suavizado: la cámara salta.
  *
@@ -107,6 +109,8 @@ const MAX_SMOOTH_DT_MS = 100;
 // Lo que tapa cada orilla cuenta, cuando mucho, 30 % del alto del mapa: con
 // más, en el celular no quedaría dónde encuadrar la ruta.
 const MAX_COVER_SHARE = 0.3;
+// La capa de las antenas (puntos) de `map/trajectoryLayer.ts`: tocarla elige número.
+const STOP_LAYER = 'trayecto-parada';
 // Aire entre lo que tapa y lo que se encuadra.
 const COVER_GAP_PX = 16;
 const EMPTY: TrajectoryCollection = { type: 'FeatureCollection', features: [] };
@@ -121,7 +125,31 @@ export interface MapCovers {
 export interface MapLane {
   query: string;
   color: string;
+  /** Su color lo eligió la persona: se usa aunque se vea solo. */
+  tinted?: boolean;
   timeline: Timeline;
+}
+
+/**
+ * El color con que se pinta un número: el suyo si se ven varios o si la
+ * persona lo eligió; si no (`undefined`), el de la compañía, como siempre.
+ */
+function tintOf(lane: MapLane, multi: boolean): string | undefined {
+  return multi || lane.tinted ? lane.color : undefined;
+}
+
+/**
+ * Las mismas líneas de tiempo que la vez pasada (mismas referencias): la
+ * misma lista. Cambiar el color de un número trae otros objetos `MapLane`
+ * con las mismas líneas: así no se vuelve a encuadrar ni se reinician los
+ * marcadores.
+ */
+function useSameTimelines(lanes: readonly MapLane[]): readonly Timeline[] {
+  const timelines = lanes.map((lane) => lane.timeline);
+  const [kept, setKept] = useState<readonly Timeline[]>(timelines);
+  const same = kept.length === timelines.length && kept.every((item, i) => item === timelines[i]);
+  if (!same) setKept(timelines);
+  return same ? kept : timelines;
 }
 
 /** Cuántos pixeles tapa `cover` desde su orilla del mapa, con aire (0 si no hay nada). */
@@ -149,6 +177,8 @@ interface TrajectoryMapProps {
   overviewKey: number;
   onUserMove: () => void;
   onPlace: (place: string | null) => void;
+  /** Se tocó el marcador o una antena de un número (para seguirlo). */
+  onPickLane?: (query: string) => void;
   /** Lo que tapa el mapa arriba y abajo: la cámara encuadra entre los dos. */
   covers: MapCovers;
 }
@@ -177,6 +207,17 @@ function placeOf(features: MapGeoJSONFeature[]): string | null {
   return names.length > 0 ? names.join(' · ') : null;
 }
 
+/** Cada antena dice de qué número es (`lane`), para elegirlo al tocarla. */
+function withLane(data: TrajectoryCollection, lane: number): TrajectoryCollection {
+  return {
+    ...data,
+    features: data.features.map((feature) => ({
+      ...feature,
+      properties: { ...feature.properties, lane },
+    })),
+  };
+}
+
 function setData(map: MapLibreMap, source: string, data: TrajectoryCollection) {
   void map.getSource<GeoJSONSource>(source)?.setData(data);
 }
@@ -193,7 +234,7 @@ function placeMarker(
   entry: LaneMarker,
   lane: MapLane,
   frame: Frame,
-  multi: boolean,
+  tint: string | undefined,
 ) {
   const { marker } = entry;
   const element = marker.getElement();
@@ -204,8 +245,9 @@ function placeMarker(
   marker.setLngLat(frame.position);
   if (!element.isConnected) marker.addTo(map);
   const stop = frame.arrivedIndex === null ? undefined : lane.timeline.stops[frame.arrivedIndex];
-  // Con varios números, el color dice el número; con uno, la compañía.
-  const color = multi ? lane.color : SOURCE_COLORS[stop?.point.source ?? 'fuente_a'];
+  // Con varios números (o con color elegido), el color dice el número; con
+  // uno, la compañía.
+  const color = tint ?? SOURCE_COLORS[stop?.point.source ?? 'fuente_a'];
   element.style.setProperty('--trayecto-color', color);
   element.style.setProperty('--trayecto-rumbo', `${String(frame.bearing ?? 0)}deg`);
   element.classList.toggle('en-movimiento', frame.moving);
@@ -230,6 +272,7 @@ export function TrajectoryMap({
   overviewKey,
   onUserMove,
   onPlace,
+  onPickLane,
   covers,
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -239,11 +282,13 @@ export function TrajectoryMap({
   // De día o de noche, como esté el globo de «Localizar» al abrir el trayecto.
   const earthRef = useRef(useGlobeStore.getState().earth);
   const userMoveRef = useRef(onUserMove);
+  const pickRef = useRef(onPickLane);
   const lanesRef = useRef(lanes);
   const framesRef = useRef(frames);
   const primaryRef = useRef(primary);
   useEffect(() => {
     userMoveRef.current = onUserMove;
+    pickRef.current = onPickLane;
     lanesRef.current = lanes;
     framesRef.current = frames;
     primaryRef.current = primary;
@@ -303,6 +348,18 @@ export function TrajectoryMap({
       for (const layer of trajectoryLayers()) map.addLayer(layer);
       setReady(true);
     });
+    // Tocar una antena de un número (con varios a la vista): la cámara lo sigue.
+    const pickStop = (event: { features?: MapGeoJSONFeature[] }) => {
+      const lane: unknown = event.features?.[0]?.properties.lane;
+      const query = typeof lane === 'number' ? lanesRef.current[lane]?.query : undefined;
+      if (query && lanesRef.current.length > 1) pickRef.current?.(query);
+    };
+    const pointer = (cursor: string) => () => {
+      if (lanesRef.current.length > 1) map.getCanvas().style.cursor = cursor;
+    };
+    map.on('click', STOP_LAYER, pickStop);
+    map.on('mouseenter', STOP_LAYER, pointer('pointer'));
+    map.on('mouseleave', STOP_LAYER, pointer(''));
     return () => {
       stopAttribution();
       for (const entry of markers.values()) entry.marker.remove();
@@ -312,7 +369,7 @@ export function TrajectoryMap({
     };
   }, []);
 
-  // --- Trayectos nuevos: sus rutas, sus marcadores y la vista general -------
+  // --- Las rutas, del color de cada número (también al cambiar un color) ---
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -320,10 +377,18 @@ export function TrajectoryMap({
     setData(
       map,
       ROUTE_SOURCE,
-      mergeCollections(
-        lanes.map((lane) => routeFeatures(lane.timeline, multi ? lane.color : undefined)),
-      ),
+      mergeCollections(lanes.map((lane) => routeFeatures(lane.timeline, tintOf(lane, multi)))),
     );
+  }, [lanes, ready]);
+
+  // --- Trayectos nuevos: sus marcadores y la vista general -----------------
+  // Depende de las líneas de tiempo, no de los colores: cambiar un color no
+  // vuelve a encuadrar.
+  const shapes = useSameTimelines(lanes);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const lanes = lanesRef.current;
     // Un marcador por número: se crean los nuevos y se quitan los que ya no se ven.
     const markers = markersRef.current;
     for (const [query, entry] of markers) {
@@ -336,12 +401,16 @@ export function TrajectoryMap({
       const entry = markers.get(lane.query);
       if (entry) entry.lastArrival = null;
       else {
-        const marker = new Marker({
-          element: markerElement(),
-          rotationAlignment: 'map',
-          pitchAlignment: 'map',
+        const element = markerElement();
+        const query = lane.query;
+        // Tocar el marcador de un número (con varios a la vista): la cámara lo sigue.
+        element.addEventListener('click', (event) => {
+          if (lanesRef.current.length < 2) return;
+          event.stopPropagation();
+          pickRef.current?.(query);
         });
-        markers.set(lane.query, { marker, lastArrival: null });
+        const marker = new Marker({ element, rotationAlignment: 'map', pitchAlignment: 'map' });
+        markers.set(query, { marker, lastArrival: null });
       }
     }
     lastStops.current = '';
@@ -376,17 +445,24 @@ export function TrajectoryMap({
       bearing: 0,
       duration,
     });
-  }, [lanes, ready, overviewKey, reduced, covers]);
+  }, [shapes, ready, overviewKey, reduced, covers]);
 
   // --- Cada cuadro: estelas, antenas, destellos, marcadores y cámara -------
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
     const multi = lanes.length > 1;
+    // Con varios, los marcadores se tocan para elegir a quién seguir (casos.css).
+    containerRef.current?.classList.toggle('trayecto-varios', multi);
     const shown = lanes
-      .map((lane, i) => ({ lane, frame: frames[i] }))
-      .filter((item): item is { lane: MapLane; frame: Frame } => item.frame !== undefined);
-    if (multi) {
+      .map((lane, i) => ({ lane, frame: frames[i], tint: tintOf(lane, multi) }))
+      .filter(
+        (item): item is { lane: MapLane; frame: Frame; tint: string | undefined } =>
+          item.frame !== undefined,
+      );
+    // La estela de cometa (cian con degradado) solo acepta un color: con
+    // varios números o con un color elegido, cada estela va de su color.
+    if (shown.some(({ tint }) => tint !== undefined)) {
       setData(map, TRAIL_SOURCE, EMPTY);
       setData(
         map,
@@ -398,9 +474,12 @@ export function TrajectoryMap({
       setData(map, LANES_TRAIL_SOURCE, EMPTY);
     }
     setData(map, RELATIONS_SOURCE, relationFeatures(relations));
-    // Las antenas pesan (círculos): solo cuando cambia alguna parada.
+    // Las antenas pesan (círculos): solo cuando cambia alguna parada o el
+    // color de un número.
     const stopsKey = shown
-      .map(({ frame }) => `${String(frame.index)}|${String(frame.arrivedIndex)}`)
+      .map(
+        ({ frame, tint }) => `${String(frame.index)}|${String(frame.arrivedIndex)}|${tint ?? ''}`,
+      )
       .join(';');
     if (stopsKey !== lastStops.current) {
       lastStops.current = stopsKey;
@@ -408,8 +487,8 @@ export function TrajectoryMap({
         map,
         STOPS_SOURCE,
         mergeCollections(
-          shown.map(({ lane, frame }) =>
-            stopFeatures(lane.timeline, frame, multi ? lane.color : undefined),
+          shown.map(({ lane, frame, tint }) =>
+            withLane(stopFeatures(lane.timeline, frame, tint), lanes.indexOf(lane)),
           ),
         ),
       );
@@ -418,14 +497,12 @@ export function TrajectoryMap({
       map,
       FLASH_SOURCE,
       mergeCollections(
-        shown.map(({ lane, frame }) =>
-          flashFeatures(lane.timeline, frame, multi ? lane.color : undefined),
-        ),
+        shown.map(({ lane, frame, tint }) => flashFeatures(lane.timeline, frame, tint)),
       ),
     );
-    for (const { lane, frame } of shown) {
+    for (const { lane, frame, tint } of shown) {
       const entry = markersRef.current.get(lane.query);
-      if (entry) placeMarker(map, entry, lane, frame, multi);
+      if (entry) placeMarker(map, entry, lane, frame, tint);
     }
 
     // La cámara va detrás del principal; si aún no llega a su primera antena,

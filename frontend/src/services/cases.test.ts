@@ -239,6 +239,30 @@ describe('lo que se manda', () => {
     spy = reply(DETAIL);
     await addCaseNumber(3, { query: NUMBER, linkAll: true, lookupIds: [] });
     expect(sent(spy).body).toEqual({ query: NUMBER, label: '', lookupId: null, linkAll: true });
+
+    // «Todas» con el filtro de la lista; sin «Todas», el filtro no viaja.
+    spy = reply(DETAIL);
+    await addCaseNumber(3, { query: NUMBER, linkAll: true, located: true });
+    expect(sent(spy).body).toMatchObject({ linkAll: true, located: true });
+    spy = reply(DETAIL);
+    await addCaseNumber(3, { query: NUMBER, lookupIds: [40], located: true });
+    expect(sent(spy).body).not.toHaveProperty('located');
+  });
+
+  it('el filtro de ubicación del historial va en el cuerpo', async () => {
+    let spy = reply({ items: [] });
+    await searchHistoryNumbers(3, '5550', undefined, true);
+    expect(sent(spy).body).toEqual({ prefix: '5550', located: true });
+
+    spy = reply({ query: NUMBER, items: [], nextBefore: null });
+    await fetchHistoryLookups(3, NUMBER, 40, undefined, false);
+    expect(sent(spy).body).toEqual({ query: NUMBER, before: 40, located: false });
+    expect(sent(spy).url).not.toContain(NUMBER);
+
+    // Sin filtro («Todas»), no se manda.
+    spy = reply({ query: NUMBER, items: [], nextBefore: null });
+    await fetchHistoryLookups(3, NUMBER, null);
+    expect(sent(spy).body).toEqual({ query: NUMBER, before: null });
   });
 
   it('seguir un número devuelve la carpeta y la búsqueda automática', async () => {

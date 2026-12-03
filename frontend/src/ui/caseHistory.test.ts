@@ -7,12 +7,36 @@ import { describe, expect, it } from 'vitest';
 import {
   choiceCount,
   choicePayload,
+  DEFAULT_LOOKUP_FILTER,
+  filterLocated,
   historyPrefix,
   isChosen,
+  LOOKUP_FILTERS,
   NO_CHOICE,
   toggleAll,
   toggleChoice,
 } from './caseHistory';
+
+describe('el filtro de las consultas', () => {
+  it('de entrada, solo las que traen ubicación', () => {
+    expect(DEFAULT_LOOKUP_FILTER).toBe('located');
+    expect(LOOKUP_FILTERS[0]).toBe('located');
+  });
+
+  it('se manda como `located`: true, false o null', () => {
+    expect(filterLocated('located')).toBe(true);
+    expect(filterLocated('unlocated')).toBe(false);
+    expect(filterLocated('all')).toBeNull();
+  });
+
+  it('«Todas» lleva el filtro; las marcadas una por una no', () => {
+    const all = toggleAll(NO_CHOICE);
+    expect(choicePayload(all, 'located')).toEqual({ lookupIds: [], linkAll: true, located: true });
+    expect(choicePayload(all, 'all')).toEqual({ lookupIds: [], linkAll: true, located: null });
+    const one = toggleChoice(NO_CHOICE, 40, [40]);
+    expect(choicePayload(one, 'located')).toEqual({ lookupIds: [40], linkAll: false });
+  });
+});
 
 describe('historyPrefix', () => {
   it('busca desde el segundo dígito, sin la lada de país', () => {

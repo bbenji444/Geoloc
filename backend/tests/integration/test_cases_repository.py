@@ -320,6 +320,60 @@ async def test_el_historial_propio_para_agregar_numero_y_ligar_varias(
     assert jefe_sees == []
 
 
+async def test_el_historial_se_filtra_por_ubicacion_y_todas_respeta_el_filtro(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    store = PostgresCases(api_engine)
+    now = datetime.now(UTC)
+    first = _lookup(sync_engine, ana, NUMBER, now - timedelta(days=3), lat=19.430)
+    blind = _lookup(
+        sync_engine,
+        ana,
+        NUMBER,
+        now - timedelta(days=2),
+        lat=None,
+        status="found_without_coordinates",
+    )
+    missing = _lookup(
+        sync_engine, ana, NUMBER, now - timedelta(days=1), lat=None, status="not_found"
+    )
+    third = _lookup(sync_engine, ana, NUMBER, now - timedelta(hours=5), lat=19.432)
+    # Otro número sin ninguna ubicación: no sale con «Con ubicación».
+    _lookup(sync_engine, ana, OTHER, now - timedelta(hours=2), lat=None, status="not_found")
+
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        located = await store.history_lookups(case_id, NUMBER, None, 1, located=True)
+        located_rest = await store.history_lookups(
+            case_id, NUMBER, located[-1].lookup_id, 10, located=True
+        )
+        without = await store.history_lookups(case_id, NUMBER, None, 10, located=False)
+        every = await store.history_lookups(case_id, NUMBER, None, 10)
+        numbers_located = await store.history_numbers(case_id, "5550", 8, located=True)
+        numbers_without = await store.history_numbers(case_id, "5550", 8, located=False)
+        # «Todas» con el filtro «Con ubicación»: solo las dos que traen coordenadas.
+        await store.add_number(
+            case_id, NUMBER, "", LookupLinks(every=True, located=True), _audit(ana)
+        )
+        after = await store.history_lookups(case_id, NUMBER, None, 10)
+
+    # La página con filtro no sale vacía: el filtro va en la base.
+    assert [point.lookup_id for point in located] == [third]
+    assert [point.lookup_id for point in located_rest] == [first]
+    assert [point.lookup_id for point in without] == [missing, blind]
+    assert [point.lookup_id for point in every] == [third, missing, blind, first]
+    assert [item.query for item in numbers_located] == [NUMBER]
+    # Las cuentas son de todas sus consultas, aunque se filtre.
+    assert [(item.lookups, item.located) for item in numbers_located] == [(4, 2)]
+    assert [item.query for item in numbers_without] == [OTHER, NUMBER]
+    assert {point.lookup_id: point.in_case for point in after} == {
+        third: True,
+        missing: False,
+        blind: False,
+        first: True,
+    }
+
+
 async def test_el_trayecto_va_en_orden_de_hora_aunque_los_ids_no(
     api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
 ) -> None:

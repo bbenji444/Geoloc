@@ -29,6 +29,7 @@ No hace: no decide qué va en el reporte (``GenerateReports``).
 import base64
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
@@ -36,10 +37,10 @@ from weasyprint import CSS, HTML
 from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher
 
-from app.adapters.reports.basemap import TileFetcher
+from app.adapters.reports.basemap import Basemap
 from app.adapters.reports.coincidences import shared_sites
 from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
-from app.adapters.reports.embedded_tiles import embed_tiles
+from app.adapters.reports.embedded_tiles import embed_basemap
 from app.adapters.reports.interactive import (
     classic_script,
     classic_worker,
@@ -144,17 +145,40 @@ def companies(data: ReportData) -> str:
     return " · ".join(label for source, label in SOURCE_LABEL.items() if source in used)
 
 
+def live_origin(url: str | None) -> str | None:
+    """El origen (``https://host``) de la capa en vivo, para la CSP de la página.
+
+    Args:
+        url: ``REPORT_LIVE_TILES_URL``.
+
+    Returns:
+        ``esquema://host[:puerto]``, o ``None`` si no hay capa en vivo o la
+        dirección no es https (la configuración ya lo exige).
+    """
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.netloc:
+        return None
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 class ReportRenderer:
     """Convierte un ``ReportData`` en PDF o en HTML interactivo."""
 
-    def __init__(self, tiles: TileFetcher | None = None) -> None:
+    def __init__(self, basemap: Basemap | None = None, live_tiles_url: str | None = None) -> None:
         """Prepara las plantillas y los recursos una sola vez (se reutilizan).
 
         Args:
-            tiles: De dónde bajar las calles del mapa del PDF y del HTML
-                (``basemap.HttpTiles``); sin él, el plano táctico solo.
+            basemap: El mapa base propio (``basemap.Basemap.open``) para las
+                calles del PDF y del HTML; sin él, el plano gris en el PDF y
+                el fondo oscuro en el HTML.
+            live_tiles_url: El TileJSON de la capa en vivo del HTML
+                (``REPORT_LIVE_TILES_URL``); sin él, la página no se conecta
+                a nadie.
         """
-        self._tiles = tiles
+        self._basemap = basemap
+        self._live_url = live_tiles_url if live_origin(live_tiles_url) else None
         self._env = Environment(
             loader=FileSystemLoader(TEMPLATES_DIR),
             autoescape=select_autoescape(["html", "j2"]),
@@ -192,8 +216,8 @@ class ReportRenderer:
     def pdf_markup(self, data: ReportData) -> str:
         """El HTML que WeasyPrint convierte en el PDF (las pruebas lo revisan).
 
-        Baja las calles de los mapas (si hay ``tiles``), así que tarda: se
-        llama desde un hilo aparte, igual que ``pdf``.
+        Dibuja las calles de los mapas desde el mapa base (si lo hay), así
+        que tarda: se llama desde un hilo aparte, igual que ``pdf``.
 
         Args:
             data: Lo que lleva el reporte.
@@ -207,12 +231,12 @@ class ReportRenderer:
         # El trayecto de todos y el calor van con la carpeta. En una consulta
         # la hoja del número ya trae su mapa, y el «calor» de un solo punto
         # no dice nada.
-        map_svg = track_svg(views, self._tiles) if is_case else None
-        heat = heat_svg(views, ranked, self._tiles) if is_case else None
+        map_svg = track_svg(views, self._basemap) if is_case else None
+        heat = heat_svg(views, ranked, self._basemap) if is_case else None
         return self._env.get_template(PDF_TEMPLATE).render(
             data=data,
             views=views,
-            sheets=number_sheets(views, data.devices, self._tiles),
+            sheets=number_sheets(views, data.devices, self._basemap),
             top_places=ranked[:TOP_PLACES],
             shared=shared_sites(views),
             followed=[view for view in views if view.number.follow],
@@ -227,9 +251,8 @@ class ReportRenderer:
     def pdf(self, data: ReportData) -> bytes:
         """El reporte en PDF (hoja carta).
 
-        Tarda alrededor de un segundo más lo que tarden las calles de los
-        mapas: quien lo llame desde código asíncrono debe correrlo en un hilo
-        aparte.
+        Tarda un par de segundos (WeasyPrint y las calles de los mapas): quien
+        lo llame desde código asíncrono debe correrlo en un hilo aparte.
 
         Args:
             data: Lo que lleva el reporte.
@@ -253,16 +276,18 @@ class ReportRenderer:
     def html(self, data: ReportData) -> str:
         """El reporte como un solo archivo HTML interactivo.
 
-        Tarda unos segundos la primera vez que se pide una zona (baja sus
-        calles, ``embedded_tiles.py``): quien lo llame desde código asíncrono
-        debe correrlo en un hilo aparte.
+        Lee del disco el recorte del mapa base (``embedded_tiles.py``, menos
+        de un segundo): quien lo llame desde código asíncrono debe correrlo
+        en un hilo aparte.
 
         Args:
             data: Lo que lleva el reporte.
 
         Returns:
             La página completa, con MapLibre, las fuentes, las calles de la
-            zona y los datos adentro: no pide nada a internet al abrirse.
+            zona y los datos adentro: sin internet se ve completa. Con
+            internet, y si ``live_tiles_url`` lo pide, rellena con la capa en
+            vivo lo que el recorte no trae (su CSP solo deja conectarse ahí).
         """
         located = [
             (stop.point.lat, stop.point.lng)
@@ -270,15 +295,17 @@ class ReportRenderer:
             for stop in view.stops
             if stop.point.lat is not None and stop.point.lng is not None
         ]
-        tiles = embed_tiles(located, self._tiles) if self._tiles else None
+        embedded = embed_basemap(located, self._basemap) if self._basemap else None
         return self._env.get_template(HTML_TEMPLATE).render(
             data=data,
             subtitle=subtitle(data),
+            streets=bool(embedded and embedded.tiles),
+            live_origin=live_origin(self._live_url),
             # Recursos del repositorio y el JSON ya escapado (payload_json).
             css=Markup(self._web_css),  # noqa: S704 — CSS propio del repositorio
             maplibre_css=Markup(self._maplibre_css),  # noqa: S704 — CSS de MapLibre (vendor/)
             maplibre=Markup(self._maplibre),  # noqa: S704 — MapLibre de vendor/, revisado por inline_safe
             maplibre_worker=Markup(self._maplibre_worker),  # noqa: S704 — worker de vendor/, revisado por inline_safe
             script=Markup(self._web_script),  # noqa: S704 — script propio del repositorio
-            payload=Markup(payload_json(payload(data, tiles))),  # noqa: S704 — JSON con < > & escapados
+            payload=Markup(payload_json(payload(data, embedded, self._live_url))),  # noqa: S704 — JSON con < > & escapados
         )

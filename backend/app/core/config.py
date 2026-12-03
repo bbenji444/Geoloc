@@ -98,16 +98,20 @@ _DEFAULT_DEVICE_TAC_LIST_URL = (
 )
 _DEFAULT_DEVICE_TAC_LIST_PAGE = "https://github.com/MoazEb/tac-database"
 
-# Calles de fondo del mapa del PDF (ADR-0005; Benji, 02/12/2026: «no se les ve
-# el mapa»). Las teselas estándar de OpenStreetMap: gratis y sin llave (las
-# oscuras de CARTO ya salen con «API KEY REQUIRED», probado el 02/12/2026).
-# Su política pide User-Agent propio y uso ligero: un PDF baja unas 40 y se
-# guardan en memoria. Vacío = el plano táctico sin calles. El HTML guarda
-# hasta 200 dentro del archivo (embedded_tiles.py); esa misma política no
-# permite el uso sin conexión: riesgo abierto del ADR-0005, punto 7.
-_DEFAULT_REPORT_TILES_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-# Espera por tesela: un PDF sin calles es mejor que uno que tarda.
-_DEFAULT_REPORT_TILES_TIMEOUT_SECONDS = 4.0
+# Calles de los reportes (ADR-0005, punto 7; Benji, 03/12/2026: «mixto: la
+# opción con Internet y sin Internet»). Las del PDF y las que van dentro del
+# HTML salen del mapa base propio (la carpeta que sirve nginx en /tiles/): no
+# se baja nada de internet. Ya no se usan las teselas de OpenStreetMap, cuya
+# política no permite guardarlas para verlas sin conexión.
+_DEFAULT_REPORT_BASEMAP_DIR = _REPO_ROOT / "geodata" / "output"
+# La capa en vivo del HTML cuando hay red: OpenFreeMap (TileJSON del planeta,
+# esquema OpenMapTiles). Sin llave ni registro, sin límite de vistas y con
+# uso comercial permitido; acepta peticiones desde file:// (CORS «*», sin
+# revisar el Referer). Pide el crédito de OpenFreeMap, OpenMapTiles y
+# OpenStreetMap (openfreemap.org/quick_start, leído el 03/12/2026). Vacío =
+# el HTML va solo con lo embebido.
+_DEFAULT_REPORT_LIVE_TILES_URL = "https://tiles.openfreemap.org/planet"
+_HTTPS = "https://"
 _DEFAULT_DEVICE_WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
 _DEFAULT_DEVICE_WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
 _DEFAULT_DEVICE_COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php"
@@ -232,9 +236,6 @@ class Settings(BaseSettings):
     device_commons_api_url: str = _DEFAULT_DEVICE_COMMONS_API_URL
     device_catalog_user_agent: str = Field(default=_DEFAULT_DEVICE_USER_AGENT, min_length=1)
 
-    # --- Calles de fondo del mapa del PDF y del HTML (ADR-0005) ---
-    report_tiles_url: str = _DEFAULT_REPORT_TILES_URL
-    report_tiles_timeout_seconds: float = Field(default=_DEFAULT_REPORT_TILES_TIMEOUT_SECONDS, gt=0)
     device_catalog_timeout_seconds: float = Field(
         default=_DEFAULT_DEVICE_TIMEOUT_SECONDS, gt=0, le=_MAX_DEVICE_TIMEOUT_SECONDS
     )
@@ -244,6 +245,22 @@ class Settings(BaseSettings):
     device_tac_refresh_days: int = Field(default=_DEFAULT_DEVICE_TAC_REFRESH_DAYS, ge=1)
     device_cache_days: int = Field(default=_DEFAULT_DEVICE_CACHE_DAYS, ge=1)
     device_partial_cache_days: int = Field(default=_DEFAULT_DEVICE_PARTIAL_CACHE_DAYS, ge=1)
+
+    # --- Calles de los reportes, PDF y HTML (ADR-0005, punto 7) ---
+    # La carpeta del mapa base propio (basemap_mexico.pmtiles y basemap-assets/).
+    # Si no está, los mapas salen sin calles (el plano táctico o el fondo oscuro).
+    report_basemap_dir: Path = _DEFAULT_REPORT_BASEMAP_DIR
+    # La capa en vivo del HTML (TileJSON por https). Vacío: sin capa en vivo.
+    report_live_tiles_url: str = _DEFAULT_REPORT_LIVE_TILES_URL
+
+    @model_validator(mode="after")
+    def _live_tiles_https(self) -> Self:
+        """La capa en vivo solo por ``https://``: la CSP del HTML abre ese origen y nada más."""
+        url = self.report_live_tiles_url
+        if url and not url.startswith(_HTTPS):
+            msg = "REPORT_LIVE_TILES_URL debe empezar con https:// (o quedar vacío)."
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _http_sources_complete(self) -> Self:

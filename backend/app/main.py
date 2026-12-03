@@ -52,7 +52,7 @@ from app.adapters.persistence.lookups_repository import PostgresLookupLog
 from app.adapters.persistence.reports_repository import PostgresReports
 from app.adapters.persistence.team_lookups_repository import PostgresTeamLookups
 from app.adapters.reports.automatic_report import GeneratedAutomaticReport
-from app.adapters.reports.basemap import HttpTiles
+from app.adapters.reports.basemap import Basemap
 from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
@@ -250,20 +250,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Carpetas de casos (F7): su seguimiento es una búsqueda automática.
         app.state.cases = ManageCases(PostgresCases(engine), app.state.automatic_lookups)
         # Reportes de carpetas y consultas (ADR-0005): la ficha del equipo sale
-        # solo de lo ya guardado, nunca de internet.
+        # solo de lo ya guardado y las calles del mapa base propio, nunca de
+        # internet (el HTML solo nombra la capa en vivo, que pide el navegador).
+        basemap = Basemap.open(settings.report_basemap_dir)
         app.state.reports = GenerateReports(
             cases=PostgresCases(engine),
             store=PostgresReports(engine),
             device_cache=PostgresDeviceCache(engine),
             tac_directory=PostgresTacDirectory(engine),
             documents=ReportRenderer(
-                tiles=HttpTiles(
-                    settings.report_tiles_url,
-                    settings.device_catalog_user_agent,
-                    settings.report_tiles_timeout_seconds,
-                )
-                if settings.report_tiles_url
-                else None
+                basemap=basemap, live_tiles_url=settings.report_live_tiles_url or None
             ),
             clock=_utc_now,
         )
@@ -285,6 +281,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await device_client.aclose()
             await redis_client.aclose()
             await engine.dispose()
+            if basemap is not None:
+                basemap.close()
 
     app = FastAPI(
         title="Localizador",

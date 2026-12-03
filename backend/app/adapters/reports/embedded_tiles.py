@@ -1,87 +1,94 @@
-"""Las calles que viajan dentro del reporte HTML (ADR-0005, punto 7).
+"""Las calles que viajan dentro del reporte HTML: un recorte del mapa base (ADR-0005, punto 7).
 
-Benji, 02/12/2026: el HTML descargado «no me está cargando el mapa» en
-Chrome. Antes la página pedía las calles a OpenFreeMap al abrirse: sin
-internet, en una red que bloquea ese dominio o detrás de una CSP, no había
-calles. Ahora la API las baja **al armar el reporte** y las mete en el
-archivo, así que el mapa se ve igual con doble clic (``file://``), en la
-pestaña que abre la app y sin red.
+Benji, 02/12/2026: el HTML descargado «no me está cargando el mapa». Desde
+entonces las calles van dentro del archivo, para que se vean con doble clic
+(``file://``), en la pestaña que abre la app y sin red. Hasta el 03/12/2026
+eran teselas raster bajadas de OpenStreetMap, cuya política no permite
+usarlas sin conexión. Ahora son las **teselas vectoriales del mapa base del
+sistema** (``basemap.py``): se leen del archivo ``.pmtiles`` en el servidor,
+no se baja nada de internet, y MapLibre las dibuja con el mismo estilo,
+colores y letras que el globo.
 
-- Se bajan con el mismo ``basemap.HttpTiles`` del PDF (``REPORT_TILES_URL``,
-  OpenStreetMap por omisión, con el User-Agent de la API y su memoria). Desde
-  el servidor OSM las sirve; desde el navegador, sin Referer (``file://`` o la
-  página con ``no-referrer``), responde la imagen «Access blocked»
-  (comprobado el 02/12/2026): por eso la página nunca las pide en vivo.
-- Qué teselas, por prioridad, hasta ``MAX_EMBEDDED_TILES`` y
-  ``MAX_EMBEDDED_BYTES``:
+- Qué teselas, por prioridad, hasta ``MAX_EMBEDDED_BYTES`` (gzip, como vienen
+  en el archivo) y ``MAX_EMBEDDED_TILES``:
 
   1. **contexto**: toda la zona con margen, desde ``CONTEXT_LEVELS`` zooms
      antes del encuadre hasta el encuadre (la bajada de entrada y la vista
      general);
-  2. **detalle**: alrededor de cada sitio, en los zooms del encuadre a
-     ``DETAIL_MAX_ZOOM`` (la cámara que sigue al marcador), hasta
-     ``DETAIL_RADIUS_TILES`` teselas de distancia. La distancia se mide en
-     teselas de cada zoom, que es lo que se ve en pantalla: si el tope corta,
-     lo nítido llega igual de lejos del sitio en cualquier zoom (antes se
-     medía en metros y, al acercarse a un lugar, media pantalla salía
-     borrosa).
+  2. **detalle**: alrededor de cada sitio, del encuadre al zoom 14 (el más
+     cerrado del mapa base), hasta ``DETAIL_RADIUS_TILES`` teselas de
+     distancia medidas en teselas de cada zoom (lo mismo en pantalla), de lo
+     más cercano a lo más lejano.
 
-  Lo que no cupo lo rellena la página ampliando la tesela más cercana de un
-  zoom menor (``interactive.js``): se ve borroso, nunca vacío.
-- Si el servicio no responde, el reporte sale igual sin calles: el mapa
-  queda en el fondo oscuro con los puntos, la ruta y el calor.
-- A internet solo sale la zona (qué teselas), sin número ni nombre del caso,
-  como ya pasaba con el PDF; quien abre el archivo no se conecta a nadie.
-- Riesgo abierto (ADR-0005, punto 7): la política de teselas de OSM no
-  permite usarlas sin conexión. Con ``REPORT_TILES_URL`` en otra fuente (o
-  un ``TileFetcher`` que lea teselas propias) este módulo no cambia.
+  MapLibre amplía las del zoom 14 hasta el zoom de calle (la cámara que sigue
+  al marcador llega a 15.5): al ser vectoriales, las calles y sus nombres se
+  ven nítidos.
+- Las **letras**: de cada tesela se leen los nombres que el estilo escribe
+  en el mapa (``basemap.label_keys``) y solo van los bloques de glifos que
+  hacen falta (0-255 siempre: todo el español). Los **íconos** del mapa
+  oscuro van completos (unos 50 KB).
+- Fuera de lo que trae el archivo el mapa queda en el fondo oscuro de la
+  escena; con internet, la capa en vivo (``REPORT_LIVE_TILES_URL``) lo
+  rellena desde abajo (``interactive.js``).
 
-No hace: no decide cómo se ven las calles (``interactive.js``) ni escribe
-coordenadas en un log.
+No hace: no decide cómo se ven las calles (``interactive.js`` con
+``templates/basemap-style.json``) ni escribe coordenadas en un log.
 """
 
-import base64
 import logging
 import math
-import time
-from collections.abc import Callable, Iterable, Sequence
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
 
-from app.adapters.reports.basemap import MIN_ZOOM, WORKERS, TileFetcher
+from app.adapters.reports.basemap import (
+    GLYPH_BLOCK,
+    SPRITE_RATIOS,
+    Basemap,
+    b64,
+    basemap_style,
+    fontstacks,
+    glyph_blocks,
+    label_keys,
+    tile_fx,
+    tile_fy,
+    tile_lat,
+    tile_lng,
+)
+from app.adapters.reports.vector_tile import VectorTileError, texts
 
 logger = logging.getLogger(__name__)
 
-# Tope de teselas y de bytes (antes del base64, que suma un tercio): con 4 MB
-# el HTML queda abajo de 8 MB (MapLibre y su worker ya son 1.6 MB). Una tesela
-# de OpenStreetMap del Centro de la CDMX pesa 35-45 KB en zoom 8-13 y baja a
-# 19 KB en zoom 17 (medido el 02/12/2026 con la carpeta de ejemplo).
-MAX_EMBEDDED_TILES = 200
-MAX_EMBEDDED_BYTES = 4_000_000
-# El encuadre: el zoom más cerrado en el que la zona con margen cabe en 4 × 4
-# teselas de 256 px (unos 1000 px, el ancho de la escena en escritorio).
-FIT_TILES = 16
+# Tope de bytes de teselas (gzip, antes del base64, que suma un tercio): con
+# 3.3 MB el HTML no pasa de 8 MB (MapLibre y su worker ya son 1.6 MB; las
+# letras y los íconos, de 0.4 a 1.3 MB en base64 según cuántos bloques de
+# letras pidan los nombres; lo revisa test_report_render.py). Una tesela del
+# zoom 14 del Centro de la CDMX pesa ~50 KB y una del 12 ~100 KB (medido el
+# 03/12/2026): caben unas 50 del zoom 14, más de 100 km² de calle con nombre.
+MAX_EMBEDDED_BYTES = 3_300_000
+# Tope de teselas: cada una la lee el worker de MapLibre en el navegador.
+MAX_EMBEDDED_TILES = 300
+# MapLibre dibuja las teselas vectoriales a 512 px: en el zoom z de la
+# cámara pide las teselas del zoom z (las raster de 256 px eran z + 1).
+VECTOR_TILE_PX = 512
+# El encuadre: el zoom más cerrado en el que la zona con margen cabe en este
+# ancho y alto (unos 1000 px, la escena en escritorio).
+FIT_PX = 1024
 # Zooms de contexto antes del encuadre: la bajada de entrada arranca 3.5
 # zooms más lejos (interactive.js, INTRO_ZOOM_OUT); uno más de holgura y otro
 # para la vista general en el celular, que es más angosto.
 CONTEXT_LEVELS = 5
-# Hasta dónde llega el detalle: la cámara que sigue al marcador se acerca
-# hasta el zoom 15.5 de MapLibre (CHASE_MAX_ZOOM) y una capa raster redondea
-# el zoom para elegir teselas, así que ahí pide las del 16. Más cerca (a mano)
-# la página amplía las del 16: un poco más suave, pero parejo. Llevar el 17
-# costaba la mitad del tope en cuatro calles alrededor de cada sitio.
-DETAIL_MAX_ZOOM = 16
-# Hasta cuántas teselas (de 256 px, de su zoom) alrededor de un sitio llega
-# el detalle: 512 px, más de media escena de escritorio hacia cada lado.
-# Normalmente el tope corta antes (ver wanted_tiles).
-DETAIL_RADIUS_TILES = 2.0
+# Hasta cuántas teselas (de 512 px, de su zoom) alrededor de un sitio llega
+# el detalle: 1.5 son 768 px hacia cada lado, más que media escena de
+# escritorio. Normalmente el tope de bytes corta antes.
+DETAIL_RADIUS_TILES = 1.5
 # Margen de la zona para medir el encuadre: una cuarta parte de su ancho por
 # lado, y al menos 1 km (una sola consulta también lleva calles alrededor).
 PAD_SHARE = 0.25
 MIN_PAD_M = 1000.0
 # El contexto cubre más: la vista general (fitBounds con margen y el HUD
 # encima) enseña cerca del doble de ancho que los puntos; con 0.75 por lado
-# las orillas de esa vista no quedan borrosas (revisado en Chrome el
+# las orillas de esa vista no quedan vacías (revisado en Chrome el
 # 02/12/2026 con la carpeta de ejemplo).
 CONTEXT_PAD_SHARE = 0.75
 CONTEXT_MIN_PAD_M = 2000.0
@@ -89,63 +96,36 @@ METERS_PER_DEGREE_LAT = 111_320.0
 # Cerca de los polos la longitud se estira sin fin: este piso del coseno
 # (latitud ~89.4°) evita dividir entre cero.
 MIN_COS_LAT = 0.01
-# Si la API no llega al servicio, no se espera tesela por tesela: se deja de
-# pedir al primer bloque vacío o pasado este tiempo en total.
-EMBED_DEADLINE_SECONDS = 12.0
-# Latitud máxima de la proyección de las teselas (Web Mercator).
-MAX_MERCATOR_LAT = 85.0511
-# El crédito que pide la licencia de los datos (ODbL), el mismo del PDF.
-STREETS_CREDIT = "© colaboradores de OpenStreetMap"
+# Capas cuyos nombres se escriben en el mapa (para elegir los glifos).
+LABEL_LAYERS = frozenset({"roads", "places", "pois", "water", "earth", "buildings"})
+# La variante del mapa base del reporte: la del globo de noche.
+FLAVOR = "dark"
 
 
 @dataclass(frozen=True, slots=True)
-class EmbeddedTiles:
-    """Las teselas que van dentro del HTML.
+class EmbeddedBasemap:
+    """El recorte del mapa base que va dentro del HTML.
 
     Attributes:
-        tiles: ``"z/x/y"`` → la imagen en base64.
+        tiles: ``"z/x/y"`` → la tesela vectorial en base64 (gzip si ``gzip``).
+        gzip: Si las teselas van en gzip (la página las abre con
+            ``DecompressionStream``).
         min_zoom: El zoom más abierto que trae.
-        max_zoom: El más cerrado.
+        max_zoom: El más cerrado (14).
         bounds: Las orillas de lo que cubre, ``(oeste, sur, este, norte)``.
-        size_bytes: Lo que pesan las imágenes, antes del base64.
+        size_bytes: Lo que pesan las teselas, antes del base64.
+        glyphs: ``"letra/inicio-fin"`` → el bloque de glifos en base64.
+        sprites: Proporción («1», «2») → ``{"index": …, "image": base64}``.
     """
 
     tiles: dict[str, str]
+    gzip: bool
     min_zoom: int
     max_zoom: int
     bounds: tuple[float, float, float, float]
     size_bytes: int
-
-
-def _tile_fx(lng: float, zoom: int) -> float:
-    """La columna de teselas (con fracción) de una longitud."""
-    return (lng + 180.0) / 360.0 * (1 << zoom)
-
-
-def _tile_fy(lat: float, zoom: int) -> float:
-    """El renglón de teselas (con fracción) de una latitud (Web Mercator)."""
-    rad = math.radians(max(-MAX_MERCATOR_LAT, min(MAX_MERCATOR_LAT, lat)))
-    return (1.0 - math.asinh(math.tan(rad)) / math.pi) / 2.0 * (1 << zoom)
-
-
-def _tile_x(lng: float, zoom: int) -> int:
-    return math.floor(_tile_fx(lng, zoom))
-
-
-def _tile_y(lat: float, zoom: int) -> int:
-    return math.floor(_tile_fy(lat, zoom))
-
-
-def _tile_lng(x: int, zoom: int) -> float:
-    return x / (1 << zoom) * 360.0 - 180.0
-
-
-def _tile_lat(y: int, zoom: int) -> float:
-    return math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / (1 << zoom)))))
-
-
-def _clamp(value: int, zoom: int) -> int:
-    return max(0, min((1 << zoom) - 1, value))
+    glyphs: dict[str, str] = field(default_factory=dict)
+    sprites: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def _degrees(meters: float, lat: float) -> tuple[float, float]:
@@ -178,37 +158,56 @@ def padded_bounds(
     return (west - pad_lng, south - pad_lat, east + pad_lng, north + pad_lat)
 
 
+def _clamp(value: int, zoom: int) -> int:
+    return max(0, min((1 << zoom) - 1, value))
+
+
 def _area(bounds: tuple[float, float, float, float], zoom: int) -> list[tuple[int, int, int]]:
     west, south, east, north = bounds
-    x0, x1 = _clamp(_tile_x(west, zoom), zoom), _clamp(_tile_x(east, zoom), zoom)
-    y0, y1 = _clamp(_tile_y(north, zoom), zoom), _clamp(_tile_y(south, zoom), zoom)
+    x0 = _clamp(math.floor(tile_fx(west, zoom)), zoom)
+    x1 = _clamp(math.floor(tile_fx(east, zoom)), zoom)
+    y0 = _clamp(math.floor(tile_fy(north, zoom)), zoom)
+    y1 = _clamp(math.floor(tile_fy(south, zoom)), zoom)
     return [(zoom, x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
 
 
-def fit_zoom(bounds: tuple[float, float, float, float]) -> int:
-    """El zoom más cerrado en que la zona cabe en ``FIT_TILES`` teselas.
+def fit_zoom(bounds: tuple[float, float, float, float], max_zoom: int, min_zoom: int = 0) -> int:
+    """El zoom más cerrado en que la zona cabe en ``FIT_PX`` de ancho y de alto.
 
     Args:
         bounds: ``(oeste, sur, este, norte)`` en grados.
+        max_zoom: El zoom más cerrado del mapa base.
+        min_zoom: El más abierto.
 
     Returns:
-        El zoom, entre ``MIN_ZOOM`` y ``DETAIL_MAX_ZOOM``.
+        El zoom de cámara (y de teselas vectoriales) del encuadre.
 
     Example:
-        Una zona de 3 km de lado en la Ciudad de México ocupa 3 × 3 o 3 × 4
-        teselas del zoom 15 (de 1.15 km) y unas 6 × 6 del 16: devuelve 15.
+        En la Ciudad de México una tesela de 512 px del zoom 14 mide 2.3 km:
+        una zona de 3 km mide ~670 px y devuelve 14; una de 6 km mide
+        ~1330 px en el 14 y ~670 en el 13: devuelve 13.
     """
-    zoom = MIN_ZOOM
-    while zoom < DETAIL_MAX_ZOOM and len(_area(bounds, zoom + 1)) <= FIT_TILES:
-        zoom += 1
+    west, south, east, north = bounds
+    zoom = min_zoom
+    while zoom < max_zoom:
+        nxt = zoom + 1
+        width = (tile_fx(east, nxt) - tile_fx(west, nxt)) * VECTOR_TILE_PX
+        height = (tile_fy(south, nxt) - tile_fy(north, nxt)) * VECTOR_TILE_PX
+        if max(width, height) > FIT_PX:
+            break
+        zoom = nxt
     return zoom
 
 
-def wanted_tiles(points: Sequence[tuple[float, float]]) -> list[tuple[int, int, int]]:
+def wanted_tiles(
+    points: Sequence[tuple[float, float]], max_zoom: int, min_zoom: int = 0
+) -> list[tuple[int, int, int]]:
     """Las teselas que convendría llevar, de la más a la menos importante.
 
     Args:
         points: ``(lat, lng)`` de cada consulta con ubicación (al menos una).
+        max_zoom: El zoom más cerrado del mapa base.
+        min_zoom: El más abierto.
 
     Returns:
         ``(z, x, y)`` sin repetir: primero el contexto (zona completa, del
@@ -217,7 +216,7 @@ def wanted_tiles(points: Sequence[tuple[float, float]]) -> list[tuple[int, int, 
         su zoom, o sea en pantalla); a la misma distancia, el zoom menor
         primero porque cubre más calle.
     """
-    fit = fit_zoom(padded_bounds(points))
+    fit = fit_zoom(padded_bounds(points), max_zoom, min_zoom)
     context = padded_bounds(points, CONTEXT_PAD_SHARE, CONTEXT_MIN_PAD_M)
     ordered: list[tuple[int, int, int]] = []
     seen: set[tuple[int, int, int]] = set()
@@ -228,11 +227,11 @@ def wanted_tiles(points: Sequence[tuple[float, float]]) -> list[tuple[int, int, 
                 seen.add(key)
                 ordered.append(key)
 
-    for zoom in range(max(MIN_ZOOM, fit - CONTEXT_LEVELS), fit + 1):
+    for zoom in range(max(min_zoom, fit - CONTEXT_LEVELS), fit + 1):
         add(_area(context, zoom))
     sites = sorted(set(points))
     detail: list[tuple[float, int, int, int]] = []
-    for zoom in range(fit + 1, DETAIL_MAX_ZOOM + 1):
+    for zoom in range(fit + 1, max_zoom + 1):
         for (x, y), distance in _near_sites(sites, zoom).items():
             detail.append((distance, zoom, x, y))
     detail.sort()
@@ -252,10 +251,10 @@ def _near_sites(sites: Sequence[tuple[float, float]], zoom: int) -> dict[tuple[i
         más cercana de la tesela (0 si el sitio cae adentro).
     """
     last = (1 << zoom) - 1
+    reach = math.ceil(DETAIL_RADIUS_TILES)
     near: dict[tuple[int, int], float] = {}
     for lat, lng in sites:
-        fx, fy = _tile_fx(lng, zoom), _tile_fy(lat, zoom)
-        reach = math.ceil(DETAIL_RADIUS_TILES)
+        fx, fy = tile_fx(lng, zoom), tile_fy(lat, zoom)
         for x in range(max(0, math.floor(fx) - reach), min(last, math.floor(fx) + reach) + 1):
             for y in range(max(0, math.floor(fy) - reach), min(last, math.floor(fy) + reach) + 1):
                 # Del sitio a la orilla más cercana de la tesela, no a su centro:
@@ -268,71 +267,81 @@ def _near_sites(sites: Sequence[tuple[float, float]], zoom: int) -> dict[tuple[i
     return near
 
 
-def embed_tiles(
-    points: Sequence[tuple[float, float]],
-    fetch: TileFetcher,
-    clock: Callable[[], float] | None = None,
-) -> EmbeddedTiles | None:
-    """Baja las teselas de la zona del reporte para meterlas en el HTML.
+def _glyphs(basemap: Basemap, names: set[str]) -> dict[str, str]:
+    style = basemap_style()
+    found: dict[str, str] = {}
+    for stack in sorted(fontstacks(style)):
+        for start in glyph_blocks(names):
+            content = basemap.glyphs(stack, start)
+            if content is not None:
+                found[f"{stack}/{start}-{start + GLYPH_BLOCK - 1}"] = b64(content)
+    return found
+
+
+def _sprites(basemap: Basemap) -> dict[str, dict[str, Any]]:
+    sprites: dict[str, dict[str, Any]] = {}
+    for ratio in SPRITE_RATIOS:
+        sprite = basemap.sprite(FLAVOR, ratio)
+        if sprite is not None:
+            sprites[str(ratio)] = {"index": sprite.index, "image": b64(sprite.image)}
+    return sprites
+
+
+def embed_basemap(points: Sequence[tuple[float, float]], basemap: Basemap) -> EmbeddedBasemap:
+    """Recorta del mapa base lo que necesita el HTML: teselas, letras e íconos.
 
     Args:
-        points: ``(lat, lng)`` de cada consulta con ubicación.
-        fetch: Quién baja cada tesela (``HttpTiles`` o un falso en pruebas).
-        clock: Segundos que van (``time.monotonic`` si no se da), para el
-            tiempo máximo ``EMBED_DEADLINE_SECONDS``.
+        points: ``(lat, lng)`` de cada consulta con ubicación; sin puntos no
+            van teselas, pero sí las letras y los íconos (la capa en vivo
+            también los usa).
+        basemap: El mapa base abierto.
 
     Returns:
-        Las teselas, o ``None`` si no hay puntos o no llegó ninguna (el mapa
-        queda en el fondo oscuro).
+        El recorte. ``tiles`` vacío si no hay puntos o la zona cae fuera del
+        mapa base (el mapa queda en el fondo oscuro, o con la capa en vivo).
     """
-    if not points:
-        return None
-    now = clock or time.monotonic
-    started = now()
-    wanted = wanted_tiles(points)
+    keys = label_keys(basemap_style())
+    wanted = wanted_tiles(points, basemap.max_zoom, basemap.min_zoom) if points else []
     kept: dict[tuple[int, int, int], bytes] = {}
+    names: set[str] = set()
     total = 0
-    full = False
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        for start in range(0, len(wanted), WORKERS):
-            if full or now() - started > EMBED_DEADLINE_SECONDS:
-                break
-            block = wanted[start : start + WORKERS]
-            images = list(pool.map(lambda key: fetch(*key), block))
-            if not any(images) and not kept:
-                # El primer bloque no llegó: sin conexión al servicio.
-                break
-            for key, image in zip(block, images, strict=True):
-                if image is None:
-                    continue
-                if len(kept) >= MAX_EMBEDDED_TILES or total + len(image) > MAX_EMBEDDED_BYTES:
-                    full = True
-                    break
-                kept[key] = image
-                total += len(image)
-    if not kept:
-        logger.warning("report.embedded_tiles_empty", extra={"wanted": len(wanted)})
-        return None
-    if len(kept) < len(wanted):
+    for z, x, y in wanted:
+        stored = basemap.tile(z, x, y)
+        if stored is None:
+            continue
+        if len(kept) >= MAX_EMBEDDED_TILES or total + len(stored) > MAX_EMBEDDED_BYTES:
+            break
+        kept[(z, x, y)] = stored
+        total += len(stored)
+        raw = basemap.raw_tile(z, x, y)
+        if raw is not None:
+            try:
+                names |= texts(raw, keys)
+            except VectorTileError as error:
+                logger.warning("report.basemap_tile_error", extra={"error": str(error)})
+    if wanted and len(kept) < len(wanted):
         logger.info(
             "report.embedded_tiles_partial", extra={"wanted": len(wanted), "kept": len(kept)}
         )
-    zooms = [z for z, _, _ in kept]
-    low = min(zooms)
-    area = [(x, y) for z, x, y in kept if z == low]
-    bounds = (
-        _tile_lng(min(x for x, _ in area), low),
-        _tile_lat(max(y for _, y in area) + 1, low),
-        _tile_lng(max(x for x, _ in area) + 1, low),
-        _tile_lat(min(y for _, y in area), low),
-    )
-    return EmbeddedTiles(
-        tiles={
-            f"{z}/{x}/{y}": base64.b64encode(image).decode("ascii")
-            for (z, x, y), image in kept.items()
-        },
-        min_zoom=low,
-        max_zoom=max(zooms),
+    bounds = basemap.bounds
+    min_zoom = max_zoom = basemap.min_zoom
+    if kept:
+        zooms = [z for z, _, _ in kept]
+        min_zoom, max_zoom = min(zooms), max(zooms)
+        # Lo que cubren todas juntas: fuera de esto MapLibre ni las pide.
+        bounds = (
+            min(tile_lng(x, z) for z, x, _ in kept),
+            min(tile_lat(y + 1, z) for z, _, y in kept),
+            max(tile_lng(x + 1, z) for z, x, _ in kept),
+            max(tile_lat(y, z) for z, _, y in kept),
+        )
+    return EmbeddedBasemap(
+        tiles={f"{z}/{x}/{y}": b64(content) for (z, x, y), content in kept.items()},
+        gzip=basemap.gzip,
+        min_zoom=min_zoom,
+        max_zoom=max_zoom,
         bounds=bounds,
         size_bytes=total,
+        glyphs=_glyphs(basemap, names),
+        sprites=_sprites(basemap),
     )

@@ -33,7 +33,7 @@ Para el mapa del HTML, tres caminos: sin calles (fondo vectorial ligero), con ca
 Benji eligió el 02/12/2026, en el chat:
 
 - **«Igual al monitor»:** se instalan `jinja2`, `weasyprint` y `pypdf` (solo pruebas) en `backend/pyproject.toml`, con su `uv.lock`, y Pango (`libpango-1.0-0`, `libpangoft2-1.0-0`, HarfBuzz) en WSL. `make bootstrap` lo instala y la VM (F5) lo necesitará igual.
-- **«Con calles de internet»:** el HTML descargable usa MapLibre con un estilo público y gratuito que no pide llave. *Desde el 02/12/2026* las calles se bajan de internet al armar el reporte y van dentro del archivo (punto 7, «Mapa base del HTML»).
+- **«Con calles de internet»:** el HTML descargable usa MapLibre con un estilo público y gratuito que no pide llave. *Desde el 02/12/2026* las calles van dentro del archivo, y *desde el 03/12/2026* salen del mapa base propio del sistema, con una capa en vivo encima cuando hay red (punto 7, «Mapa base del HTML: mixto»).
 
 Cómo queda:
 
@@ -50,23 +50,37 @@ Cómo queda:
    - **Una hoja por número** (`sheet.py`). A la izquierda, renglones de etiqueta y valor: la compañía con ✓ si su última consulta trajo coordenadas; número, primera y última consulta; «Ubicación» (fecha, latitud, longitud y rango de la antena); un **QR** que abre esas coordenadas en Google Maps, con el enlace escrito debajo; y «Antena» (Cell Id, LAC, MCC, MNC, LAI, IMEI, modelo según la compañía y estado de la consulta). A la derecha, el mapa «Localizado» con el radio en rojo translúcido y el pin, y «Otras ubicaciones y trayecto». Abajo, la foto y la ficha del equipo (ADR-0004). Un número sin coordenadas dice «Sin coordenadas» en rojo, sin punto, sin mapa y sin QR.
    - **«Histórico de ubicaciones»** de cada número: ✓/✗, etiqueta, fecha (hora de la Ciudad de México), compañía, coordenadas y antena, radio y tramo. La más reciente va primero, resaltada en verde menta.
    - **Cierre:** el mapa de calor con sus 5 lugares (punto 9); **«Coincidencias entre números»** (`coincidences.py`: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos; reemplaza las «relaciones con terceros» del ejemplo, que salen de datos que el localizador no tiene); las búsquedas automáticas, y «Cómo leer este reporte».
-   - **Mapas claros**, en SVG armado en Python (`track_map.py`, sin PostGIS): calles con un velo blanco, la ruta en azul marino con el color de cada número, radios de cobertura, escala, norte y crédito. Las **calles** (Benji, 02/12/2026: «no se les ve el mapa»): la API baja las teselas raster estándar de OpenStreetMap (`REPORT_TILES_URL`, sin llave; las de CARTO ya piden llave) en paralelo, con espera de 4 s por tesela y memoria, y las pone como `data:` en el SVG con el crédito «© OpenStreetMap». Sin internet sale un plano gris con cuadrícula, con los mismos puntos.
+   - **Mapas claros**, en SVG armado en Python (`track_map.py`, sin PostGIS): calles con un velo blanco, la ruta en azul marino con el color de cada número, radios de cobertura, escala, norte y crédito. Las **calles** (Benji, 02/12/2026: «no se les ve el mapa»): desde el 03/12/2026 salen del mapa base propio (punto 7), no de internet. `street_svg.py` lee las teselas vectoriales de la zona y las dibuja como trazos SVG con los colores de la variante clara del globo: agua, parques, hospitales, escuelas y zonas industriales como rellenos; calles por jerarquía con su borde; nombres de colonias y de calles en Roboto con halo blanco, girados sobre la calle y sin encimarse. Los edificios no van: bajo el velo casi no se ven y eran la mitad del SVG. El crédito dice «© colaboradores de OpenStreetMap · Protomaps». Sin el mapa base (`REPORT_BASEMAP_DIR` no existe) sale un plano gris con cuadrícula, con los mismos puntos. Hasta el 03/12/2026 la API bajaba teselas raster de `tile.openstreetmap.org` (`REPORT_TILES_URL`, ya no existe), lo que su política no permite.
    - El QR lo dibuja `segno`, que ya era dependencia (el 2FA, `adapters/security/qr.py`): no se instaló nada nuevo.
    - **Lo que el ejemplo trae y este reporte no:** dirección (no hay geocodificación inversa), IMSI y Short Cell Id (las compañías no los entregan) y relaciones con terceros.
    - El PDF que se adjunta a las búsquedas automáticas (`automatic_report.py`) sale de este mismo `GenerateReports` y esta misma plantilla.
-   - WeasyPrint solo lee archivos locales y `data:` (la foto del equipo, las calles). Nunca pide nada a internet.
+   - WeasyPrint solo lee archivos locales y `data:` (la foto del equipo); las calles le llegan ya dibujadas en el SVG. Nunca pide nada a internet.
 6. **HTML interactivo:** un solo archivo autocontenido:
    - MapLibre GL 6.14.0 (la misma versión del frontend) va **dentro** del archivo, copiado en `backend/app/adapters/reports/vendor/` con su licencia y huella;
    - las fuentes van en `data:`;
    - los datos van en un bloque JSON escapado;
    - trae reproducción con Play, velocidades, línea de tiempo, filtros, tarjetas, ficha del equipo y totales que se recalculan.
 7. **El HTML se abre como página** (Benji, 02/12/2026: «me refería a la página dinámica»): el botón abre una pestaña nueva y le muestra el reporte (un `blob:` del mismo origen); si el navegador bloquea la pestaña, se descarga. Abierto como archivo (`file://`) se ve igual que en la pestaña (punto siguiente). *Pendiente de la F5:* detrás de nginx, la pestaña `blob:` hereda la CSP de la página de la app (`style-src 'self'`, sin scripts en línea): el reporte sale con Times New Roman y sin mapa (comprobado en Chrome 158 imitando esa CSP). El HTML no lo puede arreglar desde adentro, porque una CSP heredada solo se puede endurecer. Habrá que abrirlo en una página con su propia CSP (por ejemplo, una vista que sirva nginx con `sandbox allow-scripts` y a la que la app le pase el archivo) o descargarlo.
-7. **Mapa base del HTML: las calles van dentro del archivo** (Benji, 02/12/2026: «no me está cargando el mapa… asegúrate de que me esté cargando bien»). Al armar el reporte, la API baja las teselas raster de la zona con el mismo `basemap.HttpTiles` del PDF (`REPORT_TILES_URL`) y las mete en base64 en el JSON (`embedded_tiles.py`). La página las dibuja con un protocolo propio de MapLibre (`reporte://`), oscurecidas y teñidas de cian para la estética HUD. Al abrirse no pide nada a nadie: la página lleva una CSP (`default-src 'none'`, `connect-src data:`) que lo garantiza.
-   - **Qué entra:** primero la zona con margen, desde 5 zooms antes del encuadre hasta el encuadre. Luego el detalle alrededor de cada sitio hasta el zoom 16, medido en teselas de cada zoom, o sea lo mismo en pantalla. Los topes son `MAX_EMBEDDED_TILES` = 200 y `MAX_EMBEDDED_BYTES` = 4 MB. Lo que no cupo lo rellena la página ampliando la tesela de un zoom menor: se ve borroso, nunca vacío.
-   - **Sin servicio de teselas:** si la API no llega (se rinde al primer bloque vacío o a los 12 s), el reporte sale igual con un **fondo oscuro propio**, sin calles, con los mismos puntos, ruta, radios y calor.
+7. **Mapa base del HTML: mixto** (Benji, 02/12/2026: «no me está cargando el mapa… asegúrate de que me esté cargando bien»; 03/12/2026: «¿Con el mapa base ya se podría ver bien sin internet? Si sí, con ese se puede poner mixto: la opción con Internet y sin Internet, pues estaría mejor»). Del 02 al 03/12/2026 la API bajaba teselas raster de `tile.openstreetmap.org` y las metía en el archivo, lo que la política de OpenStreetMap no permite (<https://operations.osmfoundation.org/policies/tiles/>: ni uso sin conexión ni bajar teselas que nadie mira). Esa bajada se quitó: ni el PDF ni el HTML bajan nada al armarse.
+   - **El mapa base propio** es el mismo del globo: `basemap_mexico.pmtiles` en `REPORT_BASEMAP_DIR` (por omisión `geodata/output`, lo llena `make geo-copiar`), con sus letras y sus íconos en `basemap-assets/`. Medido el 03/12/2026 y comparado con la librería `pmtiles` 4.5.0 de JavaScript (mismos bytes):
+     - teselas vectoriales de Protomaps (datos de OpenStreetMap, ODbL), zooms 0 a 14, de México (longitud −118.6 a −86.5, latitud 14.3 a 32.9), 1.32 GB, 765 427 teselas distintas;
+     - capas `earth`, `water`, `landuse`, `landcover` (hasta el zoom 7), `roads` (desde el 3), `pois` (desde el 5), `buildings` (desde el 11), `places` y `boundaries`;
+     - en el zoom 14 van todas las calles con su nombre. La tesela del Zócalo (14/3680/7290) trae 369 tramos de calle, 264 con nombre, y 16 colonias y lugares. MapLibre amplía el zoom 14 hasta el zoom de calle sin perder nitidez, porque es vectorial.
+   - **Cómo se lee sin librerías nuevas:** `pmtiles_file.py` (lector mínimo de PMTiles v3), `vector_tile.py` (lector mínimo de Mapbox Vector Tile 2.1) y `basemap.py` (teselas, letras, íconos y estilo, con memoria). El estilo es el del globo ya resuelto en `templates/basemap-style.json`. Lo genera `scripts/dev/estilo_mapa_reporte.mjs` desde `@protomaps/basemaps` 5.7.2, la misma versión del frontend, en sus variantes oscura (HTML) y clara (PDF), con nombres en español.
+   - **Sin internet (lo que viaja en el archivo):** `embedded_tiles.py` recorta las teselas de la zona y las mete en el JSON tal como vienen (gzip, en base64). Primero va la zona con margen, desde 5 zooms antes del encuadre. Luego el detalle alrededor de cada sitio hasta el zoom 14, de lo más cercano a lo más lejano. Los topes son `MAX_EMBEDDED_TILES` = 300 y `MAX_EMBEDDED_BYTES` = 3.3 MB de gzip.
+     - Las letras: solo los bloques de glifos que piden los nombres de esas teselas; el 0-255 va siempre.
+     - Los íconos: los del mapa oscuro.
+     - La página los da a MapLibre con protocolos propios (`reporte://`, `reporte-letras://`, `reporte-iconos://`) y dibuja las capas del globo de noche.
+     - Donde una tesela no cupo, MapLibre amplía la de un zoom menor: menos detalle, nunca vacío.
+     - Fuera del recorte queda el fondo oscuro de la escena.
+   - **Con internet (capa en vivo):** debajo de lo embebido va una capa vectorial de **OpenFreeMap** (`REPORT_LIVE_TILES_URL`, por omisión `https://tiles.openfreemap.org/planet`, esquema OpenMapTiles, zooms 0 a 14), dibujada con los mismos colores oscuros. Su valor es lo que queda **fuera** del recorte (otra zona, otra ciudad, fuera de México); dentro, lo embebido ya trae el mismo detalle.
+     - Política, leída el 03/12/2026 en <https://openfreemap.org/quick_start/>: sin llave ni registro, sin límite de vistas, uso comercial permitido; pide dar crédito a OpenFreeMap, OpenMapTiles y OpenStreetMap, y va en el mapa («© OpenFreeMap · © OpenMapTiles · © colaboradores de OpenStreetMap»).
+     - Responde con CORS `*` y sin pedir `Referer`. Comprobado el 03/12/2026 en Chrome desde `file://` y desde la pestaña `blob:`.
+     - La CSP de la página solo abre ese origen (`connect-src data: https://tiles.openfreemap.org`). Si la variable va vacía, el HTML sale solo con lo embebido y con `connect-src data:`.
+   - **Si la red falla:** con `navigator.onLine` en falso la capa en vivo ni se pide. Si se pide y falla, se queda lo embebido, sin mensajes en la página ni errores del script. Chrome sí anota en su consola la petición que falló («Failed to load resource»); la página no puede evitarlo.
+   - **Sin mapa base en el servidor** (la carpeta no existe): la API arranca igual y anota `report.basemap_unavailable`. El HTML sale con la capa en vivo, si hay red, o con un **fondo oscuro propio**, sin calles, con los mismos puntos, ruta, radios y calor.
    - **El worker de MapLibre** va como script clásico en una URL `data:` que acaba en `.cjs` (`interactive.js`, `WORKER_SUFFIX`). Desde `file://`, Chrome 158 no arranca un worker módulo desde `blob:null`, y sin worker MapLibre no dibuja nada salvo los marcadores HTML (ni calles, ni ruta, ni calor). Era la causa principal de que el mapa no cargara en el archivo descargado.
-   - **Por qué no se piden en vivo:** OpenStreetMap responde con la imagen «Access blocked» a un navegador sin `Referer` (`file://`, o la página con `no-referrer`), comprobado el 02/12/2026. OpenFreeMap, el estilo anterior, necesitaba internet y le decía qué zona se miraba.
-   - **Riesgo abierto (decide Benji):** la política de teselas de OpenStreetMap (<https://operations.osmfoundation.org/policies/tiles/>, leída el 02/12/2026) no permite el uso sin conexión de `tile.openstreetmap.org` ni bajar teselas que nadie está viendo. Guardarlas en el archivo choca con eso; el PDF ya lo hacía, con menos teselas. Antes de usarlo en serio hay que elegir una de dos: apuntar `REPORT_TILES_URL` a una fuente que lo permita, o sacar las calles del `basemap_mexico.pmtiles` propio.
+   - **Por qué no OpenStreetMap en vivo:** `tile.openstreetmap.org` responde con la imagen «Access blocked» a un navegador sin `Referer` (`file://`, o la página con `no-referrer`), comprobado el 02/12/2026.
 8. **El HTML se ve y se maneja como el trayecto de «Casos»** (Benji, 02/12/2026: «se ve muy genérico… quita esos botones horribles»). Ya no hay botones «Oscuro», «Calor», «Radios», «3D» ni «Ampliar». `interactive.js` reescribe sin React `TrajectoryPlayer`, `TrajectoryHud`, `TrajectoryTimeline`, `TrajectoryMap` y `ui/trajectory.ts`:
    - chips por número (prenden y apagan el número en mapa, calor, tabla y gráfica);
    - Play/Pausa, parada anterior y siguiente, 1×/2×/4×/8×, y espacio y flechas del teclado;
@@ -100,10 +114,11 @@ Cómo queda:
 
 ### Excepción a «sin servidores de mapas externos»
 
-La sección 5.4 dice: «sin servidores de mapas externos». **Benji aceptó una excepción solo para los reportes.** Desde el 02/12/2026 queda así:
+La sección 5.4 dice: «sin servidores de mapas externos». **Benji aceptó una excepción solo para los reportes.** Desde el 03/12/2026 queda así:
 
-- la API, al armar un PDF o un HTML, baja las teselas de la zona de `REPORT_TILES_URL`. El servicio ve la IP del servidor y qué zona se pide, pero nunca el número ni los datos del reporte;
-- quien abre el PDF o el HTML no se conecta a nadie. Antes, el HTML le pedía las calles a OpenFreeMap al abrirse;
+- la API no baja nada al armar un PDF o un HTML: las calles salen del mapa base propio, en disco;
+- el PDF nunca se conecta a nadie;
+- el HTML abierto con internet le pide a OpenFreeMap las teselas de la zona que se está mirando (capa en vivo, punto 7). OpenFreeMap ve la IP de quien abre el reporte y esa zona, nunca el número ni los datos del reporte. Sin internet, o con `REPORT_LIVE_TILES_URL` vacía, no se conecta a nadie;
 - la aplicación sigue sin pedir nada a servidores de mapas externos.
 
 ## Alternativas consideradas
@@ -115,15 +130,26 @@ La sección 5.4 dice: «sin servidores de mapas externos». **Benji aceptó una 
   - A favor: no toca el backend.
   - En contra: tiene los mismos problemas del PDF que la opción 2. Además, la bitácora dependería de que la pantalla avise, y no se podría confiar en ella.
 - **Mapa del HTML sin calles** (fondo vectorial ligero): funciona sin internet, pero Benji prefirió ver calles. Queda como respaldo automático.
-- **Pedir las calles en vivo al abrir el HTML** (así fue hasta el 02/12/2026, con el estilo `dark` de OpenFreeMap): sin internet, en una red que bloquea el dominio o bajo una CSP no había calles, y le decía a OpenFreeMap qué zona se miraba. Se cambió por guardarlas en el archivo con topes: unos 4 MB de calles, no las decenas de MB de una ciudad completa.
-- **Raster de `tile.openstreetmap.org` en vivo desde la página:** responde «Access blocked» a un navegador sin `Referer` (comprobado el 02/12/2026 desde `file://`). Su estilo claro se oscurece en la página (`STREETS_PAINT`).
-- **Calles vectoriales del `basemap_mexico.pmtiles` propio:** se verían como el mapa del sistema y no saldría nada a internet. Pero hace falta leer PMTiles en Python y llevar el estilo y las letras del mapa. Queda como siguiente paso si Benji lo aprueba (ver el riesgo del punto 7).
+- **Solo pedir las calles en vivo al abrir el HTML** (así fue hasta el 02/12/2026, con el estilo `dark` de OpenFreeMap): sin internet, en una red que bloquea el dominio o bajo una CSP no había calles. Ahora la capa en vivo solo completa lo embebido.
+- **Solo lo embebido, sin capa en vivo:** no se conecta a nadie, pero fuera del recorte no hay calles. Benji pidió las dos («mixto»); con `REPORT_LIVE_TILES_URL` vacía se queda así.
+- **Teselas raster de OpenStreetMap guardadas en el archivo y en el PDF** (del 02 al 03/12/2026): la política de `tile.openstreetmap.org` no permite el uso sin conexión ni la bajada de teselas que nadie mira. Se quitaron.
+- **Raster de `tile.openstreetmap.org` en vivo desde la página:** responde «Access blocked» a un navegador sin `Referer` (comprobado el 02/12/2026 desde `file://`).
+- **Una librería de PMTiles o de Protocol Buffers en Python:** habría que instalarla (requiere aprobación). Los dos lectores mínimos (`pmtiles_file.py` y `vector_tile.py`) suman unas 750 líneas con sus docstrings, tienen pruebas con los ejemplos de cada especificación y se compararon con las librerías de JavaScript (`pmtiles` 4.5.0 del frontend y `@mapbox/vector-tile`).
+- **Edificios en el PDF:** eran la mitad del SVG de la carpeta Demo (3 de 6 MB) y lo que más tardaba WeasyPrint; bajo el velo blanco casi no se ven.
 
 ## Consecuencias
 
 - Tres dependencias más en Python (`jinja2`, `weasyprint`, `pypdf` en pruebas) y Pango en WSL y en la VM (F5).
 - Las piezas copiadas del monitor (`report.css` y las fuentes) se comparan con `make verificar-copia`, como las demás (ADR-0001). Desde el rediseño del 02/12/2026 el PDF ya no usa `report.css`, la red de la portada (`cover.py`) ni Barlow; siguen en el repositorio hasta que Benji apruebe borrarlos.
-- El HTML pesa alrededor de 7.3 MB con calles (medido el 02/12/2026 con la carpeta de ejemplo): MapLibre y su worker son 1.6 MB, las calles 5.3 MB en base64, y el resto las fuentes y los datos. Sin calles, unos 1.9 MB. Con el tope de calles lleno no pasa de 8 MB (lo comprueba una prueba). Para subir de versión hay que reemplazar `vendor/` y su huella junto con el `package.json` del frontend; una prueba revisa que MapLibre siga arrancando un worker clásico con una URL `.cjs`.
-- Armar el HTML tarda unos segundos la primera vez que se pide una zona, porque baja hasta 200 teselas en paralelo. Corre en un hilo aparte, igual que el PDF.
-- Generar un PDF tarda alrededor de un segundo. Corre en un hilo aparte para no frenar la API.
+- El HTML de la carpeta Demo pesa 7.12 MB (medido el 03/12/2026):
+  - 55 teselas de los zooms 7 a 14 (3.29 MB de gzip, 4.39 MB en base64; las cortó el tope de bytes);
+  - letras 0.55 MB, íconos 0.07 MB y capas del estilo 0.07 MB;
+  - el resto, MapLibre con su worker, las fuentes y los datos.
+
+  Sin calles, unos 1.9 MB. En el peor caso (tope de teselas lleno y letras de tamaño real) no pasa de 8 MB; lo comprueba `test_report_render.py`. Con la capa en vivo pesa lo mismo: solo cambia la CSP y una dirección. Para subir de versión MapLibre hay que reemplazar `vendor/` y su huella junto con el `package.json` del frontend; una prueba revisa que MapLibre siga arrancando un worker clásico con una URL `.cjs`.
+- Armar el HTML tarda 0.7 s con la carpeta Demo: lee el disco, no baja nada. Corre en un hilo aparte, igual que el PDF.
+- El PDF de la carpeta Demo (seis mapas) tarda unos 6 s con calles y 1.9 s sin ellas; pesa 1.0 MB contra 0.17 MB (medido el 03/12/2026, con la máquina cargada por otras tareas). La mayor parte es WeasyPrint con los trazos; dibujar las calles en Python toma 1.1 s. Corre en un hilo aparte para no frenar la API.
+- El servidor (y la VM de la F5) necesita la carpeta del mapa base, la misma que ya sirve nginx al globo (1.32 GB, `make geo-copiar`). Sin ella los reportes salen sin calles, o solo con la capa en vivo en el HTML.
+- Cuando el frontend cambie de versión `@protomaps/basemaps`, hay que volver a correr `node scripts/dev/estilo_mapa_reporte.mjs` y subir el `basemap-style.json` nuevo en el mismo commit, para que los reportes sigan viéndose como el globo.
+- Con la capa en vivo, abrir el HTML con internet le dice a OpenFreeMap qué zona se mira (ver la excepción). Para un reporte que no debe conectarse a nadie se deja `REPORT_LIVE_TILES_URL` vacía.
 - El reporte es una foto del momento: no se guarda en el servidor. Cada descarga se vuelve a armar y queda en la bitácora.

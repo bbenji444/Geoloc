@@ -198,7 +198,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Auth/UserCapsule.tsx` | `3c9937ed53e0` | `3c9937ed53e0` | idéntico | |
 | `frontend/src/components/ConfirmDelete.test.tsx` | `49a0b6b93af4` | `49a0b6b93af4` | idéntico | |
 | `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | |
-| `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | |
+| `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | F7 (QA, 03/12/2026): el foco entra a la ventana solo al abrir y si ningún campo de adentro lo tomó con `autoFocus`; el `onClose` más reciente va en una referencia, así que volver a dibujarla no mueve el foco |
 | `frontend/src/components/Deliveries/schedule.ts` | `302cdf67bbc8` | `302cdf67bbc8` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |
 | `frontend/src/components/Explore/PhoneSheet.tsx` | `59e4af9e167a` | `59e4af9e167a` | idéntico | F4: de hoja que se abre y se cierra a hoja fija con tres alturas (baja, media y alta), como en las aplicaciones de mapas; sube con el teclado, avisa cuánto tapa para centrar el globo y se arrastra también desde el contenido. Estilos propios en `styles/localizador.css` (`.hoja-localizar`) |

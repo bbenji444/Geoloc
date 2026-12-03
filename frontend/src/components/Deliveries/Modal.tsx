@@ -20,17 +20,31 @@ interface ModalProps {
 export function Modal({ title, onClose, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Quien abre la ventana suele pasar un `onClose` nuevo en cada dibujo (al
+  // refrescar la lista de fondo, por ejemplo). Se guarda el último para que
+  // eso no vuelva a correr el efecto que mueve el foco.
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Solo al abrir: el foco entra a la ventana, salvo que un campo de adentro
+  // ya lo haya tomado con `autoFocus` (la de «Nueva carpeta» se abre para
+  // escribir el nombre).
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus();
+  }, []);
 
   useEffect(() => {
-    panelRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose]);
+  }, []);
 
   return createPortal(
     <div

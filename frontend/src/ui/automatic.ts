@@ -1,12 +1,12 @@
 /**
  * Lógica pura de las búsquedas automáticas en pantalla (F6, ADR-0002): los
- * topes, cuántas consultas se van a gastar, «Próxima: hoy 15:00» y cómo salió
- * cada corrida.
+ * topes, el texto del gasto, «Próxima: hoy 15:00» y cómo salió cada corrida.
  *
  * Las reglas del horario (días, horas en orden, al menos 60 minutos entre
- * ellas) son las del monitor (`components/Deliveries/schedule.ts`); aquí van
- * solo los números de este módulo y las cuentas del gasto. Revisarlas aquí
- * solo sirve para avisar antes de guardar: quien decide es el servidor.
+ * ellas) son las del monitor (`components/Deliveries/schedule.ts`); cuántas
+ * consultas se van a gastar y la regla de cada X minutos están en
+ * `automaticPlan.ts` (ADR-0006). Revisarlas aquí solo sirve para avisar antes
+ * de guardar: quien decide es el servidor.
  *
  * Lo usan los componentes de `components/Automatic/`. No hace: no llama a la
  * API.
@@ -61,26 +61,13 @@ export function isoWeekday(iso: string): number {
 }
 
 /**
- * Cuántas consultas hará un horario desde ahora hasta su fecha de fin
- * (incluida). Hoy solo cuentan las horas que todavía no pasan.
- *
- * @example plannedRuns(['07:00', '15:00', '23:00'], [], '2026-12-07', new Date('2026-12-01T12:00:00Z'))
- * // 21: hoy a las 06:00 todavía faltan las tres; 7 días por 3.
+ * Las fechas de una búsqueda, como se dicen: «hasta el 07/12/2026» o, con
+ * rango (ADR-0006), «del 04/12/2026 al 08/12/2026».
  */
-export function plannedRuns(
-  times: readonly string[],
-  days: readonly number[],
-  endsOn: string,
-  now: Date = new Date(),
-): number {
-  const today = todayInMexico(now);
-  const clock = clockInMexico(now);
-  let total = 0;
-  for (let day = today; day <= endsOn; day = addDays(day, 1)) {
-    if (days.length > 0 && !days.includes(isoWeekday(day))) continue;
-    total += day === today ? times.filter((time) => time > clock).length : times.length;
-  }
-  return total;
+export function datesText(rule: { startsOn: string | null; endsOn: string }): string {
+  return rule.startsOn === null
+    ? TEXTS.automaticUntil(shortDate(rule.endsOn))
+    : TEXTS.automaticRuleRange(shortDate(rule.startsOn), shortDate(rule.endsOn));
 }
 
 /**
@@ -123,15 +110,18 @@ export interface SpendSummary {
   /** El nombre de la compañía («Telcel»). */
   company: string;
   runsPerDay: number;
+  /** Primer día del rango, o `null`: desde hoy. */
+  startsOn: string | null;
   endsOn: string;
   total: number;
 }
 
 /**
  * «Se consultará 55 •••• 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21
- * consultas en total.» El número va tapado, como en los avisos.
+ * consultas en total.» Con rango: «… al día del 04/12/2026 al 08/12/2026: …».
+ * El número va tapado, como en los avisos.
  */
 export function spendText(summary: SpendSummary): string {
-  const { query, company, runsPerDay, endsOn, total } = summary;
-  return TEXTS.automaticSpend(maskPhone(query), company, runsPerDay, shortDate(endsOn), total);
+  const { query, company, runsPerDay, total } = summary;
+  return TEXTS.automaticSpend(maskPhone(query), company, runsPerDay, datesText(summary), total);
 }

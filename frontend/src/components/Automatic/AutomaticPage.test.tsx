@@ -47,6 +47,30 @@ const PAUSED = {
 
 const ENDED = { ...ACTIVE, id: 9, query: '5550000003', note: '', expired: true, upcoming: [] };
 
+// Cada X minutos (ADR-0006): el ejemplo de Benji, del jueves 03/12 al 07/12.
+const EVERY_30 = {
+  ...ACTIVE,
+  id: 11,
+  query: '5550000006',
+  note: 'Jueves',
+  mode: 'interval',
+  times: ['14:00', '14:30', '15:00', '15:30', '16:00', '16:30'],
+  interval: {
+    start: '14:00',
+    everyMinutes: 30,
+    count: 6,
+    until: '16:30',
+    last: '16:30',
+    crossesMidnight: false,
+  },
+  days: [4],
+  startsOn: '2026-12-03',
+  runsPerDay: 6,
+  totalRuns: 6,
+  upcoming: ['2026-12-03T20:00:00Z', '2026-12-03T20:30:00Z', '2026-12-03T21:00:00Z'],
+  lastRun: null,
+};
+
 interface Call {
   url: string;
   method: string;
@@ -54,7 +78,7 @@ interface Call {
 }
 
 /** La API falsa: lista, guardar (o el 422 que se le pida), borrar y corridas. */
-function fakeApi(options: { items?: unknown[]; saveError?: unknown } = {}) {
+function fakeApi(options: { items?: unknown[]; saveError?: unknown; dailyLimit?: number } = {}) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) =>
     Promise.resolve(
@@ -78,7 +102,11 @@ function fakeApi(options: { items?: unknown[]; saveError?: unknown } = {}) {
       ]);
     }
     if (method === 'GET') {
-      return json({ items: options.items ?? [ACTIVE], dailyRuns: 3, dailyLimit: 12 });
+      return json({
+        items: options.items ?? [ACTIVE],
+        dailyRuns: 3,
+        dailyLimit: options.dailyLimit ?? 12,
+      });
     }
     if (method === 'DELETE') return json(null, 204);
     if (options.saveError) return json(options.saveError, 422);
@@ -97,11 +125,11 @@ function show() {
   );
 }
 
-/** Elige la hora en el selector de la consola (`HudTimePicker`) y la agrega. */
-function addTime(time: string) {
+/** Elige una hora en el selector de la consola (`HudTimePicker`) que se llama `label`. */
+function pickTime(label: string, time: string) {
   const [hour = '', minute = ''] = time.split(':');
-  fireEvent.click(screen.getByRole('button', { name: /^Hora nueva/ }));
-  const picker = screen.getByRole('dialog', { name: 'Elegir hora: Hora nueva' });
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }));
+  const picker = screen.getByRole('dialog', { name: `Elegir hora: ${label}` });
   fireEvent.click(
     within(within(picker).getByRole('listbox', { name: 'Horas' })).getByRole('option', {
       name: hour,
@@ -112,8 +140,32 @@ function addTime(time: string) {
       name: minute,
     }),
   );
+}
+
+/** Elige la hora y la agrega a las horas fijas. */
+function addTime(time: string) {
+  pickTime('Hora nueva', time);
   fireEvent.click(screen.getByRole('button', { name: '+ Agregar hora' }));
 }
+
+/** Elige un día en el calendario de la consola (`HudDatePicker`) que se llama `label`. */
+function pickDate(label: string, day: string) {
+  fireEvent.click(screen.getByLabelText(label));
+  const calendar = screen.getByRole('dialog', { name: `Elegir fecha: ${label}` });
+  fireEvent.click(within(calendar).getByRole('button', { name: day }));
+}
+
+/** Abre «+ Nueva búsqueda» con un número de prueba y elige «Cada X minutos». */
+async function newEvery() {
+  fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+  const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+  fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550000004' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cada X minutos' }));
+  return dialog;
+}
+
+const preview = (dialog: HTMLElement) =>
+  within(dialog).getByRole('region', { name: 'Vista previa' });
 
 const saves = (calls: Call[]) => calls.filter((call) => call.method !== 'GET');
 
@@ -143,6 +195,21 @@ describe('las tarjetas', () => {
     expect(screen.getByText('Terminó')).toBeTruthy();
     expect(screen.getByText('Todavía no ha corrido.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reanudar' })).toBeTruthy();
+  });
+
+  it('dicen la regla en palabras y, si aún no empieza, desde cuándo', async () => {
+    fakeApi({ items: [ACTIVE, EVERY_30] });
+    show();
+    expect(
+      await screen.findByText('Todos los días, a las 07:00, 15:00 y 23:00, hasta el 07/12/2026.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Los jueves, cada 30 minutos de 14:00 a 16:30 (6 consultas), del 03/12/2026 al 07/12/2026.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Empieza el 03/12/2026')).toBeTruthy();
+    expect(screen.getByText(/Próxima: 03\/12 14:00/)).toBeTruthy();
   });
 
   it('sin búsquedas, dice cómo crear la primera', async () => {
@@ -231,8 +298,11 @@ describe('el formulario', () => {
           query: '5550000004',
           source: 'fuente_b',
           note: 'Caso 456',
+          mode: 'times',
           times: ['07:00', '15:00', '23:00'],
+          interval: null,
           days: [],
+          startsOn: null,
           endsOn: '2026-12-08',
           notifyEmail: false,
           isActive: true,
@@ -308,7 +378,8 @@ describe('el formulario', () => {
     ).toBeTruthy();
     // Lo escrito sigue ahí para corregirlo.
     expect(within(dialog).getByLabelText<HTMLInputElement>('Número').value).toBe('55 5000 0004');
-    expect(within(dialog).getByText('07:00')).toBeTruthy();
+    // La hora sigue elegida (su etiqueta con «×»; la vista previa también la dice).
+    expect(within(dialog).getByRole('button', { name: 'Quitar las 07:00' })).toBeTruthy();
   });
 
   it('«Editar» abre la búsqueda y guarda con PUT', async () => {
@@ -328,6 +399,175 @@ describe('el formulario', () => {
     expect(saves(calls)[0]).toMatchObject({
       method: 'PUT',
       body: { times: ['07:00', '15:00'], note: 'Caso 123', notifyEmail: true },
+    });
+  });
+});
+
+describe('cada X minutos y rango de fechas (ADR-0006)', () => {
+  it('el ejemplo de Benji: 6 los jueves cada 30 minutos desde las 14:00', async () => {
+    const calls = fakeApi();
+    show();
+    const dialog = await newEvery();
+    expect(within(preview(dialog)).getByText(/Completa la regla/)).toBeTruthy();
+    pickTime('Desde las', '14:00');
+    fireEvent.change(within(dialog).getByLabelText('Número de consultas'), {
+      target: { value: '6' },
+    });
+    // Cada 30 minutos ya viene elegido.
+    expect(
+      within(dialog).getByRole('button', { name: 'Cada 30 minutos' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
+
+    const shown = within(preview(dialog));
+    expect(
+      shown.getByText(
+        'Los jueves, cada 30 minutos de 14:00 a 16:30 (6 consultas), hasta el 08/12/2026.',
+      ),
+    ).toBeTruthy();
+    expect(shown.getByText('jue 03/12')).toBeTruthy();
+    expect(shown.getByText('14:00 · 14:30 · 15:00 · 15:30 · 16:00 · 16:30')).toBeTruthy();
+    // Del martes 01/12 al martes 08/12 hay un jueves.
+    expect(shown.getByText('6 consultas en total')).toBeTruthy();
+    // La otra suma 3 y el jueves 03/12 esta suma 6.
+    expect(shown.getByText(/9 de 12 consultas al día/)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar' }));
+    const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
+    expect(
+      within(confirm).getByText(
+        'Se consultará 55 •••• 0004 a Telcel 6 veces al día hasta el 08/12/2026: 6 consultas en total.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => {
+      expect(saves(calls)).toHaveLength(1);
+    });
+    expect(saves(calls)[0]?.body).toMatchObject({
+      mode: 'interval',
+      times: [],
+      interval: { start: '14:00', everyMinutes: 30, count: 6, until: null },
+      days: [4],
+      startsOn: null,
+      endsOn: '2026-12-08',
+    });
+  });
+
+  it('del 4 al 8 de diciembre cada 20 minutos de 09:00 a 13:00', async () => {
+    const calls = fakeApi({ items: [], dailyLimit: 48 });
+    show();
+    const dialog = await newEvery();
+    pickTime('Desde las', '09:00');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cada 20 minutos' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hora de fin' }));
+    pickTime('Hasta las', '13:00');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rango de fechas' }));
+    expect(within(dialog).getByText('Elige el primer día del rango.')).toBeTruthy();
+    pickDate('Desde', '4 de diciembre de 2026');
+    pickDate('Hasta', '8 de diciembre de 2026');
+
+    const shown = within(preview(dialog));
+    expect(
+      shown.getByText(
+        'Todos los días, cada 20 minutos de 09:00 a 13:00 (13 consultas), del 04/12/2026 al 08/12/2026.',
+      ),
+    ).toBeTruthy();
+    // Tres días a la vista, con 8 horas cada uno y las otras 5 contadas.
+    expect(shown.getByText('vie 04/12')).toBeTruthy();
+    expect(shown.getByText('dom 06/12')).toBeTruthy();
+    expect(shown.getAllByText('y 5 más')).toHaveLength(3);
+    expect(shown.getByText('65 consultas en total')).toBeTruthy();
+    expect(shown.getByText(/13 de 48 consultas al día/)).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar' }));
+    expect(
+      screen.getByText(
+        'Se consultará 55 •••• 0004 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => {
+      expect(saves(calls)).toHaveLength(1);
+    });
+    expect(saves(calls)[0]?.body).toMatchObject({
+      mode: 'interval',
+      interval: { start: '09:00', everyMinutes: 20, count: null, until: '13:00' },
+      startsOn: '2026-12-04',
+      endsOn: '2026-12-08',
+    });
+  });
+
+  it('pasar del tope diario se avisa antes de guardar', async () => {
+    fakeApi({ items: [] });
+    show();
+    const dialog = await newEvery();
+    pickTime('Desde las', '09:00');
+    fireEvent.change(within(dialog).getByLabelText('Número de consultas'), {
+      target: { value: '13' },
+    });
+    expect(within(dialog).getByText(/13 de 12 consultas al día/)).toBeTruthy();
+    expect(within(dialog).getByText(/Pasa de tu tope diario/)).toBeTruthy();
+  });
+
+  it('no deja guardar un intervalo de menos de 10 minutos ni un rango sin los días', async () => {
+    fakeApi();
+    show();
+    const dialog = await newEvery();
+    pickTime('Desde las', '14:00');
+    fireEvent.change(within(dialog).getByLabelText('Número de consultas'), {
+      target: { value: '6' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Otro' }));
+    fireEvent.change(within(dialog).getByLabelText('Minutos entre consultas'), {
+      target: { value: '5' },
+    });
+    expect(within(dialog).getByText(/El intervalo va de 10 a 720 minutos/)).toBeTruthy();
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Programar' });
+    expect(save.disabled).toBe(true);
+
+    fireEvent.change(within(dialog).getByLabelText('Minutos entre consultas'), {
+      target: { value: '25' },
+    });
+    expect(save.disabled).toBe(false);
+    // Solo los jueves, del viernes 4 al domingo 6: ninguno.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rango de fechas' }));
+    pickDate('Desde', '4 de diciembre de 2026');
+    pickDate('Hasta', '6 de diciembre de 2026');
+    expect(within(dialog).getByText(/no cae ninguno de los días elegidos/)).toBeTruthy();
+    expect(save.disabled).toBe(true);
+  });
+
+  it('«Editar» abre la regla como se guardó y la vuelve a mandar igual', async () => {
+    const calls = fakeApi({ items: [EVERY_30] });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar búsqueda automática' });
+    expect(
+      within(dialog).getByRole('button', { name: 'Cada X minutos' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(within(dialog).getByRole('button', { name: 'Desde las: 14:00' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Hasta las: 16:30' })).toBeTruthy();
+    expect(
+      within(dialog).getByRole('button', { name: 'Rango de fechas' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.change(within(dialog).getByLabelText('Nota (opcional)'), {
+      target: { value: 'Jueves por la tarde' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => {
+      expect(saves(calls)).toHaveLength(1);
+    });
+    expect(saves(calls)[0]).toMatchObject({
+      method: 'PUT',
+      body: {
+        note: 'Jueves por la tarde',
+        mode: 'interval',
+        interval: { start: '14:00', everyMinutes: 30, count: null, until: '16:30' },
+        days: [4],
+        startsOn: '2026-12-03',
+      },
     });
   });
 });

@@ -102,7 +102,7 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 - ~~Historial persistente entre sesiones para el analista.~~ Entró el 29/11/2026 (Benji: «permitas ver el historial de todas mis búsquedas»): cada quien ve sus consultas guardadas (sección 9.4); la bitácora completa la sigue viendo solo el superusuario.
 - ~~Reportes PDF o exportación.~~ Entró el 02/12/2026 (ADR-0005; Benji: «que me pueda dar tanto un PDF como un HTML dinámico»): reporte de una carpeta de caso o de una consulta del historial, en PDF o en HTML interactivo (sección 9.9). Sigue fuera la exportación de datos (CSV, GeoJSON).
 - Capas geográficas de INEGI (estados, municipios). Si hace falta mostrar en qué municipio cae el punto, se decide después con un ADR.
-- ~~Consultar el servicio de forma automática o programada.~~ Entró el 01/12/2026 (F6, ADR-0002; Benji: «automatizar mis búsquedas… cada cierto tiempo que yo ponga»): búsquedas automáticas a horas fijas, con fecha de fin y tope diario (sección 9.7).
+- ~~Consultar el servicio de forma automática o programada.~~ Entró el 01/12/2026 (F6, ADR-0002; Benji: «automatizar mis búsquedas… cada cierto tiempo que yo ponga»): búsquedas automáticas a horas fijas, con fecha de fin y tope diario (sección 9.7). Desde el 02/12/2026 (ADR-0006) también cada X minutos y con rango de fechas.
 - Cualquier cambio al Monitor de Noticias.
 
 ---
@@ -256,7 +256,7 @@ No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fu
 
 **Búsquedas automáticas (F6, migración `0005`, ADR-0002)** — cada quien ve y cambia solo las suyas (seguridad por filas con `app_user_id()`); el superusuario y el sistema, todas:
 
-- `automatic_lookups`: `user_id`, `query`, `source`, `note` (nota libre, hasta 80 caracteres), `times smallint[]` (minutos del día, 07:00 = 420), `days smallint[]` (días ISO; vacío = todos), `ends_on date`, `notify_email`, `is_active`, `report_emails text[]` (a qué correos va el reporte PDF, hasta 5; migración `0008`), `active_since` (desde cuándo vale su horario: al crearla, cambiarla o prenderla), `created_at`, `updated_at`, `deleted_at` (borrar no quita la historia).
+- `automatic_lookups`: `user_id`, `query`, `source`, `note` (nota libre, hasta 80 caracteres), `times smallint[]` (minutos del día, 07:00 = 420), `days smallint[]` (días ISO; vacío = todos), `ends_on date`, `notify_email`, `is_active`, `report_emails text[]` (a qué correos va el reporte PDF, hasta 5; migración `0008`), la regla de cada X minutos de la migración `0009` (ADR-0006): `schedule_mode` (`times` u `interval`; por omisión `times`), `interval_start` (minuto del día), `interval_minutes` (10 a 720), `interval_count` (cuántas, hasta 48) o `interval_end` (hora de fin), y `starts_on date` (el «Desde» del rango; vacío = desde que se guarda). En cada X minutos, `times` guarda las horas del día que salen de la regla (hasta 48); la base revisa la regla, que la serie quepa en un día y que `starts_on ≤ ends_on`. Sin índices nuevos: nada filtra por esas columnas. Además, `active_since` (desde cuándo vale su horario: al crearla, cambiarla o prenderla), `created_at`, `updated_at`, `deleted_at` (borrar no quita la historia).
 - `automatic_lookup_runs`: una fila por corrida programada: `run_key` única (búsqueda y hora), `slot`, `status` (`running`, el estado de la consulta, `failed`, `missed` o `cancelled`), `lookup_id`, `error`, `started_at`, `finished_at`. Es el candado contra corridas dobles y el historial de la búsqueda.
 - `automatic_notices`: los correos por mandar (`pending`, `sending`, `sent`, `failed`), con `idempotency_key` única, `attempts`, `next_attempt_at` y `last_error`. Solo los lee el sistema.
 - `lookups.automatic_lookup_id`: de qué búsqueda automática salió la consulta (`null` = a mano).
@@ -370,8 +370,8 @@ Lo que sigue sin confirmarse:
 | `DELETE /lookups/{jobId}` | Cancela un turno propio en curso. Si no existe o es de otra persona: 404. |
 | `POST /lookups/history` con `{located, digits, before, limit}` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Es POST porque `digits` (el buscador) es parte de un número: va en el cuerpo, como el número al consultar. `digits`: solo cuentan los dígitos, hasta 10; encuentra los números que los contienen (también a través de guiones); `null` = sin buscador; más de 10 es un 422 con un mensaje claro.|false>&before=<id>&limit=<n>` | Todas las consultas **propias** (Benji, 29/11/2026), de la más nueva a la más vieja, de 50 en 50 (hasta 200), paginadas por cursor (`before` = `nextBefore` de la página anterior). Cada una con `lookupId`, `status` (`found`, `found_without_coordinates`, `not_found`, `source_error`, `cancelled`), `query`, `source`, `receivedAt`, `elapsedMs` y la ubicación de la sección 7.2. `located=true`: solo las que trajeron punto. La persona sale de la sesión, nunca de un parámetro: ni el superusuario ve aquí las de otros. `Cache-Control: no-store`. |
 | `POST /access/lookups` con `{userId, statuses, source, dateFrom, dateTo, digits, origin, purpose, before, limit}` | Las consultas de **todas las personas**, solo superusuario (403 a los demás); es la bitácora de H6 (Benji, 01/12/2026: «los superusuarios podemos ver a todos los usuarios y todo su historial de búsquedas con filtrador»). De la más nueva a la más vieja, de 50 en 50 (hasta 200), por cursor (`before` = `nextBefore`). Cada una como en `/lookups/history` más `userId`, `username`, `displayName` y `viaGateway`. Filtros, todos opcionales: persona, estados (vacío = todos), compañía, días `dateFrom`–`dateTo` (inclusive, en hora de la Ciudad de México, hasta 366 días), `digits` (como el buscador del historial) y `origin` (`manual` o `automatic`). La primera página trae `summary`: por persona, `total`, `found`, `withoutCoordinates`, `notFound`, `errors`, `cancelled`, `automatic`, `successRate` (`found / total`) y `lastAt`. La primera página también deja en `audit_log` quién revisó, desde qué IP y con qué filtros (`team_lookups.viewed`, o `team_lookups.exported` con `purpose: "export"`). Es POST porque `digits` es parte de un número. `Cache-Control: no-store`. |
-| `GET /automatic-lookups` | Las búsquedas automáticas propias (F6) con `dailyRuns` y `dailyLimit`. Cada una: `id`, `query`, `source`, `note`, `times` («HH:MM»), `days`, `endsOn`, `notifyEmail`, `isActive`, `expired`, `runsPerDay`, `totalRuns` (lo que falta hasta la fecha de fin), `upcoming` (las 3 siguientes) y `lastRun`. |
-| `POST /automatic-lookups` | Crea una (201). Cuerpo: `{query, source, note, times, days, endsOn, notifyEmail, isActive}`. Si no cumple las reglas (sección 9.7): 422 `invalid_schedule` con `details.problemas[{campo, mensaje}]`. |
+| `GET /automatic-lookups` | Las búsquedas automáticas propias (F6) con `dailyRuns` y `dailyLimit`. Cada una: `id`, `query`, `source`, `note`, `mode` (`times` o `interval`), `times` («HH:MM»; en cada X minutos, las que salen de la regla), `interval` (`start`, `everyMinutes`, `count`, `until`, `last`, `crossesMidnight`; `null` en horas fijas), `days`, `startsOn`, `endsOn`, `notifyEmail`, `isActive`, `expired`, `runsPerDay`, `totalRuns` (lo que falta hasta la fecha de fin), `upcoming` (las 3 siguientes) y `lastRun`. |
+| `POST /automatic-lookups` | Crea una (201). Cuerpo: `{query, source, note, mode, times, interval, days, startsOn, endsOn, notifyEmail, isActive, reportEmails}`; sin `mode` es `times`. En cada X minutos: `interval: {start, everyMinutes, count}` o `{start, everyMinutes, until}` y `times` se ignora. Si no cumple las reglas (sección 9.7): 422 `invalid_schedule` con `details.problemas[{campo, mensaje}]`. |
 | `PUT /automatic-lookups/{id}` · `DELETE /automatic-lookups/{id}` | Cambia (también pausar: `isActive=false`) o borra (204) una propia. De otra persona o inexistente: 404. |
 | `GET /automatic-lookups/{id}/runs` | Sus últimas 50 corridas: hora programada, estado y `lookupId`. |
 | `GET /cases` · `POST /cases` | Las carpetas que ve la persona (las suyas; el superusuario, todas, con `own` y `ownerName`), en `items`, o crea una (201) con `{name, notes}`. Cada una: `id`, `name`, `notes`, `status`, `own`, `owner`, `ownerName`, `createdAt`, `updatedAt`, `closedAt` y `numbers`. Si no cumple las reglas: 422 `invalid_case` con `details.problemas[{campo, mensaje}]`. |
@@ -544,17 +544,19 @@ Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo qu
 - **El formulario:**
   - número y compañía;
   - nota opcional («Caso 123»);
-  - las horas, en hora de la Ciudad de México: hasta 8 al día, con al menos 60 minutos entre ellas, como en el monitor;
-  - los días (L M X J V S D; ninguno = todos);
-  - la fecha de fin: obligatoria, a 30 días o menos de hoy;
+  - «Horas fijas» o «Cada X minutos» (ADR-0006, Benji 02/12/2026: «quiero que haga 6 geolocalizaciones del día jueves cada 30 minutos a partir de las 2 de la tarde»), siempre en hora de la Ciudad de México:
+    - **horas fijas:** hasta 8 al día, con al menos 60 minutos entre ellas, como en el monitor;
+    - **cada X minutos:** la hora de inicio, cada cuánto (10, 15, 20, 30, 45, 60, 90 o 120 minutos, u «Otro» de 10 a 720) y hasta cuándo: por cantidad («6 consultas») o por hora de fin («hasta las 16:30»). Hasta 48 consultas al día y la serie cabe en un día; si la hora de fin es antes que la de inicio, es del día siguiente;
+  - los días (L M X J V S D; ninguno = todos). En cada X minutos cuenta el día en que arranca la serie;
+  - las fechas: «Desde hoy» (como antes) o un rango «Desde … hasta …». El «Hasta» es obligatorio, a 30 días o menos de hoy; el «Desde», no después del «Hasta» (uno que ya pasó no estorba: corre desde que se guarda, y así se puede editar una que ya empezó). Fuera del rango no corre ninguna, y al pasar el «Hasta» se apaga sola;
   - avisar por correo (sí/no);
   - «Enviar reporte a»: uno o varios correos (hasta 5), como chips; ver abajo.
 
-  Dice en vivo cuánto suma al tope diario («9 de 12 consultas al día»).
+  Dice en vivo la regla en palabras («Los jueves, cada 30 minutos de 14:00 a 16:30 (6 consultas), hasta el 31/12/2026»), las próximas consultas («jue 03/12: 14:00, 14:30, 15:00…»), el total y cuánto suma al tope diario («9 de 12 consultas al día»).
 - **Antes de guardar se confirma** con el gasto a la vista: «Se consultará 55 •••• 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total».
-- **Tope diario:** 12 corridas al día por usuario y 48 por superusuario, sumando todas las propias en el día de la semana con más corridas.
+- **Tope diario:** 12 corridas al día por usuario y 48 por superusuario, sumando todas las propias prendidas en la fecha con más corridas (de hoy a 30 días; cada corrida cuenta en su fecha). Una búsqueda prendida tiene que tener al menos una corrida por hacer.
 - **Cada búsqueda** muestra:
-  - las horas, los días y «Próxima: hoy 15:00»;
+  - la regla en palabras, los días, el rango y «Próxima: hoy 15:00» (o «Empieza el 04/12» si aún no arranca);
   - la última corrida, con «Exitoso» o «Error»;
   - «Pausada» o «Terminó», según el caso;
   - «Pausar», «Editar» y «Borrar», este último con confirmación.
@@ -799,6 +801,7 @@ Benji, 30/11/2026, aprobada el 01/12/2026 (ADR-0002).
 - Avisos por correo con Composio (`MAIL_ENABLED`).
 - Reporte PDF por correo (02/12/2026): migración `0008` (`automatic_lookups.report_emails` y el índice de `case_numbers.automatic_lookup_id`), «Enviar reporte a» en el formulario y `SendAutomaticReports` en el reloj. Sale con `MAIL_ENABLED` y la misma cuenta de Composio; no pide variables nuevas.
 - Sección «Automáticas», «Automatizar» en la ficha y «Automática» en el historial.
+- Cada X minutos y rango de fechas (02/12/2026, ADR-0006): migración `0009` (`schedule_mode`, `interval_*` y `starts_on`), `domain/automatic_plan.py` (el cálculo de las corridas que usan la tarjeta, el tope y el reloj) y su espejo `ui/automaticPlan.ts` para la vista previa.
 
 **Configuración** (`.env.example`): `AUTOMATIC_LOOKUPS_ENABLED` (el reloj; apagado de fábrica porque prendido hace consultas reales), `MAIL_ENABLED` (apagado; con `true` exige `COMPOSIO_API_KEY`, `COMPOSIO_USER_ID` y `MAIL_ACCOUNT_ID`), `MAIL_PROVIDER` (`outlook` o `gmail`) y `LOCALIZADOR_URL` (el enlace del correo). Con el correo apagado no se juntan avisos. El correo va al de la cuenta de cada persona (`users.email`, en «Accesos»).
 
@@ -807,6 +810,7 @@ Benji, 30/11/2026, aprobada el 01/12/2026 (ADR-0002).
 - Con correos en «Enviar reporte a», tras la corrida llega a cada uno el reporte PDF adjunto; si Composio o el PDF fallan, la corrida queda anotada igual.
 - Nunca se lanza dos veces la misma corrida, aunque haya dos procesos de la API.
 - El tope diario, las 8 horas y la fecha de fin se respetan en la API, no solo en la pantalla.
+- «Cada 30 minutos desde las 14:00, 6 veces, los jueves» corre de 14:00 a 16:30 cada jueves; con rango del 04/12 al 08/12, ninguna corrida cae fuera de esas fechas.
 
 ### F7 — Casos y trayecto
 
@@ -890,3 +894,4 @@ Si alguna se aparta, se escribe un ADR aquí.
 | 0.6 | 01/12/2026 | F7, carpetas de casos y trayecto (ADR-0003): secciones 4, 6, 8, 9.8 y 13. |
 | 0.7 | 02/12/2026 | Reportes de casos y consultas en PDF y HTML interactivo (ADR-0005): secciones 4, 5.4, 8, 9.9 y 11. |
 | 0.8 | 02/12/2026 | Reportes: mapa de calor por tiempo de permanencia en PDF y HTML, y HTML con el estilo y los mandos del trayecto de «Casos» (ADR-0005, puntos 8 y 9): sección 9.9. |
+| 0.9 | 02/12/2026 | Búsquedas automáticas cada X minutos y con rango de fechas, tope por fecha (ADR-0006): secciones 4, 6, 8, 9.7 y 13 (F6). |

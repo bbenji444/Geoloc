@@ -1,6 +1,8 @@
 /**
  * La tarjeta de una búsqueda automática (especificación 9.7): el número, la
- * compañía y la nota; las horas y los días; «Próxima: hoy 15:00»; la última
+ * compañía y la nota; la regla en palabras («Los jueves, cada 30 minutos de
+ * 14:00 a 16:30 (6 consultas), hasta el 31/12/2026.», ADR-0006); «Próxima:
+ * hoy 15:00» y, si su rango aún no empieza, «Empieza el 04/12/2026»; la última
  * corrida con «Exitoso» o «Error»; «Pausada» o «Terminó», y los botones
  * «Pausar», «Editar» y «Borrar» (este último pide confirmación en el mismo
  * lugar, con `ConfirmDelete`). «Ver corridas» despliega las últimas 50.
@@ -20,12 +22,12 @@ import {
 import { type AutomaticLookup, inputOf } from '../../services/automaticLookups';
 import { sourceName } from '../../services/lookups';
 import { runStatusView, whenText } from '../../ui/automatic';
-import { shortDate } from '../../ui/calendar';
+import { ruleSummary } from '../../ui/automaticPlan';
+import { shortDate, todayInMexico } from '../../ui/calendar';
 import { formatPhone } from '../../ui/phone';
 import { maskPhone } from '../../ui/notify';
 import { TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
-import { daysLabel } from '../Deliveries/schedule';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
@@ -75,6 +77,9 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
   const [next] = item.upcoming;
   const last = item.lastRun ? runStatusView(item.lastRun.status) : null;
   const error = save.error ?? remove.error;
+  const notStarted = running && item.startsOn !== null && item.startsOn > todayInMexico();
+  // Sin regla que se pueda leer (una API de antes), las horas tal cual.
+  const summary = ruleSummary(item) ?? item.times.join(' · ');
 
   return (
     <HudPanel className={`px-4 py-4 sm:px-5 ${running ? '' : 'opacity-80'}`}>
@@ -90,18 +95,16 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
             ) : (
               !item.isActive && <HudChip tone="amber">{TEXTS.automaticPaused}</HudChip>
             )}
+            {notStarted && item.startsOn && (
+              <HudChip tone="violet">{TEXTS.automaticStarts(shortDate(item.startsOn))}</HudChip>
+            )}
             {item.notifyEmail && <HudChip>{TEXTS.automaticWithEmail}</HudChip>}
             {item.reportEmails.length > 0 && (
               <HudChip>{TEXTS.automaticReportChip(item.reportEmails.length)}</HudChip>
             )}
           </p>
           {item.note && <p className="text-sm text-slate-200">{item.note}</p>}
-          <p className="font-mono text-xs text-cyan-200">
-            {item.times.join(' · ')}{' '}
-            <span className="font-sans text-slate-400">
-              ({daysLabel(item.days)}, {TEXTS.automaticUntil(shortDate(item.endsOn))})
-            </span>
-          </p>
+          <p className="text-xs text-cyan-100">{summary}</p>
           {running && next && (
             <p className="text-xs text-slate-300">
               {TEXTS.automaticNext}: {whenText(next)}

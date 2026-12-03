@@ -121,7 +121,7 @@ export const TEXTS = {
   automaticSection: 'Automáticas',
   automaticTitle: 'Búsquedas automáticas',
   automaticDescription:
-    'Consulta un número a una compañía a horas fijas hasta el día que elijas. Cada corrida es una consulta real: queda en la bitácora, en el historial y en el globo.',
+    'Consulta un número a una compañía a horas fijas o cada X minutos, en las fechas que elijas. Cada corrida es una consulta real: queda en la bitácora, en el historial y en el globo.',
   automaticNew: '+ Nueva búsqueda',
   automaticNewTitle: 'Nueva búsqueda automática',
   automaticEditTitle: 'Editar búsqueda automática',
@@ -150,6 +150,81 @@ export const TEXTS = {
   automaticEndsOn: '¿Hasta qué día?',
   automaticEndsOnHint: (maxDays: number) =>
     `A ${String(maxDays)} días o menos de hoy. Al pasar ese día, se apaga sola.`,
+  // «Cada X minutos» y el rango de fechas (ADR-0006; Benji, 02/12/2026: «quiero
+  // también opciones como intervalo de cada 20 minutos, cada 30, etcétera, y
+  // que pongamos un intervalo de fechas»).
+  automaticModeLabel: 'Cómo elegir las horas',
+  automaticModeTimes: 'Horas fijas',
+  automaticModeInterval: 'Cada X minutos',
+  automaticIntervalStart: 'Desde las',
+  automaticIntervalEvery: 'Cada cuánto',
+  // Las opciones de «Cada cuánto»: «20 min», «1 h», «1 h 30».
+  automaticEveryMinutes: (minutes: number) => `${String(minutes)} min`,
+  automaticEveryHours: (hours: number, minutes: number) =>
+    minutes === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(minutes)}`,
+  automaticEveryAria: (minutes: number) => `Cada ${String(minutes)} minutos`,
+  automaticIntervalOther: 'Otro',
+  automaticIntervalCustom: 'Minutos entre consultas',
+  automaticIntervalEnd: '¿Hasta cuándo?',
+  automaticIntervalByCount: 'Cuántas',
+  automaticIntervalByUntil: 'Hora de fin',
+  automaticIntervalCount: 'Número de consultas',
+  // «Número de consultas» no cabe en el campo de media columna.
+  automaticIntervalCountPlaceholder: 'Por ejemplo, 6',
+  automaticIntervalUntil: 'Hasta las',
+  automaticIntervalHint: (min: number, max: number, runs: number) =>
+    `De ${String(min)} a ${String(max)} minutos y hasta ${String(runs)} consultas al día. Una hora de fin antes que la de inicio es del día siguiente.`,
+  automaticDates: '¿Qué fechas?',
+  automaticDatesLabel: 'Fechas',
+  automaticDatesFromToday: 'Desde hoy',
+  automaticDatesRange: 'Rango de fechas',
+  automaticStartsOn: 'Desde',
+  automaticEndsOnShort: 'Hasta',
+  automaticRangeHint: (maxDays: number) =>
+    `Fuera de estas fechas no corre ninguna. El último día, a ${String(maxDays)} días o menos de hoy; al pasarlo, se apaga sola.`,
+  automaticPreview: 'Vista previa',
+  automaticPreviewNext: 'Próximas consultas',
+  automaticPreviewMore: (count: number) => `y ${String(count)} más`,
+  automaticPreviewTotal: (total: number) =>
+    total === 1 ? '1 consulta en total' : `${String(total)} consultas en total`,
+  automaticPreviewIncomplete: 'Completa la regla para ver las próximas consultas.',
+  automaticStarts: (date: string) => `Empieza el ${date}`,
+  // Los mismos mensajes que el servidor (domain/automatic_plan.py).
+  automaticIntervalStartMissing: 'Elige la hora de inicio.',
+  automaticIntervalEveryRange: (min: number, max: number) =>
+    `El intervalo va de ${String(min)} a ${String(max)} minutos. Con menos de ${String(min)} no da tiempo: una consulta tarda hasta 4 minutos y el reloj revisa con 10 de margen.`,
+  automaticIntervalBoth: 'Elige cuántas consultas hacer o a qué hora terminar, no las dos.',
+  automaticIntervalEndMissing: 'Elige cuántas consultas hacer o a qué hora terminar.',
+  automaticIntervalUntilMissing: 'Elige la hora de fin.',
+  automaticIntervalUntilSame: 'La hora de fin debe ser distinta de la de inicio.',
+  automaticIntervalAtLeastOne: 'Haz al menos una consulta.',
+  automaticIntervalTooMany: (max: number, runs: number) =>
+    `Una búsqueda hace hasta ${String(max)} consultas al día (con esta regla serían ${String(runs)}).`,
+  automaticIntervalTooLong: (every: number, fit: number, runs: number) =>
+    `Cada ${String(every)} minutos caben hasta ${String(fit)} consultas en un día (con esta regla serían ${String(runs)}): más se encimarían con las del día siguiente.`,
+  automaticStartsOnMissing: 'Elige el primer día del rango.',
+  automaticRangeOrder: (from: string, to: string) =>
+    `La fecha de inicio (${from}) es después de la de fin (${to}): elige el rango en orden.`,
+  automaticRangeNoDays: (from: string, to: string) =>
+    `Del ${from} al ${to} no cae ninguno de los días elegidos: agrega días o cambia las fechas.`,
+  automaticNoRunsLeft:
+    'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
+  // La regla en palabras: «Los jueves, cada 30 minutos de 14:00 a 16:30 (6
+  // consultas), hasta el 31/12/2026.»
+  automaticRuleEveryDay: 'todos los días',
+  automaticRuleWorkdays: 'de lunes a viernes',
+  automaticRuleOnDays: (names: string) => `los ${names}`,
+  automaticRuleTimes: (list: string) => `a las ${list}`,
+  automaticRuleOnce: (time: string) => `a las ${time} (1 consulta)`,
+  automaticRuleInterval: (
+    every: number,
+    from: string,
+    to: string,
+    runs: number,
+    nextDay: boolean,
+  ) =>
+    `cada ${String(every)} minutos de ${from} a ${to}${nextDay ? ' del día siguiente' : ''} (${String(runs)} consultas)`,
+  automaticRuleRange: (from: string, to: string) => `del ${from} al ${to}`,
   automaticEmail: 'Avisarme por correo',
   automaticEmailHint:
     'Llega al correo de tu cuenta en «Accesos», sin la ubicación: el número tapado, si salió bien y la hora. Si tu cuenta no tiene correo, no llega.',
@@ -171,8 +246,9 @@ export const TEXTS = {
   automaticSaveChanges: 'Guardar cambios',
   automaticSaving: 'Guardando…',
   automaticConfirmTitle: 'Confirmar búsqueda automática',
-  automaticSpend: (masked: string, company: string, perDay: number, until: string, total: number) =>
-    `Se consultará ${masked} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día hasta el ${until}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
+  // `dates`: «hasta el 07/12/2026» o «del 04/12/2026 al 08/12/2026».
+  automaticSpend: (masked: string, company: string, perDay: number, dates: string, total: number) =>
+    `Se consultará ${masked} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día ${dates}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
   automaticConfirmHint: 'Cada corrida es una consulta real y queda en la bitácora.',
   automaticNext: 'Próxima',
   automaticLast: 'Última',

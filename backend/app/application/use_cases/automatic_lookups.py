@@ -2,8 +2,9 @@
 
 Benji, 30/11/2026: «Yo como usuario puedo automatizar mis búsquedas que yo
 quiero». Cada persona maneja solo las suyas (también el superusuario: las de
-los demás las ve en la base). Las reglas (horario, fecha de fin, tope diario)
-son de ``domain/automatic_lookups.py``; aquí se aplican con lo guardado y se
+los demás las ve en la base). Las reglas (horas fijas o cada X minutos, días,
+rango de fechas, tope diario) son de ``domain/automatic_lookups.py`` y
+``domain/automatic_plan.py`` (ADR-0006); aquí se aplican con lo guardado y se
 deja cada cambio en la bitácora de auditoría **sin el número completo**
 («55 •••• 5088»).
 
@@ -25,10 +26,11 @@ from app.domain.automatic_lookups import (
     DAILY_LIMITS,
     AutomaticLookupDraft,
     check_daily_limit,
+    check_runs_left,
     daily_runs,
     masked_phone,
-    remaining_runs,
 )
+from app.domain.automatic_plan import IntervalRequest, ScheduleMode
 from app.domain.errors import NotFoundError
 from app.domain.lookup import LookupSource
 from app.domain.schedule import format_time
@@ -53,12 +55,15 @@ class AutomaticLookupForm:
         query: El número como lo escribió la persona.
         source: La compañía.
         note: La nota.
-        times: Minutos del día.
+        times: Minutos del día (horas fijas).
         days: Días ISO (vacío = todos).
         ends_on: Último día.
         notify_email: Si avisa por correo.
         is_active: Si queda prendida.
         report_emails: A qué correos va el reporte PDF de cada corrida.
+        mode: Horas fijas o cada X minutos (ADR-0006).
+        interval: La regla de cada X minutos (solo en ese modo).
+        starts_on: Primer día, si se eligió un rango de fechas.
     """
 
     query: str
@@ -70,6 +75,9 @@ class AutomaticLookupForm:
     notify_email: bool
     is_active: bool
     report_emails: tuple[str, ...] = ()
+    mode: ScheduleMode = ScheduleMode.TIMES
+    interval: IntervalRequest | None = None
+    starts_on: date | None = None
 
     def validated(self, today: date) -> AutomaticLookupDraft:
         """Las reglas de ``AutomaticLookupDraft.validated``."""
@@ -84,6 +92,9 @@ class AutomaticLookupForm:
             is_active=self.is_active,
             today=today,
             report_emails=self.report_emails,
+            mode=self.mode,
+            interval=self.interval,
+            starts_on=self.starts_on,
         )
 
 
@@ -123,17 +134,28 @@ class AutomaticLookupList:
 
 def _audit_payload(draft: AutomaticLookupDraft) -> dict[str, object]:
     # Sin el número completo: la bitácora la leen otros (CLAUDE.md §8).
-    return {
+    payload: dict[str, object] = {
         "numero": masked_phone(draft.query),
         "fuente": draft.source.value,
+        "modo": draft.mode.value,
         "horas": [format_time(minutes) for minutes in draft.schedule.times],
         "dias": list(draft.schedule.days),
+        "desde": draft.starts_on.isoformat() if draft.starts_on else None,
         "fin": draft.ends_on.isoformat(),
         "correo": draft.notify_email,
         # Cuántos, no cuáles: los correos de terceros tampoco van a la bitácora.
         "reportes_a": len(draft.report_emails),
         "activa": draft.is_active,
     }
+    if draft.interval is not None:
+        rule = draft.interval
+        payload["intervalo"] = {
+            "inicio": format_time(rule.start),
+            "cada": rule.every,
+            "cuantas": rule.count,
+            "hasta": format_time(rule.until) if rule.until is not None else None,
+        }
+    return payload
 
 
 def _update_action(before: AutomaticLookupDraft, after: AutomaticLookupDraft) -> str:
@@ -160,25 +182,17 @@ class ManageAutomaticLookups:
         """Cómo se ve una búsqueda en este momento."""
         now = self._now()
         draft = stored.draft
-        schedule = draft.schedule
+        plan = draft.plan()
         expired = draft.ends_on < now.date()
         running = draft.is_active and not expired
+        # Las horas de antes de crearla o cambiarla no se corren.
         start = max(now, stored.active_since)
-        upcoming = (
-            tuple(
-                slot
-                for slot in schedule.upcoming(start, UPCOMING_COUNT)
-                if slot.date() <= draft.ends_on
-            )
-            if running
-            else ()
-        )
         return AutomaticLookupView(
             stored=stored,
             expired=expired,
             runs_per_day=draft.runs_per_day(),
-            total_runs=remaining_runs(schedule, draft.ends_on, start) if running else 0,
-            upcoming=upcoming,
+            total_runs=plan.remaining(start) if running else 0,
+            upcoming=tuple(plan.upcoming(start, UPCOMING_COUNT)) if running else (),
         )
 
     async def mine(self, user: AuthUser) -> AutomaticLookupList:
@@ -196,12 +210,14 @@ class ManageAutomaticLookups:
         """Guarda una nueva.
 
         Raises:
-            ScheduleValidationError: Si no cumple las reglas o pasa del tope.
+            ScheduleValidationError: Si no cumple las reglas, pasa del tope o,
+                prendida, ya no le queda ninguna corrida.
         """
-        today = self._now().date()
-        draft = form.validated(today)
+        now = self._now()
+        draft = form.validated(now.date())
+        check_runs_left(draft, now)
         mine = await self._store.mine()
-        check_daily_limit(draft, [item.draft for item in mine], user.role, today)
+        check_daily_limit(draft, [item.draft for item in mine], user.role, now.date())
         audit = AuditEntry(Actor(user.username, ip), ACTION_CREATED, _audit_payload(draft))
         lookup_id = await self._store.create(draft, audit)
         return await self._fresh(lookup_id)
@@ -211,24 +227,27 @@ class ManageAutomaticLookups:
     ) -> AutomaticLookupView:
         """Cambia una propia (también pausarla o volver a prenderla).
 
-        Su horario vuelve a contar desde ahora si cambian las horas o los
-        días, o si se vuelve a prender: así no corre de golpe una hora que
-        ya pasó.
+        Su horario vuelve a contar desde ahora si cambian las horas, los días
+        o la fecha de inicio, o si se vuelve a prender: así no corre de golpe
+        una hora que ya pasó. En esos casos, prendida, tiene que quedarle
+        alguna corrida; cambiar solo la nota o el correo no lo revisa.
 
         Raises:
             NotFoundError: Si no existe o no es suya.
             ScheduleValidationError: Si no cumple las reglas o pasa del tope.
         """
-        today = self._now().date()
-        draft = form.validated(today)
+        now = self._now()
+        draft = form.validated(now.date())
         mine = await self._store.mine()
         current = next((item for item in mine if item.lookup_id == lookup_id), None)
         if current is None:
             raise NotFoundError(_NOT_FOUND)
-        others = [item.draft for item in mine if item.lookup_id != lookup_id]
-        check_daily_limit(draft, others, user.role, today)
         before = current.draft
-        restart = before.schedule != draft.schedule or (draft.is_active and not before.is_active)
+        restart = not before.same_rule(draft) or (draft.is_active and not before.is_active)
+        if restart:
+            check_runs_left(draft, now)
+        others = [item.draft for item in mine if item.lookup_id != lookup_id]
+        check_daily_limit(draft, others, user.role, now.date())
         audit = AuditEntry(
             Actor(user.username, ip),
             _update_action(before, draft),

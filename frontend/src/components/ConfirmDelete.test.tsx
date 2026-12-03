@@ -33,6 +33,36 @@ describe('eliminar con confirmación', () => {
 
     expect(onConfirm).toHaveBeenCalledOnce();
   });
+
+  it('al preguntar, el foco va a «Cancelar»; Esc cancela y regresa al botón', () => {
+    const onConfirm = vi.fn();
+    const outside = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+    window.addEventListener('keydown', outside);
+    render(<ConfirmDelete what="la búsqueda" onConfirm={onConfirm} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar la búsqueda' }));
+    const cancel = screen.getByRole('button', { name: 'Cancelar' });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.keyDown(cancel, { key: 'Escape' });
+    window.removeEventListener('keydown', outside);
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Eliminar la búsqueda' }),
+    );
+    // Ya atendido: una ventana de afuera no se cierra con el mismo Esc.
+    expect(outside).toHaveReturnedWith(true);
+  });
+
+  it('con ícono, «Cancelar» también regresa el foco al ícono', () => {
+    render(<ConfirmDelete what="el número" icon={<span>x</span>} onConfirm={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar el número' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Eliminar el número' }));
+  });
 });
 
 describe('aviso para deshacer', () => {

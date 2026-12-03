@@ -8,6 +8,10 @@
  * Con `icon`, el botón inicial es solo ese ícono (los renglones compactos de
  * los números de una carpeta, 02/12/2026); la confirmación es la misma.
  *
+ * Teclado (03/12/2026): al preguntar, el foco va a «Cancelar» (Enter no borra
+ * por error); Esc cancela, y al cancelar el foco regresa al botón inicial. El
+ * Esc queda atendido (`preventDefault`): la ventana de afuera no se cierra.
+ *
  * Lo usan el Historial y el detalle de un caso. No hace: no llama a la API
  * (recibe `onConfirm`).
  */
@@ -41,6 +45,12 @@ export function ConfirmDelete({
   icon,
 }: ConfirmDeleteProps) {
   const [asking, setAsking] = useState(false);
+  // Tras cancelar, el botón inicial vuelve con el foco (no al cargar la página).
+  const [cancelled, setCancelled] = useState(false);
+  const cancel = () => {
+    setAsking(false);
+    setCancelled(true);
+  };
   if (!asking && icon) {
     return (
       <button
@@ -48,6 +58,7 @@ export function ConfirmDelete({
         className="hud-icon-btn confirmar-icono"
         aria-label={`${label} ${what}`}
         title={label}
+        autoFocus={cancelled}
         onClick={() => {
           setAsking(true);
         }}
@@ -62,6 +73,7 @@ export function ConfirmDelete({
         variant="danger"
         size="sm"
         aria-label={`${label} ${what}`}
+        autoFocus={cancelled}
         onClick={() => {
           setAsking(true);
         }}
@@ -75,6 +87,12 @@ export function ConfirmDelete({
       role="group"
       aria-label={`Confirmar: ${verb} ${what}`}
       className="hud-reveal flex items-center gap-2"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.preventDefault();
+        // Como «Cancelar»: mientras se elimina no hace nada.
+        if (!busy) cancel();
+      }}
     >
       <span className="font-display text-[10px] tracking-[0.18em] text-rose-200 uppercase">
         ¿{verb.charAt(0).toUpperCase() + verb.slice(1)}?
@@ -82,14 +100,7 @@ export function ConfirmDelete({
       <HudButton variant="danger" size="sm" disabled={busy} onClick={onConfirm}>
         Sí, {verb}
       </HudButton>
-      <HudButton
-        variant="ghost"
-        size="sm"
-        disabled={busy}
-        onClick={() => {
-          setAsking(false);
-        }}
-      >
+      <HudButton variant="ghost" size="sm" disabled={busy} autoFocus onClick={cancel}>
         Cancelar
       </HudButton>
     </span>

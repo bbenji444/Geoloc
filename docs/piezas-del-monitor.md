@@ -196,8 +196,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Auth/LoginScreen.tsx` | `a901edd838ac` | `a901edd838ac` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Auth/PasswordField.tsx` | `00c51d79ff14` | `00c51d79ff14` | idéntico | |
 | `frontend/src/components/Auth/UserCapsule.tsx` | `3c9937ed53e0` | `3c9937ed53e0` | idéntico | |
-| `frontend/src/components/ConfirmDelete.test.tsx` | `49a0b6b93af4` | `49a0b6b93af4` | idéntico | |
-| `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | |
+| `frontend/src/components/ConfirmDelete.test.tsx` | `49a0b6b93af4` | `49a0b6b93af4` | idéntico | F7 (QA, 03/12/2026): pruebas del foco y de Esc al confirmar |
+| `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | F7 (QA, 03/12/2026): al preguntar, el foco va a «Cancelar»; Esc cancela sin cerrar la ventana de afuera (`preventDefault`) y al cancelar el foco regresa al botón inicial |
 | `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | F7 (QA, 03/12/2026): el foco entra a la ventana solo al abrir y si ningún campo de adentro lo tomó con `autoFocus`; el `onClose` más reciente va en una referencia, así que volver a dibujarla no mueve el foco. Esc no la cierra si un control de adentro (selector de hora, calendario, lista) ya la usó para cerrarse él (`preventDefault`) |
 | `frontend/src/components/Deliveries/schedule.ts` | `302cdf67bbc8` | `302cdf67bbc8` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |

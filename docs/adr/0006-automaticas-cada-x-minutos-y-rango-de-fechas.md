@@ -1,6 +1,6 @@
 # ADR-0006: Búsquedas automáticas cada X minutos y con rango de fechas
 
-- **Estado:** propuesto (02/12/2026). Lo pidió Benji; falta que apruebe los detalles marcados abajo (el mínimo de 10 minutos, el tope por fecha y el corte en la medianoche del último día).
+- **Estado:** aceptado (03/12/2026). Benji aprobó los detalles marcados abajo (el mínimo de 10 minutos, el tope por fecha y el corte en la medianoche del último día).
 - **Fase:** F7 (ajuste de la F6).
 - **Amplía:** el punto 1 del [ADR-0002](0002-busquedas-automaticas.md) (el horario). Lo demás del ADR-0002 sigue igual.
 

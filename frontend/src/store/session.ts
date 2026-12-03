@@ -18,7 +18,7 @@
  *   tanda nueva empieza sin ninguno y se van sumando los que llegan, hasta que
  *   la persona elige en el historial (`following`).
  * - `openId`: el que tiene abierta la ventana de su ficha (F7). Elegir uno en
- *   el historial o marcar su casilla la abre; «Ver todos en el mapa» y una
+ *   el historial o marcar su casilla la abre; «Seleccionar todos» y una
  *   tanda nueva la cierran (varios a la vez van en la lista, no en ventanas).
  *
  * Vive **solo en memoria** de la pestaña (CLAUDE.md §8): no se guarda en
@@ -111,7 +111,7 @@ export interface SessionState {
    */
   recall: (result: LookupResult) => LookupResult;
   /**
-   * Como `recall`, varias a la vez («Ver todos en el mapa»): las nuevas
+   * Como `recall`, varias a la vez («Seleccionar todos»): las nuevas
    * reciben su número de orden en el orden dado y ninguna de ellas se suelta
    * por el tope, aunque pasen de `HISTORY_LIMIT`.
    */
@@ -128,7 +128,7 @@ export interface SessionState {
   select: (lookupId: number) => void;
   /** La casilla del historial: lo suma a lo que se ve, o lo quita. */
   toggle: (lookupId: number) => void;
-  /** Que se vean estos («Ver todos en el mapa»). */
+  /** Que se vean estos («Seleccionar todos»). */
   showOnly: (lookupIds: readonly number[]) => void;
   /**
    * «Deseleccionar todos» del historial (F7): no se ve ninguno y lo que

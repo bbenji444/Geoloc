@@ -958,20 +958,23 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(distance?.textContent).toBe('Desde donde estás: a 3 km, al norte');
   });
 
-  it('con dos o más puntos marcados, «Ver seleccionados en el mapa» los encuadra', async () => {
+  it('con dos o más puntos marcados, el historial ofrece desmarcarlos y copiar solo esos', async () => {
     fakeApi({ '5550000001': FOUND, '5560000001': ALTAN, '5550000002': WITHOUT_POINT });
     renderPanel();
 
     ask('5550000001\n5560000001\n5550000002');
     await historyShows(3);
-    useGlobeStore.setState({ frameRequest: null });
 
-    // Las dos con datos quedaron marcadas al llegar; la sin punto no.
-    fireEvent.click(
-      within(historyRegion()).getByRole('button', { name: 'Ver seleccionados en el mapa (2)' }),
-    );
+    // Las tres quedaron marcadas al llegar (la sin punto también trae datos).
+    // Ya no hay «Ver seleccionados en el mapa» (Benji, 02/12/2026: «es
+    // ambiguo»).
+    const history = within(historyRegion());
+    expect(history.queryByRole('button', { name: /en el mapa/ })).toBeNull();
+    expect(history.getByRole('button', { name: 'Copiar seleccionados (3)' })).toBeTruthy();
 
-    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+    fireEvent.click(history.getByRole('button', { name: 'Deseleccionar todos' }));
+
+    expect(useSessionStore.getState().selectedIds).toEqual([]);
   });
 });
 

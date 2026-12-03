@@ -40,6 +40,7 @@ export const TEXTS = {
   copyChosen: (count: number) => `Copiar seleccionados (${String(count)})`,
   selectAll: 'Seleccionar todos',
   deselectAll: 'Deseleccionar todos',
+  historyActions: 'Acciones del historial',
   colSeq: 'N.º',
   colWhen: 'Fecha y hora',
   colPhone: 'Número',
@@ -75,8 +76,6 @@ export const TEXTS = {
   distanceDenied: 'Sin permiso para usar tu ubicación: actívalo en el navegador.',
   distanceFailed: 'No se pudo saber dónde estás. Intenta de nuevo.',
   queriedAt: 'Consultado',
-  showAll: 'Ver todos en el mapa',
-  showChosen: (count: number) => `Ver seleccionados en el mapa (${String(count)})`,
   // El aviso del monitor (GlobeUnavailable), con lo que sigue funcionando aquí.
   globeLostTitle: 'No se pudo dibujar el globo',
   globeLostDetail:

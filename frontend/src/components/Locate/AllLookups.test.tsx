@@ -298,15 +298,16 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(bodies).toHaveLength(asked);
   });
 
-  it('«Ver todos en el mapa» muestra y encuadra las que tienen punto en la lista', async () => {
+  it('«Seleccionar todos» muestra y encuadra las de la lista (ya no hay «Ver todos en el mapa»)', async () => {
     fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
     await screen.findByText('55 5000 0004');
-    // Con un solo punto no hay nada que encuadrar.
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+    await screen.findByText('55 6000 0001');
+    // Hacía lo mismo que «Seleccionar todos» (Benji, 02/12/2026: «es ambiguo»).
     expect(screen.queryByRole('button', { name: /Ver todos en el mapa/ })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Ver todos en el mapa/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar todos' }));
 
     const state = useSessionStore.getState();
     expect([...state.selectedIds].sort()).toEqual([12, 30]);
@@ -456,7 +457,6 @@ describe('historial: todas mis consultas en una sola lista', () => {
     const row = openRow('55 5000 0001');
     if (!row) throw new Error('Sin el renglón');
     fireEvent.click(row);
-    expect(screen.getByRole('button', { name: /Ver todos en el mapa/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Copiar resultados' })).toBeTruthy();
 
     // Dos marcadas, y llega una tercera con datos que no se marca.
@@ -468,12 +468,7 @@ describe('historial: todas mis consultas en una sola lista', () => {
       historyChanged();
     });
     await screen.findByText('55 5000 0009');
-    expect(screen.queryByRole('button', { name: /Ver todos en el mapa/ })).toBeNull();
-
-    useGlobeStore.setState({ frameRequest: null });
-    fireEvent.click(screen.getByRole('button', { name: 'Ver seleccionados en el mapa (2)' }));
     expect([...useSessionStore.getState().selectedIds].sort()).toEqual([12, 30]);
-    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'Copiar seleccionados (2)' }));
     await waitFor(() => {

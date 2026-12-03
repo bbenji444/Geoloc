@@ -1076,3 +1076,102 @@ body {
     opacity: 1;
   }
 }
+
+/* Acciones del historial (Benji, 02/12/2026: «haz un poco más pro esos
+   botones»): «Seleccionar / Deseleccionar todos» y «Copiar» en una sola barra
+   segmentada, con ícono. Al pasar el ratón, el segmento se ilumina, una línea
+   cian crece por abajo y el ícono da un pequeño salto. Con ratón o dedo
+   ocupan todo el ancho del panel. */
+.historial-acciones {
+  display: flex;
+  flex: 1 1 100%;
+  overflow: hidden;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 6px;
+  background: rgb(0 210 255 / 0.04);
+  box-shadow: inset 0 0 12px rgb(0 210 255 / 0.05);
+}
+.historial-accion {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  border: 0;
+  padding: 8px 12px;
+  background: transparent;
+  color: var(--hud-ink);
+  font: 400 0.68rem/1.2 var(--font-display);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.25s var(--hud-ease),
+    color 0.25s var(--hud-ease),
+    text-shadow 0.25s var(--hud-ease);
+}
+.historial-accion > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.historial-accion + .historial-accion {
+  border-left: 1px solid var(--hud-cyan-line);
+}
+/* La línea cian de abajo: crece desde el centro al pasar el ratón. */
+.historial-accion::after {
+  content: '';
+  position: absolute;
+  right: 18%;
+  bottom: 0;
+  left: 18%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--hud-cyan);
+  box-shadow: 0 0 8px var(--hud-cyan);
+  transform: scaleX(0);
+  transition: transform 0.3s var(--hud-ease);
+}
+.historial-accion-icono {
+  color: var(--hud-cyan);
+  font-size: 15px;
+  transition: transform 0.3s var(--hud-ease);
+}
+.historial-accion:hover,
+.historial-accion:focus-visible {
+  background: var(--hud-cyan-soft);
+  color: #fff;
+  text-shadow: 0 0 8px rgb(0 210 255 / 0.55);
+}
+.historial-accion:hover::after,
+.historial-accion:focus-visible::after,
+.historial-accion[data-deselect='true']::after {
+  transform: scaleX(1);
+}
+.historial-accion:hover .historial-accion-icono {
+  transform: translateY(-2px) scale(1.12);
+}
+.historial-accion:active {
+  background: rgb(0 210 255 / 0.24);
+}
+.historial-accion:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
+}
+/* «Deseleccionar»: el ícono de cerrar va en rosa tenue, para que se lea que
+   quita. */
+.historial-accion[data-deselect='true'] .historial-accion-icono {
+  color: var(--hud-rose);
+}
+.historial-acciones--touch .historial-accion {
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .historial-accion,
+  .historial-accion::after,
+  .historial-accion-icono {
+    transition: none;
+  }
+}

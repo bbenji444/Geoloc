@@ -6,7 +6,7 @@
  *
  * Al tocar una consulta con datos, la ficha la muestra y, si tiene
  * coordenadas, el globo vuela a ella; la hoja se acomoda (`onFocus`), igual
- * que con «Ver todos en el mapa».
+ * que con «Seleccionar todos».
  *
  * En la computadora el historial va en el panel izquierdo (`HistoryDrawer`).
  *

@@ -20,17 +20,19 @@
  * (`ShowCheckbox`) las suma a lo que se ve, junto con otras. Al pasar el
  * ratón, su zona se asoma en el globo si ya se abrió en esta pestaña. Arriba
  * de la lista:
- * - «Ver todos en el mapa»: las que tienen punto en la lista tal como se ve
- *   (con el buscador, todas las de ese número), hasta `HISTORY_LIMIT`;
+ * - «Seleccionar todos» / «Deseleccionar todos» (F7): marca las casillas de
+ *   todas las que trajeron datos en la lista (con el buscador, todas las de
+ *   ese número, hasta `HISTORY_LIMIT`) y el globo las encuadra, o las
+ *   desmarca todas. Dice «Deseleccionar» cuando hay varias marcadas o todas
+ *   las de la lista lo están. Antes había además «Ver todos en el mapa», que
+ *   hacía lo mismo (Benji, 02/12/2026: «es ambiguo… solo deja el seleccionar
+ *   todos y deseleccionar»);
  * - «Copiar resultados»: la tabla en texto de las que trajeron datos, para un
  *   informe, con fecha y hora y, si ya se abrieron, su N.º y el radio
  *   ajustado (`resultsTable`).
- * - «Seleccionar todos» / «Deseleccionar todos» (F7): marca las casillas de
- *   todas las que trajeron datos en la lista, o las desmarca todas. Dice
- *   «Deseleccionar» cuando los botones ya hablan de «seleccionados» o cuando
- *   todas las de la lista están marcadas.
- * Con dos o más casillas marcadas, los dos botones actúan solo sobre las
- * marcadas y lo dicen («Ver seleccionados en el mapa (3)»); sin casillas, o
+ * Los dos van juntos en una barra con ícono (`.historial-acciones`).
+ * Con dos o más casillas marcadas, «Copiar» actúa solo sobre las marcadas y
+ * lo dice («Copiar seleccionados (3)»); sin casillas, o
  * con una sola (la del renglón que se tocó), sobre toda la lista (Benji,
  * 29/11/2026: «si no tengo nada seleccionado, se selecciona todo por
  * defecto»).
@@ -53,12 +55,7 @@ import { userClearedSelection, userPicked, userShowedAll } from '../../hooks/arr
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLookupHistory } from '../../hooks/useLookupHistory';
 import { startLookups } from '../../hooks/useLookups';
-import {
-  hasCoordinates,
-  type HistoryEntry,
-  type LookupResult,
-  sourceName,
-} from '../../services/lookups';
+import { type HistoryEntry, type LookupResult, sourceName } from '../../services/lookups';
 import { HISTORY_LIMIT, selectedLookups, useSessionStore } from '../../store/session';
 import { copyText } from '../../ui/copyText';
 import { formatElapsed } from '../../ui/elapsed';
@@ -276,13 +273,11 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
   const days = groupByDay(entries);
   const searching = digits !== '';
   const withData = entries.flatMap((entry) => (entry.result ? [entry.result] : []));
-  const points = withData.filter(hasCoordinates);
   // Las marcadas: con dos o más, los botones actúan solo sobre ellas. Con una
   // sola no: tocar un renglón marca el suyo, y entonces no habría cómo ver
   // todas sin desmarcarlo.
   const chosen = useSessionStore(useShallow(selectedLookups));
   const onlyChosen = chosen.length >= MIN_CHOSEN;
-  const chosenPoints = chosen.filter(hasCoordinates);
   const selectedIds = useSessionStore((s) => s.selectedIds);
   // Hay algo que desmarcar: varias marcadas, o todas las de la lista.
   const canDeselect =
@@ -290,29 +285,14 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
     (withData.length > 0 && withData.every((result) => selectedIds.includes(result.lookupId)));
   const buttonClass = touch ? 'buscador-boton' : '';
 
-  const showAll = () => {
-    if (onlyChosen) {
-      // Ya están en la sesión, con su número: se ven justo esas.
-      userShowedAll(chosen);
-      onShowAll?.();
-      return;
-    }
-    // De la más vieja a la más nueva: así las que aún no tienen número lo
-    // reciben como el tiempo (las que ya lo tienen lo conservan: es el de su
-    // punto en el globo). Juntas, para que el tope de la sesión no suelte
-    // ninguna de las que se van a ver.
-    const shown = useSessionStore.getState().recallMany(points.slice(0, HISTORY_LIMIT).reverse());
-    userShowedAll(shown);
-    onShowAll?.();
-  };
-
   const toggleAll = () => {
     if (canDeselect) {
       userClearedSelection();
       return;
     }
-    // Como «Ver todos»: de la más vieja a la más nueva, para que los números
-    // de orden vayan como el tiempo, y sin pasar del tope de la sesión.
+    // De la más vieja a la más nueva, para que los números de orden vayan
+    // como el tiempo (las que ya lo tienen lo conservan: es el de su punto en
+    // el globo), y juntas, para que el tope de la sesión no suelte ninguna.
     const shown = useSessionStore.getState().recallMany(withData.slice(0, HISTORY_LIMIT).reverse());
     userShowedAll(shown);
     onShowAll?.();
@@ -351,23 +331,24 @@ export function AllLookups({ search = '', touch = false, onPick, onShowAll }: Al
           <span aria-hidden="true">{TEXTS.historyAllLocated}</span>
         </label>
         {(withData.length > 0 || onlyChosen) && (
-          <span className="ml-auto flex flex-wrap gap-2">
-            {(onlyChosen ? chosenPoints.length > 0 : points.length > 1) && (
-              <HudButton
-                size="sm"
-                className={`${buttonClass} inline-flex items-center gap-2`}
-                onClick={showAll}
-              >
-                <Icon name="zoom_out_map" />{' '}
-                {onlyChosen ? TEXTS.showChosen(chosenPoints.length) : TEXTS.showAll}
-              </HudButton>
-            )}
-            <HudButton size="sm" variant="ghost" className={buttonClass} onClick={toggleAll}>
-              {canDeselect ? TEXTS.deselectAll : TEXTS.selectAll}
-            </HudButton>
-            <HudButton size="sm" variant="ghost" className={buttonClass} onClick={copy}>
-              {onlyChosen ? TEXTS.copyChosen(chosen.length) : TEXTS.copyResults}
-            </HudButton>
+          <span
+            role="group"
+            aria-label={TEXTS.historyActions}
+            className={`historial-acciones${touch ? ' historial-acciones--touch' : ''}`}
+          >
+            <button
+              type="button"
+              data-deselect={canDeselect}
+              onClick={toggleAll}
+              className="historial-accion"
+            >
+              <Icon name={canDeselect ? 'close' : 'check'} className="historial-accion-icono" />
+              <span>{canDeselect ? TEXTS.deselectAll : TEXTS.selectAll}</span>
+            </button>
+            <button type="button" onClick={copy} className="historial-accion">
+              <Icon name="content_copy" className="historial-accion-icono" />
+              <span>{onlyChosen ? TEXTS.copyChosen(chosen.length) : TEXTS.copyResults}</span>
+            </button>
           </span>
         )}
       </div>

@@ -468,8 +468,10 @@ main[data-seccion='casos'] {
 @container carpeta (min-width: 1000px) {
   .trayecto {
     /* +24 px por la barra de mandos de cámara (fuera del mapa) menos el
-       pie que se quitó; medido a 1920×960 el 02/12/2026. */
-    --trayecto-reserva: 424px;
+       pie que se quitó; medido a 1920×960 el 02/12/2026. Luego -24 px al
+       apretar los márgenes de encabezado, mandos y línea de tiempo (a
+       1600×900 sobraban 18 px abajo), para un globo más alto. */
+    --trayecto-reserva: 400px;
     --trayecto-alto-min: 320px;
     --trayecto-alto-max: 820px;
   }
@@ -480,7 +482,7 @@ main[data-seccion='casos'] {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 16px;
-  margin-bottom: 12px;
+  margin-bottom: 6px;
 }
 .trayecto-cabeza-titulo {
   margin: 0;
@@ -689,60 +691,62 @@ main[data-seccion='casos'] {
   transform: translate(-50%, -50%);
 }
 
-/* El HUD de abajo: cuatro cifras con esquinas cortadas. */
+/* El HUD de abajo: una sola tira delgada pegada a la esquina, con ícono,
+   cifra y detalle en un renglón por medida. Antes eran cuatro recuadros
+   altos a lo ancho que tapaban la parte baja del mapa (Benji, 02/12/2026). */
 .trayecto-hud {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
+  bottom: 10px;
+  left: 10px;
   z-index: 2;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: calc(100% - 20px);
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgb(2 10 16 / 0.78);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 210 255 / 0.25),
+    0 6px 18px rgb(0 0 0 / 0.35);
+  backdrop-filter: blur(6px);
   pointer-events: none;
-}
-/* Ancho: las cuatro en un renglón (el lugar, más largo, con más espacio). */
-@container trayecto (min-width: 640px) {
-  .trayecto-hud {
-    grid-template-columns: 1fr 1.6fr 1fr 1fr;
-  }
 }
 .trayecto-medidor {
   display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 12px;
-  background: linear-gradient(135deg, rgb(0 210 255 / 0.14), rgb(2 10 16 / 0.82) 60%);
-  clip-path: polygon(
-    0 0,
-    calc(100% - 10px) 0,
-    100% 10px,
-    100% 100%,
-    10px 100%,
-    0 calc(100% - 10px)
-  );
-  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.25);
-  backdrop-filter: blur(6px);
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 12px;
   pointer-events: auto;
+}
+.trayecto-medidor + .trayecto-medidor {
+  border-left: 1px solid rgb(0 210 255 / 0.18);
 }
 .trayecto-medidor-rotulo {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--hud-muted);
-  font-size: 9px;
-  letter-spacing: 2px;
-  text-transform: uppercase;
+  align-self: center;
+  color: var(--hud-cyan);
+  font-size: 14px;
+}
+/* El rótulo («Hora», «Lugar»…) solo para el lector de pantalla: el ícono y
+   el title ya dicen qué es. */
+.trayecto-medidor-rotulo-texto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 .trayecto-medidor-valor {
+  max-width: 22ch;
   overflow: hidden;
   color: var(--hud-ink);
-  font-size: 1.02rem;
-  line-height: 1.25;
+  font-size: 0.82rem;
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
   text-overflow: ellipsis;
   text-shadow: 0 0 8px rgb(0 210 255 / 0.55);
   white-space: nowrap;
@@ -750,32 +754,32 @@ main[data-seccion='casos'] {
 .trayecto-medidor-detalle {
   overflow: hidden;
   color: #94a3b8;
-  font-size: 10px;
-  letter-spacing: 1px;
+  font-size: 9px;
+  letter-spacing: 0.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Angosto (celular): 2 × 2 compacto, para que el mapa se siga viendo. */
+/* Angosto (celular): la tira a lo ancho, en dos renglones, sin detalles. */
 @container trayecto (max-width: 639px) {
   .trayecto-hud {
-    right: 8px;
-    bottom: 8px;
-    left: 8px;
-    gap: 6px;
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
+    max-width: none;
   }
   .trayecto-medidor {
-    gap: 1px;
-    padding: 6px 10px;
+    flex: 1 1 45%;
+    gap: 4px;
+    padding: 4px 8px;
   }
-  .trayecto-medidor-rotulo {
-    font-size: 8px;
-    letter-spacing: 1.5px;
+  .trayecto-medidor:nth-child(odd of .trayecto-medidor) {
+    border-left: 0;
   }
   .trayecto-medidor-valor {
-    font-size: 0.9rem;
+    font-size: 0.74rem;
   }
   .trayecto-medidor-detalle {
-    font-size: 9px;
+    display: none;
   }
 }
 
@@ -856,8 +860,8 @@ main[data-seccion='casos'] {
     'fechas'
     'velocidad';
   gap: 8px;
-  margin-top: 12px;
-  padding: 12px 16px;
+  margin-top: 8px;
+  padding: 8px 16px;
   border: 1px solid rgb(0 210 255 / 0.18);
   border-radius: 10px;
   background: rgb(2 10 16 / 0.6);
@@ -1730,7 +1734,7 @@ main[data-seccion='casos'] {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .trayecto--pantalla .trayecto-mandos-camara {
   margin-bottom: 0;
@@ -1747,6 +1751,13 @@ main[data-seccion='casos'] {
 }
 .trayecto-camara-texto {
   white-space: nowrap;
+}
+/* «Salir del globo»: siempre con su texto y en rosa, para que se vea como la
+   salida y no haga falta Esc. */
+.trayecto-mandos-camara .trayecto-camara--salir {
+  border-color: rgb(244 114 182 / 0.6);
+  color: #fbcfe8;
+  box-shadow: 0 0 12px rgb(244 114 182 / 0.3);
 }
 .trayecto-camara--tamano {
   margin-left: auto;

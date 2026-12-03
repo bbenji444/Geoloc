@@ -3,8 +3,9 @@
  * marca el reloj, el lugar donde va el marcador, lo recorrido y la velocidad
  * estimada, más la parada en la que va.
  *
- * Las cuatro cifras van abajo, sobre el globo, en recuadros con esquinas de
- * mira (`styles/casos.css`). Arriba, la parada («Parada 3 de 12») con su
+ * Las cuatro cifras van abajo, sobre el globo, en una sola tira delgada
+ * (`styles/casos.css`): el ícono dice qué es cada una y el rótulo queda
+ * para el lector de pantalla, para tapar lo menos posible del mapa. Arriba, la parada («Parada 3 de 12») con su
  * compañía y lo que la distingue: sin coordenadas, de antes del caso o hecha
  * por una búsqueda automática. Con varios números, también de cuál es la
  * parada (su nombre con su color); el reloj es el común y las cifras de
@@ -38,7 +39,7 @@ function Gauge({ icon, label, value, detail, title, live = false }: GaugeProps) 
     <div className="trayecto-medidor" title={title}>
       <span className="trayecto-medidor-rotulo">
         <CaseIcon name={icon} />
-        {label}
+        <span className="trayecto-medidor-rotulo-texto">{label}</span>
       </span>
       <span className="trayecto-medidor-valor" aria-live={live ? 'off' : 'polite'}>
         {value}

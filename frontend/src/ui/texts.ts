@@ -425,7 +425,6 @@ export const CASE_TEXTS = {
   followCameraShort: 'Perseguir',
   overviewShort: 'Ver todo',
   globeViewShort: 'Globo',
-  globeViewExitShort: 'Salir',
   // Modo del trayecto: el recorrido animado o el mapa de calor (02/12/2026).
   viewModeLabel: 'Cómo se ve el trayecto',
   controlsBigger: 'Mandos con etiquetas',

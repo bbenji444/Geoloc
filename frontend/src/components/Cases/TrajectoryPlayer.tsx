@@ -269,6 +269,7 @@ function CameraButton({
   compact,
   pressed,
   onClick,
+  className,
 }: {
   icon: CaseIconName;
   label: string;
@@ -276,11 +277,13 @@ function CameraButton({
   compact: boolean;
   pressed?: boolean;
   onClick: () => void;
+  /** Clase extra (p. ej. la salida del globo, que resalta). */
+  className?: string;
 }) {
   return (
     <button
       type="button"
-      className="trayecto-camara"
+      className={`trayecto-camara${className ? ` ${className}` : ''}`}
       aria-pressed={pressed}
       aria-label={label}
       title={label}
@@ -360,8 +363,11 @@ const CameraControls = memo(function CameraControls({
       <CameraButton
         icon={globe ? 'close' : 'public'}
         label={globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeView}
-        short={globe ? CASE_TEXTS.globeViewExitShort : CASE_TEXTS.globeViewShort}
-        compact={compact}
+        short={globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeViewShort}
+        // En el globo la salida siempre lleva su texto: con solo el ícono,
+        // Benji no la veía y salía con Esc (02/12/2026).
+        compact={compact && !globe}
+        className={globe ? 'trayecto-camara--salir' : undefined}
         pressed={globe}
         onClick={onToggleGlobe}
       />

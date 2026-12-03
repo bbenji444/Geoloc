@@ -14,6 +14,9 @@ fecha de fin; la carpeta solo recuerda cuál es.
 conforme yo voy escribiendo el número, me vaya saliendo el dropdown… y ya yo
 decido cuáles agregar»): los números que empiezan con lo escrito y, de uno,
 sus consultas por páginas, para ligar las elegidas o todas al agregarlo.
+Las dos listas se filtran por si traen ubicación (``located``; Benji,
+02/12/2026: «por default siempre solo las que tienen ubicación»), y
+«Todas» liga solo las que pasan el filtro.
 Leer el historial no se anota en la bitácora (como ver un trayecto); ligar
 sí, con los ids de las consultas.
 
@@ -249,14 +252,17 @@ class ManageCases:
         lookup_id: int | None = None,
         lookup_ids: Sequence[int] = (),
         link_all: bool = False,
+        located: bool | None = None,
     ) -> CaseDetail:
         """Agrega un número a una carpeta propia y abierta.
 
         Es la acción «Agregar a caso» del historial y de la ficha: con
         ``lookup_id``, esa consulta queda ligada al caso aunque sea de antes.
         Desde «Agregar número» se eligen varias de su historial
-        (``lookup_ids``) o todas (``link_all``). Si el número ya estaba, solo
-        cambia su etiqueta (si se manda una) y liga las consultas.
+        (``lookup_ids``) o todas (``link_all``); con ``located``, «todas»
+        son solo las que traen coordenadas (``True``) o las que no
+        (``False``), igual que el filtro de la lista. Si el número ya estaba,
+        solo cambia su etiqueta (si se manda una) y liga las consultas.
 
         Raises:
             CaseNotFoundError: Si no existe o no puede verla.
@@ -273,19 +279,31 @@ class ManageCases:
         # Qué se ligó queda en la bitácora (los ids, nunca el número completo).
         if lookup_ids:
             payload["consultas"] = list(chosen)
+        # El filtro solo cambia qué son «todas»: sin ellas no se guarda.
+        every_located = located if link_all else None
         if link_all:
             payload["todas"] = True
+        if every_located is not None:
+            payload["con_ubicacion"] = every_located
         audit = AuditEntry(Actor(user.username, ip), ACTION_NUMBER_ADDED, payload)
-        links = LookupLinks(chosen, link_all)
+        links = LookupLinks(chosen, link_all, every_located)
         if not await self._store.add_number(case_id, clean, clean_label, links, audit):
             raise CaseNotFoundError(_NOT_FOUND)
         return await self.get(case_id)
 
-    async def history_numbers(self, case_id: int, prefix: str) -> list[HistoryNumber]:
+    async def history_numbers(
+        self, case_id: int, prefix: str, located: bool | None = None
+    ) -> list[HistoryNumber]:
         """Los números del historial propio que empiezan con lo que se escribió.
 
         Es el desplegable de «Agregar número»: solo las consultas de quien
         pide (las únicas que puede ligar a su carpeta). No cambia nada.
+
+        Args:
+            case_id: La carpeta.
+            prefix: Lo escrito (de 2 a 10 dígitos).
+            located: ``True``: solo números con alguna consulta con
+                coordenadas; ``False``: con alguna sin ellas; ``None``: todos.
 
         Raises:
             CaseNotFoundError: Si no existe o no puede verla.
@@ -294,10 +312,21 @@ class ManageCases:
         """
         clean = history_prefix(prefix)
         await self._own(case_id)
-        return await self._store.history_numbers(case_id, clean, MAX_HISTORY_NUMBERS)
+        return await self._store.history_numbers(
+            case_id, clean, MAX_HISTORY_NUMBERS, located=located
+        )
 
-    async def history_lookups(self, case_id: int, query: str, before: int | None) -> HistoryPage:
+    async def history_lookups(
+        self, case_id: int, query: str, before: int | None, located: bool | None = None
+    ) -> HistoryPage:
         """Las consultas propias de un número, por páginas, para elegir cuáles ligar.
+
+        Args:
+            case_id: La carpeta.
+            query: El número (10 dígitos).
+            before: El cursor de la página anterior.
+            located: ``True``: solo las que traen coordenadas; ``False``: solo
+                las que no; ``None``: todas.
 
         Raises:
             CaseNotFoundError: Si no existe o no puede verla.
@@ -307,7 +336,9 @@ class ManageCases:
         clean = case_phone(query)
         await self._own(case_id)
         # Una de más para saber si hay otra página sin contar todas.
-        rows = await self._store.history_lookups(case_id, clean, before, HISTORY_PAGE_SIZE + 1)
+        rows = await self._store.history_lookups(
+            case_id, clean, before, HISTORY_PAGE_SIZE + 1, located=located
+        )
         items = tuple(rows[:HISTORY_PAGE_SIZE])
         more = len(rows) > HISTORY_PAGE_SIZE and len(items) > 0
         return HistoryPage(clean, items, items[-1].lookup_id if more else None)

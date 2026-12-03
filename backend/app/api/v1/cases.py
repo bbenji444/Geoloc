@@ -9,11 +9,14 @@
 - ``DELETE /{id}``: la borra (204); las consultas no se tocan.
 - ``POST /{id}/numbers``: agrega un número y liga consultas de antes: una
   (``lookupId``, la acción «Agregar a caso»), las elegidas en el
-  desplegable (``lookupIds``) o todas (``linkAll``).
+  desplegable (``lookupIds``) o todas (``linkAll``; con ``located``, solo
+  las que pasan el filtro de la lista).
 - ``POST /{id}/history/numbers``: los números del historial propio que
   empiezan con lo escrito (el desplegable de «Agregar número»).
 - ``POST /{id}/history/lookups``: las consultas propias de un número, por
   páginas (``before``), con su fecha, compañía y si traen coordenadas.
+  Las dos listas del historial aceptan ``located`` (con ubicación, sin
+  ella o todas).
 - ``POST /{id}/numbers/remove``: quita un número.
 - ``POST /{id}/track``: el trayecto de un número (los puntos para la
   reproducción), del caso o con todo su historial (``includeAll``).
@@ -118,12 +121,24 @@ class NumberIn(_CamelModel):
     link_all: bool = Field(
         default=False, description="true: liga todas sus consultas propias (casilla «Todas»)."
     )
+    located: bool | None = Field(
+        default=None,
+        description=(
+            "Con linkAll: true liga solo las que traen coordenadas, false solo las que no "
+            "y null todas (el filtro de la lista)."
+        ),
+    )
+
+
+# El filtro «Con ubicación / Sin ubicación / Todas» de las listas del historial.
+_LOCATED_FILTER = "true: solo con coordenadas; false: solo sin ellas; null u omitido: todas."
 
 
 class HistoryNumbersIn(_CamelModel):
     """Lo que va escrito en «Agregar número» (en el cuerpo, nunca en la URL)."""
 
     prefix: str = Field(max_length=_MAX_QUERY_CHARS, description="Los primeros dígitos.")
+    located: bool | None = Field(default=None, description=_LOCATED_FILTER)
 
 
 class HistoryLookupsIn(_CamelModel):
@@ -133,6 +148,7 @@ class HistoryLookupsIn(_CamelModel):
     before: int | None = Field(
         default=None, ge=1, description="Cursor: el id de la última de la página anterior."
     )
+    located: bool | None = Field(default=None, description=_LOCATED_FILTER)
 
 
 class NumberRef(_CamelModel):
@@ -455,6 +471,7 @@ async def add_number(
         lookup_id=body.lookup_id,
         lookup_ids=body.lookup_ids,
         link_all=body.link_all,
+        located=body.located,
     )
     return CaseOut.of_detail(detail)
 
@@ -469,7 +486,7 @@ async def history_numbers(
     case_id: CaseId, body: HistoryNumbersIn, _user: CurrentUser, cases: Cases
 ) -> HistoryNumbersOut:
     """El desplegable de «Agregar número». Solo lee las consultas propias."""
-    items = await cases.history_numbers(case_id, body.prefix)
+    items = await cases.history_numbers(case_id, body.prefix, body.located)
     return HistoryNumbersOut(items=[HistoryNumberOut.of(item) for item in items])
 
 
@@ -483,7 +500,8 @@ async def history_lookups(
     case_id: CaseId, body: HistoryLookupsIn, _user: CurrentUser, cases: Cases
 ) -> HistoryLookupsOut:
     """Por páginas (``before``), para elegir cuáles ligar. No cambia nada."""
-    return HistoryLookupsOut.of(await cases.history_lookups(case_id, body.query, body.before))
+    page = await cases.history_lookups(case_id, body.query, body.before, body.located)
+    return HistoryLookupsOut.of(page)
 
 
 @router.post(

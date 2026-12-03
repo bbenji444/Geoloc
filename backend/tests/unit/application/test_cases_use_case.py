@@ -363,6 +363,44 @@ async def test_agregar_un_numero_con_varias_consultas_o_todas(
     assert store.audits[2].payload == {"numero": "55 •••• 0001", "consulta": None, "todas": True}
 
 
+async def test_el_filtro_de_ubicacion_en_el_historial_y_en_todas(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    # 1 y 3 con coordenadas; 2 sin ellas. Otro número solo sin coordenadas.
+    store.history = {
+        NUMBER: [
+            _point(1, 1, in_case=False, lat=19.43),
+            _point(2, 2, in_case=False, lat=None),
+            _point(3, 3, in_case=False, lat=19.44),
+        ],
+        "5550000002": [_point(7, 7, in_case=False, lat=None)],
+    }
+
+    with_location = await cases.history_lookups(case_id, NUMBER, None, located=True)
+    without = await cases.history_lookups(case_id, NUMBER, None, located=False)
+    numbers = await cases.history_numbers(case_id, "5550", located=True)
+    # «Todas» con el filtro «Con ubicación», más la 2 elegida a mano.
+    await cases.add_number(ANA, IP, case_id, NUMBER, link_all=True, located=True)
+    only_located = set(store.items[case_id].links)
+    await cases.add_number(ANA, IP, case_id, NUMBER, lookup_ids=[2], located=True)
+
+    assert [point.lookup_id for point in with_location.items] == [3, 1]
+    assert [point.lookup_id for point in without.items] == [2]
+    assert [item.query for item in numbers] == [NUMBER]
+    assert only_located == {1, 3}
+    assert store.items[case_id].links == {1, 2, 3}
+    # Sin «Todas», el filtro no se guarda ni cambia lo que se liga.
+    assert store.last_links is not None
+    assert store.last_links.located is None
+    assert store.audits[1].payload == {
+        "numero": "55 •••• 0001",
+        "consulta": None,
+        "todas": True,
+        "con_ubicacion": True,
+    }
+
+
 async def test_no_se_ligan_mas_consultas_de_las_que_caben(
     cases: ManageCases, store: FakeCaseStore
 ) -> None:

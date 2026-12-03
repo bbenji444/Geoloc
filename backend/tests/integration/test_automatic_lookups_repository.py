@@ -25,6 +25,7 @@ from app.adapters.persistence.automatic_lookups_repository import (
 from app.adapters.persistence.cases_repository import PostgresCases
 from app.application.audit import Actor, AuditEntry
 from app.application.clock import MEXICO_CITY
+from app.application.ports.cases import LookupLinks
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.automatic_lookups import AutomaticLookupDraft, RunStatus
@@ -195,7 +196,9 @@ async def test_el_reloj_sabe_de_que_carpeta_es_seguimiento(
         followed = await store.create(DRAFT, _audit(ana))
         loose = await store.create(DRAFT, _audit(ana))
         case_id = await cases.create_case(CaseDraft("Robo", ""), _audit(ana, "case.created"))
-        assert await cases.add_number(case_id, DRAFT.query, "", None, _audit(ana, "case.add"))
+        assert await cases.add_number(
+            case_id, DRAFT.query, "", LookupLinks(), _audit(ana, "case.add")
+        )
         assert await cases.set_follow(case_id, DRAFT.query, followed, _audit(ana, "case.follow"))
     with as_system():
         of_followed = await runs.case_of(followed)

@@ -1884,7 +1884,11 @@ export function LocateGlobe({
       );
       map.easeTo({
         center: [zone.lng, zone.lat],
-        zoom: zoomForArea(zone.lat, zone.radiusM, free),
+        // Se recentra, pero nunca más lejos que ahora: el mapa también se
+        // remide sin que cambie la ventana (Chrome lo hace al abrirse la
+        // ficha) y, tras acercarse al tocar el número, la cámara se regresaba
+        // (Benji, 02/12/2026; medido en el navegador: de 17 a 13.8).
+        zoom: zoneReframeZoom(map.getZoom(), zoomForArea(zone.lat, zone.radiusM, free)),
         padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
         duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
         easing: easeInOutCubic,

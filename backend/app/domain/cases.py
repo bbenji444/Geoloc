@@ -14,7 +14,9 @@ Aquí viven las reglas que no dependen de la base ni de HTTP:
   recorrió (por el camino más corto sobre la Tierra) y en cuánto tiempo;
 - las horas de un seguimiento «cada X minutos», que se guarda como una
   búsqueda automática (F6) y por eso respeta su horario (hasta 8 al día, al
-  menos 60 minutos entre ellas).
+  menos 60 minutos entre ellas);
+- el principio de un número que se escribe en «Agregar número» para
+  buscarlo en el historial propio (``history_prefix``).
 
 No hace: no lee ni guarda nada (repositorio), no decide quién ve qué
 (seguridad por filas, migración 0006) ni consulta a las compañías.
@@ -22,12 +24,13 @@ No hace: no lee ni guarda nada (repositorio), no decide quién ve qué
 
 import itertools
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from app.domain.automatic_lookups import clean_phone
+from app.domain.automatic_lookups import PHONE_DIGITS, clean_phone
 from app.domain.errors import CaseValidationError, ScheduleValidationError
 from app.domain.lookup import LookupSource, LookupStatus
 from app.domain.schedule import MAX_RUNS_PER_DAY, MIN_GAP_MINUTES, MINUTES_PER_DAY, RunSchedule
@@ -46,6 +49,22 @@ MAX_TRACK_POINTS = 500
 # Radio medio de la Tierra (IUGG), el mismo que usa la pantalla para medir
 # entre zonas (map/zoneLinks.ts).
 EARTH_RADIUS_M = 6_371_008.8
+# «Agregar número» busca en el historial desde el segundo dígito: con uno
+# solo saldría casi todo el historial (Benji, 02/12/2026: «conforme yo voy
+# escribiendo el número, me vaya saliendo el dropdown»).
+MIN_PREFIX_DIGITS = 2
+# Cuántos números del historial se sugieren a la vez: los que caben en el
+# desplegable sin desplazarlo; al escribir más dígitos se afina.
+MAX_HISTORY_NUMBERS = 8
+# Las consultas de un número del historial, por página (se piden más con
+# «Ver más»): una persona rara vez consulta un número más de 50 veces.
+HISTORY_PAGE_SIZE = 50
+# Cuántas consultas se ligan a mano en una sola petición: las mismas que caben
+# en un trayecto (``MAX_TRACK_POINTS``); para más está «todas».
+MAX_LINK_LOOKUPS = MAX_TRACK_POINTS
+_NOT_DIGITS = re.compile(r"[^0-9]")
+# La lada de país que se puede escribir al principio (no es parte de los 10).
+_COUNTRY_PREFIX = "+52"
 _SECONDS_PER_HOUR = 3600
 _METERS_PER_KM = 1000
 
@@ -136,6 +155,52 @@ def case_label(raw: str) -> str:
     if len(label) > MAX_LABEL_CHARS:
         raise _invalid("label", f"La etiqueta puede tener hasta {MAX_LABEL_CHARS} caracteres.")
     return label
+
+
+def history_prefix(raw: str) -> str:
+    """Los dígitos con que empieza un número que se busca en el historial.
+
+    Acepta lo mismo que el buscador mientras se escribe: espacios, guiones,
+    paréntesis y el +52 del principio (que no es parte de los 10 dígitos).
+
+    Raises:
+        CaseValidationError: Si quedan menos de ``MIN_PREFIX_DIGITS`` dígitos
+            o más de 10.
+
+    Example:
+        >>> history_prefix("+52 55 50")
+        '5550'
+    """
+    text = raw.strip()
+    if text.startswith(_COUNTRY_PREFIX):
+        text = text[len(_COUNTRY_PREFIX) :]
+    digits = _NOT_DIGITS.sub("", text)
+    if len(digits) < MIN_PREFIX_DIGITS:
+        raise _invalid("prefix", f"Escribe al menos {MIN_PREFIX_DIGITS} dígitos para buscar.")
+    if len(digits) > PHONE_DIGITS:
+        raise _invalid("prefix", f"Un número tiene {PHONE_DIGITS} dígitos.")
+    return digits
+
+
+def link_ids(raw: Sequence[int]) -> tuple[int, ...]:
+    """Las consultas elegidas para ligar a la carpeta, sin repetir y en orden.
+
+    Raises:
+        CaseValidationError: Si son más de ``MAX_LINK_LOOKUPS`` (para todas
+            está la casilla «Todas»).
+
+    Example:
+        >>> link_ids([7, 3, 7])
+        (7, 3)
+    """
+    unique = tuple(dict.fromkeys(raw))
+    if len(unique) > MAX_LINK_LOOKUPS:
+        raise _invalid(
+            "lookupIds",
+            f"Se pueden ligar hasta {MAX_LINK_LOOKUPS} consultas a la vez; "
+            "para todas, marca «Todas».",
+        )
+    return unique
 
 
 @dataclass(frozen=True, slots=True)

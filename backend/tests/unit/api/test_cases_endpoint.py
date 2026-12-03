@@ -170,6 +170,74 @@ async def test_el_seguimiento_crea_una_busqueda_automatica(client: httpx2.AsyncC
     assert bad.status_code == 422
 
 
+def _history_point(lookup_id: int, *, lat: float | None) -> TrackPoint:
+    return TrackPoint(
+        lookup_id=lookup_id,
+        at=NOW + timedelta(minutes=lookup_id),
+        source=LookupSource.B,
+        status=LookupStatus.FOUND if lat is not None else LookupStatus.FOUND_WITHOUT_COORDINATES,
+        lat=lat,
+        lng=-99.1332 if lat is not None else None,
+        radius_m=None,
+        cell_id=None,
+        in_case=False,
+        automatic=False,
+    )
+
+
+async def test_el_desplegable_del_historial_va_por_post_con_el_numero_en_el_cuerpo(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    case_id = await _create(client)
+    store.history = {NUMBER: [_history_point(4, lat=19.43), _history_point(5, lat=None)]}
+
+    numbers = await client.post(f"{URL}/{case_id}/history/numbers", json={"prefix": "55 50"})
+    lookups = await client.post(f"{URL}/{case_id}/history/lookups", json={"query": NUMBER})
+    short = await client.post(f"{URL}/{case_id}/history/numbers", json={"prefix": "5"})
+
+    assert numbers.status_code == 200
+    assert numbers.headers["cache-control"] == "no-store"
+    item = numbers.json()["items"][0]
+    assert item == {
+        "query": NUMBER,
+        "lookups": 2,
+        "located": 1,
+        "lastAt": item["lastAt"],
+        "inCase": False,
+    }
+    body = lookups.json()
+    assert [point["lookupId"] for point in body["items"]] == [5, 4]
+    assert body["items"][0]["source"] == "fuente_b"
+    assert body["items"][0]["lat"] is None
+    assert body["nextBefore"] is None
+    assert (short.status_code, short.json()["error"]["code"]) == (422, "invalid_case")
+    assert short.json()["error"]["details"]["problemas"][0]["campo"] == "prefix"
+
+
+async def test_agregar_un_numero_y_ligar_las_consultas_elegidas(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    case_id = await _create(client)
+    store.history = {NUMBER: [_history_point(index, lat=19.43) for index in (4, 5, 6)]}
+
+    added = await client.post(
+        f"{URL}/{case_id}/numbers",
+        json={"query": NUMBER, "label": "Víctima", "lookupIds": [4, 6]},
+    )
+    all_linked = await client.post(
+        f"{URL}/{case_id}/numbers", json={"query": NUMBER, "linkAll": True}
+    )
+    bad = await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER, "lookupIds": [0]})
+
+    assert added.status_code == 200
+    assert added.json()["entries"][0]["label"] == "Víctima"
+    assert all_linked.status_code == 200
+    assert store.items[case_id].links == {4, 5, 6}
+    assert store.last_links is not None
+    assert store.last_links.every is True
+    assert bad.status_code == 422
+
+
 async def test_borrar_responde_204(client: httpx2.AsyncClient) -> None:
     case_id = await _create(client)
 

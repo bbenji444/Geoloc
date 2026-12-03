@@ -382,6 +382,34 @@ describe('el formulario', () => {
     expect(within(dialog).getByRole('button', { name: 'Quitar las 07:00' })).toBeTruthy();
   });
 
+  it('el mensaje del 422 se quita en cuanto se corrige algo', async () => {
+    fakeApi({
+      saveError: {
+        error: {
+          code: 'invalid_schedule',
+          message: 'Revisa el horario.',
+          details: {
+            problemas: [
+              { campo: 'endsOn', mensaje: 'La fecha de fin ya pasó: elige hoy o un día después.' },
+            ],
+          },
+        },
+      },
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550000004' } });
+    addTime('07:00');
+    fireEvent.click(screen.getByRole('button', { name: 'Programar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    const message = 'La fecha de fin ya pasó: elige hoy o un día después.';
+    expect(await screen.findByText(message)).toBeTruthy();
+
+    // Se elige otra fecha de fin: el mensaje era de lo que se mandó.
+    pickDate('¿Hasta qué día?', '5 de diciembre de 2026');
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
   it('«Editar» abre la búsqueda y guarda con PUT', async () => {
     const calls = fakeApi();
     show();

@@ -1,4 +1,4 @@
-"""Correo por Composio: manda el aviso de una búsqueda automática (F6, ADR-0002).
+"""Correo por Composio: avisos y reportes de las búsquedas automáticas (ADR-0002).
 
 Composio es el «llavero» que guarda la autorización de la cuenta de correo
 (Outlook o Gmail) y manda en su nombre. ``ComposioMailSender`` cumple
@@ -6,15 +6,20 @@ Composio es el «llavero» que guarda la autorización de la cuenta de correo
 
 Origen: ``ComposioEmailSender`` de ``monitor-noticias@a745797``
 ``backend/app/adapters/delivery/composio_channels.py`` (ADR-0001), adaptado:
-solo el envío de correo, sin adjuntos (el cliente no puede subir archivos),
-sin conectar cuentas ni WhatsApp, y los errores como ``MailSendError`` en vez
-de ``SendResult``. La herramienta y los argumentos por proveedor y la
-clasificación de errores reintentables son los del monitor.
+solo el envío de correo, sin conectar cuentas ni WhatsApp, y los errores como
+``MailSendError`` en vez de ``SendResult``. La herramienta y los argumentos
+por proveedor, la clasificación de errores reintentables y el adjunto son
+los del monitor: el PDF se escribe en un archivo y se le pasa su ruta en
+``attachment``; Composio lo sube. Igual que en el monitor
+(``build_composio_client``), el cliente solo puede subir archivos de **una**
+carpeta propia (``file_upload_dirs``): si por un error se le pidiera
+adjuntar el ``.env``, se niega. Cada PDF vive ahí solo mientras se manda.
 
 La librería ``composio`` es síncrona: se llama en otro hilo.
 
-Quién lo usa: el caso de uso que vacía la cola ``automatic_notices``; lo
-arma ``main.py`` con la llave del ``.env``.
+Quién lo usa: el caso de uso que vacía la cola ``automatic_notices`` y el que
+manda el reporte de cada corrida; lo arma ``main.py`` con la llave del
+``.env``.
 
 No hace: no reintenta ni guarda nada (eso es del caso de uso), no arma el
 correo, y nunca escribe en el log el destinatario completo ni el cuerpo.
@@ -23,13 +28,16 @@ correo, y nunca escribe en el log el destinatario completo ni el cuerpo.
 import asyncio
 import logging
 import re
+import shutil
+import tempfile
 from collections.abc import Mapping
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, Protocol
 
 from composio import Composio
 
-from app.application.ports.mail_sender import MailSendError
+from app.application.ports.mail_sender import MailAttachment, MailSendError
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +71,13 @@ _TRANSIENT = re.compile(
 _VISIBLE_ADDRESS_CHARS = 1
 _MASK = "•••"
 _BODY_PLACEHOLDER = "[cuerpo]"
+# Carpeta (dentro de la carpeta temporal del sistema) de la que el cliente
+# puede subir adjuntos, si no se da otra.
+_UPLOAD_DIR_NAME = "localizador-adjuntos"
+# Un nombre de adjunto sin carpetas ni caracteres raros (lo arma el reporte,
+# pero aquí se vuelve a limpiar antes de tocar el disco).
+_UNSAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
+_DEFAULT_ATTACHMENT_NAME = "reporte.pdf"
 
 
 class ComposioClient(Protocol):
@@ -122,7 +137,7 @@ def _scrub(text: str, *, to: str, html_body: str) -> str:
 class ComposioMailSender:
     """Manda correos desde una cuenta conectada en Composio (``MailSenderPort``)."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 — la cuenta, la llave y la carpeta, cada una por nombre.
         self,
         *,
         user_id: str,
@@ -130,6 +145,7 @@ class ComposioMailSender:
         provider: MailProvider | str,
         api_key: str | None = None,
         client: ComposioClient | None = None,
+        upload_dir: Path | None = None,
     ) -> None:
         """Fija la cuenta que manda y cómo llegar a Composio.
 
@@ -141,6 +157,8 @@ class ComposioMailSender:
                 hasta el primer envío.
             client: Cliente ya hecho (las pruebas pasan uno falso). Se pasa
                 ``api_key`` o ``client``, no los dos.
+            upload_dir: Única carpeta de la que se suben adjuntos; por
+                omisión, ``localizador-adjuntos`` en la carpeta temporal.
 
         Raises:
             ValueError: Si el proveedor no existe o no se pasó exactamente uno
@@ -155,16 +173,49 @@ class ComposioMailSender:
         # Sin cliente, la revisión de arriba ya garantiza una llave no vacía.
         self._api_key = api_key or ""
         self._client = client
+        self._upload_dir = upload_dir or Path(tempfile.gettempdir()) / _UPLOAD_DIR_NAME
 
     def _get_client(self) -> ComposioClient:
         if self._client is None:
-            # Sin dangerously_allow_auto_upload_download_files (por omisión
-            # False): el aviso no lleva adjuntos y así no puede subir archivos.
-            self._client = Composio(api_key=self._api_key)
+            # Como build_composio_client del monitor: sube adjuntos, pero solo
+            # de su carpeta y con la protección de archivos sensibles.
+            self._upload_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self._client = Composio(
+                api_key=self._api_key,
+                dangerously_allow_auto_upload_download_files=True,
+                file_upload_dirs=[str(self._upload_dir)],
+                sensitive_file_upload_protection=True,
+            )
         return self._client
 
-    async def send(self, *, to: str, subject: str, html_body: str) -> str:
+    def _write_attachment(self, attachment: MailAttachment) -> Path:
+        """Escribe el adjunto en su propia subcarpeta (dos envíos no chocan)."""
+        self._upload_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        folder = Path(tempfile.mkdtemp(dir=self._upload_dir))
+        name = _UNSAFE_NAME.sub("_", Path(attachment.filename).name) or _DEFAULT_ATTACHMENT_NAME
+        path = folder / name
+        path.write_bytes(attachment.content)
+        return path
+
+    async def send(
+        self,
+        *,
+        to: str,
+        subject: str,
+        html_body: str,
+        attachment: MailAttachment | None = None,
+    ) -> str:
         """Ver ``MailSenderPort.send``."""
+        if attachment is None:
+            return await self._send(to=to, subject=subject, html_body=html_body, path=None)
+        path = await asyncio.to_thread(self._write_attachment, attachment)
+        try:
+            return await self._send(to=to, subject=subject, html_body=html_body, path=path)
+        finally:
+            # El PDF lleva la ubicación: no se queda en el disco.
+            await asyncio.to_thread(shutil.rmtree, path.parent, True)
+
+    async def _send(self, *, to: str, subject: str, html_body: str, path: Path | None) -> str:
         slug, to_field = _SEND_TOOL[self._provider]
         arguments: dict[str, Any] = {
             to_field: to,
@@ -172,6 +223,8 @@ class ComposioMailSender:
             "body": html_body,
             "is_html": True,
         }
+        if path is not None:
+            arguments["attachment"] = str(path)
         try:
             raw = await asyncio.to_thread(
                 lambda: self._get_client().tools.execute(

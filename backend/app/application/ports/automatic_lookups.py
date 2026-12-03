@@ -171,6 +171,13 @@ class AutomaticRunsPort(Protocol):
         """La persona dueña y su correo, si sigue activa y sin borrar."""
         ...
 
+    async def case_of(self, automatic_lookup_id: int) -> int | None:
+        """La carpeta de la que es seguimiento esta búsqueda, si es de una.
+
+        Solo cuenta una carpeta sin borrar; si hubiera varias, la más nueva.
+        """
+        ...
+
     async def enqueue_notice(
         self, run_id: int, user_id: int, destination: str, content: NoticeContent
     ) -> None:

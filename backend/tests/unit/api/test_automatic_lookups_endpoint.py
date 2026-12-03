@@ -76,6 +76,37 @@ async def test_las_reglas_regresan_422_con_el_campo(client: httpx2.AsyncClient) 
     assert bad_time.json()["error"]["details"]["problemas"][0]["campo"] == "times"
 
 
+async def test_guarda_y_regresa_los_correos_del_reporte(
+    client: httpx2.AsyncClient, store: FakeAutomaticStore
+) -> None:
+    emails = [" Equipo@Ejemplo.test", "jefa@ejemplo.test", "equipo@ejemplo.test"]
+
+    created = await client.post(URL, json={**BODY, "reportEmails": emails})
+    lookup_id = created.json()["id"]
+    cleared = await client.put(f"{URL}/{lookup_id}", json={**BODY, "reportEmails": []})
+    without = await client.post(URL, json=BODY)
+
+    assert created.status_code == 201
+    assert created.json()["reportEmails"] == ["equipo@ejemplo.test", "jefa@ejemplo.test"]
+    assert cleared.json()["reportEmails"] == []
+    assert without.json()["reportEmails"] == []
+    # La bitácora dice cuántos, nunca cuáles.
+    assert store.audits[0].payload["reportes_a"] == 2
+    assert "jefa@ejemplo.test" not in str(store.audits[0].payload)
+
+
+async def test_un_correo_mal_escrito_regresa_422_en_su_campo(client: httpx2.AsyncClient) -> None:
+    bad = await client.post(URL, json={**BODY, "reportEmails": ["equipo@ejemplo"]})
+    many = await client.post(
+        URL, json={**BODY, "reportEmails": [f"p{i}@ejemplo.test" for i in range(6)]}
+    )
+
+    assert bad.status_code == 422
+    assert bad.json()["error"]["details"]["problemas"][0]["campo"] == "reportEmails"
+    assert many.status_code == 422
+    assert many.json()["error"]["details"]["problemas"][0]["campo"] == "reportEmails"
+
+
 async def test_pausar_borrar_y_corridas(
     client: httpx2.AsyncClient, store: FakeAutomaticStore
 ) -> None:

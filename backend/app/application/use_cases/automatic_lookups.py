@@ -58,6 +58,7 @@ class AutomaticLookupForm:
         ends_on: Último día.
         notify_email: Si avisa por correo.
         is_active: Si queda prendida.
+        report_emails: A qué correos va el reporte PDF de cada corrida.
     """
 
     query: str
@@ -68,6 +69,7 @@ class AutomaticLookupForm:
     ends_on: date
     notify_email: bool
     is_active: bool
+    report_emails: tuple[str, ...] = ()
 
     def validated(self, today: date) -> AutomaticLookupDraft:
         """Las reglas de ``AutomaticLookupDraft.validated``."""
@@ -81,6 +83,7 @@ class AutomaticLookupForm:
             notify_email=self.notify_email,
             is_active=self.is_active,
             today=today,
+            report_emails=self.report_emails,
         )
 
 
@@ -127,6 +130,8 @@ def _audit_payload(draft: AutomaticLookupDraft) -> dict[str, object]:
         "dias": list(draft.schedule.days),
         "fin": draft.ends_on.isoformat(),
         "correo": draft.notify_email,
+        # Cuántos, no cuáles: los correos de terceros tampoco van a la bitácora.
+        "reportes_a": len(draft.report_emails),
         "activa": draft.is_active,
     }
 

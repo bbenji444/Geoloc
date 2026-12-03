@@ -7,6 +7,9 @@
 - ``DELETE /{id}``: la borra (204); sus corridas y consultas se quedan;
 - ``GET /{id}/runs``: sus últimas 50 corridas.
 
+``reportEmails`` es la lista de correos (hasta 5) a los que va el reporte
+PDF de cada corrida; un correo mal escrito da 422 con ``campo=reportEmails``.
+
 De otra persona o inexistente: 404. El número va en el cuerpo y en las
 respuestas, nunca en la URL (especificación, sección 8); las respuestas no se
 guardan en ningún intermediario (``no-store``). Las horas van como «HH:MM».
@@ -32,6 +35,7 @@ from app.application.use_cases.automatic_lookups import (
 )
 from app.domain.automatic_lookups import MAX_NOTE_CHARS, RunStatus
 from app.domain.lookup import LookupSource
+from app.domain.report_emails import MAX_EMAIL_CHARS, MAX_REPORT_EMAILS
 from app.domain.schedule import DAYS_PER_WEEK, MAX_RUNS_PER_DAY, format_time, parse_time
 
 
@@ -75,6 +79,11 @@ class AutomaticLookupIn(_CamelModel):
     ends_on: date = Field(description="Último día en que corre (a 30 días o menos).")
     notify_email: bool = True
     is_active: bool = True
+    report_emails: list[Annotated[str, Field(max_length=MAX_EMAIL_CHARS)]] = Field(
+        default_factory=list,
+        max_length=MAX_REPORT_EMAILS * 2,
+        description="Correos a los que va el reporte PDF de cada corrida; vacío = a nadie.",
+    )
 
     def form(self) -> AutomaticLookupForm:
         """Como lo pide el caso de uso.
@@ -91,6 +100,7 @@ class AutomaticLookupIn(_CamelModel):
             ends_on=self.ends_on,
             notify_email=self.notify_email,
             is_active=self.is_active,
+            report_emails=tuple(self.report_emails),
         )
 
 
@@ -119,6 +129,7 @@ class AutomaticLookupOut(_CamelModel):
     ends_on: date
     notify_email: bool
     is_active: bool
+    report_emails: list[str] = Field(description="Correos a los que va el reporte PDF.")
     expired: bool = Field(description="Si su fecha de fin ya pasó.")
     runs_per_day: int
     total_runs: int = Field(description="Consultas que faltan hasta su fecha de fin.")
@@ -140,6 +151,7 @@ class AutomaticLookupOut(_CamelModel):
             ends_on=draft.ends_on,
             notify_email=draft.notify_email,
             is_active=draft.is_active,
+            report_emails=list(draft.report_emails),
             expired=view.expired,
             runs_per_day=view.runs_per_day,
             total_runs=view.total_runs,

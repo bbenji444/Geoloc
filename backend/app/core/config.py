@@ -73,9 +73,11 @@ _DEFAULT_SOURCE_FIXTURE_DIR = _REPO_ROOT / "backend" / "tests" / "fixtures" / "s
 # del Centro) y Altán en Guadalajara; todos inventados
 # (backend/tests/fixtures/sources/README.md).
 _DEFAULT_SOURCE_TEST_NUMBERS = "5550000001,5550000004,5550006666,5560000001"
-# Lo que tarda en contestar un número de prueba: lo justo para ver el globo
-# girar buscando; una consulta real tarda de 30 s a 4 min.
-_DEFAULT_SOURCE_TEST_DELAY_SECONDS = 8.0
+# Lo que tarda en contestar un número de prueba; una consulta real tarda de
+# 30 s a 4 min. Eran 8 s; Benji, 02/12/2026, para la presentación: «unos 30
+# segundos, para que mi jefe pueda ver bien la animación del globo con las
+# antenas y los satélites».
+_DEFAULT_SOURCE_TEST_DELAY_SECONDS = 30.0
 # Tope de esa espera: es una prueba, no tiene caso esperar más.
 _MAX_SOURCE_TEST_DELAY_SECONDS = 120.0
 # Tope de consultas por persona y minuto (F4). Un analista que revisa a mano

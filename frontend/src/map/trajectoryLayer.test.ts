@@ -10,6 +10,10 @@ import {
   flashFeatures,
   heatFeatures,
   heatLayer,
+  heatSiteFeatures,
+  heatSiteLayers,
+  PENDING_COLOR,
+  pickedFilter,
   ROUTE_MODE_LAYERS,
   routeFeatures,
   stopFeatures,
@@ -89,6 +93,33 @@ describe('antenas', () => {
   });
 });
 
+describe('varios números: cada uno con su color desde el inicio (Benji, 02/12/2026)', () => {
+  it('las antenas que faltan llevan el color de su número; antes salían grises', () => {
+    const frame = frameAt(TIMELINE, 0);
+    const pending = (color?: string) =>
+      stopFeatures(TIMELINE, frame, color).features.find(
+        (f) => f.geometry.type === 'Point' && f.properties.state === 'pending',
+      );
+    // Con color de número (varios a la vista), su recorrido completo se ve de su color.
+    expect(pending('#ff5ccd')?.properties.fill).toBe('#ff5ccd');
+    // Un solo número sin color elegido: las que faltan, apagadas, como siempre.
+    expect(pending()?.properties.fill).toBe(PENDING_COLOR);
+  });
+
+  it('el punto de cada antena se pinta con su relleno', () => {
+    const stop = trajectoryLayers().find((layer) => layer.id === 'trayecto-parada');
+    expect(stop?.paint).toHaveProperty('circle-color', ['get', 'fill']);
+  });
+
+  it('la ruta y las estelas llevan un borde oscuro debajo, para leerse en el mapa de día', () => {
+    const ids = trajectoryLayers().map((layer) => layer.id);
+    expect(ids).toContain('trayecto-ruta-borde');
+    expect(ids).toContain('trayecto-estelas-borde');
+    expect(ids.indexOf('trayecto-ruta-borde')).toBeLessThan(ids.indexOf('trayecto-ruta'));
+    expect(ids.indexOf('trayecto-estelas-borde')).toBeLessThan(ids.indexOf('trayecto-estelas'));
+  });
+});
+
 describe('destello', () => {
   it('se abre al llegar y se apaga después', () => {
     expect(flashFeatures(TIMELINE, frameAt(TIMELINE, 2 * STEP_MS + 200)).features).toHaveLength(1);
@@ -126,6 +157,17 @@ describe('mapa de calor del trayecto', () => {
     expect(stops).toBeLessThanOrEqual(7);
     expect(JSON.stringify(layer.paint?.['heatmap-radius'])).toContain('zoom');
     expect(JSON.stringify(layer.paint?.['heatmap-intensity'])).toContain('zoom');
+  });
+
+  it('cada zona que se toca lleva la clave de su sitio; sus capas nacen escondidas', () => {
+    const data = heatSiteFeatures([{ key: '-99.1332,19.4326', position: ZOCALO }]);
+    expect(data.features[0]?.properties).toEqual({ key: '-99.1332,19.4326' });
+    const layers = heatSiteLayers();
+    expect(layers.map((layer) => layer.layout?.visibility)).toEqual(['none', 'none']);
+    // La zona es invisible (solo se toca); el anillo, solo el de la elegida.
+    expect(layers[0]?.paint?.['circle-opacity']).toBe(0);
+    expect(layers[1]?.filter).toEqual(pickedFilter(null));
+    expect(pickedFilter('a')).toEqual(['==', ['get', 'key'], 'a']);
   });
 
   it('el modo calor esconde todas las capas del recorrido', () => {

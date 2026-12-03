@@ -28,6 +28,10 @@
  * - Los mandos (recorrido o calor, a quién sigue la cámara y las cámaras)
  *   van en una barra fuera del mapa, compacta o con etiquetas cortas
  *   (preferencia de vista en `localStorage`, con `try/catch`).
+ * - Rediseño compacto (Benji, 02/12/2026: «más compacto… que no tenga
+ *   tantos colores»): el encabezado es un solo renglón (título, chips o
+ *   número, historial), el globo va sin viñeta ni líneas de monitor y los
+ *   colores fuertes quedan para lo que distingue a cada número.
  * - **Su color**: el círculo de cada chip abre la paleta
  *   (`LaneColorPicker`). Se recuerda por carpeta y número solo en la memoria
  *   de la pestaña (`store/cases.ts`) y tampoco reinicia la reproducción.
@@ -147,6 +151,7 @@ const HeatLegend = memo(function HeatLegend() {
           <span key={label}>{label}</span>
         ))}
       </span>
+      <span className="trayecto-calor-leyenda-toque">{CASE_TEXTS.heatLegendTap}</span>
     </div>
   );
 });
@@ -463,6 +468,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     () =>
       lanes.map((lane) => ({
         query: lane.query,
+        name: laneName(lane),
         color: lane.color,
         tinted: lane.tinted === true || colorByNumber,
         timeline: lane.timeline,
@@ -621,27 +627,16 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       onKeyDown={onKeyDown}
       className={`trayecto hud-reveal outline-none${globe ? ' trayecto--pantalla' : ''}`}
     >
-      {/* Dos renglones: «Trayecto» con el interruptor, y el número con su
-          etiqueta (recortada si no cabe; completa está en su tarjeta). */}
+      {/* Un renglón (rediseño del 02/12/2026): «Trayecto», qué números se
+          ven y el interruptor del historial. Con un solo número en la
+          carpeta, el número y su etiqueta; con varios, un chip por número
+          (el principal lleva la mira). En el celular, los chips bajan. */}
       <header className="trayecto-cabeza">
-        <p className="hud-kicker trayecto-cabeza-titulo">
+        <p className="hud-section-title trayecto-cabeza-titulo">
           <CaseIcon name="timeline" />
           {CASE_TEXTS.trackTitle}
         </p>
-        <label className="trayecto-historial" title={CASE_TEXTS.includeAllHint}>
-          {CASE_TEXTS.includeAll}
-          <HudSwitch checked={includeAll} onChange={setIncludeAll} label={CASE_TEXTS.includeAll} />
-        </label>
-        {/* El número que sigue la cámara (sus cifras son las del HUD). */}
-        <p className="trayecto-numero">
-          <span className="trayecto-numero-cifra">{formatPhone(leadEntry.query)}</span>
-          {leadEntry.label && (
-            <span className="trayecto-etiqueta" title={leadEntry.label}>
-              {leadEntry.label}
-            </span>
-          )}
-        </p>
-        {entries.length > 1 && (
+        {entries.length > 1 ? (
           <LaneChips
             caseId={caseId}
             entries={entries}
@@ -651,7 +646,20 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             onFollow={followLane}
             onToggle={toggleLane}
           />
+        ) : (
+          <p className="trayecto-numero">
+            <span className="trayecto-numero-cifra">{formatPhone(leadEntry.query)}</span>
+            {leadEntry.label && (
+              <span className="trayecto-etiqueta" title={leadEntry.label}>
+                {leadEntry.label}
+              </span>
+            )}
+          </p>
         )}
+        <label className="trayecto-historial" title={CASE_TEXTS.includeAllHint}>
+          {CASE_TEXTS.includeAll}
+          <HudSwitch checked={includeAll} onChange={setIncludeAll} label={CASE_TEXTS.includeAll} />
+        </label>
       </header>
 
       {/* Los mandos van fuera del mapa: encima del globo tapaban mucho. */}
@@ -689,14 +697,17 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             heat={mode === 'heat'}
           />
         </GraphicsBoundary>
-        <div className="trayecto-vineta" aria-hidden="true" />
         <div ref={topRef} className="trayecto-arriba">
-          <TrajectoryStopChips
-            timeline={master}
-            frame={frame}
-            lane={stopOwner ? { name: laneName(stopOwner), color: stopOwner.color } : undefined}
-          />
-          {coincidences.length > 0 && (
+          {/* La parada y las coincidencias son del recorrido: en calor no
+              hay parada en la que vaya. */}
+          {mode === 'route' && (
+            <TrajectoryStopChips
+              timeline={master}
+              frame={frame}
+              lane={stopOwner ? { name: laneName(stopOwner), color: stopOwner.color } : undefined}
+            />
+          )}
+          {mode === 'route' && coincidences.length > 0 && (
             <div
               className="flex flex-wrap items-center gap-1.5"
               title={CASE_TEXTS.coincidenceHint(COINCIDENCE_M, COINCIDENCE_MS / MS_PER_MINUTE)}

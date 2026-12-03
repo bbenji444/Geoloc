@@ -3,14 +3,20 @@
  * consultas cuentan para el caso, su seguimiento y sus acciones; y el
  * formulario para agregar otro.
  *
- * - «Ver trayecto» lo pone en el reproductor (el elegido se ilumina).
+ * Rediseño compacto (Benji, 02/12/2026: «muy amontonado, son fichas muy
+ * grandes»): un panel con un renglón por número. El renglón entero lo pone en
+ * el trayecto (el elegido lleva una barra a la izquierda) y, con varios
+ * números, un punto del color de su ruta en el mapa. Las acciones son íconos
+ * con su nombre en el `title`:
+ *
  * - «Seguir» abre el seguimiento cada X minutos (`FollowModal`); si ya tiene
- *   uno, se ve su frecuencia en un chip.
- * - «Quitar» pide confirmación en el mismo lugar (`ConfirmDelete`); su
- *   búsqueda automática, si tiene, se queda en «Automáticas».
+ *   uno, su frecuencia va en los datos del renglón.
  * - «Consultas del historial» abre la lista de sus consultas de antes para
  *   ligar las que se elijan (o todas) al caso.
- * - «Agregar número» busca en el historial propio mientras se escribe (un
+ * - «Quitar» pide confirmación en el mismo lugar (`ConfirmDelete`); su
+ *   búsqueda automática, si tiene, se queda en «Automáticas».
+ * - «Agregar número» (se despliega con su botón; abierto si la carpeta no
+ *   tiene números) busca en el historial propio mientras se escribe (un
  *   desplegable con los números que empiezan así) y, con el número
  *   completo, muestra sus consultas para escoger cuáles cuentan para el
  *   caso (`HistoryPicker`). Benji, 02/12/2026: agregó un número que ya
@@ -19,8 +25,9 @@
  *   vale para el desplegable, la lista y «Todas sus consultas»; también en
  *   «Consultas del historial».
  *
- * Cada tarjeta va en renglones: el número (nunca se parte) y su etiqueta,
- * sus datos, su seguimiento y, abajo, las acciones con espacio para el dedo.
+ * Cada renglón: arriba el número (nunca se parte), su etiqueta (recortada si
+ * no cabe) y las acciones; abajo sus datos. Con dedo, las acciones miden
+ * 44 px.
  *
  * En una carpeta ajena (superusuario) o cerrada solo se ve y se reproduce.
  *
@@ -37,14 +44,16 @@ import {
   type LookupFilter,
   NO_CHOICE,
 } from '../../ui/caseHistory';
+import { useCasesStore } from '../../store/cases';
 import { followGap } from '../../ui/cases';
 import { formatWhen } from '../../ui/history';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
+import { laneColor, laneColorKey } from '../../ui/trajectoryLanes';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
-import { HudChip } from '../ui/HudChip';
+import { HudPanel } from '../ui/HudPanel';
 import { CaseIcon } from './CaseIcon';
 import { HistoryLookupList, HistoryNumberField, LookupFilterControl } from './HistoryPicker';
 
@@ -58,19 +67,33 @@ interface NumberRowProps {
   entry: CaseNumber;
   editable: boolean;
   watching: boolean;
+  /** Su color en el trayecto (con varios números en la carpeta). */
+  color?: string;
   onWatch: () => void;
   onFollow: () => void;
 }
 
-function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: NumberRowProps) {
+function NumberRow({
+  detail,
+  entry,
+  editable,
+  watching,
+  color,
+  onWatch,
+  onFollow,
+}: NumberRowProps) {
   const remove = useRemoveCaseNumber();
   const [linking, setLinking] = useState(false);
   const every = entry.follow ? followGap(entry.follow.times) : null;
   return (
-    // Tocar la tarjeta (fuera de sus botones) es como «Ver trayecto»: el
-    // número pasa a ser el que sigue la cámara. El número es un botón que se
-    // estira sobre toda la tarjeta (casos.css), así también va con teclado.
-    <div className="caso-numero" data-watching={watching}>
+    // Tocar el renglón (fuera de sus botones) pone el número en el trayecto:
+    // pasa a ser el que sigue la cámara. El número es un botón que se estira
+    // sobre todo el renglón (casos.css), así también va con teclado.
+    <div
+      className="caso-numero"
+      data-watching={watching}
+      style={color ? ({ '--carril-color': color } as CSSProperties) : undefined}
+    >
       <button
         type="button"
         className="caso-numero-cabeza"
@@ -78,70 +101,64 @@ function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: Num
         title={CASE_TEXTS.watchCardHint}
         onClick={onWatch}
       >
+        {/* El mismo color que su ruta y su pista: así se sabe cuál es cuál. */}
+        {color && <span className="trayecto-carril-punto" aria-hidden="true" />}
         <span className="caso-numero-cifra">{formatPhone(entry.query)}</span>
         {entry.label && <span className="caso-numero-etiqueta">{entry.label}</span>}
       </button>
-      <p className="caso-numero-datos">
-        <span>{CASE_TEXTS.linked(entry.linked)}</span>
-        {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
-      </p>
-      {entry.follow && (
-        <div>
-          <HudChip
-            tone={entry.follow.isActive ? 'green' : 'slate'}
-            dot
-            live={entry.follow.isActive}
-          >
-            {entry.follow.isActive
-              ? CASE_TEXTS.following(
-                  every === null ? entry.follow.times.join(' · ') : CASE_TEXTS.everyMinutes(every),
-                )
-              : CASE_TEXTS.followPaused}
-          </HudChip>
-        </div>
-      )}
-      {/* Las acciones en su propio renglón: no se enciman sobre el número. */}
-      <div className="caso-numero-acciones">
-        <HudButton
-          size="sm"
-          variant={watching ? 'solid' : 'outline'}
-          aria-pressed={watching}
-          onClick={onWatch}
-          icon={<CaseIcon name="timeline" />}
-        >
-          {watching ? CASE_TEXTS.watching : CASE_TEXTS.watchTrack}
-        </HudButton>
-        {editable && !entry.follow?.isActive && (
-          <HudButton size="sm" title={CASE_TEXTS.followHint} onClick={onFollow}>
-            {CASE_TEXTS.follow}
-          </HudButton>
-        )}
-        {editable && (
-          <HudButton
-            size="sm"
-            title={CASE_TEXTS.linkFromHistoryHint}
-            icon={<CaseIcon name="schedule" />}
+      {/* Las acciones, íconos con su nombre en el title (y para el lector de
+          pantalla); van encima del botón que se estira. */}
+      {editable && (
+        <div className="caso-numero-acciones">
+          {!entry.follow?.isActive && (
+            <button
+              type="button"
+              className="hud-icon-btn"
+              aria-label={CASE_TEXTS.follow}
+              title={`${CASE_TEXTS.follow}: ${CASE_TEXTS.followHint}`}
+              onClick={onFollow}
+            >
+              <CaseIcon name="update" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="hud-icon-btn"
+            aria-label={CASE_TEXTS.linkFromHistory}
+            title={`${CASE_TEXTS.linkFromHistory}: ${CASE_TEXTS.linkFromHistoryHint}`}
             onClick={() => {
               setLinking(true);
             }}
           >
-            {CASE_TEXTS.linkFromHistory}
-          </HudButton>
-        )}
-        {editable && (
+            <CaseIcon name="history" />
+          </button>
           <span className="caso-numero-quitar" title={CASE_TEXTS.removeHint}>
             <ConfirmDelete
               what={CASE_TEXTS.removeWhat(formatPhone(entry.query))}
               label={CASE_TEXTS.remove}
               verb="quitar"
               busy={remove.isPending}
+              icon={<CaseIcon name="close" />}
               onConfirm={() => {
                 remove.mutate({ id: detail.id, query: entry.query });
               }}
             />
           </span>
+        </div>
+      )}
+      <p className="caso-numero-datos">
+        <span>{CASE_TEXTS.linked(entry.linked)}</span>
+        {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
+        {entry.follow && (
+          <span className="caso-numero-seguimiento" data-active={entry.follow.isActive}>
+            {entry.follow.isActive
+              ? CASE_TEXTS.following(
+                  every === null ? entry.follow.times.join(' · ') : CASE_TEXTS.everyMinutes(every),
+                )
+              : CASE_TEXTS.followPaused}
+          </span>
         )}
-      </div>
+      </p>
       {linking && (
         <LinkHistoryModal
           caseId={detail.id}
@@ -258,10 +275,6 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
       }}
     >
       <div className="caso-agregar-cabeza">
-        <p className="hud-kicker">
-          <CaseIcon name="add" />
-          {CASE_TEXTS.addNumber}
-        </p>
         <LookupFilterControl value={filter} onChange={setFilter} />
       </div>
       <div className="caso-agregar-campos">
@@ -345,13 +358,55 @@ interface CaseNumbersProps {
 }
 
 export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: CaseNumbersProps) {
+  const laneColors = useCasesStore((state) => state.laneColors);
+  const empty = detail.entries.length === 0;
+  // «Agregar número» se despliega con su botón (Benji, 02/12/2026: la
+  // columna se veía amontonada con el formulario siempre abierto); sin
+  // números en la carpeta, ya abierto: es lo primero que se hace.
+  const [adding, setAdding] = useState(false);
+  const formOpen = adding || empty;
+  const formId = useId();
+  // Con varios números, cada renglón lleva el color de su ruta en el mapa.
+  const colorOf = (query: string, index: number) =>
+    detail.entries.length > 1
+      ? (laneColors[laneColorKey(detail.id, query)] ?? laneColor(index))
+      : undefined;
   return (
-    <section aria-labelledby={`caso-${String(detail.id)}-numeros`}>
-      <h3 id={`caso-${String(detail.id)}-numeros`} className="hud-kicker mb-3">
-        {CASE_TEXTS.numbersTitle} · {detail.entries.length}
-      </h3>
-      {detail.entries.length === 0 && (
-        <p className="mb-3 text-sm text-slate-400">{CASE_TEXTS.noNumbers}</p>
+    <HudPanel
+      role="region"
+      className="caso-numeros"
+      aria-labelledby={`caso-${String(detail.id)}-numeros`}
+    >
+      <div className="caso-numeros-cabeza">
+        <h3 id={`caso-${String(detail.id)}-numeros`} className="hud-section-title">
+          {CASE_TEXTS.numbersTitle} · {detail.entries.length}
+        </h3>
+        {editable && !empty && (
+          <HudButton
+            size="sm"
+            variant={formOpen ? 'solid' : 'outline'}
+            aria-expanded={formOpen}
+            aria-controls={formId}
+            onClick={() => {
+              setAdding((current) => !current);
+            }}
+            icon={<CaseIcon name={formOpen ? 'close' : 'add'} />}
+          >
+            {CASE_TEXTS.addNumber}
+          </HudButton>
+        )}
+      </div>
+      {empty && <p className="caso-numeros-vacio">{CASE_TEXTS.noNumbers}</p>}
+      {editable && formOpen && (
+        <div id={formId} className="caso-numeros-agregar">
+          <AddNumberForm
+            caseId={detail.id}
+            onAdded={(query) => {
+              setAdding(false);
+              onWatch(query);
+            }}
+          />
+        </div>
       )}
       <ul className="caso-numeros-lista">
         {detail.entries.map((entry, index) => (
@@ -365,6 +420,7 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
               entry={entry}
               editable={editable}
               watching={watching === entry.query}
+              color={colorOf(entry.query, index)}
               onWatch={() => {
                 onWatch(entry.query);
               }}
@@ -375,11 +431,6 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
           </li>
         ))}
       </ul>
-      {editable && (
-        <div className="mt-4">
-          <AddNumberForm caseId={detail.id} onAdded={onWatch} />
-        </div>
-      )}
-    </section>
+    </HudPanel>
   );
 }

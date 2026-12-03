@@ -10,13 +10,18 @@
  * `map` y `picture_as_pdf` (los de «Generar reporte», ADR-0005) se revisaron
  * igual el 02/12/2026, y `visibility` y `visibility_off` (ver u ocultar un
  * número en el trayecto) también el 02/12/2026, igual que `unfold_more` y
- * `unfold_less` (agrandar o achicar los mandos de cámara).
+ * `unfold_less` (agrandar o achicar los mandos de cámara). Con el rediseño
+ * compacto de «Casos» (02/12/2026) se revisaron `arrow_back`,
+ * `chevron_right`, `history` y `update` (volver, abrir una carpeta, las
+ * consultas del historial y el seguimiento de un número).
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
 
 export type CaseIconName =
   | 'add'
+  | 'arrow_back'
+  | 'chevron_right'
   | 'close'
   | 'create_new_folder'
   | 'description'
@@ -24,6 +29,7 @@ export type CaseIconName =
   | 'folder'
   | 'folder_open'
   | 'gps_fixed'
+  | 'history'
   | 'lock'
   | 'map'
   | 'navigation'
@@ -41,6 +47,7 @@ export type CaseIconName =
   | 'timeline'
   | 'unfold_less'
   | 'unfold_more'
+  | 'update'
   | 'visibility'
   | 'visibility_off'
   | 'zoom_out_map';

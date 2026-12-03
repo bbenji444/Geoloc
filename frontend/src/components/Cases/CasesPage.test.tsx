@@ -294,6 +294,8 @@ describe('agregar un número con su historial', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
+    // «Agregar número» va plegado cuando la carpeta ya tiene números.
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar número' }));
     const field = await screen.findByRole('combobox', { name: 'Número' });
     fireEvent.change(field, { target: { value: '55 50' } });
     const option = await screen.findByRole('option', { name: /55 5000 0004/ });
@@ -337,6 +339,8 @@ describe('agregar un número con su historial', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
+    // «Agregar número» va plegado cuando la carpeta ya tiene números.
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar número' }));
     const filter = await screen.findByRole('group', { name: 'Qué consultas ver' });
     const located = within(filter).getByRole('button', { name: 'Con ubicación' });
     expect(located.getAttribute('aria-pressed')).toBe('true');
@@ -361,6 +365,8 @@ describe('agregar un número con su historial', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
+    // «Agregar número» va plegado cuando la carpeta ya tiene números.
+    fireEvent.click(await screen.findByRole('button', { name: 'Agregar número' }));
     const field = await screen.findByRole('combobox', { name: 'Número' });
     fireEvent.change(field, { target: { value: '5550' } });
     expect(await screen.findByRole('listbox', { name: 'Números de tu historial' })).toBeTruthy();

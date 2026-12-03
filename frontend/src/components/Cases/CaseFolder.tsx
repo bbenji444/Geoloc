@@ -9,9 +9,12 @@
  *   aviso arriba).
  * - Quien la ve (dueño o superusuario) baja su reporte en PDF o HTML
  *   interactivo con «Generar reporte» (ADR-0005).
- * - Cuando la carpeta mide 1000 px o más, las notas y los números van en una
- *   columna de 340 a 400 px a la izquierda y el reproductor ocupa el resto;
- *   más angosta (celular, tableta), uno debajo del otro (`styles/casos.css`).
+ * - Encabezado compacto (rediseño del 02/12/2026): el nombre, su estado y
+ *   las acciones en un renglón; las notas, debajo, en pocos renglones.
+ * - Cuando la carpeta mide 1000 px o más, los números van en una columna de
+ *   320 a 380 px a la izquierda y el reproductor ocupa el resto; más angosta
+ *   (celular, tableta), el reproductor primero y los números debajo
+ *   (`styles/casos.css`).
  *
  * Lo usa `CasesPage`. No hace: no lleva la reproducción (`TrajectoryPlayer`).
  */
@@ -24,7 +27,6 @@ import { CASE_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
-import { HudChip } from '../ui/HudChip';
 import { CaseFormModal } from './CaseFormModal';
 import { CaseIcon } from './CaseIcon';
 import { CaseNumbers } from './CaseNumbers';
@@ -48,7 +50,7 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
 
   const backButton = (
     <button type="button" className="caso-volver" onClick={back}>
-      <CaseIcon name="folder" />
+      <CaseIcon name="arrow_back" />
       {CASE_TEXTS.back}
     </button>
   );
@@ -76,29 +78,27 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
     <div className="caso-carpeta">
       {backButton}
       <header className="caso-encabezado hud-reveal">
-        <div className="min-w-0">
+        <div className="caso-encabezado-texto">
           <p className="hud-kicker">
             <CaseIcon name="folder_open" />
             {CASE_TEXTS.caseNumber(data.id)}
             {data.ownerName && !data.own && ` · ${CASE_TEXTS.createdBy(data.ownerName)}`}
           </p>
           <h2 className="hud-title caso-titulo">{data.name}</h2>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <HudChip tone={open ? 'green' : 'slate'} dot live={open}>
+          <p className="caso-encabezado-meta">
+            <span className="caso-estado" data-status={data.status}>
               {open ? CASE_TEXTS.open : CASE_TEXTS.closed}
-            </HudChip>
+            </span>
             {!data.own && (
-              <HudChip tone="violet">
+              <span className="caso-solo-lectura">
                 <CaseIcon name="lock" />
                 {CASE_TEXTS.readOnly}
-              </HudChip>
+              </span>
             )}
-            <span className="text-[11px] text-slate-400">
-              {CASE_TEXTS.updated(formatWhen(data.updatedAt))}
-            </span>
-          </div>
+            <span>{CASE_TEXTS.updated(formatWhen(data.updatedAt))}</span>
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="caso-acciones">
           <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />
           {data.own && (
             <>
@@ -135,6 +135,9 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
             </>
           )}
         </div>
+        {/* Las notas, bajo el título y a lo ancho: contexto del caso sin
+            empujar el reproductor (casos.css las limita a unos renglones). */}
+        {data.notes && <p className="caso-notas">{data.notes}</p>}
       </header>
 
       {!data.own && (
@@ -148,11 +151,23 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
           {save.error.message}
         </p>
       )}
+      {/* El trayecto va primero: en el celular (una columna) se ve el mapa
+          al abrir la carpeta y los números quedan debajo; en pantalla ancha
+          los números van a la izquierda (casos.css, por áreas). */}
       <div className="caso-cuerpo">
+        <div className="caso-columna-trayecto">
+          {entry ? (
+            // La `key` es la carpeta, no el número: al cambiar de número se
+            // queda el mismo globo y solo cambia el trayecto (crear otro mapa
+            // tarda); al cambiar de carpeta (p. ej. «Agregar a caso» con otra
+            // abierta) empieza de cero, sin los números a la vista, el modo ni
+            // la pantalla completa de la anterior.
+            <TrajectoryPlayer key={data.id} caseId={data.id} entries={data.entries} entry={entry} />
+          ) : (
+            <p className="caso-sin-trayecto">{CASE_TEXTS.trackPick}</p>
+          )}
+        </div>
         <div className="caso-columna-numeros">
-          {/* Las notas van con los números: así no empujan el reproductor
-              hacia abajo en pantalla ancha. */}
-          {data.notes && <p className="caso-notas hud-reveal">{data.notes}</p>}
           <CaseNumbers
             detail={data}
             editable={editable}
@@ -160,15 +175,6 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
             onWatch={watch}
             onFollow={setFollowing}
           />
-        </div>
-        <div className="caso-columna-trayecto">
-          {entry ? (
-            // Sin `key`: al cambiar de número se queda el mismo globo y solo
-            // cambia el trayecto (crear otro mapa tarda).
-            <TrajectoryPlayer caseId={data.id} entries={data.entries} entry={entry} />
-          ) : (
-            <p className="text-sm text-slate-400">{CASE_TEXTS.trackPick}</p>
-          )}
         </div>
       </div>
 

@@ -6,16 +6,23 @@
    (ADR-0001). La animación del ícono de «Casos» en el menú va con las de las
    demás secciones, en localizador.css.
 
-   - Lista: cada carpeta es una ficha de archivo con su pestaña; al pasar el
-     ratón se levanta y la recorre una línea de escaneo.
-   - Carpeta: a lo ancho de la pantalla. Si la carpeta mide 1000 px o más,
-     números (340–400 px) a la izquierda y trayecto en el resto; si no, uno
-     debajo del otro (celular primero: Benji, 02/12/2026).
-   - Trayecto: el globo con viñeta y líneas de monitor, el HUD de cuatro
-     cifras con esquinas cortadas, el marcador (núcleo, anillo, rumbo y onda
-     al llegar) y la línea de tiempo con su botón de Play. Se acomoda según
-     el ancho del propio reproductor (container queries), no de la ventana.
-     El alto del globo deja ver el HUD y los controles sin bajar.
+   Rediseño compacto (Benji, 02/12/2026: «muy amontonado, fichas muy
+   grandes», «que no tenga tantos colores»): los paneles y botones de
+   Oráculo (hud.css), cian como único acento, grises para lo secundario y
+   sin brillos, escaneos ni arcos que giran.
+
+   - Lista: un panel con un renglón por carpeta (nombre, estado, cuántos
+     números, fecha y, si cabe, los primeros números).
+   - Carpeta: encabezado en un renglón (nombre y acciones). Si la carpeta
+     mide 1000 px o más, números (300–360 px) a la izquierda y trayecto en el
+     resto; si no, el trayecto primero y los números debajo.
+   - Números: un renglón por número con sus acciones en íconos; «Agregar
+     número» se despliega desde la cabeza del panel.
+   - Trayecto: encabezado de un renglón, mandos de cámara fuera del mapa, el
+     globo con las esquinas de los paneles, una tira delgada de cifras abajo
+     y la línea de tiempo. Se acomoda según el ancho del propio reproductor
+     (container queries), no de la ventana; el alto del globo deja ver la
+     línea de tiempo sin bajar.
    - En el celular (o con dedo), todo lo que se toca mide 44 px o más
      (especificación 9.6).
 
@@ -41,151 +48,231 @@ main[data-seccion='casos'] {
 }
 
 /* ── Lista de carpetas ─────────────────────────────────────────────────── */
-.caso-rejilla {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 24px 16px;
-  /* Lugar para la pestaña de la primera fila. */
-  padding-top: 12px;
-}
-
-.caso-ficha {
-  --caso-borde: rgb(0 210 255 / 0.24);
-  --caso-fondo: linear-gradient(160deg, rgb(0 210 255 / 0.08), rgb(6 18 26 / 0.55) 55%);
-  position: relative;
+/* Un panel con un renglón por carpeta, como las tablas de Oráculo (antes,
+   fichas grandes con pestaña y línea de escaneo; Benji, 02/12/2026: «muy
+   amontonado, son fichas muy grandes»). */
+.caso-filtro {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 16px;
+}
+.caso-lista {
+  margin-top: 12px;
+  overflow: hidden;
+}
+.caso-lista li + li {
+  border-top: 1px solid rgb(0 210 255 / 0.08);
+}
+.caso-fila {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  min-height: 196px;
-  padding: 0;
+  min-height: 56px;
+  padding: 10px 16px;
   border: 0;
-  background: none;
+  background: transparent;
   color: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.15s ease;
 }
-.caso-ficha-pestana {
-  position: absolute;
-  top: -11px;
-  left: 0;
-  width: 44%;
-  height: 12px;
-  border: 1px solid var(--caso-borde);
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
-  background: rgb(0 210 255 / 0.12);
-  clip-path: polygon(0 100%, 7% 0, 93% 0, 100% 100%);
+.caso-fila:hover {
+  background: rgb(0 210 255 / 0.06);
 }
-.caso-ficha-cuerpo {
-  position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 16px;
-  border: 1px solid var(--caso-borde);
-  border-radius: 0 10px 10px 10px;
-  background: var(--caso-fondo);
-  /* Vidrio como todos los paneles (vidrio.css; Benji, 02/12/2026). */
-  -webkit-backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(140%);
-  backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(140%);
-  text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
-}
-/* La línea de escaneo: espera fuera de la ficha hasta que se pasa el ratón. */
-.caso-ficha-cuerpo::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    transparent 40%,
-    rgb(0 210 255 / 0.12) 48%,
-    rgb(0 210 255 / 0.35) 50%,
-    transparent 52%
-  );
-  background-size: 100% 300%;
-  background-position: 0 100%;
-  opacity: 0;
-  pointer-events: none;
-}
-.caso-ficha-nombre {
-  color: var(--hud-ink);
-  font-size: 0.92rem;
-  line-height: 1.35;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  overflow-wrap: anywhere;
-}
-.caso-ficha-icono {
-  color: var(--hud-cyan);
-  font-size: 1.6rem;
-  filter: drop-shadow(0 0 6px rgb(0 210 255 / 0.6));
-}
-.caso-ficha-numeros {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 12px;
-  color: rgb(207 250 254 / 0.9);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 1px;
-}
-.caso-ficha[data-status='closed'] {
-  --caso-borde: rgb(148 163 184 / 0.25);
-  --caso-fondo: linear-gradient(160deg, rgb(148 163 184 / 0.06), rgb(6 18 26 / 0.55) 55%);
-  filter: saturate(0.4);
-  opacity: 0.8;
-}
-.caso-ficha[data-status='closed'] .caso-ficha-icono {
-  color: #94a3b8;
-  filter: none;
-}
-.caso-ficha:focus-visible {
+.caso-fila:focus-visible {
   outline: 2px solid var(--hud-cyan);
-  outline-offset: 4px;
+  outline-offset: -2px;
+}
+.caso-fila-icono {
+  color: var(--hud-cyan);
+  font-size: 20px;
+}
+.caso-fila[data-status='closed'] .caso-fila-icono {
+  color: var(--hud-muted);
+}
+.caso-fila-principal {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+/* Hasta dos renglones (en el celular el nombre no cabe en uno); lo demás,
+   con «…». */
+.caso-fila-nombre {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--hud-ink);
+  font-size: 13px;
+  letter-spacing: 1px;
+  line-height: 1.35;
+  text-transform: uppercase;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.caso-fila[data-status='closed'] .caso-fila-nombre {
+  color: #94a3b8;
+}
+.caso-fila-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--hud-muted);
+  font-size: 11px;
+}
+.caso-fila-meta > span + span::before {
+  content: '·';
+  margin-right: 8px;
+  color: #475569;
+}
+.caso-fila-dueno {
+  color: #cbd5e1;
+}
+/* Los primeros números: solo cuando hay lugar (en el celular se ven al
+   abrir la carpeta). */
+.caso-fila-numeros {
+  display: none;
+  gap: 12px;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.caso-fila-mas {
+  color: var(--hud-muted);
+}
+.caso-fila-flecha {
+  color: rgb(0 210 255 / 0.45);
+  font-size: 20px;
+}
+.caso-fila:hover .caso-fila-flecha {
+  color: var(--hud-cyan);
+}
+@media (min-width: 900px) {
+  .caso-fila {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  .caso-fila-numeros {
+    display: flex;
+  }
+}
+
+/* «Abierta» o «Cerrada»: un punto y la palabra (sin píldora de color). */
+.caso-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #cbd5e1;
+}
+.caso-estado::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hud-green);
+}
+.caso-estado[data-status='closed']::before {
+  background: #64748b;
 }
 
 /* ── Una carpeta abierta ───────────────────────────────────────────────── */
 .caso-volver {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 4px 12px 4px 8px;
-  border: 1px solid rgb(0 210 255 / 0.2);
-  border-radius: 999px;
-  background: rgb(2 10 16 / 0.6);
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 8px 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--hud-muted);
   font-size: 10px;
   letter-spacing: 2px;
   text-transform: uppercase;
   cursor: pointer;
   transition:
-    color 0.25s,
-    border-color 0.25s,
-    background-color 0.25s;
+    color 0.2s,
+    background-color 0.2s;
 }
 .caso-volver:hover,
 .caso-volver:focus-visible {
-  border-color: rgb(0 210 255 / 0.55);
-  background: rgb(0 210 255 / 0.1);
+  background: rgb(0 210 255 / 0.08);
   color: var(--hud-cyan);
 }
+.caso-volver:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+/* Nombre y acciones en un renglón; el estado y la fecha debajo del nombre;
+   las notas a lo ancho. */
 .caso-encabezado {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.caso-encabezado-texto {
+  min-width: 0;
 }
 .caso-titulo {
   overflow-wrap: anywhere;
+  font-size: 1.15rem;
+  line-height: 1.3;
+}
+.caso-encabezado-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 4px;
+  color: var(--hud-muted);
+  font-size: 11px;
+}
+.caso-encabezado-meta > span + span::before {
+  content: '·';
+  margin-right: 8px;
+  color: #475569;
+}
+.caso-solo-lectura {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #cbd5e1;
+}
+.caso-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+/* «Generar reporte» lleva el ícono dentro del texto: sin esto quedaban
+   pegados. */
+.caso-acciones .hud-btn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.caso-notas {
+  grid-column: 1 / -1;
+  max-width: 90ch;
+  max-height: 4.8em;
+  overflow-y: auto;
+  padding-left: 10px;
+  border-left: 2px solid rgb(0 210 255 / 0.3);
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
 }
 .caso-aviso {
-  margin-top: 12px;
-  padding: 8px 12px;
+  margin-top: 8px;
+  padding: 6px 10px;
   border-left: 2px solid var(--hud-amber);
   background: rgb(255 176 32 / 0.06);
   color: #fde68a;
@@ -197,49 +284,47 @@ main[data-seccion='casos'] {
 .caso-carpeta {
   container: carpeta / inline-size;
 }
-.caso-notas {
-  max-height: 12rem;
-  margin-bottom: 16px;
-  overflow-y: auto;
-  padding: 12px 16px;
-  border: 1px solid rgb(0 210 255 / 0.15);
-  border-radius: 8px;
-  background: rgb(2 10 16 / 0.55);
-  color: #cbd5e1;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
+/* Nombre y acciones lado a lado solo cuando el nombre cabe en un renglón
+   (las cuatro acciones miden ~500 px; en la tableta el nombre se partía en
+   tres renglones). */
+@container carpeta (min-width: 1000px) {
+  .caso-encabezado {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .caso-acciones {
+    justify-content: flex-end;
+  }
 }
+/* Angosta: el trayecto primero (es lo que se viene a ver) y los números
+   debajo; así está en el orden del documento. */
 .caso-cuerpo {
   display: grid;
-  gap: 24px;
-  margin-top: 16px;
+  grid-template-areas:
+    'trayecto'
+    'numeros';
+  gap: 16px;
+  margin-top: 12px;
 }
 .caso-columna-numeros {
   container: numeros / inline-size;
+  grid-area: numeros;
   min-width: 0;
 }
 .caso-columna-trayecto {
+  grid-area: trayecto;
   min-width: 0;
 }
-/* Los números en tarjetas: una por renglón en el celular, dos o tres lado a
-   lado en tableta (con 320 px cada una, el número y sus botones caben). */
-.caso-numeros-lista {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 8px 12px;
+.caso-sin-trayecto {
+  color: #94a3b8;
+  font-size: 13px;
 }
-/* Números a la izquierda y trayecto a la derecha solo cuando de verdad cabe:
-   la columna de números no baja de 340 px (el número completo, sus datos y
-   sus tres botones) y el globo se queda con el resto. Benji prueba en
-   tableta (~900 px): ahí van uno debajo del otro. */
+/* Números a la izquierda y trayecto a la derecha solo cuando de verdad cabe
+   (Benji prueba en tableta, ~900 px: ahí van uno debajo del otro). */
 @container carpeta (min-width: 1000px) {
   .caso-cuerpo {
-    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+    grid-template-areas: 'numeros trayecto';
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
     align-items: start;
-  }
-  .caso-numeros-lista {
-    grid-template-columns: minmax(0, 1fr);
   }
   /* El reproductor se queda a la vista mientras se recorre una lista larga
      de números. */
@@ -249,53 +334,71 @@ main[data-seccion='casos'] {
   }
 }
 
+/* ── Los números de la carpeta ─────────────────────────────────────────── */
+/* Un panel (como los de Oráculo) con un renglón por número. */
+.caso-numeros {
+  overflow: visible;
+}
+.caso-numeros-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.caso-numeros-vacio {
+  padding: 10px 12px 0;
+  color: #94a3b8;
+  font-size: 12px;
+}
+.caso-numeros-agregar {
+  padding: 10px 12px 12px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+  background: rgb(0 210 255 / 0.03);
+}
+.caso-numeros-lista > li + li {
+  border-top: 1px solid rgb(0 210 255 / 0.08);
+}
 .caso-numero {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  height: 100%;
-  padding: 12px 12px 12px 16px;
-  border: 1px solid rgb(0 210 255 / 0.15);
-  border-radius: 8px;
-  background: rgb(2 10 16 / 0.55);
-  transition:
-    border-color 0.3s,
-    box-shadow 0.3s,
-    background-color 0.3s;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 8px 8px 14px;
+  transition: background-color 0.15s ease;
 }
+.caso-numero:hover {
+  background: rgb(0 210 255 / 0.04);
+}
+/* El que se ve en el trayecto: barra a la izquierda (de su color) y tinte. */
 .caso-numero::before {
   content: '';
   position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: -1px;
-  width: 3px;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 2px;
   border-radius: 2px;
-  background: var(--hud-cyan);
-  box-shadow: 0 0 10px var(--hud-cyan);
+  background: var(--carril-color, var(--hud-cyan));
   opacity: 0;
-  transform: scaleY(0.2);
-  transition:
-    opacity 0.3s,
-    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .caso-numero[data-watching='true'] {
-  border-color: rgb(0 210 255 / 0.5);
   background: rgb(0 210 255 / 0.07);
-  box-shadow: 0 0 18px rgb(0 210 255 / 0.15);
 }
 .caso-numero[data-watching='true']::before {
   opacity: 1;
-  transform: scaleY(1);
 }
-/* Renglón 1: el número (nunca se parte) y su etiqueta; si no caben juntos,
-   la etiqueta baja completa. */
+/* El número es un botón que se estira sobre todo el renglón: tocar el
+   renglón es tocarlo. Las acciones van encima y siguen siendo suyas. */
 .caso-numero-cabeza {
   display: flex;
-  flex-wrap: wrap;
+  grid-area: 1 / 1;
+  min-width: 0;
   align-items: baseline;
-  gap: 4px 12px;
+  gap: 8px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -304,52 +407,80 @@ main[data-seccion='casos'] {
   text-align: left;
   cursor: pointer;
 }
-/* El número se estira sobre toda la tarjeta: tocar el recuadro es tocarlo.
-   Sus datos y su seguimiento quedan debajo (no se tocan solos); las
-   acciones van encima y siguen siendo suyas. */
 .caso-numero-cabeza::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 0;
-  border-radius: 8px;
 }
 .caso-numero-cabeza:focus-visible {
   outline: none;
 }
 .caso-numero-cabeza:focus-visible::after {
   outline: 2px solid var(--hud-cyan);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
-.caso-numero:hover {
-  border-color: rgb(0 210 255 / 0.35);
-}
-.caso-numero-acciones {
-  position: relative;
-  z-index: 1;
+.caso-numero-cabeza .trayecto-carril-punto {
+  align-self: center;
 }
 .caso-numero-cifra {
   color: var(--hud-ink);
-  font-size: 15px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 1.5px;
+  letter-spacing: 1px;
   white-space: nowrap;
 }
 .caso-numero-etiqueta {
   min-width: 0;
+  overflow: hidden;
   color: #a5f3fc;
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-/* Renglón 2: «N consultas en el caso · última …». Cada parte va entera; si
-   no caben en un renglón, la fecha baja completa. */
+.caso-numero-acciones {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: 1 / 2 / span 2;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+/* Preguntando «¿Quitar?»: la confirmación baja a su propio renglón, a lo
+   ancho, para no apretar el número. */
+.caso-numero-acciones:has([role='group']) {
+  grid-area: 3 / 1 / auto / -1;
+  justify-content: flex-start;
+}
+.caso-numero-acciones .hud-icon-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+}
+.caso-numero-quitar {
+  display: inline-flex;
+}
+.caso-numero-quitar .confirmar-icono:hover:not(:disabled) {
+  background: rgb(255 51 51 / 0.12);
+  color: var(--hud-rose);
+  text-shadow: none;
+}
+/* La confirmación de «Quitar» (tres piezas) baja de renglón si no cabe. */
+.caso-numero-quitar [role='group'] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+/* Abajo: «N consultas en el caso · última … · seguimiento». */
 .caso-numero-datos {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  grid-area: 2 / 1;
+  gap: 0 8px;
+  min-width: 0;
   color: #94a3b8;
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.5;
 }
 .caso-numero-datos > span {
@@ -360,36 +491,17 @@ main[data-seccion='casos'] {
   margin-right: 8px;
   color: #475569;
 }
-/* Abajo: las acciones en su propio renglón, separadas por una línea. */
-.caso-numero-acciones {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid rgb(0 210 255 / 0.1);
+.caso-numero-seguimiento {
+  color: #cbd5e1;
 }
-.caso-numero-quitar {
-  display: inline-flex;
-  margin-left: auto;
+.caso-numero-seguimiento[data-active='true'] {
+  color: var(--hud-green);
 }
-/* La confirmación de «Quitar» (tres piezas) baja de renglón si no cabe. */
-.caso-numero-quitar [role='group'] {
-  flex-wrap: wrap;
-}
-.caso-agregar {
-  padding: 12px;
-  border: 1px dashed rgb(0 210 255 / 0.3);
-  border-radius: 8px;
-  background: rgb(0 210 255 / 0.03);
-}
-/* «Agregar número» y el filtro de las consultas: en un renglón si caben. */
+/* «Agregar número»: el filtro de las consultas y los campos. */
 .caso-agregar-cabeza {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
 }
@@ -452,48 +564,86 @@ main[data-seccion='casos'] {
 .trayecto {
   container: trayecto / inline-size;
   /* Lo que va arriba y abajo del globo, para que su alto deje ver todo sin
-     bajar. Medido el 02/12/2026 a 375×812, 414×896, 768, 900, 1280×800 y
-     1920×1080:
-     - apilado: encabezado del trayecto (~70) + botones y barra de la línea
-       de tiempo (~130; fechas y velocidad quedan justo debajo) + el pie de
-       la página (64) + márgenes. El globo, el HUD, Play y la barra se ven
-       juntos al bajar al trayecto;
-     - en columnas: encabezado de la carpeta (~170) + encabezado del
-       trayecto (~70) + línea de tiempo en un renglón (~80) + el pie (64).
-       A 1920×1080 y a 1280×800 todo se ve sin bajar. */
-  --trayecto-reserva: 330px;
-  --trayecto-alto-min: 300px;
+     bajar (rediseño compacto, medido el 02/12/2026):
+     - apilado (celular, tableta): encabezado del trayecto en un renglón,
+       mandos y línea de tiempo. Al llegar al trayecto se ven juntos el
+       globo, Play y la barra;
+     - en columnas: encabezado de la carpeta (~86 con notas) + encabezado y
+       mandos del trayecto (~74) + línea de tiempo (~83 con dos números) +
+       márgenes, incluido el relleno de 32 px de abajo de la página. A
+       1920×960, 1600×900 y 1280×800 se ve todo sin bajar ni barra.
+     Lo que crece el encabezado cuando los números bajan a su propio renglón
+     va aparte (--trayecto-cabeza-extra, abajo). */
+  --trayecto-reserva: 300px;
+  --trayecto-alto-min: 280px;
   --trayecto-alto-max: 560px;
 }
 @container carpeta (min-width: 1000px) {
   .trayecto {
-    /* +24 px por la barra de mandos de cámara (fuera del mapa) menos el
-       pie que se quitó; medido a 1920×960 el 02/12/2026. Luego -24 px al
-       apretar los márgenes de encabezado, mandos y línea de tiempo (a
-       1600×900 sobraban 18 px abajo), para un globo más alto. */
-    --trayecto-reserva: 400px;
-    --trayecto-alto-min: 320px;
+    --trayecto-reserva: 384px;
+    --trayecto-alto-min: 300px;
     --trayecto-alto-max: 820px;
   }
 }
-/* Renglón 1: «Trayecto» y el interruptor; renglón 2: el número. */
+/* «Trayecto» y el interruptor del historial en un renglón; los números (un
+   chip por número, o el número) en el siguiente. Cuando caben, todo en un
+   renglón: con un solo número desde 720 px; con chips desde 1000 px (dos
+   chips con su etiqueta miden ~620 px). */
 .trayecto-cabeza {
   display: grid;
+  grid-template-areas:
+    'titulo historial'
+    'numeros numeros';
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 16px;
-  margin-bottom: 6px;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+@container trayecto (min-width: 720px) {
+  .trayecto-cabeza:not(:has(.trayecto-carriles)) {
+    grid-template-areas: 'titulo numeros historial';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+@container trayecto (min-width: 1000px) {
+  .trayecto-cabeza {
+    grid-template-areas: 'titulo numeros historial';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+/* El renglón de más del encabezado se le quita al globo (medido: el número
+   solo o los chips, ~26 px; en el celular, cada chip mide 44 px y van
+   uno debajo del otro, ~94 px con dos). */
+@container trayecto (max-width: 719px) {
+  .trayecto-cabeza ~ .trayecto-escena {
+    --trayecto-cabeza-extra: 26px;
+  }
+}
+@container trayecto (max-width: 999px) {
+  .trayecto-cabeza:has(.trayecto-carriles) ~ .trayecto-escena {
+    --trayecto-cabeza-extra: 26px;
+  }
+}
+@container trayecto (max-width: 719px) {
+  .trayecto-cabeza:has(.trayecto-carriles) ~ .trayecto-escena {
+    --trayecto-cabeza-extra: 94px;
+  }
 }
 .trayecto-cabeza-titulo {
+  display: flex;
+  grid-area: titulo;
+  align-items: center;
+  gap: 6px;
   margin: 0;
 }
 .trayecto-historial {
   display: flex;
+  grid-area: historial;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 8px;
   color: #cbd5e1;
-  font-size: 12px;
+  font-size: 11px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -501,14 +651,14 @@ main[data-seccion='casos'] {
    «…» si no cabe. */
 .trayecto-numero {
   display: flex;
-  grid-column: 1 / -1;
+  grid-area: numeros;
   align-items: baseline;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
   color: var(--hud-ink);
-  font-size: 1.1rem;
-  letter-spacing: 2px;
-  text-shadow: 0 0 8px rgb(0 210 255 / 0.45);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
 }
 .trayecto-numero-cifra {
   white-space: nowrap;
@@ -518,9 +668,7 @@ main[data-seccion='casos'] {
   overflow: hidden;
   color: #a5f3fc;
   font-size: 11px;
-  letter-spacing: 1px;
   text-overflow: ellipsis;
-  text-shadow: none;
   white-space: nowrap;
 }
 
@@ -534,7 +682,10 @@ main[data-seccion='casos'] {
   flex-direction: column;
   gap: 8px;
   padding: 12px 16px;
-  background: radial-gradient(ellipse at 50% 40%, #071a2e 0%, #020617 70%);
+  background: #020617;
+}
+.trayecto--pantalla .trayecto-cabeza {
+  margin-bottom: 0;
 }
 .trayecto--pantalla .trayecto-escena {
   flex: 1 1 auto;
@@ -550,126 +701,120 @@ main[data-seccion='casos'] {
      celular cuando se esconde) menos el encabezado y lo de alrededor. */
   height: clamp(
     var(--trayecto-alto-min),
-    calc(100svh - var(--header-h, 64px) - var(--trayecto-reserva)),
+    calc(
+      100svh - var(--header-h, 64px) - var(--trayecto-reserva) - var(--trayecto-cabeza-extra, 0px)
+    ),
     var(--trayecto-alto-max)
   );
   overflow: hidden;
-  border: 1px solid rgb(0 210 255 / 0.28);
-  border-radius: 12px;
+  border: 1px solid rgb(0 210 255 / 0.16);
+  border-radius: 4px;
   background: #02070b;
-  box-shadow:
-    0 0 0 1px rgb(2 10 16 / 0.9),
-    0 18px 50px rgb(0 0 0 / 0.45),
-    inset 0 0 40px rgb(0 210 255 / 0.06);
 }
-/* Esquinas de mira sobre la escena (como los paneles del monitor). */
+/* Los dos corchetes de los paneles de Oráculo (hud-panel), sobre el mapa. */
 .trayecto-escena::after {
-  --c: 18px;
-  --w: 2px;
+  --c: var(--hud-corner);
+  --w: var(--hud-corner-width);
   content: '';
   position: absolute;
-  inset: 8px;
+  inset: -1px;
   z-index: 3;
   pointer-events: none;
   background:
     linear-gradient(var(--hud-cyan), var(--hud-cyan)) top left / var(--c) var(--w),
     linear-gradient(var(--hud-cyan), var(--hud-cyan)) top left / var(--w) var(--c),
-    linear-gradient(var(--hud-cyan), var(--hud-cyan)) top right / var(--c) var(--w),
-    linear-gradient(var(--hud-cyan), var(--hud-cyan)) top right / var(--w) var(--c),
-    linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom left / var(--c) var(--w),
-    linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom left / var(--w) var(--c),
     linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom right / var(--c) var(--w),
     linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom right / var(--w) var(--c);
   background-repeat: no-repeat;
-  opacity: 0.7;
 }
-/* Viñeta y líneas de monitor: la escena se ve como una pantalla de mando. */
-.trayecto-vineta {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(2 7 11 / 0.7) 100%),
-    repeating-linear-gradient(0deg, rgb(0 210 255 / 0.035) 0 1px, transparent 1px 3px);
-  transition: box-shadow 0.6s;
-}
-.trayecto-escena[data-moving='true'] .trayecto-vineta {
-  box-shadow: inset 0 0 60px rgb(0 210 255 / 0.18);
-}
-/* Arriba: la parada y la cámara (a la derecha quedan los botones del mapa). */
+/* Arriba: la parada y las coincidencias (a la derecha, los botones del mapa). */
 .trayecto-arriba {
   position: absolute;
-  top: 12px;
-  right: 56px;
-  left: 12px;
+  top: 8px;
+  right: 52px;
+  left: 8px;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   pointer-events: none;
 }
 .trayecto-arriba > * {
   pointer-events: auto;
 }
-.trayecto-camaras {
-  display: flex;
+/* La parada en una sola tira: «Parada 3 de 12 · ● Testigo · Telcel». */
+.trayecto-parada {
+  display: inline-flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.82);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+  color: #cbd5e1;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  line-height: 1.6;
 }
-.trayecto-camara-largo,
-.trayecto-camara-corto {
+.trayecto-parada > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   white-space: nowrap;
 }
-.trayecto-camara-corto {
-  display: none;
+.trayecto-parada > span + span::before {
+  content: '·';
+  margin: 0 6px;
+  color: #475569;
 }
-/* En el celular el texto largo («Cámara: seguir») no cabe junto a las
-   paradas: se ve el corto («Perseguir»). */
-@container trayecto (max-width: 559px) {
-  .trayecto-camara-largo {
-    display: none;
-  }
-  .trayecto-camara-corto {
-    display: inline;
-  }
-  .trayecto-arriba {
-    top: 8px;
-    left: 8px;
-  }
+.trayecto-parada-n {
+  color: var(--hud-ink);
+}
+.trayecto-parada-quien .trayecto-carril-punto {
+  width: 7px;
+  height: 7px;
+}
+.trayecto-parada-fuente {
+  color: var(--hud-cyan);
+}
+.trayecto-parada-fuente[data-source='fuente_b'] {
+  color: var(--hud-amber);
+}
+.trayecto-parada-aviso {
+  color: var(--hud-amber);
 }
 .trayecto-camara {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 4px 12px;
-  border: 1px solid rgb(0 210 255 / 0.3);
-  border-radius: 999px;
-  background: rgb(2 10 16 / 0.78);
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(0 210 255 / 0.06);
   color: #a5f3fc;
   font-size: 10px;
-  letter-spacing: 1.5px;
+  letter-spacing: 1px;
   text-transform: uppercase;
   cursor: pointer;
-  backdrop-filter: blur(6px);
   transition:
-    background-color 0.25s,
-    border-color 0.25s,
-    box-shadow 0.25s,
-    color 0.25s;
+    background-color 0.2s,
+    color 0.2s;
 }
-.trayecto-camara:hover,
-.trayecto-camara:focus-visible {
-  border-color: rgb(0 210 255 / 0.7);
+.trayecto-camara:hover {
+  background: rgb(0 210 255 / 0.14);
   color: var(--hud-cyan);
 }
+.trayecto-camara:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
 .trayecto-camara[aria-pressed='true'] {
-  border-color: var(--hud-cyan);
-  background: rgb(0 210 255 / 0.2);
-  box-shadow: 0 0 14px rgb(0 210 255 / 0.4);
+  background: rgb(0 210 255 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.6);
   color: #e6fbff;
 }
 .trayecto-aviso {
@@ -679,11 +824,9 @@ main[data-seccion='casos'] {
   z-index: 2;
   width: min(26rem, calc(100% - 32px));
   padding: 16px;
-  border: 1px solid rgb(0 210 255 / 0.25);
-  border-radius: 10px;
-  background: rgb(2 10 16 / 0.6);
-  -webkit-backdrop-filter: blur(var(--vidrio-desenfoque));
-  backdrop-filter: blur(var(--vidrio-desenfoque));
+  border: 1px solid rgb(0 210 255 / 0.2);
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.85);
   color: #cbd5e1;
   font-size: 13px;
   line-height: 1.5;
@@ -696,20 +839,17 @@ main[data-seccion='casos'] {
    altos a lo ancho que tapaban la parte baja del mapa (Benji, 02/12/2026). */
 .trayecto-hud {
   position: absolute;
-  bottom: 10px;
-  left: 10px;
+  bottom: 8px;
+  left: 8px;
   z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  max-width: calc(100% - 20px);
+  max-width: calc(100% - 16px);
   overflow: hidden;
-  border-radius: 8px;
-  background: rgb(2 10 16 / 0.78);
-  box-shadow:
-    inset 0 0 0 1px rgb(0 210 255 / 0.25),
-    0 6px 18px rgb(0 0 0 / 0.35);
-  backdrop-filter: blur(6px);
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.85);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
   pointer-events: none;
 }
 .trayecto-medidor {
@@ -717,17 +857,17 @@ main[data-seccion='casos'] {
   min-width: 0;
   align-items: baseline;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 4px 10px;
   pointer-events: auto;
 }
 .trayecto-medidor + .trayecto-medidor {
-  border-left: 1px solid rgb(0 210 255 / 0.18);
+  border-left: 1px solid rgb(0 210 255 / 0.14);
 }
 .trayecto-medidor-rotulo {
   display: flex;
   align-self: center;
   color: var(--hud-cyan);
-  font-size: 14px;
+  font-size: 13px;
 }
 /* El rótulo («Hora», «Lugar»…) solo para el lector de pantalla: el ícono y
    el title ya dicen qué es. */
@@ -743,12 +883,11 @@ main[data-seccion='casos'] {
   max-width: 22ch;
   overflow: hidden;
   color: var(--hud-ink);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.5px;
   text-overflow: ellipsis;
-  text-shadow: 0 0 8px rgb(0 210 255 / 0.55);
   white-space: nowrap;
 }
 .trayecto-medidor-detalle {
@@ -776,10 +915,14 @@ main[data-seccion='casos'] {
     border-left: 0;
   }
   .trayecto-medidor-valor {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
   }
   .trayecto-medidor-detalle {
     display: none;
+  }
+  .trayecto-arriba {
+    top: 6px;
+    left: 6px;
   }
 }
 
@@ -837,6 +980,19 @@ main[data-seccion='casos'] {
   border: 2px solid var(--trayecto-color);
   opacity: 0;
 }
+/* Con varios números, el que aún no llega a la hora de su primera consulta
+   espera en su primera antena: se ve (es de su color), pero tenue y sin
+   rumbo, para no confundirlo con uno que ya anda. */
+.trayecto-marcador.en-espera {
+  opacity: 0.65;
+}
+.trayecto-marcador.en-espera .trayecto-marcador-rumbo {
+  display: none;
+}
+.trayecto-marcador.en-espera .trayecto-marcador-anillo {
+  border-style: dotted;
+  animation: none;
+}
 /* Desde el espacio («Vista en globo») la ruta mide unos pixeles: el marcador
    se vuelve una baliza con halo, y la onda late sin parar (abajo, con
    movimiento); sin movimiento queda un anillo fijo. */
@@ -851,27 +1007,28 @@ main[data-seccion='casos'] {
 }
 
 /* La línea de tiempo y sus controles. */
-/* Angosta: botones al centro, barra, fechas y velocidad a todo lo ancho. */
+/* Angosta (celular): Play y la velocidad en un renglón; la barra y las
+   fechas a todo lo ancho debajo. */
 .trayecto-linea {
   display: grid;
   grid-template-areas:
-    'mandos'
-    'barra'
-    'fechas'
-    'velocidad';
-  gap: 8px;
+    'mandos velocidad'
+    'barra barra'
+    'fechas fechas';
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
   margin-top: 8px;
-  padding: 8px 16px;
-  border: 1px solid rgb(0 210 255 / 0.18);
-  border-radius: 10px;
-  background: rgb(2 10 16 / 0.6);
+  padding: 8px 12px;
+  border: 1px solid rgb(0 210 255 / 0.16);
+  border-radius: 4px;
+  background: var(--hud-panel);
 }
 .trayecto-mandos {
   display: flex;
   grid-area: mandos;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  gap: 4px;
 }
 .trayecto-linea > .trayecto-barra {
   grid-area: barra;
@@ -884,10 +1041,10 @@ main[data-seccion='casos'] {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px 12px;
-  padding-top: 12px;
+  padding-top: 10px;
   color: #94a3b8;
   font-size: 10px;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
 }
 .trayecto-fechas > span {
   white-space: nowrap;
@@ -896,13 +1053,32 @@ main[data-seccion='casos'] {
   display: flex;
   grid-area: velocidad;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
-.trayecto-velocidad > .hud-seg {
-  flex: 1;
+/* En el celular el ícono de la velocidad no cabe: el «1×» ya lo dice. */
+@container trayecto (max-width: 479px) {
+  .trayecto-velocidad > :first-child {
+    display: none;
+  }
+}
+/* Muy angosta (menos de 320 px): uno debajo del otro. */
+@container trayecto (max-width: 319px) {
+  .trayecto-linea {
+    grid-template-areas:
+      'mandos'
+      'velocidad'
+      'barra'
+      'fechas';
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trayecto-mandos,
+  .trayecto-velocidad {
+    justify-content: center;
+  }
 }
 /* Ancha: botones, barra y velocidad en un renglón; las fechas debajo de la
-   barra. Así la línea de tiempo mide ~110 px y el globo gana alto. */
+   barra. Así la línea de tiempo mide poco y el globo gana alto. */
 @container trayecto (min-width: 640px) {
   .trayecto-linea {
     grid-template-areas:
@@ -910,62 +1086,50 @@ main[data-seccion='casos'] {
       'mandos fechas velocidad';
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 0 20px;
+    gap: 0 16px;
   }
   .trayecto-mandos {
-    gap: 8px;
+    gap: 4px;
   }
   .trayecto-velocidad > .hud-seg {
     flex: none;
   }
 }
+/* Play: un círculo sobrio (sin brillo ni arco que gira). */
 .trayecto-play {
-  position: relative;
   display: grid;
-  width: 52px;
-  height: 52px;
+  width: 40px;
+  height: 40px;
   place-items: center;
-  border: 2px solid var(--hud-cyan);
+  border: 1px solid rgb(0 210 255 / 0.6);
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(0 210 255 / 0.28), rgb(2 10 16 / 0.9) 70%);
+  background: rgb(0 210 255 / 0.12);
   color: #e6fbff;
   cursor: pointer;
-  box-shadow: 0 0 16px rgb(0 210 255 / 0.45);
   transition:
-    transform 0.2s,
-    box-shadow 0.2s;
+    background-color 0.2s,
+    border-color 0.2s;
 }
-.trayecto-play:hover,
-.trayecto-play:focus-visible {
-  box-shadow: 0 0 24px rgb(0 210 255 / 0.75);
+.trayecto-play:hover {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.22);
+}
+.trayecto-play[data-playing='true'] {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.2);
 }
 .trayecto-play:focus-visible {
   outline: 2px solid #e6fbff;
-  outline-offset: 3px;
-}
-/* Mientras reproduce, un arco de luz gira alrededor del botón. */
-.trayecto-play::before {
-  content: '';
-  position: absolute;
-  inset: -7px;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, rgb(0 210 255 / 0.9), transparent 30%);
-  -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%);
-  mask: radial-gradient(circle, transparent 62%, #000 64%);
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.trayecto-play[data-playing='true']::before {
-  opacity: 1;
+  outline-offset: 2px;
 }
 .trayecto-control {
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
 }
 
 .trayecto-barra {
   /* Alto de la zona que se toca; en el celular, 44 px (abajo). */
-  --trayecto-barra-alto: 28px;
+  --trayecto-barra-alto: 24px;
   position: relative;
   height: var(--trayecto-barra-alto);
 }
@@ -974,17 +1138,16 @@ main[data-seccion='casos'] {
   top: 50%;
   right: 0;
   left: 0;
-  height: 4px;
+  height: 3px;
   border-radius: 2px;
-  background: rgb(148 163 184 / 0.25);
+  background: rgb(148 163 184 / 0.22);
   transform: translateY(-50%);
 }
 .trayecto-relleno {
   width: calc(var(--avance) * 100%);
   height: 100%;
   border-radius: 2px;
-  background: linear-gradient(90deg, rgb(0 210 255 / 0.25), var(--hud-cyan));
-  box-shadow: 0 0 10px rgb(0 210 255 / 0.7);
+  background: var(--hud-cyan);
 }
 .trayecto-rango {
   position: absolute;
@@ -1010,40 +1173,38 @@ main[data-seccion='casos'] {
   background: transparent;
 }
 .trayecto-rango::-webkit-slider-thumb {
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   /* Centrada en la zona que se toca (Chrome la pega arriba). */
-  margin-top: calc((var(--trayecto-barra-alto) - 20px) / 2);
-  border: 3px solid var(--hud-cyan);
+  margin-top: calc((var(--trayecto-barra-alto) - 14px) / 2);
+  border: 2px solid var(--hud-cyan);
   border-radius: 50%;
   background: #e6fbff;
-  box-shadow: 0 0 14px rgb(0 210 255 / 0.9);
   appearance: none;
 }
 .trayecto-rango::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: 3px solid var(--hud-cyan);
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--hud-cyan);
   border-radius: 50%;
   background: #e6fbff;
-  box-shadow: 0 0 14px rgb(0 210 255 / 0.9);
 }
 
 /* Una marca por consulta, justo debajo de la pista (no del borde de la zona
    que se toca, que en el celular es más alta). */
 .trayecto-marcas {
   position: absolute;
-  top: calc(50% + 10px);
+  top: calc(50% + 8px);
   right: 0;
   left: 0;
-  height: 12px;
+  height: 10px;
 }
 .trayecto-marca {
   --marca: #00d2ff;
   position: absolute;
   top: 0;
-  width: 9px;
-  height: 9px;
+  width: 7px;
+  height: 7px;
   padding: 0;
   border: 0;
   background: var(--marca);
@@ -1051,8 +1212,7 @@ main[data-seccion='casos'] {
   opacity: 0.35;
   transform: translateX(-50%) rotate(45deg);
   transition:
-    opacity 0.25s,
-    box-shadow 0.25s,
+    opacity 0.2s,
     transform 0.2s;
 }
 .trayecto-marca[data-source='fuente_b'] {
@@ -1066,10 +1226,6 @@ main[data-seccion='casos'] {
 }
 .trayecto-marca[data-reached='true'] {
   opacity: 1;
-  box-shadow: 0 0 8px var(--marca);
-}
-.trayecto-marca[data-located='false'][data-reached='true'] {
-  box-shadow: none;
 }
 
 /* ── Para el dedo: 44 px o más (especificación 9.6) ─────────────────────── */
@@ -1085,63 +1241,33 @@ main[data-seccion='casos'] {
   .caso-formulario .hud-seg > button {
     min-height: 44px;
   }
+  .trayecto-camara {
+    min-width: 44px;
+  }
+  .caso-fila {
+    min-height: 60px;
+  }
+  .caso-numero-acciones .hud-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
   .trayecto-barra {
     --trayecto-barra-alto: 44px;
   }
   .trayecto-control {
-    width: 48px;
-    height: 48px;
+    width: 44px;
+    height: 44px;
   }
   .trayecto-play {
-    width: 56px;
-    height: 56px;
-  }
-  /* Los botones de cada número se reparten el renglón: blancos grandes. */
-  .caso-numero-acciones > .hud-btn,
-  .caso-numero-quitar {
-    flex: 1 1 auto;
-  }
-  .caso-numero-quitar > .hud-btn {
-    flex: 1;
+    width: 48px;
+    height: 48px;
   }
 }
 
 /* ── Movimiento (solo sin «Reducir movimiento») ────────────────────────── */
+/* Solo se anima el marcador del mapa (dice que está vivo y hacia dónde va)
+   y la aparición de lo agregado; nada de escaneos ni arcos que giran. */
 @media (prefers-reduced-motion: no-preference) {
-  .caso-ficha-pestana,
-  .caso-ficha-cuerpo {
-    transition:
-      transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
-      box-shadow 0.35s,
-      border-color 0.35s;
-  }
-  .caso-ficha {
-    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  .caso-ficha:hover,
-  .caso-ficha:focus-visible {
-    transform: translateY(-4px);
-  }
-  .caso-ficha:hover .caso-ficha-cuerpo,
-  .caso-ficha:focus-visible .caso-ficha-cuerpo {
-    border-color: rgb(0 210 255 / 0.55);
-    box-shadow:
-      0 12px 30px rgb(0 0 0 / 0.4),
-      0 0 22px rgb(0 210 255 / 0.18);
-  }
-  /* La pestaña se levanta un poco más que la ficha: se está abriendo. */
-  .caso-ficha:hover .caso-ficha-pestana,
-  .caso-ficha:focus-visible .caso-ficha-pestana {
-    transform: translateY(-3px);
-  }
-  .caso-ficha:hover .caso-ficha-cuerpo::after,
-  .caso-ficha:focus-visible .caso-ficha-cuerpo::after {
-    animation: caso-escaneo 1.4s ease-in-out;
-  }
-  .caso-ficha:hover .caso-ficha-icono {
-    animation: caso-abre 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
   .caso-agregado {
     animation: caso-aparece 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
@@ -1164,51 +1290,14 @@ main[data-seccion='casos'] {
   .trayecto-lejos .trayecto-marcador-onda {
     animation: trayecto-onda 1.8s ease-out infinite;
   }
-  .trayecto-play:hover {
-    transform: scale(1.06);
-  }
-  .trayecto-play:active {
-    transform: scale(0.94);
-  }
-  .trayecto-play[data-playing='true']::before {
-    animation: trayecto-gira 1.6s linear infinite;
-  }
   .trayecto-marca:hover {
-    transform: translateX(-50%) rotate(45deg) scale(1.5);
+    transform: translateX(-50%) rotate(45deg) scale(1.4);
   }
   .trayecto-marca[data-located='false']:hover {
-    transform: translateX(-50%) scale(1.5);
-  }
-  .trayecto-medidor-valor {
-    transition: color 0.3s;
+    transform: translateX(-50%) scale(1.4);
   }
 }
 
-@keyframes caso-escaneo {
-  0% {
-    background-position: 0 100%;
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  85% {
-    opacity: 1;
-  }
-  100% {
-    background-position: 0 0;
-    opacity: 0;
-  }
-}
-/* El ícono de la carpeta se echa para atrás, como al abrirla, y vuelve. */
-@keyframes caso-abre {
-  40% {
-    transform: perspective(200px) rotateX(35deg) translateY(-2px) scale(1.12);
-  }
-  100% {
-    transform: none;
-  }
-}
 @keyframes caso-aparece {
   from {
     opacity: 0;
@@ -1356,52 +1445,49 @@ main[data-seccion='casos'] {
 }
 
 /* ── Varios números en el trayecto ────────────────────────────────────── */
-/* Un chip por número con su color (--carril-color): el número (lo suma o lo
-   quita), la mira (lo vuelve el principal: la cámara y el HUD lo siguen) y
-   el círculo de su color. El principal no se apaga. Van en su propio
-   renglón bajo el número principal. */
+/* Un chip por número con su color (--carril-color): el número (la cámara lo
+   sigue), el ojo (lo muestra u oculta) y el círculo de su color. El color va
+   en el punto, el borde y la mira, sin brillos (rediseño del 02/12/2026). El
+   último a la vista no se apaga. */
 .trayecto-carriles {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 1 / -1;
+  grid-area: numeros;
+  min-width: 0;
   gap: 6px;
-  margin-top: 8px;
 }
 .trayecto-carril {
   position: relative;
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  min-height: 32px;
-  padding: 0 4px 0 0;
-  border: 1px solid rgb(148 163 184 / 0.35);
-  border-radius: 999px;
-  background: rgb(2 10 16 / 0.6);
+  min-height: 30px;
+  padding: 0 2px 0 0;
+  border: 1px solid rgb(148 163 184 / 0.22);
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.5);
   color: #94a3b8;
   font-size: 11px;
   letter-spacing: 1px;
   transition:
-    border-color 0.25s,
-    box-shadow 0.25s,
-    color 0.25s;
+    border-color 0.2s,
+    background-color 0.2s,
+    color 0.2s;
 }
 .trayecto-carril:hover,
 .trayecto-carril:focus-within {
-  border-color: var(--carril-color);
+  border-color: color-mix(in srgb, var(--carril-color) 60%, transparent);
   color: #e2e8f0;
 }
 .trayecto-carril[data-on='true'] {
-  border-color: var(--carril-color);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--carril-color) 45%, transparent);
-  color: #f8fafc;
+  border-color: color-mix(in srgb, var(--carril-color) 45%, transparent);
+  color: #e2e8f0;
 }
-/* El que sigue la cámara: relleno de su color, borde doble y la mira. */
+/* El que sigue la cámara: borde de su color, un tinte y la mira. */
 .trayecto-carril[data-lead='true'] {
-  border-width: 2px;
-  background: color-mix(in srgb, var(--carril-color) 22%, rgb(2 10 16 / 0.85));
-  box-shadow:
-    0 0 0 1px rgb(2 10 16 / 0.9),
-    0 0 16px color-mix(in srgb, var(--carril-color) 65%, transparent);
+  border-color: var(--carril-color);
+  background: color-mix(in srgb, var(--carril-color) 12%, rgb(2 10 16 / 0.7));
+  color: #f8fafc;
 }
 .trayecto-carril-ver,
 .trayecto-carril-mostrar,
@@ -1420,49 +1506,36 @@ main[data-seccion='casos'] {
   min-height: inherit;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px 4px 12px;
-  border-radius: 999px 0 0 999px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 4px 0 0 4px;
 }
 .trayecto-carril-mira {
   color: var(--carril-color);
   font-size: 14px;
-  text-shadow: 0 0 8px var(--carril-color);
 }
 .trayecto-carril-mostrar {
   display: grid;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   place-items: center;
-  border-radius: 50%;
+  border-radius: 4px;
   color: #64748b;
-  font-size: 16px;
+  font-size: 15px;
 }
 .trayecto-carril-mostrar:hover:not(:disabled),
 .trayecto-carril-mostrar[aria-pressed='true'] {
-  color: var(--carril-color);
+  color: #cbd5e1;
 }
 .trayecto-carril-mostrar:disabled {
   cursor: default;
   opacity: 0.45;
 }
-/* «Cámara: [número]»: a quién sigue, con su color, junto a los botones. */
+/* «Cámara: [número]»: a quién sigue, con la mira de su color. */
 .trayecto-camara-quien {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding-left: 10px;
-  border: 1px solid var(--carril-color);
-  border-radius: 999px;
-  background: rgb(2 10 16 / 0.75);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--carril-color) 45%, transparent);
-}
-.trayecto-camara-quien-texto {
-  color: var(--carril-color);
-  font-size: 10px;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  white-space: nowrap;
+  gap: 4px;
 }
 .trayecto-varios .trayecto-marcador {
   cursor: pointer;
@@ -1478,21 +1551,22 @@ main[data-seccion='casos'] {
 .trayecto-carril-punto {
   display: inline-block;
   flex: none;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--carril-color, var(--hud-cyan));
-  box-shadow: 0 0 6px var(--carril-color, var(--hud-cyan));
 }
 .trayecto-carril[data-on='false'] .trayecto-carril-punto {
   background: transparent;
-  box-shadow: inset 0 0 0 2px var(--carril-color);
+  box-shadow: inset 0 0 0 1.5px var(--carril-color);
 }
 .trayecto-carril-cifra {
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .trayecto-carril-etiqueta {
   min-width: 0;
+  max-width: 14ch;
   overflow: hidden;
   color: #a5f3fc;
   text-overflow: ellipsis;
@@ -1501,7 +1575,7 @@ main[data-seccion='casos'] {
 .trayecto-carril-principal {
   color: var(--carril-color);
   font-size: 9px;
-  letter-spacing: 1.5px;
+  letter-spacing: 1px;
   text-transform: uppercase;
 }
 
@@ -1510,18 +1584,18 @@ main[data-seccion='casos'] {
   position: relative;
   display: inline-grid;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   place-items: center;
 }
 .trayecto-color-boton {
-  width: 16px;
-  height: 16px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--carril-color);
   box-shadow:
     0 0 0 2px rgb(2 10 16 / 0.9),
-    0 0 0 3px color-mix(in srgb, var(--carril-color) 70%, #fff);
+    0 0 0 3px rgb(226 232 240 / 0.35);
 }
 .trayecto-paleta {
   position: absolute;
@@ -1529,26 +1603,24 @@ main[data-seccion='casos'] {
   right: -4px;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(5, 28px);
+  grid-template-columns: repeat(5, 24px);
   gap: 6px;
   padding: 8px;
-  border: 1px solid rgb(0 210 255 / 0.3);
-  border-radius: 10px;
-  background: rgb(2 10 16 / 0.95);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
-  backdrop-filter: blur(8px);
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 4px;
+  background: rgb(2 12 20 / 0.97);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
 }
 .trayecto-paleta-color {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--carril-color);
 }
 .trayecto-paleta-color[aria-pressed='true'] {
   box-shadow:
     0 0 0 2px rgb(2 10 16),
-    0 0 0 4px #e6fbff,
-    0 0 14px var(--carril-color);
+    0 0 0 3px #e6fbff;
 }
 @media (pointer: coarse) {
   .trayecto-carril {
@@ -1567,37 +1639,38 @@ main[data-seccion='casos'] {
     height: 36px;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .trayecto-paleta-color {
-    transition: transform 0.2s;
-  }
-  .trayecto-paleta-color:hover {
-    transform: scale(1.12);
-  }
-}
 
-/* «Siguiendo a …» sobre las cifras del HUD: de quién son. */
+/* «Siguiendo a …» en la tira del HUD: de quién son las cifras. */
 .trayecto-hud-quien {
   display: inline-flex;
-  grid-column: 1 / -1;
-  justify-self: start;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgb(2 10 16 / 0.75);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--carril-color) 60%, transparent);
+  margin: 0;
+  padding: 4px 10px;
+  border-right: 1px solid rgb(0 210 255 / 0.14);
   color: #e2e8f0;
   font-size: 10px;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.trayecto-hud-quien .trayecto-carril-punto {
+  width: 7px;
+  height: 7px;
+}
+@container trayecto (max-width: 639px) {
+  .trayecto-hud-quien {
+    flex: 1 1 100%;
+    border-right: 0;
+    border-bottom: 1px solid rgb(0 210 255 / 0.14);
+  }
 }
 
 /* ── Una pista por número en la línea de tiempo ──────────────────────── */
 /* Los nombres a la izquierda; a la derecha, las pistas apiladas, la barra
    que se arrastra encima de todas y una sola raya: el cursor común. */
 .trayecto-barra--pistas {
-  /* Alto de cada pista; con dos, 44 px para el dedo (abajo, 52 px). */
-  --pista-alto: 22px;
+  /* Alto de cada pista; en el celular, 26 px (abajo). */
+  --pista-alto: 20px;
   --trayecto-barra-alto: calc(var(--pistas) * var(--pista-alto));
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
@@ -1615,13 +1688,13 @@ main[data-seccion='casos'] {
   min-width: 0;
   align-items: center;
   gap: 6px;
-  color: color-mix(in srgb, var(--carril-color) 70%, #e2e8f0);
+  color: #cbd5e1;
   font-size: 10px;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
 }
 .trayecto-pista-nombre .trayecto-carril-punto {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 .trayecto-pista-nombre-texto {
   overflow: hidden;
@@ -1640,17 +1713,12 @@ main[data-seccion='casos'] {
   position: relative;
 }
 .trayecto-pista-numero .trayecto-relleno {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--carril-color) 25%, transparent),
-    var(--carril-color)
-  );
-  box-shadow: 0 0 8px color-mix(in srgb, var(--carril-color) 70%, transparent);
+  background: var(--carril-color);
 }
 /* Las marcas van sobre su pista y sí se tocan (saltan a esa parada). */
 .trayecto-pista-numero .trayecto-marcas {
   top: 50%;
-  height: 9px;
+  height: 7px;
   transform: translateY(-50%);
 }
 .trayecto-pista-numero .trayecto-marca {
@@ -1670,26 +1738,24 @@ main[data-seccion='casos'] {
   margin-top: 0;
   border: 0;
   background: transparent;
-  box-shadow: none;
 }
 .trayecto-barra--pistas .trayecto-rango::-moz-range-thumb {
   width: 16px;
   height: var(--trayecto-barra-alto);
   border: 0;
   background: transparent;
-  box-shadow: none;
 }
 .trayecto-cursor {
   position: absolute;
-  top: -4px;
-  bottom: -4px;
+  top: -3px;
+  bottom: -3px;
   left: calc(var(--avance) * 100%);
   z-index: 2;
   grid-area: 1 / 2;
   width: 2px;
   border-radius: 1px;
   background: #e6fbff;
-  box-shadow: 0 0 10px rgb(0 210 255 / 0.9);
+  box-shadow: 0 0 0 1px rgb(2 10 16 / 0.6);
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -1697,10 +1763,10 @@ main[data-seccion='casos'] {
 .trayecto-cursor::before {
   content: '';
   position: absolute;
-  top: -5px;
+  top: -4px;
   left: 50%;
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border: 2px solid var(--hud-cyan);
   border-radius: 50%;
   background: #e6fbff;
@@ -1718,15 +1784,16 @@ main[data-seccion='casos'] {
 /* --- Mapa de calor del trayecto (02/12/2026) --------------------------------
    En calor se esconde el recorrido: los marcadores son HTML y no son capas
    del mapa, así que se esconden aquí. La leyenda ocupa el lugar del HUD
-   (abajo a la izquierda; en calor no hay hora ni velocidad que leer), con la misma rampa que la capa (map/trajectoryLayer.ts):
-   de casi transparente a cian, verde, ámbar y rosa (tokens de hud.css). */
+   (abajo a la izquierda; en calor no hay hora ni velocidad que leer), con
+   la misma rampa que la capa (map/trajectoryLayer.ts): de casi transparente
+   a cian, ámbar y rojo (tokens de hud.css). */
 .trayecto-calor .trayecto-marcador {
   display: none;
 }
 
 /* --- Mandos de cámara fuera del mapa (02/12/2026) ---------------------------
-   Una barra compacta entre los chips de los números y el globo: encima del
-   mapa tapaban mucho. Compacta = solo íconos (su nombre en el title); con
+   Una barra compacta entre el encabezado y el globo: encima del mapa
+   tapaban mucho. Compacta = solo íconos (su nombre en el title); con
    etiquetas = ícono y texto corto. En el celular se acomoda en renglones
    sin desbordarse. */
 .trayecto-mandos-camara {
@@ -1734,30 +1801,30 @@ main[data-seccion='casos'] {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 .trayecto--pantalla .trayecto-mandos-camara {
   margin-bottom: 0;
 }
-.trayecto-mandos-camara .trayecto-camara {
-  min-height: 30px;
-  padding: 4px 10px;
-  backdrop-filter: none;
+.trayecto-mandos-camara > .hud-seg > button {
+  padding: 0.45rem 0.7rem;
 }
 .trayecto-mandos-camara[data-compact='true'] .trayecto-camara {
-  justify-content: center;
   min-width: 30px;
   padding: 4px;
 }
 .trayecto-camara-texto {
   white-space: nowrap;
 }
-/* «Salir del globo»: siempre con su texto y en rosa, para que se vea como la
-   salida y no haga falta Esc. */
+/* «Salir del globo»: siempre con su texto y relleno, para que se vea como
+   la salida y no haga falta Esc. */
 .trayecto-mandos-camara .trayecto-camara--salir {
-  border-color: rgb(244 114 182 / 0.6);
-  color: #fbcfe8;
-  box-shadow: 0 0 12px rgb(244 114 182 / 0.3);
+  background: rgb(0 210 255 / 0.2);
+  box-shadow: inset 0 0 0 1px var(--hud-cyan);
+  color: #e6fbff;
+}
+.trayecto-mandos-camara .trayecto-camara--salir:hover {
+  background: rgb(0 210 255 / 0.3);
 }
 .trayecto-camara--tamano {
   margin-left: auto;
@@ -1773,17 +1840,16 @@ main[data-seccion='casos'] {
 }
 .trayecto-calor-leyenda {
   position: absolute;
-  bottom: 12px;
-  left: 12px;
+  bottom: 8px;
+  left: 8px;
   z-index: 2;
   display: grid;
   gap: 4px;
-  width: min(240px, calc(100% - 24px));
+  width: min(220px, calc(100% - 16px));
   padding: 8px 10px;
-  border: 1px solid var(--hud-cyan-line);
-  border-radius: 10px;
-  background: var(--hud-panel);
-  backdrop-filter: blur(6px);
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.85);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
   pointer-events: auto;
 }
 .trayecto-calor-leyenda-titulo {
@@ -1793,8 +1859,8 @@ main[data-seccion='casos'] {
   text-transform: uppercase;
 }
 .trayecto-calor-leyenda-rampa {
-  height: 8px;
-  border-radius: 999px;
+  height: 6px;
+  border-radius: 2px;
   background: linear-gradient(
     90deg,
     rgb(0 95 127 / 0) 0%,
@@ -1811,6 +1877,144 @@ main[data-seccion='casos'] {
   justify-content: space-between;
   color: var(--hud-ink);
   font-size: 10px;
+}
+.trayecto-calor-leyenda-toque {
+  color: var(--hud-muted);
+  font-size: 10px;
+}
+
+/* El detalle de una zona de calor (`HeatSiteCard`): un `Popup` de MapLibre
+   vestido como los paneles del HUD, sin el blanco de fábrica. */
+.trayecto-calor-popup {
+  z-index: 3;
+}
+.trayecto-calor-popup .maplibregl-popup-content {
+  padding: 0;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 10px;
+  background: rgb(2 12 20 / 0.96);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  color: var(--hud-ink);
+}
+/* La punta del globo de diálogo, del mismo fondo que la ficha. */
+.trayecto-calor-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: rgb(2 12 20 / 0.96);
+}
+.trayecto-calor-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: rgb(2 12 20 / 0.96);
+}
+.trayecto-calor-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: rgb(2 12 20 / 0.96);
+}
+.trayecto-calor-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: rgb(2 12 20 / 0.96);
+}
+.calor-ficha {
+  display: grid;
+  gap: 8px;
+  width: min(264px, calc(100vw - 48px));
+  padding: 10px 12px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.calor-ficha-cabeza {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.calor-ficha-icono {
+  flex: none;
+  margin-top: 1px;
+  color: var(--hud-cyan);
+  font-size: 16px;
+}
+.calor-ficha-lugar {
+  flex: 1;
+  min-width: 0;
+  color: var(--hud-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.calor-ficha-cerrar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px 0 0;
+  border-radius: 6px;
+  color: var(--hud-muted);
+  font-size: 16px;
+}
+.calor-ficha-cerrar:hover {
+  background: var(--hud-cyan-soft);
+  color: var(--hud-ink);
+}
+.calor-ficha-cerrar:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 1px;
+}
+.calor-ficha-antena {
+  margin-top: -4px;
+  color: var(--hud-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.calor-ficha-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  padding: 8px 0;
+  border-block: 1px solid var(--hud-cyan-line);
+}
+.calor-ficha-datos dt {
+  color: var(--hud-muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.calor-ficha-datos dd {
+  color: var(--hud-ink);
+  font-variant-numeric: tabular-nums;
+}
+.calor-ficha-datos .calor-ficha-total {
+  color: var(--hud-cyan);
+  font: 600 14px/1.2 var(--font-display);
+}
+.calor-ficha-numeros {
+  display: grid;
+  gap: 4px;
+}
+.calor-ficha-numeros li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.calor-ficha-nombre {
+  overflow: hidden;
+  color: var(--hud-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calor-ficha-cifra {
+  color: var(--hud-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Con dedo, la equis mide 44 px (especificación 9.6) sin agrandar la ficha. */
+@media (pointer: coarse) {
+  .calor-ficha-cerrar {
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -10px 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .trayecto-calor-leyenda {

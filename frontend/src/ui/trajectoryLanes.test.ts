@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TrackPoint } from '../services/cases';
-import { buildTimeline, DWELL_MS, frameAt, STEP_MS } from './trajectory';
+import { buildTimeline, DWELL_MS, frameAt, markerSpot, STEP_MS } from './trajectory';
 import {
   buildLanes,
   buildLanesFor,
@@ -212,5 +212,51 @@ describe('toggleShown', () => {
 
   it('vuelve a mostrar uno oculto, en el orden de la carpeta', () => {
     expect(toggleShown(order, ['c'], 'a', 'c')).toEqual({ shown: ['a', 'c'], lead: 'c' });
+  });
+});
+
+describe('dos números cuyas horas no se enciman (Benji, 02/12/2026)', () => {
+  // El primero consulta antes; el segundo empieza después, con el primero ya quieto.
+  const early = [point(0, ZOCALO, 1), point(5, BELLAS_ARTES, 2)];
+  const late = [point(60, null, 3), point(90, CATEDRAL, 4), point(120, BELLAS_ARTES, 5)];
+
+  it('al inicio el segundo ya tiene marcador: espera en su primera antena', () => {
+    const set = lanes(early, late);
+    const [first, second] = set.lanes;
+    if (!first || !second) throw new Error('faltan números');
+    const frame = frameAt(second.timeline, 0);
+    // Su cuadro aún no tiene posición (su hora no llega)…
+    expect(frame.position).toBeNull();
+    // …pero su marcador sí se pinta, en espera, en su primera antena con coordenadas.
+    expect(markerSpot(second.timeline, frame)).toEqual({ position: CATEDRAL, waiting: true });
+    expect(markerSpot(first.timeline, frameAt(first.timeline, 0))).toEqual({
+      position: ZOCALO,
+      waiting: false,
+    });
+  });
+
+  it('cuando llega su hora deja de esperar y al terminar se queda en su última antena', () => {
+    const set = lanes(early, late);
+    const [first, second] = set.lanes;
+    if (!first || !second) throw new Error('faltan números');
+    const arrival = (second.timeline.stops[1]?.slot ?? 0) * STEP_MS;
+    expect(markerSpot(second.timeline, frameAt(second.timeline, arrival))?.waiting).toBe(false);
+    const end = set.master.durationMs;
+    expect(markerSpot(second.timeline, frameAt(second.timeline, end))).toEqual({
+      position: BELLAS_ARTES,
+      waiting: false,
+    });
+    // El primero, que acabó antes, sigue en su última antena.
+    expect(markerSpot(first.timeline, frameAt(first.timeline, end))).toEqual({
+      position: BELLAS_ARTES,
+      waiting: false,
+    });
+  });
+
+  it('un número sin ninguna coordenada no tiene marcador', () => {
+    const set = lanes(early, [point(60, null, 6)]);
+    const blind = set.lanes[1];
+    if (!blind) throw new Error('falta el número');
+    expect(markerSpot(blind.timeline, frameAt(blind.timeline, 0))).toBeNull();
   });
 });

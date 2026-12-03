@@ -5,7 +5,8 @@
  *
  * Las cuatro cifras van abajo, sobre el globo, en una sola tira delgada
  * (`styles/casos.css`): el ícono dice qué es cada una y el rótulo queda
- * para el lector de pantalla, para tapar lo menos posible del mapa. Arriba, la parada («Parada 3 de 12») con su
+ * para el lector de pantalla, para tapar lo menos posible del mapa. Arriba,
+ * en una sola tira con separadores, la parada («Parada 3 de 12») con su
  * compañía y lo que la distingue: sin coordenadas, de antes del caso o hecha
  * por una búsqueda automática. Con varios números, también de cuál es la
  * parada (su nombre con su color); el reloj es el común y las cifras de
@@ -21,7 +22,6 @@ import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
 import { formatHudClock, formatSpeed, type Frame, type Timeline } from '../../ui/trajectory';
-import { HudChip } from '../ui/HudChip';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
 
 interface GaugeProps {
@@ -80,35 +80,31 @@ function StopChips({
 }) {
   const stop = timeline.stops[frame.index];
   if (!stop) return null;
+  // Una sola tira con separadores (antes, un chip de color por dato).
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <HudChip tone="cyan" dot live={frame.moving}>
+    <div className="trayecto-parada" data-moving={frame.moving}>
+      <span className="trayecto-parada-n">
         {CASE_TEXTS.hudStop(frame.index + 1, timeline.stops.length)}
-      </HudChip>
+      </span>
       {lane && (
-        <HudChip tone="slate">
-          <span
-            className="trayecto-carril-punto"
-            style={{ '--carril-color': lane.color } as CSSProperties}
-            aria-hidden="true"
-          />
+        <span
+          className="trayecto-parada-quien"
+          style={{ '--carril-color': lane.color } as CSSProperties}
+        >
+          <span className="trayecto-carril-punto" aria-hidden="true" />
           {lane.name}
-        </HudChip>
+        </span>
       )}
-      <HudChip tone={stop.point.source === 'fuente_b' ? 'amber' : 'cyan'}>
+      <span className="trayecto-parada-fuente" data-source={stop.point.source}>
         {sourceName(stop.point.source)}
-      </HudChip>
+      </span>
       {!stop.position && (
-        <HudChip tone="amber" className="trayecto-sin-coordenadas">
-          <span title={CASE_TEXTS.hudNoCoordinatesHint}>{CASE_TEXTS.hudNoCoordinates}</span>
-        </HudChip>
+        <span className="trayecto-parada-aviso" title={CASE_TEXTS.hudNoCoordinatesHint}>
+          {CASE_TEXTS.hudNoCoordinates}
+        </span>
       )}
-      {!stop.point.inCase && <HudChip tone="slate">{CASE_TEXTS.hudOutsideCase}</HudChip>}
-      {stop.point.automatic && (
-        <HudChip tone="violet">
-          <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>
-        </HudChip>
-      )}
+      {!stop.point.inCase && <span>{CASE_TEXTS.hudOutsideCase}</span>}
+      {stop.point.automatic && <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>}
     </div>
   );
 }

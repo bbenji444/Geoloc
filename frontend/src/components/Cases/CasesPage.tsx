@@ -2,9 +2,10 @@
  * Sección «Casos» (F7, especificación 9.8; ADR-0003): las carpetas de casos
  * de la persona y, al abrir una, sus números y su trayecto.
  *
- * - La lista muestra cada carpeta como una ficha de archivo (`CaseCard`):
- *   nombre, estado, cuántos números y cuándo cambió. Filtro: abiertas,
- *   cerradas o todas.
+ * - La lista es un panel con un renglón por carpeta (`CaseRow`; antes eran
+ *   fichas grandes y Benji, 02/12/2026, las sentía amontonadas): nombre,
+ *   estado, cuántos números, cuándo cambió y sus primeros números. Filtro:
+ *   abiertas, cerradas o todas.
  * - «+ Nueva carpeta» abre `CaseFormModal`; al crearla, se abre.
  * - El superusuario ve todas (las ajenas, solo para leer).
  *
@@ -26,7 +27,7 @@ import { formatWhen } from '../../ui/history';
 import { formatPhone } from '../../ui/phone';
 import { CASE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
-import { HudChip } from '../ui/HudChip';
+import { HudPanel } from '../ui/HudPanel';
 import { HudSegmented } from '../ui/HudSegmented';
 import { SectionHeading } from '../ui/SectionHeading';
 import { CaseFolder } from './CaseFolder';
@@ -35,7 +36,7 @@ import { CaseIcon } from './CaseIcon';
 
 // Las entradas escalonadas se cortan aquí, como en «Automáticas».
 const MAX_STAGGER = 12;
-// En la ficha de la lista se asoman los primeros números; el resto, contados.
+// En el renglón de la lista se asoman los primeros números; el resto, contados.
 const PREVIEW_NUMBERS = 3;
 
 const FILTERS: readonly { value: CaseFilter; label: string }[] = [
@@ -44,38 +45,40 @@ const FILTERS: readonly { value: CaseFilter; label: string }[] = [
   { value: 'all', label: CASE_TEXTS.filterAll },
 ];
 
-function CaseCard({ item, onOpen }: { item: CaseSummary; onOpen: () => void }) {
+/**
+ * Una carpeta en la lista: un renglón (no una ficha grande; Benji,
+ * 02/12/2026: «muy amontonado, son fichas muy grandes»). El nombre y, debajo,
+ * su estado, cuántos números y cuándo cambió; en pantalla ancha, también sus
+ * primeros números.
+ */
+function CaseRow({ item, onOpen }: { item: CaseSummary; onOpen: () => void }) {
   const open = item.status === 'open';
   const extra = item.numbers.length - PREVIEW_NUMBERS;
   return (
-    <button type="button" className="caso-ficha" data-status={item.status} onClick={onOpen}>
-      <span className="caso-ficha-pestana" aria-hidden="true" />
-      <span className="caso-ficha-cuerpo">
-        <span className="flex items-start justify-between gap-2">
-          <span className="caso-ficha-nombre">{item.name}</span>
-          <CaseIcon name={open ? 'folder_open' : 'folder'} className="caso-ficha-icono" />
-        </span>
-        <span className="mt-2 flex flex-wrap items-center gap-1.5">
-          <HudChip tone={open ? 'green' : 'slate'} dot live={open}>
+    <button type="button" className="caso-fila" data-status={item.status} onClick={onOpen}>
+      <CaseIcon name={open ? 'folder_open' : 'folder'} className="caso-fila-icono" />
+      <span className="caso-fila-principal">
+        <span className="caso-fila-nombre">{item.name}</span>
+        <span className="caso-fila-meta">
+          <span className="caso-estado" data-status={item.status}>
             {open ? CASE_TEXTS.open : CASE_TEXTS.closed}
-          </HudChip>
-          {!item.own && (
-            <HudChip tone="violet">
-              {item.ownerName ? CASE_TEXTS.createdBy(item.ownerName) : CASE_TEXTS.readOnly}
-            </HudChip>
-          )}
-        </span>
-        <span className="caso-ficha-numeros">
-          {item.numbers.slice(0, PREVIEW_NUMBERS).map((number) => (
-            <span key={number}>{formatPhone(number)}</span>
-          ))}
-          {extra > 0 && <span className="text-slate-400">+{extra}</span>}
-        </span>
-        <span className="mt-auto flex justify-between gap-2 pt-3 text-[10px] tracking-wider text-slate-400">
+          </span>
           <span>{CASE_TEXTS.numbersCount(item.numbers.length)}</span>
           <span>{CASE_TEXTS.updated(formatWhen(item.updatedAt))}</span>
+          {!item.own && (
+            <span className="caso-fila-dueno">
+              {item.ownerName ? CASE_TEXTS.createdBy(item.ownerName) : CASE_TEXTS.readOnly}
+            </span>
+          )}
         </span>
       </span>
+      <span className="caso-fila-numeros">
+        {item.numbers.slice(0, PREVIEW_NUMBERS).map((number) => (
+          <span key={number}>{formatPhone(number)}</span>
+        ))}
+        {extra > 0 && <span className="caso-fila-mas">+{extra}</span>}
+      </span>
+      <CaseIcon name="chevron_right" className="caso-fila-flecha" />
     </button>
   );
 }
@@ -120,7 +123,7 @@ export function CasesPage() {
                 </HudButton>
               }
             />
-            <div className="mt-6 flex items-center gap-3">
+            <div className="caso-filtro">
               <span className="hud-label mb-0">{CASE_TEXTS.filterLabel}</span>
               <HudSegmented
                 label={CASE_TEXTS.filterLabel}
@@ -129,33 +132,37 @@ export function CasesPage() {
                 onChange={setFilter}
               />
             </div>
-            {list.isPending && <p className="mt-6 text-sm text-slate-400">{CASE_TEXTS.loading}</p>}
+            {list.isPending && <p className="mt-4 text-sm text-slate-400">{CASE_TEXTS.loading}</p>}
             {list.error && (
-              <p role="alert" className="mt-6 text-sm text-rose-300">
+              <p role="alert" className="mt-4 text-sm text-rose-300">
                 {list.error.message}
               </p>
             )}
             {list.data && items.length === 0 && (
-              <p className="mt-6 text-sm text-slate-400">
+              <p className="mt-4 text-sm text-slate-400">
                 {list.data.length === 0 ? CASE_TEXTS.empty : CASE_TEXTS.emptyFilter}
               </p>
             )}
-            <ul className="caso-rejilla mt-6">
-              {items.map((item, index) => (
-                <li
-                  key={item.id}
-                  className="hud-reveal"
-                  style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}
-                >
-                  <CaseCard
-                    item={item}
-                    onOpen={() => {
-                      openCase(item.id);
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
+            {items.length > 0 && (
+              <HudPanel className="caso-lista">
+                <ul>
+                  {items.map((item, index) => (
+                    <li
+                      key={item.id}
+                      className="hud-reveal"
+                      style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}
+                    >
+                      <CaseRow
+                        item={item}
+                        onOpen={() => {
+                          openCase(item.id);
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </HudPanel>
+            )}
           </>
         )}
       </div>

@@ -43,6 +43,7 @@ const INPUT: AutomaticInput = {
   endsOn: '2026-12-07',
   notifyEmail: false,
   isActive: true,
+  reportEmails: ['equipo@ejemplo.test'],
 };
 
 function reply(body: unknown, status = 200) {
@@ -139,8 +140,25 @@ describe('lo que se manda', () => {
   it('guarda una tal como está, sin lo que calcula el servidor', () => {
     const input = inputOf(parseAutomatic(ITEM));
     expect(Object.keys(input).sort()).toEqual(
-      ['days', 'endsOn', 'isActive', 'note', 'notifyEmail', 'query', 'source', 'times'].sort(),
+      [
+        'days',
+        'endsOn',
+        'isActive',
+        'note',
+        'notifyEmail',
+        'query',
+        'reportEmails',
+        'source',
+        'times',
+      ].sort(),
     );
+  });
+
+  it('lee los correos del reporte; sin el campo, ninguno', () => {
+    const withEmails = parseAutomatic({ ...ITEM, reportEmails: ['equipo@ejemplo.test'] });
+    expect(withEmails.reportEmails).toEqual(['equipo@ejemplo.test']);
+    expect(parseAutomatic(ITEM).reportEmails).toEqual([]);
+    expect(() => parseAutomatic({ ...ITEM, reportEmails: 'equipo@ejemplo.test' })).toThrow();
   });
 });
 

@@ -58,6 +58,8 @@ export interface AutomaticInput {
   endsOn: string;
   notifyEmail: boolean;
   isActive: boolean;
+  /** Correos a los que va el reporte PDF de cada corrida (hasta 5); vacío = a nadie. */
+  reportEmails: string[];
 }
 
 /** Una búsqueda automática guardada, con lo que calcula el servidor. */
@@ -120,7 +122,9 @@ export function parseRun(body: unknown): AutomaticRun {
 export function parseAutomatic(body: unknown): AutomaticLookup {
   if (!isObject(body)) throw badFormat();
   const { id, query, source, note, times, days, endsOn, notifyEmail, isActive } = body;
-  const { expired, runsPerDay, totalRuns, upcoming, lastRun } = body;
+  const { expired, runsPerDay, totalRuns, upcoming, lastRun, reportEmails } = body;
+  // Sin el campo (una API de antes del 02/12/2026) = sin reporte por correo.
+  if (reportEmails !== undefined && !isStringList(reportEmails)) throw badFormat();
   if (typeof id !== 'number' || typeof query !== 'string' || !isSource(source)) throw badFormat();
   if (note !== null && typeof note !== 'string') throw badFormat();
   if (!isStringList(times) || !Array.isArray(days) || !days.every(Number.isInteger)) {
@@ -139,6 +143,7 @@ export function parseAutomatic(body: unknown): AutomaticLookup {
     endsOn,
     notifyEmail,
     isActive,
+    reportEmails: reportEmails ?? [],
     expired,
     runsPerDay,
     totalRuns,
@@ -162,6 +167,7 @@ function bodyOf(input: AutomaticInput): AutomaticInput {
     endsOn: input.endsOn,
     notifyEmail: input.notifyEmail,
     isActive: input.isActive,
+    reportEmails: input.reportEmails,
   };
 }
 

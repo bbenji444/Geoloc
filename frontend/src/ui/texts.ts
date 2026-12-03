@@ -160,6 +160,17 @@ export const TEXTS = {
   automaticEmail: 'Avisarme por correo',
   automaticEmailHint:
     'Llega al correo de tu cuenta en «Accesos», sin la ubicación: el número tapado, si salió bien y la hora. Si tu cuenta no tiene correo, no llega.',
+  // «Enviar reporte a» (Benji, 02/12/2026): el reporte PDF de cada corrida.
+  automaticReportTo: 'Enviar reporte a',
+  automaticReportPlaceholder: 'correo@ejemplo.com',
+  automaticReportAdd: '+ Agregar',
+  automaticReportRemove: (email: string) => `Quitar ${email}`,
+  automaticReportHint: (max: number) =>
+    `Tras cada corrida, a cada correo le llega el reporte en PDF (con la ubicación). Escribe uno y pulsa Enter; hasta ${String(max)}.`,
+  automaticReportInvalid: (value: string) => `«${value}» no parece un correo válido.`,
+  automaticReportFull: (max: number) => `Máximo ${String(max)} correos.`,
+  automaticReportChip: (count: number) =>
+    count === 1 ? 'Reporte a 1 correo' : `Reporte a ${String(count)} correos`,
   automaticDaily: (runs: number, limit: number) =>
     `Sumando todas tus búsquedas: ${String(runs)} de ${String(limit)} consultas al día.`,
   automaticOverLimit: 'Pasa de tu tope diario: quita horas o pausa otra búsqueda.',

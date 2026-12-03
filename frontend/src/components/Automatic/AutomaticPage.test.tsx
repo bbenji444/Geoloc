@@ -203,6 +203,12 @@ describe('el formulario', () => {
     addTime('07:00');
     addTime('23:00');
     expect(within(dialog).getByText(/6 de 12 consultas al día/)).toBeTruthy();
+    // El reporte PDF: un correo con Enter y otro escrito justo antes de guardar.
+    const reportTo = within(dialog).getByLabelText('Enviar reporte a');
+    fireEvent.change(reportTo, { target: { value: 'Equipo@Ejemplo.test' } });
+    fireEvent.keyDown(reportTo, { key: 'Enter' });
+    fireEvent.change(reportTo, { target: { value: 'jefa@ejemplo.test' } });
+    fireEvent.blur(reportTo);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Programar' }));
 
     // Fecha de fin propuesta: una semana (08/12). Hoy faltan las 15:00 y las 23:00.
@@ -230,6 +236,7 @@ describe('el formulario', () => {
           endsOn: '2026-12-08',
           notifyEmail: false,
           isActive: true,
+          reportEmails: ['equipo@ejemplo.test', 'jefa@ejemplo.test'],
         },
       }),
     ]);

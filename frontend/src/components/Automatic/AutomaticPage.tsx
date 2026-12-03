@@ -46,6 +46,7 @@ function blankInput(draft: Partial<Pick<AutomaticInput, 'query' | 'source'>> = {
     endsOn: addDays(todayInMexico(), DEFAULT_DAYS_AHEAD),
     notifyEmail: false,
     isActive: true,
+    reportEmails: [],
   };
 }
 

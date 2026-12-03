@@ -1,0 +1,77 @@
+/* La vista previa del formulario de «Automáticas» (ADR-0006): la regla en
+   palabras, las próximas consultas por día, el total y el tope diario.
+
+   Se carga desde localizador.css (`@import` al inicio), después de las copias
+   del monitor, que no se tocan (ADR-0001). Usa los colores del HUD: un panel
+   tenue con la línea cian de los demás, las fechas en gris y las horas en cian
+   con cifras de ancho fijo para que se alineen de un día a otro.
+
+   - En la computadora, la fecha a la izquierda y sus horas a la derecha.
+   - En el celular (menos de 640 px), la fecha arriba y las horas debajo, para
+     que no se corten.
+
+   No hace: no calcula nada (lo recibe hecho de ui/automaticPlan.ts). */
+
+.automatica-vista {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 4px;
+  padding: 12px;
+  background: rgb(0 210 255 / 0.03);
+}
+
+.automatica-vista .hud-label {
+  margin-bottom: 0;
+}
+
+.automatica-vista-regla {
+  color: var(--hud-ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.automatica-vista-nota {
+  color: var(--hud-muted);
+  font-size: 12px;
+}
+
+.automatica-vista-dias {
+  display: grid;
+  gap: 4px;
+}
+
+.automatica-vista-dia {
+  display: grid;
+  /* 5.5rem: lo que mide la fecha más ancha («mié 30/12») a 12 px. */
+  grid-template-columns: 5.5rem 1fr;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.automatica-vista-dia dt {
+  color: var(--hud-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.automatica-vista-dia dd {
+  color: var(--hud-cyan);
+  font-variant-numeric: tabular-nums;
+}
+
+.automatica-vista-mas {
+  color: var(--hud-muted);
+}
+
+.automatica-vista-total {
+  color: var(--hud-ink);
+  font-size: 12px;
+}
+
+@media (max-width: 639px) {
+  .automatica-vista-dia {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

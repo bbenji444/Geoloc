@@ -1,44 +1,70 @@
 /**
- * Formulario de una búsqueda automática (F6, especificación 9.7): número,
- * compañía, nota opcional, horas, días, fecha de fin, aviso por correo y los
+ * Formulario de una búsqueda automática (F6, especificación 9.7; ADR-0006):
+ * número, compañía, nota opcional, cuándo corre, aviso por correo y los
  * correos a los que va el reporte PDF de cada corrida (`ReportEmailsField`).
  *
- * Sigue la forma de `ScheduleForm` del monitor (envíos programados), con sus
- * reglas (`Deliveries/schedule.ts`): hasta 8 horas al día con al menos 60
- * minutos entre ellas. Dice en vivo cuánto suma al tope diario («9 de 12
- * consultas al día»). Revisar aquí solo sirve para avisar: quien decide es el
- * servidor, y sus mensajes (422 `invalid_schedule`) salen junto a cada campo.
+ * «Cuándo corre» tiene cuatro piezas:
+ * - «Horas fijas» (`FixedTimesField`, las reglas del monitor: hasta 8 al día
+ *   con al menos 60 minutos entre ellas) o «Cada X minutos»
+ *   (`IntervalFields`), con un control segmentado;
+ * - los días (`DaysField`);
+ * - las fechas: «Desde hoy» o un rango (`DateRangeFields`);
+ * - la vista previa (`PlanPreview`): la regla en palabras, las próximas
+ *   consultas, el total y cuánto suma al tope diario.
+ *
+ * Revisar aquí solo sirve para avisar (`ui/automaticPlan.ts`, el espejo del
+ * servidor): quien decide es el servidor, y sus mensajes (422
+ * `invalid_schedule`) salen junto a cada campo.
  *
  * Lo usa `AutomaticPage`, dentro de la ventana de «Nueva» o «Editar». No
  * hace: no guarda ni confirma el gasto (avisa con `onSubmit`).
  */
 import { useId, useState } from 'react';
 
-import { type AutomaticInput, automaticFieldErrors } from '../../services/automaticLookups';
+import {
+  type AutomaticInput,
+  automaticFieldErrors,
+  type ScheduleMode,
+} from '../../services/automaticLookups';
 import { LOOKUP_SOURCES, type LookupSource } from '../../services/lookups';
-import { MAX_DAYS_AHEAD, MAX_TIMES, NOTE_MAX_CHARS, SCHEDULE_LIMITS } from '../../ui/automatic';
-import { addDays, todayInMexico } from '../../ui/calendar';
+import { NOTE_MAX_CHARS, SCHEDULE_LIMITS } from '../../ui/automatic';
+import {
+  dailyRunsByDate,
+  draftIncomplete,
+  intervalDraftOf,
+  intervalFromDraft,
+  intervalProblem,
+  offsetsOf,
+  type PlanRule,
+  previewDays,
+  rangeProblem,
+  remainingRuns,
+  ruleSummary,
+} from '../../ui/automaticPlan';
+import { todayInMexico } from '../../ui/calendar';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
-import { addTime, DAYS, dailyRunsWith, scheduleProblem, toggleDay } from '../Deliveries/schedule';
+import { scheduleProblem } from '../Deliveries/schedule';
 import { HudButton } from '../ui/HudButton';
-import { HudDatePicker } from '../ui/HudDatePicker';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSwitch } from '../ui/HudSwitch';
-import { HudTimePicker } from '../ui/HudTimePicker';
-import { Icon } from '../ui/Icon';
+import { DateRangeFields, type DatesMode } from './DateRangeFields';
+import { DaysField } from './DaysField';
+import { FieldMessages } from './FieldMessages';
+import { FixedTimesField } from './FixedTimesField';
+import { IntervalFields } from './IntervalFields';
+import { PlanPreview } from './PlanPreview';
 import { ReportEmailsField } from './ReportEmailsField';
 
-/** Horas y días de otra búsqueda prendida (para el tope diario). */
-export interface OtherSchedule {
-  times: readonly string[];
-  days: readonly number[];
-}
+const MODE_OPTIONS = [
+  { value: 'times', label: TEXTS.automaticModeTimes },
+  { value: 'interval', label: TEXTS.automaticModeInterval },
+] as const;
 
 interface AutomaticFormProps {
   initial: AutomaticInput;
-  /** Las demás búsquedas prendidas de la persona. */
-  others: readonly OtherSchedule[];
+  /** Las demás búsquedas prendidas de la persona (para el tope diario). */
+  others: readonly PlanRule[];
   dailyLimit: number;
   submitLabel: string;
   pending: boolean;
@@ -46,10 +72,6 @@ interface AutomaticFormProps {
   onSubmit: (input: AutomaticInput) => void;
   onCancel: () => void;
 }
-
-// Los botones de días y fuentes, como en el monitor.
-const TOGGLE_ON = 'border-cyan-300/60 bg-cyan-400/15 text-cyan-100';
-const TOGGLE_OFF = 'border-sky-400/20 text-slate-300 hover:border-sky-300/40';
 
 export function AutomaticForm({
   initial,
@@ -65,27 +87,46 @@ export function AutomaticForm({
   const [phone, setPhone] = useState(initial.query ? formatPhone(initial.query) : '');
   const [source, setSource] = useState<LookupSource>(initial.source);
   const [note, setNote] = useState(initial.note);
+  const [mode, setMode] = useState<ScheduleMode>(initial.mode);
   const [times, setTimes] = useState(initial.times);
-  const [newTime, setNewTime] = useState('');
+  const [draft, setDraft] = useState(() => intervalDraftOf(initial.interval));
   const [days, setDays] = useState(initial.days);
+  const [datesMode, setDatesMode] = useState<DatesMode>(initial.startsOn ? 'range' : 'today');
+  const [startsOn, setStartsOn] = useState<string | undefined>(initial.startsOn ?? undefined);
   const [endsOn, setEndsOn] = useState<string | undefined>(initial.endsOn || undefined);
   const [notifyEmail, setNotifyEmail] = useState(initial.notifyEmail);
   const [reportEmails, setReportEmails] = useState(initial.reportEmails);
   const fields = automaticFieldErrors(error);
   const today = todayInMexico();
   const query = normalizePhone(phone);
-  const problem = times.length > 0 ? scheduleProblem(times, SCHEDULE_LIMITS) : null;
-  const runs = dailyRunsWith(others, { times: initial.isActive ? times : [], days });
-  const overLimit = runs > dailyLimit;
-  const full = times.length >= MAX_TIMES;
-  const ready = query !== null && times.length > 0 && problem === null && endsOn !== undefined;
 
-  const errorText = (field: string) =>
-    fields[field]?.map((message) => (
-      <p key={message} className="mt-1 text-xs text-rose-300">
-        {message}
-      </p>
-    ));
+  const interval = mode === 'interval' ? intervalFromDraft(draft) : null;
+  const ranged = datesMode === 'range';
+  const rule: PlanRule = {
+    mode,
+    times,
+    interval,
+    days,
+    startsOn: ranged ? (startsOn ?? null) : null,
+    endsOn: endsOn ?? '',
+  };
+  const timesProblem =
+    mode === 'times' && times.length > 0 ? scheduleProblem(times, SCHEDULE_LIMITS) : null;
+  // Mientras falte algo por llenar no se regaña: la vista previa lo dice.
+  const ruleProblem = interval && !draftIncomplete(draft) ? intervalProblem(interval) : null;
+  const startsMissing = ranged && startsOn === undefined;
+  const datesProblem = endsOn === undefined ? null : rangeProblem(rule);
+  let startsWarning: string | null = startsMissing ? TEXTS.automaticStartsOnMissing : null;
+  if (datesProblem?.field === 'startsOn') startsWarning = datesProblem.message;
+  const complete =
+    endsOn !== undefined && !startsMissing && offsetsOf(rule).length > 0 && timesProblem === null;
+  const total = complete ? remainingRuns(rule) : 0;
+  const noneLeft = complete && datesProblem === null && initial.isActive && total === 0;
+  // La que se edita cuenta si va a correr; pausada no suma al tope.
+  const counted = initial.isActive && endsOn !== undefined ? [rule] : [];
+  const dailyRuns = dailyRunsByDate([...others, ...counted], today);
+  const ready = query !== null && complete && ruleProblem === null && datesProblem === null;
+  const firstStart = initial.startsOn && initial.startsOn < today ? initial.startsOn : today;
 
   return (
     <form
@@ -97,9 +138,12 @@ export function AutomaticForm({
           query,
           source,
           note,
-          times,
+          mode,
+          times: mode === 'times' ? times : [],
+          interval,
           days,
-          endsOn,
+          startsOn: rule.startsOn,
+          endsOn: rule.endsOn,
           notifyEmail,
           isActive: initial.isActive,
           reportEmails,
@@ -125,7 +169,7 @@ export function AutomaticForm({
           {phone.trim() !== '' && query === null && (
             <p className="mt-1 text-xs text-amber-200">{TEXTS.invalidPhone}</p>
           )}
-          {errorText('query')}
+          <FieldMessages messages={fields.query} />
         </div>
         <div>
           <span className="hud-label">{TEXTS.sourceLabel}</span>
@@ -135,7 +179,7 @@ export function AutomaticForm({
             value={source}
             onChange={setSource}
           />
-          {errorText('source')}
+          <FieldMessages messages={fields.source} />
         </div>
       </div>
 
@@ -153,110 +197,57 @@ export function AutomaticForm({
           }}
           className="hud-input"
         />
-        {errorText('note')}
+        <FieldMessages messages={fields.note} />
       </div>
 
-      <fieldset>
+      <fieldset className="space-y-3">
         <legend className="hud-label">{TEXTS.automaticTimes}</legend>
-        <div className="flex flex-wrap items-center gap-2">
-          {times.map((time) => (
-            <span
-              key={time}
-              className="flex items-center gap-1 rounded-md border border-cyan-300/40 bg-cyan-400/10 px-2 py-1 font-mono text-xs text-cyan-100"
-            >
-              {time}
-              <button
-                type="button"
-                aria-label={TEXTS.automaticRemoveTime(time)}
-                onClick={() => {
-                  setTimes((current) => current.filter((t) => t !== time));
-                }}
-                // 44 px para el dedo en el celular sin agrandar la etiqueta
-                // de la hora (el margen negativo la deja del mismo alto).
-                className="-my-3 -mr-2 grid size-11 place-items-center text-slate-400 hover:text-rose-300 sm:m-0 sm:size-auto"
-              >
-                <Icon name="close" />
-              </button>
-            </span>
-          ))}
-          <HudTimePicker
-            label={TEXTS.automaticNewTime}
-            value={newTime}
-            disabled={full}
-            onChange={setNewTime}
-            className="w-32"
-          />
-          <HudButton
-            size="sm"
-            variant="ghost"
-            disabled={!newTime || full}
-            onClick={() => {
-              setTimes((current) => addTime(current, newTime));
-              setNewTime('');
-            }}
-          >
-            {TEXTS.automaticAddTime}
-          </HudButton>
-        </div>
-        {full && (
-          <p className="mt-1 text-xs text-slate-400">{TEXTS.automaticMaxTimes(MAX_TIMES)}</p>
-        )}
-        {problem && <p className="mt-1 text-xs text-amber-200">{problem}</p>}
-        <p
-          role="status"
-          className={`mt-1 text-xs ${overLimit ? 'text-rose-300' : 'text-slate-400'}`}
-        >
-          {TEXTS.automaticDaily(runs, dailyLimit)}
-          {overLimit && ` ${TEXTS.automaticOverLimit}`}
-        </p>
-        {errorText('times')}
-      </fieldset>
-
-      <fieldset>
-        <legend className="hud-label">{TEXTS.automaticDays}</legend>
-        {/* En el celular, los siete días a lo ancho y de 44 px de alto (para
-            el dedo); desde 640 px, cuadritos de 32 px. */}
-        <div className="grid grid-cols-7 gap-1.5 sm:flex sm:flex-wrap">
-          {DAYS.map((day) => {
-            const on = days.includes(day.value);
-            return (
-              <button
-                key={day.value}
-                type="button"
-                aria-pressed={on}
-                aria-label={day.long}
-                title={day.long}
-                onClick={() => {
-                  setDays((current) => toggleDay(current, day.value));
-                }}
-                className={`h-11 rounded-md border text-xs transition sm:h-8 sm:w-8 ${on ? TOGGLE_ON : TOGGLE_OFF}`}
-              >
-                {day.short}
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-1 text-xs text-slate-400">
-          {days.length === 0 ? TEXTS.automaticAllDays : TEXTS.automaticSomeDays}
-        </p>
-        {errorText('days')}
-      </fieldset>
-
-      <div>
-        <label htmlFor={`${id}-ends`} className="hud-label">
-          {TEXTS.automaticEndsOn}
-        </label>
-        <HudDatePicker
-          id={`${id}-ends`}
-          label={TEXTS.automaticEndsOn}
-          value={endsOn}
-          onChange={setEndsOn}
-          min={today}
-          max={addDays(today, MAX_DAYS_AHEAD)}
+        <HudSegmented
+          label={TEXTS.automaticModeLabel}
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={setMode}
         />
-        <p className="mt-1 text-xs text-slate-400">{TEXTS.automaticEndsOnHint(MAX_DAYS_AHEAD)}</p>
-        {errorText('endsOn')}
-      </div>
+        {mode === 'times' ? (
+          <FixedTimesField
+            times={times}
+            onChange={setTimes}
+            problem={timesProblem}
+            errors={fields.times}
+          />
+        ) : (
+          <IntervalFields value={draft} onChange={setDraft} problem={ruleProblem} errors={fields} />
+        )}
+      </fieldset>
+
+      <DaysField
+        days={days}
+        onChange={setDays}
+        warning={datesProblem?.field === 'days' ? datesProblem.message : null}
+        errors={fields.days}
+      />
+
+      <DateRangeFields
+        mode={datesMode}
+        onMode={setDatesMode}
+        startsOn={startsOn}
+        onStartsOn={setStartsOn}
+        endsOn={endsOn}
+        onEndsOn={setEndsOn}
+        today={today}
+        firstStart={firstStart}
+        startsWarning={startsWarning}
+        errors={fields}
+      />
+
+      <PlanPreview
+        summary={complete ? ruleSummary(rule) : null}
+        days={complete ? previewDays(rule) : []}
+        total={total}
+        dailyRuns={dailyRuns}
+        dailyLimit={dailyLimit}
+        warning={noneLeft ? TEXTS.automaticNoRunsLeft : null}
+      />
 
       <div>
         <div className="flex items-center justify-between gap-3">
@@ -264,7 +255,7 @@ export function AutomaticForm({
           <HudSwitch checked={notifyEmail} onChange={setNotifyEmail} label={TEXTS.automaticEmail} />
         </div>
         {notifyEmail && <p className="mt-1 text-xs text-slate-400">{TEXTS.automaticEmailHint}</p>}
-        {errorText('notifyEmail')}
+        <FieldMessages messages={fields.notifyEmail} />
       </div>
 
       <ReportEmailsField

@@ -1,7 +1,9 @@
 /**
  * La ventana que se confirma antes de guardar una búsqueda automática, con el
  * gasto a la vista (especificación 9.7): «Se consultará 55 •••• 5088 a Telcel
- * 3 veces al día hasta el 07/12/2026: 21 consultas en total».
+ * 3 veces al día hasta el 07/12/2026: 21 consultas en total», y debajo la
+ * regla en palabras (ADR-0006: «Los jueves, cada 30 minutos de 14:00 a
+ * 16:30…»).
  *
  * Cada corrida es una consulta real; así nadie programa de más por un clic.
  * Tiene la forma de `Locate/ConfirmLookups` (la ventana del monitor y sus
@@ -15,7 +17,8 @@ import { useEffect, useRef } from 'react';
 
 import type { AutomaticInput } from '../../services/automaticLookups';
 import { sourceName } from '../../services/lookups';
-import { plannedRuns, spendText } from '../../ui/automatic';
+import { spendText } from '../../ui/automatic';
+import { offsetsOf, remainingRuns, ruleSummary } from '../../ui/automaticPlan';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
@@ -32,10 +35,12 @@ export function ConfirmAutomatic({ input, pending, onConfirm, onCancel }: Confir
   const text = spendText({
     query: input.query,
     company: sourceName(input.source),
-    runsPerDay: input.times.length,
+    runsPerDay: offsetsOf(input).length,
+    startsOn: input.startsOn,
     endsOn: input.endsOn,
-    total: plannedRuns(input.times, input.days, input.endsOn),
+    total: remainingRuns(input),
   });
+  const summary = ruleSummary(input);
 
   // La ventana enfoca su panel al abrirse (después de este efecto): en el
   // cuadro siguiente se pasa a «Confirmar».
@@ -51,6 +56,7 @@ export function ConfirmAutomatic({ input, pending, onConfirm, onCancel }: Confir
   return (
     <Modal title={TEXTS.automaticConfirmTitle} onClose={onCancel}>
       <p className="text-sm text-slate-200">{text}</p>
+      {summary && <p className="text-xs text-slate-300">{summary}</p>}
       {input.note.trim() && <p className="text-xs text-slate-400">{input.note.trim()}</p>}
       <p className="text-xs text-slate-400">{TEXTS.automaticConfirmHint}</p>
       <div className="flex flex-wrap justify-end gap-2">

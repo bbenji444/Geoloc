@@ -23,13 +23,14 @@ import {
 } from '../../services/automaticLookups';
 import { useAutomaticDraftStore } from '../../store/automaticDraft';
 import { DEFAULT_DAYS_AHEAD } from '../../ui/automatic';
+import type { PlanRule } from '../../ui/automaticPlan';
 import { addDays, todayInMexico } from '../../ui/calendar';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { AutomaticCard } from './AutomaticCard';
-import { AutomaticForm, type OtherSchedule } from './AutomaticForm';
+import { AutomaticForm } from './AutomaticForm';
 import { ConfirmAutomatic } from './ConfirmAutomatic';
 
 // Las entradas escalonadas se cortan aquí, como en «Accesos».
@@ -41,8 +42,11 @@ function blankInput(draft: Partial<Pick<AutomaticInput, 'query' | 'source'>> = {
     query: draft.query ?? '',
     source: draft.source ?? 'fuente_a',
     note: '',
+    mode: 'times',
     times: [],
+    interval: null,
     days: [],
+    startsOn: null,
     endsOn: addDays(todayInMexico(), DEFAULT_DAYS_AHEAD),
     notifyEmail: false,
     isActive: true,
@@ -58,11 +62,9 @@ interface Editing {
   confirming: boolean;
 }
 
-/** Horas y días de las demás búsquedas que sí corren (para el tope diario). */
-function othersOf(items: readonly AutomaticLookup[], exceptId: number | null): OtherSchedule[] {
-  return items
-    .filter((item) => item.id !== exceptId && item.isActive && !item.expired)
-    .map((item) => ({ times: item.times, days: item.days }));
+/** Las reglas de las demás búsquedas que sí corren (para el tope diario por fecha). */
+function othersOf(items: readonly AutomaticLookup[], exceptId: number | null): PlanRule[] {
+  return items.filter((item) => item.id !== exceptId && item.isActive && !item.expired);
 }
 
 export function AutomaticPage() {

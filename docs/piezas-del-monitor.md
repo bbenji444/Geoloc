@@ -118,7 +118,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/core/logging.py` | `8283f95ba707` | `8283f95ba707` | idéntico | F3: httpx2 en WARNING, porque su log de cada petición llevaría la URL con el token y el número |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
-| `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | |
+| `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | F7 (QA, 03/12/2026): «Búsquedas» suma `automatic_lookup` y `team_lookups` (sin ellas salía siempre vacío); prueba en `tests/unit/application/test_audit_groups.py` |
 | `backend/app/domain/credentials.py` | `8cb43edcff49` | `8cb43edcff49` | idéntico |  F1: nombre en Authenticator «Oráculo Localizador» |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |

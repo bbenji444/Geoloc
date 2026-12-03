@@ -36,7 +36,7 @@ animación sin gastar consultas.
 | `5550000003` | Telcel | 0, 0 → «Sin coordenadas» |
 | `5550000004` | Telcel | con coordenadas y radio de 850 m |
 | `5550000099` | Telcel | la fuente falla |
-| `5550006666` | Telcel | **número demo** de la presentación (Benji, 02/12/2026): iPhone 17 Pro Max (IMEI `350003566666665`), cada consulta en el siguiente de 5 puntos del Centro: Garibaldi, Torre Latinoamericana, La Ciudadela, Monumento a la Revolución y Plaza Río de Janeiro |
+| `5550006666` | Telcel | **número demo** de la presentación (Benji, 02/12/2026): Samsung Galaxy S23 (IMEI `357189436666663`; era un iPhone 17 Pro Max, Benji pidió el S23 el mismo día), cada consulta en el siguiente de 5 puntos del Centro: Garibaldi, Torre Latinoamericana, La Ciudadela, Monumento a la Revolución y Plaza Río de Janeiro |
 | `5560000001` | Altán | con coordenadas (Guadalajara) |
 | `5560000002` | Altán | coordenadas nulas → «Sin coordenadas» |
 | cualquier otro | las dos | «Sin resultados» |

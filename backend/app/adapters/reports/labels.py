@@ -12,6 +12,7 @@ formatos y en la pantalla.
 No hace: no arma ningún documento.
 """
 
+import math
 from datetime import datetime
 
 from app.application.clock import MEXICO_CITY
@@ -32,6 +33,9 @@ STATUS_LABEL = {
 _METERS_PER_KM = 1000
 # Debajo de un kilómetro se dice en metros («850 m»): «0.9 km» se lee peor.
 _KM_FROM_M = 1000
+# Debajo de 100 km/h la velocidad lleva un decimal, como en la pantalla
+# (``formatSpeed`` de ``ui/trajectory.ts``).
+_SPEED_DECIMAL_BELOW_KMH = 100
 _MINUTES_PER_HOUR = 60
 _HOURS_PER_DAY = 24
 # Un número de México tiene 10 dígitos: «55 5000 6666».
@@ -106,9 +110,26 @@ def distance_text(meters: float | None) -> str:
 
 
 def speed_text(kmh: float | None) -> str:
-    """Una velocidad estimada ("38 km/h"); "—" si no hay."""
-    if kmh is None:
+    """Una velocidad estimada, escrita como en la pantalla.
+
+    Sigue a ``formatSpeed`` de ``frontend/src/ui/trajectory.ts``: un decimal
+    debajo de 100 km/h y entero de ahí para arriba. Sin decimal, un promedio
+    lento (33.2 km en dos días) salía «0 km/h», como si no se hubiera movido.
+
+    Args:
+        kmh: Kilómetros por hora, o ``None`` si no se pudo estimar.
+
+    Returns:
+        El texto ("38.4 km/h", "120 km/h"), o "—" si no hay velocidad.
+
+    Example:
+        >>> speed_text(0.66)
+        '0.7 km/h'
+    """
+    if kmh is None or not math.isfinite(kmh):
         return "—"
+    if kmh < _SPEED_DECIMAL_BELOW_KMH:
+        return f"{kmh:,.1f} km/h"
     return f"{kmh:,.0f} km/h"
 
 

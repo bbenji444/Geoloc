@@ -247,8 +247,8 @@ export const TEXTS = {
   automaticSaving: 'Guardando…',
   automaticConfirmTitle: 'Confirmar búsqueda automática',
   // `dates`: «hasta el 07/12/2026» o «del 04/12/2026 al 08/12/2026».
-  automaticSpend: (masked: string, company: string, perDay: number, dates: string, total: number) =>
-    `Se consultará ${masked} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día ${dates}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
+  automaticSpend: (phone: string, company: string, perDay: number, dates: string, total: number) =>
+    `Se consultará ${phone} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día ${dates}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
   automaticConfirmHint: 'Cada corrida es una consulta real y queda en la bitácora.',
   automaticNext: 'Próxima',
   // Antes de «Próxima: mañana 07:00» si hoy ya corrió todo lo que le tocaba.

@@ -321,7 +321,7 @@ describe('el formulario', () => {
     const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
     expect(
       within(confirm).getByText(
-        'Se consultará 55 •••• 0004 a Altán 3 veces al día hasta el 08/12/2026: 23 consultas en total.',
+        'Se consultará 55 5000 0004 a Altán 3 veces al día hasta el 08/12/2026: 23 consultas en total.',
       ),
     ).toBeTruthy();
     expect(saves(calls)).toHaveLength(0);
@@ -517,7 +517,7 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
     expect(
       within(confirm).getByText(
-        'Se consultará 55 •••• 0004 a Telcel 6 veces al día hasta el 08/12/2026: 6 consultas en total.',
+        'Se consultará 55 5000 0004 a Telcel 6 veces al día hasta el 08/12/2026: 6 consultas en total.',
       ),
     ).toBeTruthy();
     fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }));
@@ -563,7 +563,7 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Programar' }));
     expect(
       screen.getByText(
-        'Se consultará 55 •••• 0004 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
+        'Se consultará 55 5000 0004 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));

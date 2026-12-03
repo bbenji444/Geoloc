@@ -553,7 +553,7 @@ Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo qu
   - «Enviar reporte a»: uno o varios correos (hasta 5), como chips; ver abajo.
 
   Dice en vivo la regla en palabras («Los jueves, cada 30 minutos de 14:00 a 16:30 (6 consultas), hasta el 31/12/2026»), las próximas consultas («jue 03/12: 14:00, 14:30, 15:00…»), el total y cuánto suma al tope diario («9 de 12 consultas al día»).
-- **Antes de guardar se confirma** con el gasto a la vista: «Se consultará 55 •••• 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total».
+- **Antes de guardar se confirma** con el gasto a la vista: «Se consultará 55 5000 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total». El número va completo y con la compañía (Benji, 03/12/2026: tapado, «55 •••• 0001» no distingue 5550000001 de 5560000001); en los avisos, correos y la bitácora sigue tapado.
 - **Tope diario:** 12 corridas al día por usuario y 48 por superusuario, sumando todas las propias prendidas en la fecha con más corridas (de hoy a 30 días; cada corrida cuenta en su fecha). Una búsqueda prendida tiene que tener al menos una corrida por hacer.
 - **Cada búsqueda** muestra:
   - la regla en palabras, los días, el rango y «Próxima: hoy 15:00» (o «Empieza el 04/12» si aún no arranca);

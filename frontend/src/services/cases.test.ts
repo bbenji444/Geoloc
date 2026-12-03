@@ -9,12 +9,14 @@ import {
   caseFieldErrors,
   createCase,
   deleteCase,
+  fetchHistoryLookups,
   fetchTrack,
   followNumber,
   listCases,
   parseCase,
   parseTrack,
   removeCaseNumber,
+  searchHistoryNumbers,
   updateCase,
 } from './cases';
 import { ApiError } from './http';
@@ -202,6 +204,41 @@ describe('lo que se manda', () => {
     expect(sent(spy)).toMatchObject({ method: 'POST', body: { query: NUMBER, includeAll: true } });
 
     for (const [url] of spy.mock.calls) expect(url as string).not.toContain(NUMBER);
+  });
+
+  it('el historial para «Agregar número» va por POST con lo escrito en el cuerpo', async () => {
+    let spy = reply({
+      items: [{ query: NUMBER, lookups: 3, located: 2, lastAt: POINT.at, inCase: false }],
+    });
+    const numbers = await searchHistoryNumbers(3, '5550');
+    expect(sent(spy)).toMatchObject({ method: 'POST', body: { prefix: '5550' } });
+    expect(sent(spy).url).toMatch(/cases\/3\/history\/numbers$/);
+    expect(numbers[0]).toMatchObject({ query: NUMBER, lookups: 3, inCase: false });
+
+    spy = reply({ query: NUMBER, items: [POINT], nextBefore: 40 });
+    const page = await fetchHistoryLookups(3, NUMBER, null);
+    expect(sent(spy)).toMatchObject({ method: 'POST', body: { query: NUMBER, before: null } });
+    expect(page).toMatchObject({ nextBefore: 40, items: [{ lookupId: 40 }] });
+    expect(sent(spy).url).not.toContain(NUMBER);
+
+    // Una respuesta a medias no se adivina: es un error de formato.
+    reply({ items: [{ query: NUMBER }] });
+    await expect(searchHistoryNumbers(3, '55')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('agregar con las consultas elegidas o con todas', async () => {
+    let spy = reply(DETAIL);
+    await addCaseNumber(3, { query: NUMBER, lookupIds: [41, 40] });
+    expect(sent(spy).body).toEqual({
+      query: NUMBER,
+      label: '',
+      lookupId: null,
+      lookupIds: [41, 40],
+    });
+
+    spy = reply(DETAIL);
+    await addCaseNumber(3, { query: NUMBER, linkAll: true, lookupIds: [] });
+    expect(sent(spy).body).toEqual({ query: NUMBER, label: '', lookupId: null, linkAll: true });
   });
 
   it('seguir un número devuelve la carpeta y la búsqueda automática', async () => {

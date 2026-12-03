@@ -2,7 +2,8 @@
 /**
  * La sección «Casos» (F7) y «Agregar a caso» contra una API falsa: la lista
  * con su filtro, abrir una carpeta, ver un trayecto, la carpeta ajena de
- * solo lectura y agregar un número desde el historial.
+ * solo lectura, agregar un número desde el historial (con el desplegable y
+ * sus consultas de antes) y ver varios números en el mismo trayecto.
  *
  * Nunca consulta a las compañías: `fetch` está simulado, los números son de
  * prueba y las coordenadas, ficticias alrededor del Zócalo. El globo
@@ -19,7 +20,10 @@ import { AddToCaseButton } from './AddToCase';
 import { CasesPage } from './CasesPage';
 
 vi.mock('./TrajectoryMap', () => ({
-  TrajectoryMap: () => <div data-testid="globo-del-trayecto" />,
+  // Dice cuántos números dibujaría, para probar los chips de los números.
+  TrajectoryMap: ({ lanes }: { lanes: unknown[] }) => (
+    <div data-testid="globo-del-trayecto" data-lanes={lanes.length} />
+  ),
 }));
 
 const NUMBER = '5550000001';
@@ -81,7 +85,32 @@ interface Call {
   body: unknown;
 }
 
-function fakeApi(items: unknown[] = [OPEN, CLOSED, FOREIGN]) {
+// Otro número de prueba que ya se había consultado antes de agregarlo.
+const OTHER = '5550000004';
+const OTHER_ENTRY = { ...ENTRY, query: OTHER, label: 'Testigo', linked: 0, lastAt: null };
+
+// Lo que el historial propio sabe de OTHER: una consulta con ubicación y
+// otra sin ella, ninguna en el caso todavía.
+const HISTORY_NUMBERS = {
+  items: [{ query: OTHER, lookups: 2, located: 1, lastAt: '2026-11-30T18:00:00Z', inCase: false }],
+};
+const HISTORY_LOOKUPS = {
+  items: [
+    { ...POINT, lookupId: 70, at: '2026-11-30T18:00:00Z', inCase: false },
+    {
+      ...POINT,
+      lookupId: 71,
+      at: '2026-11-30T17:00:00Z',
+      status: 'not_found',
+      lat: null,
+      lng: null,
+      inCase: false,
+    },
+  ],
+  nextBefore: null,
+};
+
+function fakeApi(items: unknown[] = [OPEN, CLOSED, FOREIGN], entries: unknown[] = [ENTRY]) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) =>
     Promise.resolve(
@@ -95,12 +124,17 @@ function fakeApi(items: unknown[] = [OPEN, CLOSED, FOREIGN]) {
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : undefined;
     calls.push({ url, method, body });
-    if (url.endsWith('/track')) return json(TRACK);
-    if (url.endsWith('/numbers')) return json({ ...OPEN, entries: [ENTRY] });
+    // El trayecto es del número que se pidió.
+    if (url.endsWith('/track')) return json({ ...TRACK, query: (body as { query: string }).query });
+    // Antes que `/numbers`: `/history/numbers` también termina así.
+    if (url.endsWith('/history/numbers')) return json(HISTORY_NUMBERS);
+    if (url.endsWith('/history/lookups'))
+      return json({ ...HISTORY_LOOKUPS, query: (body as { query: string }).query });
+    if (url.endsWith('/numbers')) return json({ ...OPEN, entries });
     const detail = /cases\/(\d+)$/.exec(url);
     if (detail) {
       const found = (items as { id: number }[]).find((item) => item.id === Number(detail[1]));
-      return json({ ...found, entries: found === FOREIGN || found === OPEN ? [ENTRY] : [] });
+      return json({ ...found, entries: found === FOREIGN || found === OPEN ? entries : [] });
     }
     if (method === 'POST') return json({ ...OPEN, id: 9, ...(body as object), entries: [] }, 201);
     return json({ items });
@@ -218,6 +252,114 @@ describe('una carpeta abierta', () => {
     expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull();
     expect(screen.queryByText('Agregar número')).toBeNull();
+  });
+});
+
+describe('agregar un número con su historial', () => {
+  it('el desplegable sugiere al escribir y se maneja con el teclado; se ligan las elegidas', async () => {
+    const calls = fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const field = await screen.findByRole('combobox', { name: 'Número' });
+    fireEvent.change(field, { target: { value: '55 50' } });
+    const option = await screen.findByRole('option', { name: /55 5000 0004/ });
+    expect(option.textContent).toContain('2 consultas · 1 con ubicación');
+
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(field.getAttribute('aria-activedescendant')).toBe(option.id);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect((field as HTMLInputElement).value).toBe('55 5000 0004');
+    expect(screen.queryByRole('listbox')).toBeNull();
+
+    // Sus consultas de antes, con fecha y si traen ubicación.
+    expect(await screen.findByText('Consultas de 55 5000 0004 en tu historial')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('checkbox', { name: /, con ubicación$/ }));
+    expect(screen.getByText('1 consulta elegida')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Etiqueta (opcional)'), {
+      target: { value: 'Testigo' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+
+    await waitFor(() => {
+      expect(calls.find((call) => call.url.endsWith('/cases/3/numbers'))?.body).toEqual({
+        query: OTHER,
+        label: 'Testigo',
+        lookupId: null,
+        lookupIds: [70],
+      });
+    });
+    // Lo escrito y el número viajan en el cuerpo, nunca en la URL.
+    const search = calls.find((call) => call.url.endsWith('/history/numbers'));
+    expect(search).toMatchObject({ method: 'POST', body: { prefix: '5550' } });
+    const lookups = calls.find((call) => call.url.endsWith('/history/lookups'));
+    expect(lookups?.body).toEqual({ query: OTHER, before: null });
+    for (const call of calls) expect(call.url).not.toContain('5550');
+  });
+
+  it('Escape cierra el desplegable sin elegir', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const field = await screen.findByRole('combobox', { name: 'Número' });
+    fireEvent.change(field, { target: { value: '5550' } });
+    expect(await screen.findByRole('listbox', { name: 'Números de tu historial' })).toBeTruthy();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect((field as HTMLInputElement).value).toBe('5550');
+  });
+
+  it('desde la tarjeta de un número ya agregado se ligan todas sus consultas', async () => {
+    const calls = fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Consultas del historial' }));
+    const dialog = await screen.findByRole('dialog');
+    const save = within(dialog).getByRole('button', { name: 'Ligar al caso' });
+    // Sin elegir nada no hay qué ligar.
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Todas sus consultas' }));
+    fireEvent.click(save);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(calls.find((call) => call.url.endsWith('/cases/3/numbers'))?.body).toEqual({
+      query: NUMBER,
+      label: '',
+      lookupId: null,
+      linkAll: true,
+    });
+  });
+});
+
+describe('varios números en el trayecto', () => {
+  it('los chips suman otro número al mapa y piden su trayecto', async () => {
+    const calls = fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const lead = within(group).getByRole('button', { name: /55 5000 0001/ });
+    const other = within(group).getByRole('button', { name: /55 5000 0004/ });
+    // El principal siempre se ve.
+    expect((lead as HTMLButtonElement).disabled).toBe(true);
+    expect(other.getAttribute('aria-pressed')).toBe('false');
+    expect((await screen.findByTestId('globo-del-trayecto')).dataset.lanes).toBe('1');
+
+    fireEvent.click(other);
+    expect(other.getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+    const tracks = calls.filter((call) => call.url.endsWith('/track'));
+    expect(tracks.map((call) => (call.body as { query: string }).query)).toContain(OTHER);
+
+    // Quitarlo deja solo el principal.
+    fireEvent.click(other);
+    expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
   });
 });
 

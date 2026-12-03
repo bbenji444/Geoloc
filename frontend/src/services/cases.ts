@@ -7,7 +7,10 @@
  * - `getCase`, `createCase`, `updateCase` (cerrar o reabrir es `status`) y
  *   `deleteCase` manejan una carpeta.
  * - `addCaseNumber` y `removeCaseNumber` agregan o quitan un número (con la
- *   consulta de donde salió, si hay); un número puede estar en varios casos.
+ *   consulta de donde salió, las elegidas de su historial o todas); un
+ *   número puede estar en varios casos.
+ * - `searchHistoryNumbers` y `fetchHistoryLookups` leen el historial propio
+ *   para el desplegable de «Agregar número».
  * - `fetchTrack` trae los puntos del trayecto de un número en el caso (o de
  *   todo su historial con `includeAll`).
  * - `followNumber` crea la búsqueda automática que lo sigue cada X minutos.
@@ -322,16 +325,94 @@ export interface NumberInput {
   label?: string;
   /** La consulta de donde salió (historial o ficha): queda ligada al caso. */
   lookupId?: number | null;
+  /** Las consultas de su historial elegidas en «Agregar número». */
+  lookupIds?: readonly number[];
+  /** Todas sus consultas (la casilla «Todas»), aunque no se hayan cargado. */
+  linkAll?: boolean;
 }
 
-/** Agrega un número a una carpeta propia y abierta (si ya estaba, solo liga la consulta). */
+/** Agrega un número a una carpeta propia y abierta (si ya estaba, solo liga las consultas). */
 export async function addCaseNumber(id: number, input: NumberInput): Promise<CaseDetail> {
-  const body = {
+  const body: Record<string, unknown> = {
     query: input.query,
     label: (input.label ?? '').trim(),
     lookupId: input.lookupId ?? null,
   };
+  // Solo si se eligieron: «Agregar a caso» manda la forma de siempre.
+  if (input.lookupIds && input.lookupIds.length > 0) body.lookupIds = [...input.lookupIds];
+  if (input.linkAll) body.linkAll = true;
   return parseCase(await requestJson(caseUrl(id, '/numbers'), { method: 'POST', body }));
+}
+
+/** Un número del historial propio que empieza con lo escrito. */
+export interface HistoryNumber {
+  query: string;
+  /** Cuántas consultas suyas hay (sin las canceladas). */
+  lookups: number;
+  /** Cuántas traen coordenadas. */
+  located: number;
+  lastAt: string;
+  /** Ya está en la carpeta. */
+  inCase: boolean;
+}
+
+/** Una página de las consultas de un número en el historial propio. */
+export interface HistoryLookupPage {
+  query: string;
+  /** De la más nueva a la más vieja; `inCase` dice si ya cuenta para la carpeta. */
+  items: TrackPoint[];
+  /** El cursor de la siguiente página (`null` si no hay más). */
+  nextBefore: number | null;
+}
+
+function parseHistoryNumber(body: unknown): HistoryNumber {
+  if (!isObject(body)) throw badFormat();
+  const { query, lookups, located, lastAt, inCase } = body;
+  if (typeof query !== 'string' || typeof lookups !== 'number' || typeof located !== 'number') {
+    throw badFormat();
+  }
+  if (!isDate(lastAt) || typeof inCase !== 'boolean') throw badFormat();
+  return { query, lookups, located, lastAt, inCase };
+}
+
+/**
+ * Los números del historial propio que empiezan con `prefix` (el desplegable
+ * de «Agregar número»). Lo escrito va en el cuerpo, nunca en la URL.
+ *
+ * @throws {ApiError} `invalid_case` (422) si hay menos de 2 dígitos o más de 10.
+ */
+export async function searchHistoryNumbers(
+  id: number,
+  prefix: string,
+  signal?: AbortSignal,
+): Promise<HistoryNumber[]> {
+  const body = await requestJson(caseUrl(id, '/history/numbers'), {
+    method: 'POST',
+    body: { prefix },
+    signal,
+  });
+  if (!isObject(body) || !Array.isArray(body.items)) throw badFormat();
+  return body.items.map(parseHistoryNumber);
+}
+
+/** Las consultas propias de un número, de 50 en 50 (`before` = `nextBefore` de la anterior). */
+export async function fetchHistoryLookups(
+  id: number,
+  query: string,
+  before: number | null,
+  signal?: AbortSignal,
+): Promise<HistoryLookupPage> {
+  const body = await requestJson(caseUrl(id, '/history/lookups'), {
+    method: 'POST',
+    body: { query, before },
+    signal,
+  });
+  if (!isObject(body) || typeof body.query !== 'string' || !Array.isArray(body.items)) {
+    throw badFormat();
+  }
+  const { nextBefore } = body;
+  if (nextBefore !== null && typeof nextBefore !== 'number') throw badFormat();
+  return { query: body.query, items: body.items.map(parsePoint), nextBefore };
 }
 
 /** Quita un número de la carpeta (su búsqueda automática sigue en «Automáticas»). */

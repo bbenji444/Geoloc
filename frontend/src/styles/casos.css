@@ -1167,3 +1167,183 @@
     transform: scale(2.6);
   }
 }
+
+/* ── «Agregar número» con el historial (Benji, 02/12/2026) ───────────────── */
+/* El desplegable de números: el mismo menú que HudSelect (hud-menu), con
+   dos renglones por opción (el número y sus datos). */
+.caso-historial-opcion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+.caso-historial-cifra {
+  color: var(--hud-ink);
+  font-family: var(--font-mono, monospace);
+  letter-spacing: 1.5px;
+  white-space: nowrap;
+}
+.caso-historial-detalle {
+  grid-column: 1 / -1;
+  color: #94a3b8;
+  font-size: 11px;
+}
+.caso-historial-ya {
+  color: #86efac;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.caso-historial-aviso {
+  padding: 8px 12px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+/* Las consultas del número, con su casilla. */
+.caso-historial {
+  margin-top: 12px;
+}
+.caso-historial-titulo {
+  margin-bottom: 4px;
+  color: #a5f3fc;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.caso-historial-nota {
+  margin-bottom: 8px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+.caso-historial-todas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: #e2e8f0;
+  font-size: 12px;
+  cursor: pointer;
+}
+/* Unas 6 consultas a la vista; las demás, desplazando la lista. */
+.caso-historial-lista {
+  max-height: 16rem;
+  overflow-y: auto;
+  border-top: 1px solid rgb(0 210 255 / 0.15);
+  border-bottom: 1px solid rgb(0 210 255 / 0.15);
+}
+.caso-historial-renglon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 36px;
+  padding: 4px 4px;
+  border-bottom: 1px solid rgb(148 163 184 / 0.1);
+  cursor: pointer;
+}
+.caso-historial-renglon:hover {
+  background: rgb(0 210 255 / 0.06);
+}
+.caso-historial-renglon[data-linked='true'] {
+  cursor: default;
+  opacity: 0.7;
+}
+.caso-historial-cuando {
+  color: #e2e8f0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.caso-historial-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  color: #cbd5e1;
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  .caso-historial-todas,
+  .caso-historial-renglon {
+    min-height: 44px;
+  }
+}
+
+/* ── Varios números en el trayecto ────────────────────────────────────── */
+/* Un chip por número con su color (--carril-color); el principal no se
+   apaga. Van en su propio renglón bajo el número principal. */
+.trayecto-carriles {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+  margin-top: 8px;
+}
+.trayecto-carril {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border: 1px solid rgb(148 163 184 / 0.35);
+  border-radius: 999px;
+  background: rgb(2 10 16 / 0.6);
+  color: #94a3b8;
+  font-size: 11px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition:
+    border-color 0.25s,
+    box-shadow 0.25s,
+    color 0.25s;
+}
+.trayecto-carril:hover,
+.trayecto-carril:focus-visible {
+  border-color: var(--carril-color);
+  color: #e2e8f0;
+}
+.trayecto-carril[aria-pressed='true'] {
+  border-color: var(--carril-color);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--carril-color) 45%, transparent);
+  color: #f8fafc;
+}
+.trayecto-carril:disabled {
+  cursor: default;
+}
+.trayecto-carril-punto {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--carril-color, var(--hud-cyan));
+  box-shadow: 0 0 6px var(--carril-color, var(--hud-cyan));
+}
+.trayecto-carril[aria-pressed='false'] .trayecto-carril-punto {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--carril-color);
+}
+.trayecto-carril-cifra {
+  white-space: nowrap;
+}
+.trayecto-carril-etiqueta {
+  min-width: 0;
+  overflow: hidden;
+  color: #a5f3fc;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trayecto-carril-principal {
+  color: var(--carril-color);
+  font-size: 9px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+@media (pointer: coarse) {
+  .trayecto-carril {
+    min-height: 44px;
+  }
+}

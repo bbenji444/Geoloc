@@ -18,6 +18,13 @@
  * El color dice la compañía, como en «Localizar»: cian para Telcel, ámbar
  * para Altán (`SOURCE_COLORS`).
  *
+ * **Varios números a la vez** (`ui/trajectoryLanes.ts`): el color dice el
+ * número (`color` en cada figura). Su ruta va en la misma capa de la ruta;
+ * sus estelas, en **estelas** (una línea brillante de su color: el degradado
+ * de la estela de un solo número no acepta un color por figura); y, encima,
+ * las **relaciones**: una línea tenue y punteada entre dos marcadores que
+ * coinciden cerca en el lugar y en el tiempo.
+ *
  * Lo usa `components/Cases/TrajectoryPlayer.tsx`. No hace: no mueve la
  * cámara ni el marcador (es un `Marker` de HTML del reproductor).
  */
@@ -37,6 +44,8 @@ export const ROUTE_SOURCE = 'trayecto-ruta';
 export const TRAIL_SOURCE = 'trayecto-estela';
 export const STOPS_SOURCE = 'trayecto-paradas';
 export const FLASH_SOURCE = 'trayecto-destello';
+export const LANES_TRAIL_SOURCE = 'trayecto-estelas';
+export const RELATIONS_SOURCE = 'trayecto-relaciones';
 
 /** Cuánto dura el destello al llegar a una antena, en milisegundos a 1×. */
 export const FLASH_MS = 1400;
@@ -52,6 +61,9 @@ const TRAIL_CORE = '#e6fbff';
 const ROUTE_COLOR = '#bfefff';
 const PENDING_COLOR = '#64748b';
 const STOP_STROKE = '#F8FAFC';
+// La línea de relación: blanca y tenue, para que no se confunda con ninguna
+// ruta (cada una lleva el color de su número).
+const RELATION_COLOR = '#f8fafc';
 const LABEL_COLOR = '#03141c';
 // La fuente del mapa base (protomaps): la única con glifos servidos.
 const LABEL_FONT = 'Noto Sans Medium';
@@ -82,17 +94,48 @@ function collection(features: Feature[]): TrajectoryCollection {
   return { type: 'FeatureCollection', features };
 }
 
-function line(coordinates: Position[]): Feature {
-  return { type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: {} };
+function line(coordinates: Position[], properties: Record<string, unknown> = {}): Feature {
+  return { type: 'Feature', geometry: { type: 'LineString', coordinates }, properties };
 }
 
-/** El camino completo, de la primera antena a la última. */
-export function routeFeatures(timeline: Timeline): TrajectoryCollection {
+/** Junta las figuras de varios números en una sola colección (una fuente del mapa). */
+export function mergeCollections(
+  collections: readonly TrajectoryCollection[],
+): TrajectoryCollection {
+  return collection(collections.flatMap((item) => item.features));
+}
+
+/**
+ * El camino completo, de la primera antena a la última.
+ *
+ * @param color El color del número cuando se ven varios (sin él, el de la ruta).
+ */
+export function routeFeatures(timeline: Timeline, color?: string): TrajectoryCollection {
   const coordinates: Position[] = [];
   for (const leg of timeline.legs) {
     coordinates.push(...(coordinates.length > 0 ? leg.path.slice(1) : leg.path));
   }
-  return collection(coordinates.length > 1 ? [line(coordinates)] : []);
+  return collection(
+    coordinates.length > 1 ? [line(coordinates, color === undefined ? {} : { color })] : [],
+  );
+}
+
+/** Las estelas de varios números, cada una de su color. */
+export function lanesTrailFeatures(
+  lanes: readonly { frame: Frame; color: string }[],
+): TrajectoryCollection {
+  return collection(
+    lanes.flatMap(({ frame, color }) =>
+      frame.trail.length > 1 ? [line(frame.trail, { color })] : [],
+    ),
+  );
+}
+
+/** Las líneas de relación entre los marcadores que coinciden. */
+export function relationFeatures(
+  pairs: readonly { from: Position; to: Position }[],
+): TrajectoryCollection {
+  return collection(pairs.map((pair) => line([pair.from, pair.to])));
 }
 
 /** La estela: lo ya recorrido hasta el marcador. */
@@ -112,13 +155,20 @@ export function stopState(index: number, frame: Frame): StopState {
  *
  * Se vuelve a armar solo cuando cambia la parada (no en cada cuadro): los
  * círculos pesan.
+ *
+ * @param laneColor El color del número cuando se ven varios (sin él, el de
+ *   la compañía de cada consulta).
  */
-export function stopFeatures(timeline: Timeline, frame: Frame): TrajectoryCollection {
+export function stopFeatures(
+  timeline: Timeline,
+  frame: Frame,
+  laneColor?: string,
+): TrajectoryCollection {
   const features: Feature[] = [];
   for (const stop of timeline.stops) {
     if (!stop.position) continue;
     const state = stopState(stop.index, frame);
-    const color = SOURCE_COLORS[stop.point.source];
+    const color = laneColor ?? SOURCE_COLORS[stop.point.source];
     const properties = { index: stop.index, label: String(stop.index + 1), state, color };
     if (state !== 'pending') {
       const radius = stop.point.radiusM ?? REFERENCE_RADIUS_M;
@@ -137,12 +187,16 @@ export function stopFeatures(timeline: Timeline, frame: Frame): TrajectoryCollec
   return collection(features);
 }
 
-/** Las dos ondas que se abren al llegar a una antena. */
-export function flashFeatures(timeline: Timeline, frame: Frame): TrajectoryCollection {
+/** Las dos ondas que se abren al llegar a una antena (del color del número, si se da). */
+export function flashFeatures(
+  timeline: Timeline,
+  frame: Frame,
+  laneColor?: string,
+): TrajectoryCollection {
   const stop = frame.arrivedIndex === null ? undefined : timeline.stops[frame.arrivedIndex];
   if (!stop?.position || frame.sinceArrivalMs >= FLASH_MS) return collection([]);
   const radius = stop.point.radiusM ?? REFERENCE_RADIUS_M;
-  const color = SOURCE_COLORS[stop.point.source];
+  const color = laneColor ?? SOURCE_COLORS[stop.point.source];
   const features: Feature[] = [];
   for (const delay of [0, FLASH_ECHO_DELAY]) {
     const progress = frame.sinceArrivalMs / FLASH_MS - delay;
@@ -188,9 +242,11 @@ export function trajectoryLayers(): (
       source: ROUTE_SOURCE,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': ROUTE_COLOR,
+        // Con varios números, cada ruta del color de su número y un poco más
+        // visible (si no, se pierden entre sí).
+        'line-color': ['coalesce', ['get', 'color'], ROUTE_COLOR],
         'line-width': 1.4,
-        'line-opacity': 0.35,
+        'line-opacity': ['case', ['has', 'color'], 0.55, 0.35],
         'line-dasharray': ['literal', [1.5, 2.5]],
       },
     },
@@ -256,6 +312,37 @@ export function trajectoryLayers(): (
       paint: {
         'line-width': 1.4,
         'line-gradient': trailGradient('rgba(230, 251, 255, 0)', TRAIL_CORE),
+      },
+    },
+    {
+      id: 'trayecto-estelas-halo',
+      type: 'line',
+      source: LANES_TRAIL_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': 12,
+        'line-blur': 9,
+        'line-opacity': 0.4,
+      },
+    },
+    {
+      id: 'trayecto-estelas',
+      type: 'line',
+      source: LANES_TRAIL_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': ['get', 'color'], 'line-width': 3.5 },
+    },
+    {
+      id: 'trayecto-relacion',
+      type: 'line',
+      source: RELATIONS_SOURCE,
+      layout: { 'line-cap': 'round' },
+      paint: {
+        'line-color': RELATION_COLOR,
+        'line-width': 1.5,
+        'line-opacity': 0.55,
+        'line-dasharray': ['literal', [2, 2]],
       },
     },
     {

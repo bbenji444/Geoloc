@@ -8,6 +8,13 @@
  *   uno, se ve su frecuencia en un chip.
  * - «Quitar» pide confirmación en el mismo lugar (`ConfirmDelete`); su
  *   búsqueda automática, si tiene, se queda en «Automáticas».
+ * - «Consultas del historial» abre la lista de sus consultas de antes para
+ *   ligar las que se elijan (o todas) al caso.
+ * - «Agregar número» busca en el historial propio mientras se escribe (un
+ *   desplegable con los números que empiezan así) y, con el número
+ *   completo, muestra sus consultas para escoger cuáles cuentan para el
+ *   caso (`HistoryPicker`). Benji, 02/12/2026: agregó un número que ya
+ *   había buscado y le salió «0 consultas en el caso».
  *
  * Cada tarjeta va en renglones: el número (nunca se parte) y su etiqueta,
  * sus datos, su seguimiento y, abajo, las acciones con espacio para el dedo.
@@ -20,14 +27,17 @@ import { type CSSProperties, useId, useState } from 'react';
 
 import { useAddCaseNumber, useRemoveCaseNumber } from '../../hooks/useCases';
 import { type CaseDetail, caseFieldErrors, type CaseNumber } from '../../services/cases';
+import { choicePayload, type LookupChoice, NO_CHOICE } from '../../ui/caseHistory';
 import { followGap } from '../../ui/cases';
 import { formatWhen } from '../../ui/history';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
+import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { CaseIcon } from './CaseIcon';
+import { HistoryLookupList, HistoryNumberField } from './HistoryPicker';
 
 // Las entradas escalonadas se cortan aquí, como en «Automáticas».
 const MAX_STAGGER = 12;
@@ -45,6 +55,7 @@ interface NumberRowProps {
 
 function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: NumberRowProps) {
   const remove = useRemoveCaseNumber();
+  const [linking, setLinking] = useState(false);
   const every = entry.follow ? followGap(entry.follow.times) : null;
   return (
     <div className="caso-numero" data-watching={watching}>
@@ -88,6 +99,18 @@ function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: Num
           </HudButton>
         )}
         {editable && (
+          <HudButton
+            size="sm"
+            title={CASE_TEXTS.linkFromHistoryHint}
+            icon={<CaseIcon name="schedule" />}
+            onClick={() => {
+              setLinking(true);
+            }}
+          >
+            {CASE_TEXTS.linkFromHistory}
+          </HudButton>
+        )}
+        {editable && (
           <span className="caso-numero-quitar" title={CASE_TEXTS.removeHint}>
             <ConfirmDelete
               what={CASE_TEXTS.removeWhat(formatPhone(entry.query))}
@@ -101,7 +124,75 @@ function NumberRow({ detail, entry, editable, watching, onWatch, onFollow }: Num
           </span>
         )}
       </div>
+      {linking && (
+        <LinkHistoryModal
+          caseId={detail.id}
+          query={entry.query}
+          onClose={() => {
+            setLinking(false);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** La elección de consultas de un número; se olvida al cambiar de número. */
+function useChoiceFor(query: string | null): [LookupChoice, (choice: LookupChoice) => void] {
+  const [state, setState] = useState<{ query: string | null; choice: LookupChoice }>({
+    query,
+    choice: NO_CHOICE,
+  });
+  if (state.query !== query) setState({ query, choice: NO_CHOICE });
+  const choice = state.query === query ? state.choice : NO_CHOICE;
+  return [
+    choice,
+    (next) => {
+      setState({ query, choice: next });
+    },
+  ];
+}
+
+interface LinkHistoryModalProps {
+  caseId: number;
+  query: string;
+  onClose: () => void;
+}
+
+/** «Consultas del historial» desde la tarjeta de un número que ya está en la carpeta. */
+function LinkHistoryModal({ caseId, query, onClose }: LinkHistoryModalProps) {
+  const add = useAddCaseNumber();
+  const [choice, setChoice] = useChoiceFor(query);
+  const empty = !choice.all && choice.ids.size === 0;
+  return (
+    <Modal title={CASE_TEXTS.linkFromHistoryTitle} onClose={onClose}>
+      <form
+        className="caso-formulario"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (empty || add.isPending) return;
+          add.mutate(
+            { id: caseId, input: { query, ...choicePayload(choice) } },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <HistoryLookupList caseId={caseId} query={query} choice={choice} onChange={setChoice} />
+        {add.error && (
+          <p role="alert" className="mt-2 text-xs text-rose-300">
+            {add.error.message}
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <HudButton variant="ghost" size="sm" onClick={onClose}>
+            {TEXTS.cancel}
+          </HudButton>
+          <HudButton type="submit" variant="solid" size="sm" disabled={empty || add.isPending}>
+            {add.isPending ? CASE_TEXTS.linking : CASE_TEXTS.linkSave}
+          </HudButton>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -111,6 +202,7 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
   const [phone, setPhone] = useState('');
   const [label, setLabel] = useState('');
   const query = normalizePhone(phone);
+  const [choice, setChoice] = useChoiceFor(query);
   const fields = caseFieldErrors(add.error);
   return (
     <form
@@ -119,7 +211,7 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
         event.preventDefault();
         if (query === null || add.isPending) return;
         add.mutate(
-          { id: caseId, input: { query, label } },
+          { id: caseId, input: { query, label, ...choicePayload(choice) } },
           {
             onSuccess: () => {
               setPhone('');
@@ -139,16 +231,15 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
           <label htmlFor={`${id}-phone`} className="sr-only">
             {TEXTS.automaticPhone}
           </label>
-          <input
+          <HistoryNumberField
+            caseId={caseId}
             id={`${id}-phone`}
             value={phone}
-            inputMode="tel"
-            autoComplete="off"
             placeholder={TEXTS.queryPlaceholder}
-            onChange={(event) => {
-              setPhone(event.target.value);
+            onChange={setPhone}
+            onPick={(number) => {
+              setPhone(formatPhone(number.query));
             }}
-            className="hud-input font-mono"
           />
         </div>
         <div>
@@ -178,6 +269,11 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
       </div>
       {phone.trim() !== '' && query === null && (
         <p className="mt-1 text-xs text-amber-200">{TEXTS.invalidPhone}</p>
+      )}
+      {/* Con el número completo (elegido o escrito), sus consultas de antes
+          para escoger cuáles cuentan para el caso. */}
+      {query !== null && (
+        <HistoryLookupList caseId={caseId} query={query} choice={choice} onChange={setChoice} />
       )}
       {Object.values(fields)
         .flat()

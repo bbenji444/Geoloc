@@ -1,6 +1,7 @@
 /**
  * Una carpeta de caso abierta (F7, ADR-0003): su nombre y estado, sus notas,
- * sus números y el trayecto del número elegido.
+ * sus números y el trayecto del número elegido (y, si se piden, de otros
+ * números de la carpeta al mismo tiempo).
  *
  * - Quien la creó la edita, la cierra o la reabre y la borra. Cerrada, se ve
  *   y se reproduce, pero no se agregan ni se siguen números.
@@ -158,7 +159,7 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
           {entry ? (
             // Sin `key`: al cambiar de número se queda el mismo globo y solo
             // cambia el trayecto (crear otro mapa tarda).
-            <TrajectoryPlayer caseId={data.id} entry={entry} />
+            <TrajectoryPlayer caseId={data.id} entries={data.entries} entry={entry} />
           ) : (
             <p className="text-sm text-slate-400">{CASE_TEXTS.trackPick}</p>
           )}

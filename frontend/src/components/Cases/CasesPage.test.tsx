@@ -488,6 +488,32 @@ describe('varios números en el trayecto', () => {
     expect(screen.getAllByRole('slider', { name: 'Línea de tiempo del trayecto' })).toHaveLength(1);
   });
 
+  it('en «Vista en globo», Esc con la lista de la cámara abierta cierra la lista y no sale', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
+    const group = screen.getByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+
+    const player = () => screen.getByRole('region', { name: /55 5000 0001/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    const camera = () =>
+      within(player()).getByRole('combobox', { name: 'A quién sigue la cámara' });
+    fireEvent.keyDown(camera(), { key: 'ArrowDown' });
+    expect(camera().getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.keyDown(camera(), { key: 'Escape' });
+
+    expect(player().classList.contains('trayecto--pantalla')).toBe(true);
+    expect(camera().getAttribute('aria-expanded')).toBe('false');
+    // Un segundo Esc, ya sin la lista, sí sale.
+    fireEvent.keyDown(camera(), { key: 'Escape' });
+    expect(player().classList.contains('trayecto--pantalla')).toBe(false);
+  });
+
   it('tocar el chip de un número hace que la cámara y el HUD lo sigan sin reiniciar', async () => {
     fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);

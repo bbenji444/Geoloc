@@ -102,6 +102,7 @@ import {
 } from '../../map/scanSparkles';
 import { capSpinStep, globeZoomFor, spinSpeed, zoneReframeZoom } from '../../map/globeView';
 import { setupMapLibre } from '../../map/setup';
+import { trackVisibleSize, visibleSizeOf } from '../../map/visibleSize';
 import {
   GLOBE_BEARING,
   MAX_SPIN_ZOOM,
@@ -327,9 +328,13 @@ function placeAura(map: MapLibreMap, aura: HTMLElement | null, sun: HTMLElement 
   });
 }
 
+/**
+ * El tamaño del mapa en pixeles. Con «Localizar» oculta su contenedor mide
+ * 0 × 0: se usa el último con que se vio (`visibleSizeOf`), que es el que
+ * conserva el mapa.
+ */
 function screenOf(map: MapLibreMap): ScreenSize {
-  const box = map.getContainer();
-  return { width: box.clientWidth, height: box.clientHeight };
+  return visibleSizeOf(map.getContainer());
 }
 
 function cameraOf(map: MapLibreMap) {
@@ -936,7 +941,11 @@ export function LocateGlobe({
       attributionControl: { compact: true },
       fadeDuration: LABEL_FADE_MS,
       maxTileCacheSize: TILE_CACHE_SIZE,
+      // Lo mide `trackVisibleSize`, que no lo mide en 0 × 0 cuando la
+      // pestaña está oculta: con esa medida, un vuelo tiraba el globo.
+      trackResize: false,
     });
+    const stopResize = trackVisibleSize(map, container);
     mapRef.current = map;
     const targets = targetsRef.current;
     const sparkles = sparklesRef.current;
@@ -1364,6 +1373,7 @@ export function LocateGlobe({
       cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
       stopAttribution();
+      stopResize();
       mapRef.current = null;
       map.remove();
     };
@@ -1375,8 +1385,9 @@ export function LocateGlobe({
     activeRef.current = active;
     const map = mapRef.current;
     if (!returning || !ready || !map) return;
-    // Mientras estuvo oculto el contenedor midió 0: se vuelve a medir y, si
-    // estaba girando, sigue.
+    // Mientras estuvo oculto el mapa conservó su última medida
+    // (`trackVisibleSize`); la ventana pudo cambiar de tamaño entretanto: se
+    // vuelve a medir y, si estaba girando, sigue.
     map.resize();
     if (!map.isMoving()) spinStepRef.current();
   }, [active, ready]);

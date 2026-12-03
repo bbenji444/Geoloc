@@ -10,7 +10,12 @@
  *   cuando el reloj común marca la hora de esa consulta.
  * - **Un color por número** (`laneColor`): el de su lugar en la carpeta, para
  *   que el mismo número tenga siempre el mismo color en los chips, la ruta,
- *   la estela y el marcador.
+ *   la estela y el marcador. La persona puede cambiarlo con la paleta
+ *   (`LANE_COLORS`; Benji, 02/12/2026: «que el usuario pueda personalizar
+ *   los colores… según el número»): `tintLanes` aplica lo elegido sin
+ *   rearmar la reproducción.
+ * - **A quién sigue la cámara** (`followedIndex`): el número elegido entre
+ *   los que se ven; el HUD dice sus cifras.
  * - **Coincidencias** (`coincidencesAt`): dos números cuyos marcadores están
  *   a menos de `COINCIDENCE_M` y cuyas últimas consultas se hicieron con menos
  *   de `COINCIDENCE_MS` de diferencia. El globo las une con una línea tenue y
@@ -23,14 +28,17 @@
  */
 import type { TrackPoint } from '../services/cases';
 import { distanceM } from './geo';
+import { maskPhone } from './notify';
 import { formatPhone } from './phone';
 import { buildTimeline, type Frame, type Position, type Timeline } from './trajectory';
 
 /**
- * Los colores de los números, en el orden de la carpeta. El primero es el cian
- * de Oráculo (el de la estela de un solo número); los demás se escogieron
- * para distinguirse entre sí y del cian y el ámbar de las compañías sobre el
- * globo oscuro.
+ * Los colores de los números: los de fábrica, en el orden de la carpeta, y la
+ * paleta para cambiarlos. El primero es el cian de Oráculo (el de la estela
+ * de un solo número); los demás se escogieron para distinguirse entre sí y
+ * del cian y el ámbar de las compañías, saturados y claros para leerse en el
+ * globo de noche y de día (la ruta y el marcador llevan halo oscuro). El
+ * blanco que había de sexto se perdía en el globo de día: ahora es amarillo.
  */
 export const LANE_COLORS = [
   '#00d2ff',
@@ -38,8 +46,27 @@ export const LANE_COLORS = [
   '#b4f05a',
   '#a78bfa',
   '#ff7a6b',
-  '#e2e8f0',
+  '#fde047',
+  '#4f8dff',
+  '#34d399',
+  '#fb923c',
 ] as const;
+
+/** Un color de la paleta. */
+export type LaneColor = (typeof LANE_COLORS)[number];
+
+/** Cómo se llama cada color, para el lector de pantalla y el `title`. */
+export const LANE_COLOR_NAMES: Record<LaneColor, string> = {
+  '#00d2ff': 'cian',
+  '#ff5ccd': 'rosa',
+  '#b4f05a': 'lima',
+  '#a78bfa': 'violeta',
+  '#ff7a6b': 'coral',
+  '#fde047': 'amarillo',
+  '#4f8dff': 'azul',
+  '#34d399': 'esmeralda',
+  '#fb923c': 'naranja',
+};
 
 /**
  * Cerca en el lugar: menos de 500 m entre los dos marcadores (Benji,
@@ -69,6 +96,11 @@ export interface Lane {
   query: string;
   label: string;
   color: string;
+  /**
+   * La persona eligió su color: se pinta con él aunque se vea solo (si no,
+   * un número solo se ve como siempre, con el color de la compañía).
+   */
+  tinted?: boolean;
   timeline: Timeline;
 }
 
@@ -145,7 +177,8 @@ export function buildLanes(inputs: readonly LaneInput[]): LaneSet {
  * nuevo, la caché enseña el anterior) no se usa: ese número queda sin puntos.
  *
  * @param entries Los números de la carpeta, en su orden (dan color y etiqueta).
- * @param visible Los que se ven; el primero es el principal.
+ * @param visible Los que se ven, en el orden de sus pistas (a la misma hora,
+ *   manda el primero).
  * @param tracks El trayecto de cada uno de `visible` (o `undefined` si no ha llegado).
  */
 export function buildLanesFor(
@@ -171,6 +204,53 @@ export function buildLanesFor(
 export function laneName(lane: { query: string; label: string } | undefined): string {
   if (!lane) return '';
   return lane.label || formatPhone(lane.query);
+}
+
+/**
+ * El nombre corto de la pista de un número en la línea de tiempo: su
+ * etiqueta o el número tapado (cabe a la izquierda de la barra).
+ *
+ * @example laneShortName({ query: '5550000002', label: '' }) // '55 •••• 0002'
+ */
+export function laneShortName(lane: { query: string; label: string }): string {
+  return lane.label || maskPhone(lane.query);
+}
+
+/**
+ * La clave del color elegido para un número de una carpeta. Es solo para la
+ * memoria de la pestaña (`store/cases.ts`); nunca se guarda en el navegador.
+ */
+export function laneColorKey(caseId: number, query: string): string {
+  return `${String(caseId)}:${query}`;
+}
+
+/**
+ * Aplica los colores que eligió la persona. Devuelve los mismos objetos para
+ * los números sin color elegido, y nunca toca las líneas de tiempo: cambiar
+ * un color no rearma ni reinicia la reproducción.
+ *
+ * @param chosen El color elegido de un número, o `undefined` si no hay.
+ */
+export function tintLanes(
+  lanes: readonly Lane[],
+  chosen: (query: string) => string | undefined,
+): Lane[] {
+  return lanes.map((lane) => {
+    const color = chosen(lane.query);
+    return color === undefined ? lane : { ...lane, color, tinted: true };
+  });
+}
+
+/**
+ * Qué número sigue la cámara (índice en `lanes`): el elegido si se ve; si no
+ * (o si no se eligió), el primero.
+ */
+export function followedIndex(
+  lanes: readonly { query: string }[],
+  followed: string | null,
+): number {
+  const index = lanes.findIndex((lane) => lane.query === followed);
+  return Math.max(0, index);
 }
 
 /** Dos números que coinciden en este cuadro. */

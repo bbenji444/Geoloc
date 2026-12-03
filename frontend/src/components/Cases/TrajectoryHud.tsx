@@ -8,7 +8,8 @@
  * compañía y lo que la distingue: sin coordenadas, de antes del caso o hecha
  * por una búsqueda automática. Con varios números, también de cuál es la
  * parada (su nombre con su color); el reloj es el común y las cifras de
- * abajo son las del número principal.
+ * abajo son las del número que sigue la cámara, con «Siguiendo a …» de su
+ * color encima, para saber de quién son.
  *
  * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
  */
@@ -104,9 +105,12 @@ export function TrajectoryHud({
   frame,
   place,
   hudRef,
+  lane,
 }: TrajectoryHudProps & {
   /** Para que el globo sepa cuánto tapa el HUD (encuadra arriba de él). */
   hudRef?: Ref<HTMLDivElement>;
+  /** Con varios números: el que se sigue (las cifras son las suyas). */
+  lane?: { name: string; color: string };
 }) {
   const clock = formatHudClock(frame.clock);
   const where = frame.position
@@ -115,7 +119,17 @@ export function TrajectoryHud({
   const stop = timeline.stops[frame.arrivedIndex ?? -1];
   const radius = stop?.point.radiusM;
   return (
-    <div ref={hudRef} className="trayecto-hud">
+    <div
+      ref={hudRef}
+      className="trayecto-hud"
+      style={lane ? ({ '--carril-color': lane.color } as CSSProperties) : undefined}
+    >
+      {lane && (
+        <p className="trayecto-hud-quien">
+          <span className="trayecto-carril-punto" aria-hidden="true" />
+          {CASE_TEXTS.hudFollowing(lane.name)}
+        </p>
+      )}
       <Gauge
         icon="schedule"
         label={CASE_TEXTS.hudTime}

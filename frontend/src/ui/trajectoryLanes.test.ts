@@ -11,9 +11,14 @@ import {
   buildLanes,
   buildLanesFor,
   coincidencesAt,
+  followedIndex,
+  LANE_COLOR_NAMES,
   LANE_COLORS,
   laneColor,
+  laneColorKey,
   laneName,
+  laneShortName,
+  tintLanes,
 } from './trajectoryLanes';
 
 // Puntos ficticios alrededor del Zócalo (no son datos de nadie).
@@ -120,6 +125,43 @@ describe('buildLanesFor', () => {
 
   it('los colores se repiten al acabarse', () => {
     expect(laneColor(LANE_COLORS.length)).toBe(LANE_COLORS[0]);
+  });
+});
+
+describe('los colores que elige la persona', () => {
+  it('la paleta tiene de 8 a 10 colores distintos, cada uno con su nombre', () => {
+    expect(LANE_COLORS.length).toBeGreaterThanOrEqual(8);
+    expect(LANE_COLORS.length).toBeLessThanOrEqual(10);
+    expect(new Set(LANE_COLORS).size).toBe(LANE_COLORS.length);
+    for (const color of LANE_COLORS) expect(LANE_COLOR_NAMES[color]).toBeTruthy();
+  });
+
+  it('tintLanes pinta solo los elegidos y no toca las líneas de tiempo', () => {
+    const set = lanes(A, B);
+    const tinted = tintLanes(set.lanes, (query) =>
+      query === '5550000002' ? '#fb923c' : undefined,
+    );
+    expect(tinted[0]).toBe(set.lanes[0]);
+    expect(tinted[1]).toMatchObject({ color: '#fb923c', tinted: true });
+    expect(tinted[1]?.timeline).toBe(set.lanes[1]?.timeline);
+  });
+
+  it('la clave del color es por carpeta y número', () => {
+    expect(laneColorKey(3, '5550000002')).not.toBe(laneColorKey(4, '5550000002'));
+  });
+});
+
+describe('a quién sigue la cámara', () => {
+  it('al elegido si se ve; si no, al primero', () => {
+    const set = lanes(A, B);
+    expect(followedIndex(set.lanes, '5550000002')).toBe(1);
+    expect(followedIndex(set.lanes, '5550000009')).toBe(0);
+    expect(followedIndex(set.lanes, null)).toBe(0);
+  });
+
+  it('cada pista se nombra con la etiqueta o con el número tapado', () => {
+    expect(laneShortName({ query: '5550000002', label: '' })).toBe('55 •••• 0002');
+    expect(laneShortName({ query: '5550000002', label: 'Testigo' })).toBe('Testigo');
   });
 });
 

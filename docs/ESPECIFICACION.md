@@ -578,8 +578,8 @@ Benji (01/12/2026): «lo que queremos es tener el rastreo de todo», «súper pr
   - nombre, notas y estado; «Editar», «Cerrar caso» o «Reabrir», y «Borrar» con confirmación;
   - cerrada, no se agregan ni se quitan números hasta reabrirla, pero su trayecto se sigue viendo;
   - los números, con su etiqueta («Sospechoso 1»), cuántas consultas cuentan para el caso y la última;
-  - por número: «Ver trayecto», «Seguir» y «Quitar» (con confirmación; sus consultas siguen en el historial);
-  - «Agregar número» con número y etiqueta. Un número puede estar en varias carpetas.
+  - por número: «Ver trayecto», «Seguir» y «Quitar» (con confirmación; sus consultas siguen en el historial). Tocar la tarjeta del número (el recuadro o el número) es lo mismo que «Ver trayecto»: pasa a ser el que sigue la cámara (Benji, 02/12/2026);
+  - «Agregar número» con número y etiqueta. Un número puede estar en varias carpetas. Arriba, el filtro «Con ubicación · Sin ubicación · Todas» (de entrada, «Con ubicación»; Benji, 02/12/2026: «por default siempre solo las que tienen ubicación») vale para el desplegable, la lista de sus consultas y «Todas sus consultas», que liga solo las que pasan el filtro. Igual en la ventana «Agregar consultas del historial».
 - **Qué consultas cuentan:** las que se ligaron con «Agregar a caso» y las hechas desde que el número entró a la carpeta. «Todo su historial» suma las de antes, marcadas «Antes del caso». Nunca las canceladas; hasta 500, las más recientes, en orden de hora.
 - **Seguir cada X minutos:** crea una búsqueda automática de la F6 con una hora de inicio, cada X minutos (60 a 720), cuántas al día (hasta 8, sin pasar de medianoche), fecha de fin (30 días o menos) y correo opcional. Antes de guardar, el formulario muestra las horas que van a salir y lo que cuesta. Cuenta para el tope diario de la F6 (12 por usuario, 48 por superusuario). Quitar el número no borra su búsqueda automática.
 - **El reproductor del trayecto:**
@@ -592,6 +592,8 @@ Benji (01/12/2026): «lo que queremos es tener el rastreo de todo», «súper pr
   - **Los tramos duran lo mismo** (3 s a 1×) aunque entre consultas haya horas; la hora real la dice el HUD.
   - **Una parada sin coordenadas** sale en la línea de tiempo, pero el marcador sigue de largo hacia la siguiente con punto.
   - **Con «Reducir movimiento»**, va de parada en parada, sin vuelos ni suavizado.
+  - **Varios números** (Benji, 02/12/2026): un chip por número arriba del mapa. Tocar el chip hace que la cámara lo siga (se resalta con la mira y «Principal»); el ojo lo muestra u oculta en el mapa (el principal no se oculta); el círculo abre una paleta fija de 9 colores que se leen en el globo de noche y de día, y el color se aplica a la ruta, la estela, las antenas, el marcador y su pista. El color se recuerda por carpeta y número solo en la memoria de la pestaña (nunca en el navegador). También eligen a quién seguir: tocar su marcador o una antena suya en el globo, el selector «Cámara: …» junto a «Cámara: seguir» y la tarjeta del número en la carpeta. El HUD dice «Siguiendo a …» y sus cifras son las de ese número; cambiar de principal entre los que ya se ven no reinicia la reproducción.
+  - **Una pista por número** en la línea de tiempo, apiladas, cada una de su color, con su nombre (la etiqueta o el número tapado, «55 •••• 0002») y sus marcas. Comparten el reloj y un solo cursor, una raya que cruza todas; la barra que se arrastra es una sola («Línea de tiempo del trayecto»). Con un solo número se ve como siempre.
 
 ### 9.9 Reportes (F7, ADR-0005)
 

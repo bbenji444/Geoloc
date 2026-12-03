@@ -290,6 +290,37 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* El número se estira sobre toda la tarjeta: tocar el recuadro es tocarlo.
+   Sus datos y su seguimiento quedan debajo (no se tocan solos); las
+   acciones van encima y siguen siendo suyas. */
+.caso-numero-cabeza::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 8px;
+}
+.caso-numero-cabeza:focus-visible {
+  outline: none;
+}
+.caso-numero-cabeza:focus-visible::after {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+.caso-numero:hover {
+  border-color: rgb(0 210 255 / 0.35);
+}
+.caso-numero-acciones {
+  position: relative;
+  z-index: 1;
 }
 .caso-numero-cifra {
   color: var(--hud-ink);
@@ -346,6 +377,15 @@
   border: 1px dashed rgb(0 210 255 / 0.3);
   border-radius: 8px;
   background: rgb(0 210 255 / 0.03);
+}
+/* «Agregar número» y el filtro de las consultas: en un renglón si caben. */
+.caso-agregar-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 /* Número, etiqueta y botón: uno debajo del otro en la columna angosta; en un
    renglón cuando la columna de números es ancha (tableta). */
@@ -1290,10 +1330,24 @@
     min-height: 44px;
   }
 }
+/* «Con ubicación · Sin ubicación · Todas»: el segmentado del HUD, del ancho
+   de su texto (en la ventana, a todo lo ancho para el dedo). */
+.caso-historial-filtro {
+  display: flex;
+  max-width: 100%;
+}
+.caso-formulario > .caso-historial-filtro {
+  margin-bottom: 4px;
+}
+.caso-formulario > .caso-historial-filtro > .hud-seg {
+  flex: 1;
+}
 
 /* ── Varios números en el trayecto ────────────────────────────────────── */
-/* Un chip por número con su color (--carril-color); el principal no se
-   apaga. Van en su propio renglón bajo el número principal. */
+/* Un chip por número con su color (--carril-color): el número (lo suma o lo
+   quita), la mira (lo vuelve el principal: la cámara y el HUD lo siguen) y
+   el círculo de su color. El principal no se apaga. Van en su propio
+   renglón bajo el número principal. */
 .trayecto-carriles {
   display: flex;
   flex-wrap: wrap;
@@ -1302,36 +1356,112 @@
   margin-top: 8px;
 }
 .trayecto-carril {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
   max-width: 100%;
-  padding: 4px 12px;
+  min-height: 32px;
+  padding: 0 4px 0 0;
   border: 1px solid rgb(148 163 184 / 0.35);
   border-radius: 999px;
   background: rgb(2 10 16 / 0.6);
   color: #94a3b8;
   font-size: 11px;
   letter-spacing: 1px;
-  cursor: pointer;
   transition:
     border-color 0.25s,
     box-shadow 0.25s,
     color 0.25s;
 }
 .trayecto-carril:hover,
-.trayecto-carril:focus-visible {
+.trayecto-carril:focus-within {
   border-color: var(--carril-color);
   color: #e2e8f0;
 }
-.trayecto-carril[aria-pressed='true'] {
+.trayecto-carril[data-on='true'] {
   border-color: var(--carril-color);
   box-shadow: 0 0 10px color-mix(in srgb, var(--carril-color) 45%, transparent);
   color: #f8fafc;
 }
-.trayecto-carril:disabled {
+/* El que sigue la cámara: relleno de su color, borde doble y la mira. */
+.trayecto-carril[data-lead='true'] {
+  border-width: 2px;
+  background: color-mix(in srgb, var(--carril-color) 22%, rgb(2 10 16 / 0.85));
+  box-shadow:
+    0 0 0 1px rgb(2 10 16 / 0.9),
+    0 0 16px color-mix(in srgb, var(--carril-color) 65%, transparent);
+}
+.trayecto-carril-ver,
+.trayecto-carril-mostrar,
+.trayecto-color-boton,
+.trayecto-paleta-color {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.trayecto-carril-ver {
+  display: inline-flex;
+  min-width: 0;
+  min-height: inherit;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 999px 0 0 999px;
+}
+.trayecto-carril-mira {
+  color: var(--carril-color);
+  font-size: 14px;
+  text-shadow: 0 0 8px var(--carril-color);
+}
+.trayecto-carril-mostrar {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  color: #64748b;
+  font-size: 16px;
+}
+.trayecto-carril-mostrar:hover:not(:disabled),
+.trayecto-carril-mostrar[aria-pressed='true'] {
+  color: var(--carril-color);
+}
+.trayecto-carril-mostrar:disabled {
   cursor: default;
+  opacity: 0.45;
+}
+/* «Cámara: [número]»: a quién sigue, con su color, junto a los botones. */
+.trayecto-camara-quien {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 10px;
+  border: 1px solid var(--carril-color);
+  border-radius: 999px;
+  background: rgb(2 10 16 / 0.75);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--carril-color) 45%, transparent);
+}
+.trayecto-camara-quien-texto {
+  color: var(--carril-color);
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.trayecto-varios .trayecto-marcador {
+  cursor: pointer;
+  pointer-events: auto;
+}
+.trayecto-carril-ver:focus-visible,
+.trayecto-carril-mostrar:focus-visible,
+.trayecto-color-boton:focus-visible,
+.trayecto-paleta-color:focus-visible {
+  outline: 2px solid #e6fbff;
+  outline-offset: 2px;
 }
 .trayecto-carril-punto {
   display: inline-block;
@@ -1342,7 +1472,7 @@
   background: var(--carril-color, var(--hud-cyan));
   box-shadow: 0 0 6px var(--carril-color, var(--hud-cyan));
 }
-.trayecto-carril[aria-pressed='false'] .trayecto-carril-punto {
+.trayecto-carril[data-on='false'] .trayecto-carril-punto {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--carril-color);
 }
@@ -1362,8 +1492,213 @@
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
+
+/* El color del número: un círculo y, al tocarlo, la paleta debajo. */
+.trayecto-color {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+}
+.trayecto-color-boton {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--carril-color);
+  box-shadow:
+    0 0 0 2px rgb(2 10 16 / 0.9),
+    0 0 0 3px color-mix(in srgb, var(--carril-color) 70%, #fff);
+}
+.trayecto-paleta {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: -4px;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(5, 28px);
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid rgb(0 210 255 / 0.3);
+  border-radius: 10px;
+  background: rgb(2 10 16 / 0.95);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(8px);
+}
+.trayecto-paleta-color {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--carril-color);
+}
+.trayecto-paleta-color[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px rgb(2 10 16),
+    0 0 0 4px #e6fbff,
+    0 0 14px var(--carril-color);
+}
 @media (pointer: coarse) {
   .trayecto-carril {
     min-height: 44px;
+  }
+  .trayecto-carril-mostrar,
+  .trayecto-color {
+    width: 40px;
+    height: 40px;
+  }
+  .trayecto-paleta {
+    grid-template-columns: repeat(5, 36px);
+  }
+  .trayecto-paleta-color {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trayecto-paleta-color {
+    transition: transform 0.2s;
+  }
+  .trayecto-paleta-color:hover {
+    transform: scale(1.12);
+  }
+}
+
+/* «Siguiendo a …» sobre las cifras del HUD: de quién son. */
+.trayecto-hud-quien {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  justify-self: start;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgb(2 10 16 / 0.75);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--carril-color) 60%, transparent);
+  color: #e2e8f0;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+/* ── Una pista por número en la línea de tiempo ──────────────────────── */
+/* Los nombres a la izquierda; a la derecha, las pistas apiladas, la barra
+   que se arrastra encima de todas y una sola raya: el cursor común. */
+.trayecto-barra--pistas {
+  /* Alto de cada pista; con dos, 44 px para el dedo (abajo, 52 px). */
+  --pista-alto: 22px;
+  --trayecto-barra-alto: calc(var(--pistas) * var(--pista-alto));
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  column-gap: 10px;
+  height: auto;
+}
+.trayecto-pistas-nombres {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-auto-rows: var(--pista-alto);
+  max-width: 9rem;
+}
+.trayecto-pista-nombre {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in srgb, var(--carril-color) 70%, #e2e8f0);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.trayecto-pista-nombre .trayecto-carril-punto {
+  width: 8px;
+  height: 8px;
+}
+.trayecto-pista-nombre-texto {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trayecto-pistas {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-area: 1 / 2;
+  grid-auto-rows: var(--pista-alto);
+  pointer-events: none;
+}
+.trayecto-pista-numero {
+  position: relative;
+}
+.trayecto-pista-numero .trayecto-relleno {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--carril-color) 25%, transparent),
+    var(--carril-color)
+  );
+  box-shadow: 0 0 8px color-mix(in srgb, var(--carril-color) 70%, transparent);
+}
+/* Las marcas van sobre su pista y sí se tocan (saltan a esa parada). */
+.trayecto-pista-numero .trayecto-marcas {
+  top: 50%;
+  height: 9px;
+  transform: translateY(-50%);
+}
+.trayecto-pista-numero .trayecto-marca {
+  pointer-events: auto;
+}
+.trayecto-pista-numero .trayecto-marca[data-source] {
+  --marca: var(--carril-color);
+}
+.trayecto-barra--pistas .trayecto-rango {
+  grid-area: 1 / 2;
+}
+/* La perilla de la barra no se ve: la raya común hace su papel, y la barra
+   se sigue arrastrando en todo el alto de las pistas. */
+.trayecto-barra--pistas .trayecto-rango::-webkit-slider-thumb {
+  width: 16px;
+  height: var(--trayecto-barra-alto);
+  margin-top: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.trayecto-barra--pistas .trayecto-rango::-moz-range-thumb {
+  width: 16px;
+  height: var(--trayecto-barra-alto);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.trayecto-cursor {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: calc(var(--avance) * 100%);
+  z-index: 2;
+  grid-area: 1 / 2;
+  width: 2px;
+  border-radius: 1px;
+  background: #e6fbff;
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.9);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+/* Una perilla arriba de la raya, para que se lea como la barra de siempre. */
+.trayecto-cursor::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--hud-cyan);
+  border-radius: 50%;
+  background: #e6fbff;
+  transform: translateX(-50%);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-barra--pistas {
+    --pista-alto: 26px;
+  }
+  .trayecto-pistas-nombres {
+    max-width: 6.5rem;
   }
 }

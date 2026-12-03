@@ -20,9 +20,36 @@ import { AddToCaseButton } from './AddToCase';
 import { CasesPage } from './CasesPage';
 
 vi.mock('./TrajectoryMap', () => ({
-  // Dice cuántos números dibujaría, para probar los chips de los números.
-  TrajectoryMap: ({ lanes }: { lanes: unknown[] }) => (
-    <div data-testid="globo-del-trayecto" data-lanes={lanes.length} />
+  // Dice cuántos números dibujaría, a cuál sigue la cámara y de qué color va
+  // cada uno, para probar los chips de los números.
+  // Cada marcador es un botón, para probar que tocarlo sigue a su número.
+  TrajectoryMap: ({
+    lanes,
+    primary,
+    onPickLane,
+  }: {
+    lanes: { query: string; color: string }[];
+    primary: number;
+    onPickLane?: (query: string) => void;
+  }) => (
+    <div
+      data-testid="globo-del-trayecto"
+      data-lanes={lanes.length}
+      data-primary={lanes[primary]?.query}
+      data-colors={lanes.map((lane) => lane.color).join(',')}
+    >
+      {lanes.map((lane) => (
+        <button
+          key={lane.query}
+          type="button"
+          onClick={() => {
+            onPickLane?.(lane.query);
+          }}
+        >
+          {`Marcador ${lane.query}`}
+        </button>
+      ))}
+    </div>
   ),
 }));
 
@@ -157,6 +184,7 @@ function withClient(children: ReactNode, sections: Section[] = ['localizar', 'ca
 
 beforeEach(() => {
   useCasesStore.getState().back();
+  useCasesStore.setState({ laneColors: {} });
 });
 
 afterEach(() => {
@@ -297,9 +325,35 @@ describe('agregar un número con su historial', () => {
     // Lo escrito y el número viajan en el cuerpo, nunca en la URL.
     const search = calls.find((call) => call.url.endsWith('/history/numbers'));
     expect(search).toMatchObject({ method: 'POST', body: { prefix: '5550' } });
+    // De entrada, solo las que trajeron ubicación (el filtro va al servidor).
+    expect(search?.body).toMatchObject({ located: true });
     const lookups = calls.find((call) => call.url.endsWith('/history/lookups'));
-    expect(lookups?.body).toEqual({ query: OTHER, before: null });
+    expect(lookups?.body).toEqual({ query: OTHER, before: null, located: true });
     for (const call of calls) expect(call.url).not.toContain('5550');
+  });
+
+  it('el filtro abre en «Con ubicación» y con «Todas» pide todas sus consultas', async () => {
+    const calls = fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const filter = await screen.findByRole('group', { name: 'Qué consultas ver' });
+    const located = within(filter).getByRole('button', { name: 'Con ubicación' });
+    expect(located.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(within(filter).getByRole('button', { name: 'Todas' }));
+    expect(located.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Número' }), {
+      target: { value: '55 5000 0004' },
+    });
+    expect(await screen.findByText('Consultas de 55 5000 0004 en tu historial')).toBeTruthy();
+    // Sin filtro no se manda `located`: el servidor devuelve todas.
+    await waitFor(() => {
+      expect(calls.find((call) => call.url.endsWith('/history/lookups'))?.body).toEqual({
+        query: OTHER,
+        before: null,
+      });
+    });
   });
 
   it('Escape cierra el desplegable sin elegir', async () => {
@@ -331,11 +385,49 @@ describe('agregar un número con su historial', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+    // «Todas» con el filtro de entrada: solo las que traen ubicación.
     expect(calls.find((call) => call.url.endsWith('/cases/3/numbers'))?.body).toEqual({
       query: NUMBER,
       label: '',
       lookupId: null,
       linkAll: true,
+      located: true,
+    });
+    expect(screen.queryByText('Todas sus consultas con ubicación')).toBeNull();
+  });
+
+  it('en la ventana, «Todas» dice que son las de ubicación y respeta el filtro elegido', async () => {
+    const calls = fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Consultas del historial' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Todas sus consultas' }));
+    expect(within(dialog).getByText('Todas sus consultas con ubicación')).toBeTruthy();
+
+    // Otro filtro: la elección se olvida y la lista se vuelve a pedir.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sin ubicación' }));
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (call) =>
+            call.url.endsWith('/history/lookups') &&
+            (call.body as { located?: boolean }).located === false,
+        ),
+      ).toBe(true);
+    });
+    const all = await within(dialog).findByRole('checkbox', { name: 'Todas sus consultas' });
+    expect((all as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(all);
+    expect(within(dialog).getByText('Todas sus consultas sin ubicación')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ligar al caso' }));
+
+    await waitFor(() => {
+      expect(calls.find((call) => call.url.endsWith('/cases/3/numbers'))?.body).toMatchObject({
+        linkAll: true,
+        located: false,
+      });
     });
   });
 });
@@ -347,8 +439,9 @@ describe('varios números en el trayecto', () => {
     render(withClient(<CasesPage />));
 
     const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
-    const lead = within(group).getByRole('button', { name: /55 5000 0001/ });
-    const other = within(group).getByRole('button', { name: /55 5000 0004/ });
+    // El ojo de cada chip lo muestra u oculta en el mapa.
+    const lead = within(group).getByRole('button', { name: 'Ver en el mapa: Sospechoso' });
+    const other = within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' });
     // El principal siempre se ve.
     expect((lead as HTMLButtonElement).disabled).toBe(true);
     expect(other.getAttribute('aria-pressed')).toBe('false');
@@ -365,6 +458,136 @@ describe('varios números en el trayecto', () => {
     // Quitarlo deja solo el principal.
     fireEvent.click(other);
     expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
+  });
+
+  it('con dos números, una pista por número con un solo cursor y una sola barra', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    // Con uno solo, la barra de siempre (sin pistas).
+    expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
+    expect(screen.queryAllByTestId('pista-del-numero')).toHaveLength(0);
+
+    const group = screen.getByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+
+    const tracks = screen.getAllByTestId('pista-del-numero');
+    expect(tracks).toHaveLength(2);
+    // Cada pista con su nombre (la etiqueta) y sus propias marcas.
+    expect(screen.getAllByText('Sospechoso').length).toBeGreaterThan(0);
+    expect(tracks.map((track) => track.querySelectorAll('.trayecto-marca').length)).toEqual([2, 2]);
+    expect(screen.getAllByRole('slider', { name: 'Línea de tiempo del trayecto' })).toHaveLength(1);
+  });
+
+  it('tocar el chip de un número hace que la cámara y el HUD lo sigan sin reiniciar', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const otherChip = within(group).getByRole('button', { name: /55 5000 0004/ });
+    const leadChip = within(group).getByRole('button', { name: /55 5000 0001/ });
+    expect(leadChip.getAttribute('aria-pressed')).toBe('true');
+    expect(leadChip.textContent).toContain('Principal');
+    // Seguir a un número que no se veía lo suma.
+    fireEvent.click(otherChip);
+    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+    expect(otherChip.getAttribute('aria-pressed')).toBe('true');
+    expect(otherChip.textContent).toContain('Principal');
+    expect(leadChip.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
+    expect(screen.getByText('Siguiendo a Testigo')).toBeTruthy();
+    expect(useCasesStore.getState().watching).toBe(OTHER);
+    // «Cámara:» dice a quién sigue.
+    expect(screen.getByRole('combobox', { name: 'A quién sigue la cámara' }).textContent).toContain(
+      'Testigo',
+    );
+    // El que se sigue no se puede ocultar; el otro sí.
+    const hideOther = within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' });
+    const hideLead = within(group).getByRole('button', { name: 'Ver en el mapa: Sospechoso' });
+    expect((hideOther as HTMLButtonElement).disabled).toBe(true);
+    expect((hideLead as HTMLButtonElement).disabled).toBe(false);
+
+    // Avanza dos paradas y vuelve a seguir al primero: sigue en la misma.
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    expect(screen.getByText('Parada 3 de 4')).toBeTruthy();
+    fireEvent.click(leadChip);
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(NUMBER);
+    expect(screen.getByText('Siguiendo a Sospechoso')).toBeTruthy();
+    expect(screen.getByText('Parada 3 de 4')).toBeTruthy();
+    expect(screen.getByRole('region', { name: /55 5000 0001/ })).toBeTruthy();
+  });
+
+  it('tocar el marcador de un número en el globo también lo sigue', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: `Marcador ${OTHER}` }));
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
+    expect(screen.getByText('Parada 1 de 4')).toBeTruthy();
+  });
+
+  it('tocar la tarjeta de un número en la carpeta lo vuelve el principal', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    // El número de la tarjeta (no el chip del reproductor, que también lo dice).
+    const card = (await screen.findAllByRole('button', { name: /^55 5000 0004/ })).find((item) =>
+      item.classList.contains('caso-numero-cabeza'),
+    );
+    if (!card) throw new Error('Falta el número de la tarjeta');
+    expect(card.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(card);
+    expect(useCasesStore.getState().watching).toBe(OTHER);
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByRole('region', { name: /55 5000 0004/ })).toBeTruthy();
+    // Se suma al que ya se veía: los dos en el mapa, la cámara detrás de él.
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
+  });
+
+  it('el color de un número se elige en su chip y se queda solo en la memoria', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: /55 5000 0004/ }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
+    const palette = within(group).getByRole('group', { name: 'Color de Testigo' });
+    const options = within(palette).getAllByRole('button');
+    expect(options.length).toBeGreaterThanOrEqual(8);
+    expect(options.length).toBeLessThanOrEqual(10);
+    fireEvent.click(within(palette).getByRole('button', { name: 'Color naranja' }));
+
+    // Se cierra y el número se pinta de naranja en el globo y en su pista,
+    // sin volver a empezar.
+    expect(within(group).queryByRole('group', { name: 'Color de Testigo' })).toBeNull();
+    expect(screen.getByTestId('globo-del-trayecto').dataset.colors?.split(',')[1]).toBe('#fb923c');
+    const track = screen.getAllByTestId('pista-del-numero')[1];
+    expect(track?.style.getPropertyValue('--carril-color')).toBe('#fb923c');
+    expect(screen.getByText('Parada 1 de 4')).toBeTruthy();
+    expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: '#fb923c' });
+    // Nada del número en el navegador.
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i) ?? '';
+      expect(`${key}${window.localStorage.getItem(key) ?? ''}`).not.toContain(OTHER);
+    }
   });
 });
 

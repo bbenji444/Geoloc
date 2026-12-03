@@ -174,11 +174,15 @@ export function AutomaticForm({
           <label htmlFor={`${id}-phone`} className="hud-label">
             {TEXTS.automaticPhone}
           </label>
+          {/* Una nueva empieza por el número: el cursor ya está ahí. Al editar
+              (o desde «Automatizar») el número ya viene y el foco queda en la
+              ventana (`Modal`). */}
           <input
             id={`${id}-phone`}
             value={phone}
             inputMode="tel"
             autoComplete="off"
+            autoFocus={initial.query === ''}
             placeholder={TEXTS.queryPlaceholder}
             onChange={(event) => {
               setPhone(event.target.value);

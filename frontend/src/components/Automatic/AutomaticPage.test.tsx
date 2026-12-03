@@ -312,6 +312,20 @@ describe('el formulario', () => {
     ]);
   });
 
+  it('al abrir una nueva, el cursor queda en el número; al editar, no', async () => {
+    fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Número'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    // Al editar, el número ya está: el foco queda en la ventana.
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('dialog', { name: 'Editar búsqueda automática' }),
+    );
+  });
+
   it('avisa si dos horas quedan a menos de 60 minutos y no deja guardar', async () => {
     fakeApi();
     show();

@@ -1,0 +1,403 @@
+"""El PDF rediseñado (02/12/2026): una hoja y un histórico por número, como el ejemplo de Benji.
+
+Con la carpeta inventada de ``fake_reports`` (sin base, sin internet):
+
+- 5550006666 (A): seis consultas, la tercera sin coordenadas;
+- 5550001111 (B): tres consultas, todas con coordenadas;
+- y, donde hace falta, un tercer número simulado (5550002222) cuyas
+  consultas nunca traen coordenadas.
+
+Se revisa el HTML que WeasyPrint convierte (``pdf_markup``: secciones,
+palomitas y taches, mapas) y el texto del PDF de verdad.
+"""
+
+import io
+import re
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pypdf import PdfReader
+
+from app.adapters.reports.coincidences import shared_sites
+from app.adapters.reports.render import ReportRenderer
+from app.adapters.reports.sheet import (
+    international_phone,
+    lai_text,
+    maps_url,
+    number_sheet,
+    qr_svg,
+)
+from app.adapters.reports.track_map import (
+    LOCATED_RED,
+    location_svg,
+    route_svg,
+    track_svg,
+)
+from app.adapters.reports.view import number_views
+from app.application.ports.reports import ReportData, ReportNumber
+from app.domain.access import AuthUser, Role
+from app.domain.cases import TrackPoint, summarize
+from app.domain.lookup import LookupSource, LookupStatus
+from app.domain.reports import ReportFormat, legs, totals
+from tests.unit.fake_reports import (
+    DEMO_NUMBER,
+    LOOKUP_ID,
+    OTHER_NUMBER,
+    point,
+    sample_world,
+)
+
+pytestmark = pytest.mark.anyio
+
+ANA = AuthUser(7, "ana", "Ana Analista", Role.USER)
+BLIND_NUMBER = "5550002222"
+_BLIND_START = datetime(2026, 12, 1, 15, 30, tzinfo=UTC)
+_SHEET = re.compile(r'<section class="sheet">')
+_HISTORY = re.compile(r'<section class="history">')
+_ROW = re.compile(r"<tr class=\"([^\"]*)\">")
+
+
+@pytest.fixture(scope="module")
+def renderer() -> ReportRenderer:
+    return ReportRenderer()
+
+
+async def _case_data(*, include_all: bool = True) -> ReportData:
+    world = await sample_world()
+    await world.reports().case(ANA, None, world.case_id, ReportFormat.PDF, include_all=include_all)
+    return world.documents.seen[-1]
+
+
+def _number(
+    query: str, label: str, points: tuple[TrackPoint, ...], template: ReportNumber
+) -> ReportNumber:
+    return replace(
+        template,
+        query=query,
+        label=label,
+        follow=None,
+        points=points,
+        legs=legs(points),
+        summary=summarize(points),
+    )
+
+
+def _blind_point(lookup_id: int, minutes: int, status: LookupStatus) -> TrackPoint:
+    return TrackPoint(
+        lookup_id=lookup_id,
+        at=_BLIND_START + timedelta(minutes=minutes),
+        source=LookupSource.B,
+        status=status,
+        lat=None,
+        lng=None,
+        radius_m=None,
+        cell_id=None,
+        in_case=True,
+        automatic=False,
+    )
+
+
+def _with_numbers(data: ReportData, numbers: tuple[ReportNumber, ...]) -> ReportData:
+    return replace(data, numbers=numbers, totals=totals([n.summary for n in numbers]))
+
+
+async def _with_blind_number() -> ReportData:
+    data = await _case_data()
+    blind = _number(
+        BLIND_NUMBER,
+        "Sin señal",
+        (
+            _blind_point(301, 0, LookupStatus.FOUND_WITHOUT_COORDINATES),
+            _blind_point(302, 40, LookupStatus.NOT_FOUND),
+        ),
+        data.numbers[0],
+    )
+    return _with_numbers(data, (*data.numbers, blind))
+
+
+def _pages(content: bytes) -> list[str]:
+    return [page.extract_text() for page in PdfReader(io.BytesIO(content)).pages]
+
+
+# ------------------------------------------------------------- Estructura
+
+
+async def test_cada_numero_lleva_su_hoja_y_su_historico(renderer: ReportRenderer) -> None:
+    data = await _case_data()
+
+    markup = renderer.pdf_markup(data)
+
+    assert len(_SHEET.findall(markup)) == len(data.numbers) == 2
+    assert len(_HISTORY.findall(markup)) == 2
+    assert markup.count("Histórico de ubicaciones") == 2
+    assert "Teléfono +52 55 5000 6666 · Sospechoso 1" in markup
+    assert "Teléfono +52 55 5000 1111 · Acompañante" in markup
+    # La carpeta: datos, números, trayecto de todos y el calor al cierre.
+    assert 'class="summary"' in markup
+    assert "Números del caso" in markup
+    assert "Trayecto de los números" in markup
+    assert "¿Dónde pasó más tiempo?" in markup
+    # Letras del sistema, nada de las del monitor.
+    assert "Barlow" not in markup
+
+
+async def test_el_pdf_tiene_las_secciones_en_su_orden(renderer: ReportRenderer) -> None:
+    data = await _case_data()
+
+    pages = _pages(renderer.pdf(data))
+
+    # Carpeta, hoja y histórico de A, hoja y histórico de B, cierre.
+    assert "Números del caso" in pages[0]
+    assert "Teléfono +52 55 5000 6666" in pages[1]
+    assert "Otras ubicaciones y trayecto" in pages[1]
+    assert "Histórico de ubicaciones" in pages[2]
+    assert "Teléfono +52 55 5000 1111" in pages[3]
+    assert "Histórico de ubicaciones" in pages[4]
+    assert "¿Dónde pasó más tiempo?" in pages[5]
+    assert all("Página" in page for page in pages)
+    assert all("Uso interno · Confidencial" in page for page in pages)
+
+
+async def test_la_hoja_del_numero_cabe_en_una_pagina_con_su_equipo(
+    renderer: ReportRenderer,
+) -> None:
+    data = await _case_data()
+
+    pages = _pages(renderer.pdf(data))
+
+    sheet_a = next(page for page in pages if "Teléfono +52 55 5000 6666" in page)
+    for text in ("Ubicación", "Antena", "Otras ubicaciones y trayecto", "X1 Pro", "LAI"):
+        assert text in sheet_a
+    sheet_b = next(page for page in pages if "Teléfono +52 55 5000 1111" in page)
+    assert "Otra Marca Modelo Z" in sheet_b
+
+
+# -------------------------------------------------------------- La hoja
+
+
+async def test_la_hoja_trae_ubicacion_qr_antena_y_equipo() -> None:
+    data = await _case_data()
+    view = number_views(data)[0]
+
+    sheet = number_sheet(view, data.devices)
+
+    assert sheet.phone == "+52 55 5000 6666"
+    assert sheet.carrier == "Telcel · Altán"
+    assert sheet.located_now is True
+    assert sheet.place is view.stops[-1]
+    assert sheet.status.startswith("Localizado · ")
+    location = {field.label: field.value for field in sheet.location}
+    assert location["Latitud"] == "19.404000"
+    assert location["Longitud"] == "-99.170000"
+    assert location["Rango (radio de la antena)"] == "650 m"
+    assert sheet.maps_url == maps_url(19.404, -99.17)
+    assert sheet.qr_svg is not None
+    assert sheet.qr_svg.startswith("<svg")
+    antenna = {field.label: field.value for field in sheet.antenna}
+    assert antenna["Cell Id"] == "330106"
+    assert antenna["LAI (Location Area Identity)"] == "334-020-1201"
+    assert antenna["IMEI"] == "35000011123456"
+    assert antenna["Estado de la consulta"] == "Exitoso"
+    assert sheet.location_map is not None
+    assert sheet.route_map is not None
+    assert sheet.device is not None
+    device = {field.label: field.value for field in sheet.device_fields}
+    assert device["Modelo"] == "X1 Pro"
+    assert device["TAC"] == "35000011"
+    # El histórico va de la más nueva a la más vieja.
+    assert sheet.history[0] is view.stops[-1]
+    assert sheet.history[-1] is view.stops[0]
+
+
+async def test_sin_coordenadas_lleva_tache_y_ningun_punto(renderer: ReportRenderer) -> None:
+    data = await _with_blind_number()
+    views = number_views(data)
+    blind = views[-1]
+
+    sheet = number_sheet(blind, data.devices)
+
+    assert sheet.located_now is False
+    assert sheet.place is None
+    assert sheet.status == "Sin coordenadas"
+    assert sheet.qr_svg is None
+    assert sheet.maps_url is None
+    assert sheet.location_map is None
+    assert sheet.route_map is None
+    assert sheet.device is None
+    # Ni el trayecto de todos lo dibuja.
+    combined = track_svg(views)
+    assert combined is not None
+    assert ">C1<" not in combined
+    assert ">C2<" not in combined
+    markup = renderer.pdf_markup(data)
+    blind_part = markup[markup.index("Teléfono +52 55 5000 2222") :]
+    assert "strip-none" in blind_part
+    assert "La compañía no devolvió coordenadas para este número" in blind_part
+    history = blind_part[blind_part.index('<section class="history">') :]
+    history = history[: history.index("</section>")]
+    assert history.count("mark-no") == 2
+    assert "mark-yes" not in history
+    text = "\n".join(_pages(renderer.pdf(data)))
+    assert "Fuera de alcance" in text
+    assert "Sin coordenadas" in text
+
+
+async def test_si_la_ultima_no_trajo_coordenadas_muestra_la_ultima_conocida() -> None:
+    data = await _case_data()
+    demo = data.numbers[0]
+    late = _blind_point(999, 600, LookupStatus.NOT_FOUND)
+    points = (*demo.points, late)
+    numbers = (_number(DEMO_NUMBER, demo.label, points, demo), *data.numbers[1:])
+    view = number_views(_with_numbers(data, numbers))[0]
+
+    sheet = number_sheet(view, data.devices)
+
+    assert sheet.located_now is False
+    assert sheet.place is view.located[-1]
+    assert sheet.status.startswith("Última ubicación conocida · ")
+    assert sheet.location_map is not None
+    assert sheet.history[0].point is late
+
+
+async def test_el_historico_resalta_la_mas_reciente(renderer: ReportRenderer) -> None:
+    data = await _case_data()
+
+    markup = renderer.pdf_markup(data)
+
+    history = markup[markup.index('<section class="history">') :]
+    rows = _ROW.findall(history[: history.index("</section>")])
+    assert rows[0].startswith("latest")
+    assert all(not row.startswith("latest") for row in rows[1:])
+    # La tercera consulta de A no trajo coordenadas: una fila apagada.
+    assert sum("unlocated" in row for row in rows) == 1
+
+
+# ---------------------------------------------------------- Varios números
+
+
+async def test_dos_numeros_en_la_misma_antena_son_una_coincidencia(
+    renderer: ReportRenderer,
+) -> None:
+    data = await _case_data()
+    other = data.numbers[1]
+    # B pasa por la antena de A1 (minuto 0) veinte minutos después.
+    points = (
+        point(201, 20, 19.3467, -99.1617, source=LookupSource.B),
+        *other.points[1:],
+    )
+    numbers = (data.numbers[0], _number(OTHER_NUMBER, other.label, points, other))
+    shared_data = _with_numbers(data, numbers)
+
+    found = shared_sites(number_views(shared_data))
+
+    assert len(found) == 1
+    assert found[0].closest_seconds == timedelta(minutes=20).total_seconds()
+    assert [visit.tags for visit in found[0].visits] == [("A1",), ("B1",)]
+    assert found[0].antenna == "1201 · 330101"
+    text = "\n".join(_pages(renderer.pdf(shared_data)))
+    assert "Coincidencias entre números" in text
+    assert "20 min" in text
+
+
+async def test_sin_antenas_compartidas_no_hay_coincidencias(renderer: ReportRenderer) -> None:
+    data = await _case_data()
+
+    assert shared_sites(number_views(data)) == ()
+    assert "Coincidencias entre números" not in renderer.pdf_markup(data)
+
+
+# ---------------------------------------------------- Carpeta vacía y consulta
+
+
+async def test_una_carpeta_sin_numeros_sale_en_una_hoja(renderer: ReportRenderer) -> None:
+    data = await _case_data()
+    empty = replace(data, numbers=(), devices=(), totals=totals([]))
+
+    markup = renderer.pdf_markup(empty)
+    pages = _pages(renderer.pdf(empty))
+
+    assert "La carpeta todavía no tiene números." in markup
+    assert _SHEET.search(markup) is None
+    assert "Histórico de ubicaciones" not in markup
+    assert "¿Dónde pasó más tiempo?" not in markup
+    assert len(pages) == 1
+    assert "Cómo leer este reporte" in pages[0]
+
+
+async def test_la_consulta_suelta_no_lleva_hoja_de_carpeta(renderer: ReportRenderer) -> None:
+    world = await sample_world()
+    await world.reports().lookup(ANA, None, LOOKUP_ID, ReportFormat.PDF)
+    data = world.documents.seen[-1]
+
+    markup = renderer.pdf_markup(data)
+    pages = _pages(renderer.pdf(data))
+
+    assert 'class="summary"' not in markup
+    assert len(_SHEET.findall(markup)) == 1
+    assert "¿Dónde pasó más tiempo?" not in markup
+    assert "Teléfono +52 55 5000 6666" in pages[0]
+    assert "Datos del reporte" in pages[-1]
+    assert data.code in pages[-1]
+
+
+# ---------------------------------------------------------------- Piezas
+
+
+def test_el_telefono_lleva_la_lada_del_pais() -> None:
+    assert international_phone("5550006666") == "+52 55 5000 6666"
+
+
+def test_la_liga_a_google_maps_lleva_las_coordenadas_escapadas() -> None:
+    assert maps_url(19.4326, -99.1332) == (
+        "https://www.google.com/maps/search/?api=1&query=19.432600%2C-99.133200"
+    )
+
+
+def test_el_lai_necesita_sus_tres_partes() -> None:
+    assert lai_text("334", "020", "1201") == "334-020-1201"
+    assert lai_text(None, "020", "1201") is None
+    assert lai_text("334", "020", None) is None
+
+
+def test_el_qr_es_un_svg_escalable() -> None:
+    svg = qr_svg(maps_url(19.4326, -99.1332))
+
+    assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg"')
+    assert "viewBox=" in svg
+    # Sin tamaño fijo: el CSS lo acomoda.
+    assert ' width="' not in svg.split(">", 1)[0]
+
+
+async def test_el_mapa_de_la_ultima_ubicacion_lleva_radio_y_marcador() -> None:
+    data = await _case_data()
+    view = number_views(data)[0]
+    asked: list[tuple[int, int, int]] = []
+
+    def tiles(z: int, x: int, y: int) -> bytes:
+        asked.append((z, x, y))
+        return b"\x89PNG\r\n\x1a\nfalso"
+
+    svg = location_svg(view.stops[-1], tiles)
+
+    assert svg is not None
+    assert f'fill="{LOCATED_RED}"' in svg
+    assert "<image " in svg
+    assert asked
+    assert "© OpenStreetMap" in svg
+    # La tercera consulta de A no trae coordenadas: no hay mapa para ella.
+    assert location_svg(view.stops[2]) is None
+
+
+async def test_el_mapa_de_otras_ubicaciones_necesita_mas_de_una() -> None:
+    data = await _case_data()
+    view = number_views(data)[0]
+    alone = replace(view, stops=view.stops[:1])
+
+    assert route_svg(alone, alone.stops[0]) is None
+    svg = route_svg(view, view.located[-1])
+    assert svg is not None
+    assert ">A1<" in svg
+    # La última va con el marcador rojo, no con su etiqueta.
+    assert ">A6<" not in svg
+    assert LOCATED_RED in svg

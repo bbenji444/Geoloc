@@ -43,11 +43,18 @@ Cómo queda:
    - una carpeta: la propia, o cualquiera si es superusuario;
    - una consulta: solo las propias, igual que el historial.
 4. **Bitácora:** cada reporte generado deja `report.case_generated` o `report.lookup_generated` en `audit_log`, con usuario, IP, carpeta o consulta, formato y cuántos números y consultas lleva. El número no va completo en la bitácora. En «Accesos» sale en el grupo «Reportes».
-5. **PDF (WeasyPrint):**
-   - el **mismo `report.css` del monitor sin cambios**: portada Oráculo oscura con red de nodos, número de expediente, encabezado y pie en cada hoja («USO INTERNO · CONFIDENCIAL», «Página X de Y»), y las mismas fuentes;
-   - encima, `case-report.css` con lo propio del caso: tabla de consultas, ficha del equipo y mapa;
-   - el **mapa fijo** es un SVG armado en Python con los puntos numerados, la ruta, los radios de cobertura, una cuadrícula con escala y el norte. No usa PostGIS. Debajo lleva **calles** (Benji, 02/12/2026: «no se les ve el mapa»): la API baja las teselas raster estándar de OpenStreetMap (`REPORT_TILES_URL`, sin llave; las de CARTO ya piden llave) en paralelo, con espera de 4 s por tesela y memoria, y las pone como `data:` en el SVG con el crédito «© OpenStreetMap». Sin internet, sale el plano sin calles;
-   - WeasyPrint solo lee archivos locales y `data:` (la foto del equipo). Nunca pide nada a internet.
+5. **PDF (WeasyPrint).** Rediseño del 02/12/2026 (Benji: «El PDF es un punto importante… Homológalo y hazlo parecido»), tomando como guía visual un reporte de localización que mandó; de ese ejemplo no se copia ningún dato:
+   - **Hoja carta, sin portada.** Cada hoja lleva arriba una **banda azul marino** de lado a lado con el número en formato internacional («Teléfono +52 55 …») o el título de la carpeta, más la marca «ORÁCULO · LOCALIZADOR»; abajo, el expediente, «Uso interno · Confidencial» y «Página X de Y». Ya no usa el `report.css` del monitor ni la red de nodos de la portada (`cover.py`).
+   - **Letras del sistema:** Roboto 400 y 500 en el texto (las mismas del frontend) y Orbitron 700 solo en títulos y en la marca; Noto Sans, de respaldo, para alguna letra que falte. Ya no usa Barlow. Pocos colores: azul marino, gris, un lila suave en los encabezados de sección, verde menta en lo más reciente, y la palomita verde o el tache rojo.
+   - **Resumen** (solo en una carpeta): expediente, periodo, recorrido, compañías y quién lo generó; la descripción; la tabla «Números del caso» con ✓/✗, y el mapa del trayecto de todos los números.
+   - **Una hoja por número** (`sheet.py`). A la izquierda, renglones de etiqueta y valor: la compañía con ✓ si su última consulta trajo coordenadas; número, primera y última consulta; «Ubicación» (fecha, latitud, longitud y rango de la antena); un **QR** que abre esas coordenadas en Google Maps, con el enlace escrito debajo; y «Antena» (Cell Id, LAC, MCC, MNC, LAI, IMEI, modelo según la compañía y estado de la consulta). A la derecha, el mapa «Localizado» con el radio en rojo translúcido y el pin, y «Otras ubicaciones y trayecto». Abajo, la foto y la ficha del equipo (ADR-0004). Un número sin coordenadas dice «Sin coordenadas» en rojo, sin punto, sin mapa y sin QR.
+   - **«Histórico de ubicaciones»** de cada número: ✓/✗, etiqueta, fecha (hora de la Ciudad de México), compañía, coordenadas y antena, radio y tramo. La más reciente va primero, resaltada en verde menta.
+   - **Cierre:** el mapa de calor con sus 5 lugares (punto 9); **«Coincidencias entre números»** (`coincidences.py`: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos; reemplaza las «relaciones con terceros» del ejemplo, que salen de datos que el localizador no tiene); las búsquedas automáticas, y «Cómo leer este reporte».
+   - **Mapas claros**, en SVG armado en Python (`track_map.py`, sin PostGIS): calles con un velo blanco, la ruta en azul marino con el color de cada número, radios de cobertura, escala, norte y crédito. Las **calles** (Benji, 02/12/2026: «no se les ve el mapa»): la API baja las teselas raster estándar de OpenStreetMap (`REPORT_TILES_URL`, sin llave; las de CARTO ya piden llave) en paralelo, con espera de 4 s por tesela y memoria, y las pone como `data:` en el SVG con el crédito «© OpenStreetMap». Sin internet sale un plano gris con cuadrícula, con los mismos puntos.
+   - El QR lo dibuja `segno`, que ya era dependencia (el 2FA, `adapters/security/qr.py`): no se instaló nada nuevo.
+   - **Lo que el ejemplo trae y este reporte no:** dirección (no hay geocodificación inversa), IMSI y Short Cell Id (las compañías no los entregan) y relaciones con terceros.
+   - El PDF que se adjunta a las búsquedas automáticas (`automatic_report.py`) sale de este mismo `GenerateReports` y esta misma plantilla.
+   - WeasyPrint solo lee archivos locales y `data:` (la foto del equipo, las calles). Nunca pide nada a internet.
 6. **HTML interactivo:** un solo archivo autocontenido:
    - MapLibre GL 6.14.0 (la misma versión del frontend) va **dentro** del archivo, copiado en `backend/app/adapters/reports/vendor/` con su licencia y huella;
    - las fuentes van en `data:`;
@@ -84,7 +91,7 @@ Cómo queda:
 
    - **Leyenda:** «Menos tiempo … Más tiempo» con marcas «15 min · 1 h · 2 h · 3 h o más».
    - **MapLibre:** `heatmap-weight = peso`; `heatmap-color` interpola la rampa sobre `heatmap-density`. El centro del núcleo gaussiano de MapLibre vale `peso × intensidad / √(2π)`, así que con **intensidad √(2π) ≈ 2.5066** la densidad en el centro de un sitio es su peso y el color cae en sus horas. Para no saturar cuando los sitios se enciman de lejos, la intensidad es `√(2π) ×` 0.5 en zoom 9, 0.75 en zoom 11 y 1 desde zoom 13. **Radio** (px): 18 en zoom 9, 34 en 11, 64 en 13, 120 en 15, 300 en 18 (interpolación lineal).
-   - **PDF:** cada sitio es una mancha de 14 aros (WeasyPrint no pinta `radialGradient`) con el color y la opacidad de la rampa; su radio crece con la raíz del peso.
+   - **PDF:** cada sitio es una mancha de 14 aros (WeasyPrint no pinta `radialGradient`) con el color y la opacidad de la rampa; su radio crece con la raíz del peso. Va sobre las calles claras con un velo blanco, y la leyenda en un recuadro blanco.
    - El JSON del HTML trae todos estos números (`heat.ramp`, `heat.intensity`, `heat.radius`, `heat.legend`, `heat.fullHours`): el script no inventa ninguno.
 
 ### Excepción a «sin servidores de mapas externos»
@@ -110,7 +117,7 @@ La sección 5.4 dice: «sin servidores de mapas externos». **Benji aceptó una 
 ## Consecuencias
 
 - Tres dependencias más en Python (`jinja2`, `weasyprint`, `pypdf` en pruebas) y Pango en WSL y en la VM (F5).
-- Las piezas copiadas del monitor (`report.css` y las fuentes) se comparan con `make verificar-copia`, como las demás (ADR-0001).
+- Las piezas copiadas del monitor (`report.css` y las fuentes) se comparan con `make verificar-copia`, como las demás (ADR-0001). Desde el rediseño del 02/12/2026 el PDF ya no usa `report.css`, la red de la portada (`cover.py`) ni Barlow; siguen en el repositorio hasta que Benji apruebe borrarlos.
 - El HTML pesa alrededor de 1.9 MB (medido el 02/12/2026 con la carpeta de ejemplo): MapLibre y su worker son 1.6 MB; el resto, las fuentes y los datos. Para subir de versión hay que reemplazar `vendor/` y su huella junto con el `package.json` del frontend.
 - Generar un PDF tarda alrededor de un segundo. Corre en un hilo aparte para no frenar la API.
 - El reporte es una foto del momento: no se guarda en el servidor. Cada descarga se vuelve a armar y queda en la bitácora.

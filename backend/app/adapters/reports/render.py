@@ -4,18 +4,21 @@ Adaptado de ``render.py`` del reporte del monitor (``monitor-noticias@a745797``)
 la misma plantilla Jinja con todo el texto escapado, las mismas fuentes
 locales y el PDF con WeasyPrint sin acceso a internet. Lo que cambia:
 
-- **PDF:** ``templates/case_report.html.j2`` con ``report.css`` del monitor
-  (sin cambios) más ``case-report.css``. El mapa es el SVG de
-  ``track_map.py`` y la portada lleva la red de ``cover.py``. «¿Dónde pasó
-  más tiempo?» es el mapa de calor de ``track_map.heat_svg`` con los sitios
-  de ``dwell.py``.
+- **PDF** (rediseñado el 02/12/2026 a partir del reporte de ejemplo de
+  Benji): ``templates/case_report.html.j2`` con ``case-report.css`` (hoja
+  carta blanca, barra azul marino con el teléfono, Roboto y Orbitron). Cada
+  número lleva su hoja (``sheet.py``: última ubicación con QR, antena,
+  mapas y equipo) y su histórico; la carpeta, el trayecto de todos
+  (``track_map.track_svg``), «¿Dónde pasó más tiempo?»
+  (``track_map.heat_svg`` con los sitios de ``dwell.py``) y las
+  coincidencias entre números (``coincidences.py``).
 - **HTML interactivo** (el monitor no tiene uno así): ``interactive.html.j2``
   con su CSS y su script, MapLibre adentro (``vendor/``) y los datos en
   JSON (``interactive.py``). Un solo archivo que se abre sin servidor.
 
-Lo único que entra a la plantilla sin escapar son los SVG (mapa y red, que
-se arman aquí solo con cifras y etiquetas propias), el CSS y los scripts del
-repositorio, y el JSON ya escapado.
+Lo único que entra a la plantilla sin escapar son los SVG (mapas y QR, que
+se arman aquí solo con cifras, etiquetas propias y la liga a Google Maps),
+el CSS y los scripts del repositorio, y el JSON ya escapado.
 
 WeasyPrint solo lee archivos locales (las fuentes) y ``data:`` (la foto del
 equipo): nunca descarga nada de internet.
@@ -34,7 +37,7 @@ from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher
 
 from app.adapters.reports.basemap import TileFetcher
-from app.adapters.reports.cover import network_svg
+from app.adapters.reports.coincidences import shared_sites
 from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
 from app.adapters.reports.interactive import (
     classic_script,
@@ -57,11 +60,13 @@ from app.adapters.reports.labels import (
     speed_text,
     status_name,
 )
+from app.adapters.reports.sheet import number_sheets
 from app.adapters.reports.track_map import heat_svg, track_svg
 from app.adapters.reports.view import device_title, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.cases import TrackSummary
 from app.domain.devices import DeviceImage
+from app.domain.reports import ReportKind
 from app.domain.schedule import format_time
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -69,7 +74,6 @@ FONTS_DIR = Path(__file__).parent / "fonts"
 VENDOR_DIR = Path(__file__).parent / "vendor"
 PDF_TEMPLATE = "case_report.html.j2"
 HTML_TEMPLATE = "interactive.html.j2"
-MONITOR_STYLESHEET = TEMPLATES_DIR / "report.css"
 CASE_STYLESHEET = TEMPLATES_DIR / "case-report.css"
 WEB_STYLESHEET = TEMPLATES_DIR / "interactive.css"
 WEB_SCRIPT = TEMPLATES_DIR / "interactive.js"
@@ -78,9 +82,6 @@ MAPLIBRE_WORKER = VENDOR_DIR / "maplibre-gl-worker.mjs"
 MAPLIBRE_STYLESHEET = VENDOR_DIR / "maplibre-gl.css"
 # Con este nombre queda MapLibre en la página (el mismo de su versión UMD).
 MAPLIBRE_GLOBAL = "maplibregl"
-# Cuántos grupos de características de la ficha caben en el PDF por equipo
-# (pantalla, procesador, memoria, cámaras…): más ya no cabe junto a la foto.
-MAX_DEVICE_SECTIONS = 6
 # WeasyPrint solo lee las fuentes (file:) y la foto del equipo (data:).
 _ALLOWED_PROTOCOLS = frozenset({"file", "data"})
 _SECONDS_PER_HOUR = 3600
@@ -120,18 +121,20 @@ def iso_date(value: str) -> str:
     return date.fromisoformat(value).strftime("%d/%m/%Y")
 
 
-def headline(data: ReportData) -> str:
-    """La conclusión de una línea bajo «¿Qué hay en este reporte?»."""
-    totals = data.totals
-    if totals.points == 0:
-        return "Todavía no hay consultas que cuenten para este reporte."
-    parts = [
-        f"{totals.points} {'consulta' if totals.points == 1 else 'consultas'}",
-        f"{totals.located} con ubicación",
-    ]
-    if totals.located > 1:
-        parts.append(f"{distance_text(totals.distance_m)} recorridos en {hours_text(totals.hours)}")
-    return ", ".join(parts) + "."
+def trusted_svg(svg: str) -> Markup:
+    """Un SVG armado en este paquete, para que la plantilla lo pegue tal cual.
+
+    Solo para los mapas de ``track_map.py`` y el QR de ``sheet.py``: llevan
+    cifras, etiquetas propias («A3», «500 m») y la liga a Google Maps que
+    arma ``sheet.maps_url``; ningún texto que haya escrito una persona.
+
+    Args:
+        svg: El ``<svg>`` completo.
+
+    Returns:
+        El mismo texto marcado como seguro para Jinja.
+    """
+    return Markup(svg)  # noqa: S704 — SVG propio, sin texto externo
 
 
 def companies(data: ReportData) -> str:
@@ -173,13 +176,10 @@ class ReportRenderer:
             "device_title": device_title,
             "times": times_text,
             "iso_date": iso_date,
+            "svg": trusted_svg,
         }
         self._env.filters.update(filters)
-        self._pdf_css = (
-            MONITOR_STYLESHEET.read_text(encoding="utf-8")
-            + "\n"
-            + CASE_STYLESHEET.read_text(encoding="utf-8")
-        )
+        self._pdf_css = CASE_STYLESHEET.read_text(encoding="utf-8")
         self._web_css = embed_fonts(WEB_STYLESHEET.read_text(encoding="utf-8"))
         self._web_script = inline_safe(WEB_SCRIPT.read_text(encoding="utf-8"))
         self._maplibre = classic_script(
@@ -188,11 +188,47 @@ class ReportRenderer:
         self._maplibre_worker = module_text(MAPLIBRE_WORKER.read_text(encoding="utf-8"))
         self._maplibre_css = MAPLIBRE_STYLESHEET.read_text(encoding="utf-8")
 
-    def pdf(self, data: ReportData) -> bytes:
-        """El reporte en PDF (A4).
+    def pdf_markup(self, data: ReportData) -> str:
+        """El HTML que WeasyPrint convierte en el PDF (las pruebas lo revisan).
 
-        Tarda alrededor de un segundo: quien lo llame desde código asíncrono
-        debe correrlo en un hilo aparte.
+        Baja las calles de los mapas (si hay ``tiles``), así que tarda: se
+        llama desde un hilo aparte, igual que ``pdf``.
+
+        Args:
+            data: Lo que lleva el reporte.
+
+        Returns:
+            El documento HTML con los mapas y los QR ya dibujados.
+        """
+        views = number_views(data)
+        is_case = data.kind is ReportKind.CASE
+        ranked = places(views)
+        # El trayecto de todos y el calor van con la carpeta. En una consulta
+        # la hoja del número ya trae su mapa, y el «calor» de un solo punto
+        # no dice nada.
+        map_svg = track_svg(views, self._tiles) if is_case else None
+        heat = heat_svg(views, ranked, self._tiles) if is_case else None
+        return self._env.get_template(PDF_TEMPLATE).render(
+            data=data,
+            views=views,
+            sheets=number_sheets(views, data.devices, self._tiles),
+            top_places=ranked[:TOP_PLACES],
+            shared=shared_sites(views),
+            followed=[view for view in views if view.number.follow],
+            dwell_cap=hours_text(MAX_DWELL_HOURS),
+            subtitle=subtitle(data),
+            companies=companies(data),
+            coords=coords_text,
+            map_svg=trusted_svg(map_svg) if map_svg else None,
+            heat_svg=trusted_svg(heat) if heat else None,
+        )
+
+    def pdf(self, data: ReportData) -> bytes:
+        """El reporte en PDF (hoja carta).
+
+        Tarda alrededor de un segundo más lo que tarden las calles de los
+        mapas: quien lo llame desde código asíncrono debe correrlo en un hilo
+        aparte.
 
         Args:
             data: Lo que lleva el reporte.
@@ -200,25 +236,7 @@ class ReportRenderer:
         Returns:
             Los bytes del PDF.
         """
-        views = number_views(data)
-        map_svg = track_svg(views, self._tiles)
-        ranked = places(views)
-        heat = heat_svg(views, ranked, self._tiles)
-        html = self._env.get_template(PDF_TEMPLATE).render(
-            data=data,
-            views=views,
-            top_places=ranked[:TOP_PLACES],
-            dwell_cap=hours_text(MAX_DWELL_HOURS),
-            subtitle=subtitle(data),
-            headline=headline(data),
-            companies=companies(data),
-            coords=coords_text,
-            max_device_sections=MAX_DEVICE_SECTIONS,
-            # SVG armados aquí solo con cifras y etiquetas propias.
-            map_svg=Markup(map_svg) if map_svg else None,  # noqa: S704 — SVG propio, sin texto externo
-            heat_svg=Markup(heat) if heat else None,  # noqa: S704 — SVG propio, sin texto externo
-            network_svg=Markup(network_svg(data.code)),  # noqa: S704 — SVG propio, sin texto externo
-        )
+        html = self.pdf_markup(data)
         fonts = FontConfiguration()
         fetcher = URLFetcher(allowed_protocols=_ALLOWED_PROTOCOLS)
         stylesheet = CSS(

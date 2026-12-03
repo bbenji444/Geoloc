@@ -12,13 +12,17 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 - **Reportes de carpetas y consultas (F7, ADR-0005)**
   - «Generar reporte» en cada carpeta (también las ajenas que ve el superusuario), en la ficha de un resultado y en cada renglón del historial.
   - PDF como el del monitor: portada, resumen, números, mapa del trayecto, tabla de consultas con antena e IMEI, fichas del equipo, búsquedas automáticas y anexo.
-  - HTML interactivo de un solo archivo: mapa con calles (OpenFreeMap) o fondo oscuro sin internet, reproducción del trayecto 1× a 8×, filtros por número, compañía y fecha, detalle de cada consulta, gráfica de velocidad y fichas del equipo.
+  - HTML interactivo de un solo archivo: mapa con calles guardadas dentro del archivo (se ve sin internet y con doble clic), reproducción del trayecto 1× a 8×, filtros por número, compañía y fecha, detalle de cada consulta, gráfica de velocidad y fichas del equipo.
   - Cada reporte queda en la bitácora (quién, de qué y en qué formato), sin el número completo.
 
 ### Cambiado
 
 - **Torre celular en cada zona (F7):** en el centro de una zona encontrada ya no hay una columna de luz, sino una torre de celosía con tres paneles, plato de microondas, punta dorada que parpadea y ondas de señal que salen hacia la zona.
 - Con «Menos movimiento» del sistema, la torre y los satélites quedan quietos y no piden cuadros de más.
+
+### Corregido
+
+- **El mapa del HTML del reporte no cargaba** al abrir el archivo descargado en Chrome: el worker de MapLibre no arrancaba desde `file://` y las calles se pedían a internet al abrirlo. Ahora el worker es clásico y las calles van dentro del archivo (se ve igual sin red).
 
 ## [0.7.0] - 2026-12-02
 

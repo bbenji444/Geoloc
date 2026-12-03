@@ -5,6 +5,8 @@ Genera los archivos de verdad con la carpeta inventada de ``fake_reports``
 PDF, y ningún texto de los datos puede cerrar un ``<script>`` del HTML.
 """
 
+import base64
+import hashlib
 import io
 import json
 import re
@@ -14,8 +16,19 @@ from typing import Any
 import pytest
 from pypdf import PdfReader
 
-from app.adapters.reports.interactive import classic_script, inline_safe, payload_json
-from app.adapters.reports.render import MAPLIBRE_MODULE, ReportRenderer
+from app.adapters.reports.basemap import WORKERS
+from app.adapters.reports.embedded_tiles import (
+    DETAIL_MAX_ZOOM,
+    MAX_EMBEDDED_BYTES,
+    STREETS_CREDIT,
+)
+from app.adapters.reports.interactive import (
+    classic_script,
+    classic_worker,
+    inline_safe,
+    payload_json,
+)
+from app.adapters.reports.render import MAPLIBRE_MODULE, MAPLIBRE_WORKER, ReportRenderer
 from app.adapters.reports.track_map import track_svg
 from app.adapters.reports.view import number_views
 from app.application.ports.reports import ReportData
@@ -27,6 +40,11 @@ pytestmark = pytest.mark.anyio
 
 ANA = AuthUser(7, "ana", "Ana Analista", Role.USER)
 _PAYLOAD = re.compile(r'<script type="application/json" id="report-data">(.*?)</script>', re.S)
+# Una tesela cualquiera: al reporte solo le importan sus bytes.
+_TILE = b"\x89PNG-tesela"
+# Lo más que debe pesar el HTML con el tope de calles lleno (ADR-0005): se
+# abre con doble clic y se manda por correo interno.
+MAX_HTML_BYTES = 8_000_000
 
 
 @pytest.fixture(scope="module")
@@ -97,17 +115,28 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
     page = renderer.html(data)
 
     assert page.startswith("<!doctype html>")
-    # Nada se pide aparte salvo las calles: ni scripts ni hojas de estilo externas.
+    # Nada se pide aparte: ni scripts, ni hojas de estilo, ni letras, ni el
+    # estilo del mapa (antes OpenFreeMap; sin red no había calles).
     assert "<script src" not in page
-    assert '<link rel="stylesheet"' not in page
+    assert "<link" not in page
+    assert not re.search(r"url\(\s*[\"']?(https?:)?//", page)
+    assert "openfreemap" not in page.lower()
     assert "globalThis.maplibregl=" in page
     assert "import.meta" not in page
     assert 'id="maplibre-worker"' in page
-    assert "https://tiles.openfreemap.org/styles/dark" in page
-    assert "OpenStreetMap" in page
-    # Las fuentes van adentro.
+    # La CSP de la página prohíbe cualquier conexión: todo va adentro.
+    csp = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', page)
+    assert csp is not None
+    assert "default-src 'none'" in csp.group(1)
+    assert "connect-src data:" in csp.group(1)
+    assert "http" not in csp.group(1)
+    # Las letras del sistema van adentro: solo se declaran Orbitron y Roboto.
     assert 'url("data:font/woff2;base64,' in page
+    families = set(re.findall(r'font-family:\s*"([^"]+)"', page))
+    assert families == {"Orbitron HUD", "Roboto HUD"}
     payload = _payload(page)
+    # Sin servicio de teselas (este renderer), el mapa va sin calles.
+    assert payload["basemap"] is None
     assert payload["code"] == data.code
     assert payload["includeAll"] is True
     assert payload["numbers"][0]["query"] == DEMO_NUMBER
@@ -115,6 +144,66 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
     assert [stop["tag"] for stop in stops][:2] == ["A1", "A2"]
     assert any(not stop["inCase"] for stop in stops)
     assert payload["devices"][0]["image"].startswith("data:image/png;base64,")
+
+
+async def test_el_html_lleva_las_calles_de_la_zona_adentro() -> None:
+    data = await _case_data()
+    asked: list[tuple[int, int, int]] = []
+
+    def fetch(z: int, x: int, y: int) -> bytes | None:
+        asked.append((z, x, y))
+        return _TILE
+
+    page = ReportRenderer(tiles=fetch).html(data)
+
+    basemap = _payload(page)["basemap"]
+    assert basemap is not None
+    assert len(basemap["tiles"]) == len(asked)
+    assert {base64.b64decode(image) for image in basemap["tiles"].values()} == {_TILE}
+    assert basemap["maxZoom"] == DETAIL_MAX_ZOOM
+    assert basemap["minZoom"] < basemap["maxZoom"]
+    west, south, east, north = basemap["bounds"]
+    assert west < east
+    assert south < north
+    assert basemap["credit"] == STREETS_CREDIT
+    # Las teselas son de la zona de la carpeta: sus puntos caen adentro.
+    stops = [stop for number in _payload(page)["numbers"] for stop in number["stops"]]
+    located = [stop for stop in stops if stop["lat"] is not None]
+    assert located
+    assert all(west < stop["lng"] < east and south < stop["lat"] < north for stop in located)
+
+
+async def test_sin_internet_al_generarlo_el_html_sale_igual_sin_calles() -> None:
+    data = await _case_data()
+    asked: list[tuple[int, int, int]] = []
+
+    def offline(z: int, x: int, y: int) -> bytes | None:
+        asked.append((z, x, y))
+        return None
+
+    page = ReportRenderer(tiles=offline).html(data)
+
+    payload = _payload(page)
+    assert payload["basemap"] is None
+    assert payload["numbers"][0]["stops"]
+    assert 'id="maplibre-worker"' in page
+    # Se rindió al primer bloque, no esperó tesela por tesela.
+    assert len(asked) == WORKERS
+
+
+async def test_el_html_con_el_tope_de_calles_no_pasa_de_8_mb() -> None:
+    data = await _case_data()
+    # Bytes que parecen al azar (siempre los mismos) y del tamaño justo para
+    # llenar el tope de bytes con diez teselas.
+    noise = hashlib.shake_256(b"teselas").digest(MAX_EMBEDDED_BYTES // 10)
+
+    page = ReportRenderer(tiles=lambda z, x, y: noise).html(data)
+
+    basemap = _payload(page)["basemap"]
+    assert sum(len(base64.b64decode(image)) for image in basemap["tiles"].values()) == (
+        10 * len(noise)
+    )
+    assert len(page.encode("utf-8")) <= MAX_HTML_BYTES
 
 
 async def test_ningun_texto_de_los_datos_cierra_el_script(renderer: ReportRenderer) -> None:
@@ -168,6 +257,40 @@ def test_maplibre_del_vendor_se_convierte() -> None:
 
     assert "Map:" in script
     assert "setWorkerUrl:" in script
+    assert "addProtocol:" in script
+
+
+def test_maplibre_del_vendor_arranca_un_worker_clasico_si_la_url_acaba_en_cjs() -> None:
+    # interactive.js (WORKER_SUFFIX) se apoya en estas tres cosas de MapLibre
+    # 6: una URL que acaba en «.cjs» pide un worker clásico, si no es del
+    # mismo origen la baja con fetch y la vuelve blob:. Desde file:// Chrome
+    # no arranca un worker módulo. Si una versión nueva lo cambia, esto falla
+    # antes de que el mapa se quede en blanco.
+    module = MAPLIBRE_MODULE.read_text(encoding="utf-8")
+
+    assert ".endsWith(`.cjs`)" in module
+    assert "falling back to classic worker" in module
+    assert "Failed to fetch worker script" in module
+
+
+def test_el_worker_del_vendor_se_vuelve_script_clasico() -> None:
+    worker = classic_worker(MAPLIBRE_WORKER.read_text(encoding="utf-8"))
+
+    assert "export" not in worker[-200:]
+    assert "import.meta" not in worker
+    assert "sourceMappingURL" not in worker
+
+
+def test_classic_worker_quita_el_export_y_rechaza_imports() -> None:
+    assert classic_worker("class W{};self.w=new W;export{W as default};") == (
+        "class W{};self.w=new W;"
+    )
+    with pytest.raises(ValueError, match="export"):
+        classic_worker("self.a=1;")
+    with pytest.raises(ValueError, match="import"):
+        classic_worker('import{x}from"./y.js";self.a=x;export{x};')
+    with pytest.raises(ValueError, match="import"):
+        classic_worker("self.u=import.meta.url;export{u};")
 
 
 async def test_sin_coordenadas_no_hay_mapa() -> None:

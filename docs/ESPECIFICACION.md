@@ -219,7 +219,7 @@ Es el mismo stack del monitor, **menos** lo que este módulo no usa. Cualquier c
 | Estado UI | Zustand + TanStack Query | Igual que el monitor. |
 | Estilos | Tailwind CSS + `hud.css` y `mando.css` copiados | Homologación visual. |
 | Correo (F6) | Composio (`composio>=0.31,<0.32`) | El mismo del monitor (su ADR-0039) y la misma cuenta conectada: los avisos de las búsquedas automáticas sin otra credencial (ADR-0002). |
-| Reportes (F7) | Jinja2 + WeasyPrint (Pango del sistema); pypdf solo en pruebas | Igual que el monitor (su ADR-0018), aprobado por Benji el 02/12/2026 (ADR-0005). El HTML interactivo lleva MapLibre dentro y, solo en el archivo descargado, el mapa base de OpenFreeMap (excepción a «sin servidores de mapas externos», ADR-0005). |
+| Reportes (F7) | Jinja2 + WeasyPrint (Pango del sistema); pypdf solo en pruebas | Igual que el monitor (su ADR-0018), aprobado por Benji el 02/12/2026 (ADR-0005). El HTML interactivo lleva MapLibre dentro y las calles de la zona, que la API baja al armarlo, igual que las del PDF (excepción a «sin servidores de mapas externos», ADR-0005); al abrirse no pide nada. |
 
 **No se incluye:** Celery, PostGIS, trafilatura y LLM. Jinja2 y WeasyPrint entraron el 02/12/2026 para los reportes (ADR-0005).
 
@@ -614,7 +614,7 @@ Benji (02/12/2026): «que me pueda dar tanto un PDF como un HTML dinámico… pa
 - **PDF:** portada Oráculo, resumen, mapa fijo del trayecto (SVG: puntos numerados, ruta, radios, escala y norte), tabla de consultas por número, fichas del equipo, búsquedas automáticas ligadas y nota de método. En cada hoja: expediente, «USO INTERNO · CONFIDENCIAL», fecha de generación, usuario y número de página.
 - **Mapa de calor «¿Dónde pasó más tiempo?»** (en el PDF y en el HTML): cada consulta con ubicación pesa el tiempo hasta la siguiente del mismo número (tope 3 h, piso 5 min); las del mismo sitio se suman, y el color es absoluto en horas (de casi transparente con minutos a rojo con 3 h o más). En el PDF, una figura sobre las mismas calles y la tabla de los 5 lugares. Números exactos en el ADR-0005, punto 9 (los mismos que debe usar «Casos»).
 - **HTML interactivo:** un solo archivo que se abre sin servidor, con la apariencia y los mandos del trayecto de «Casos»:
-  - mapa con calles (OpenFreeMap) o fondo oscuro sin internet;
+  - mapa con las calles de la zona guardadas dentro del archivo (se ve sin red y con doble clic), o fondo oscuro si la API no pudo bajarlas;
   - chips por número, puntos numerados, ruta, radios tenues y estela;
   - reproducción con Play, parada anterior y siguiente, 1×/2×/4×/8×, línea de tiempo con una pista por número, cámara que sigue y vista general;
   - modo «Recorrido / Mapa de calor» con leyenda en horas;

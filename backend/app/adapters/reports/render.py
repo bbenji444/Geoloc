@@ -36,11 +36,12 @@ from weasyprint.urls import URLFetcher
 from app.adapters.reports.basemap import TileFetcher
 from app.adapters.reports.cover import network_svg
 from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
+from app.adapters.reports.embedded_tiles import embed_tiles
 from app.adapters.reports.interactive import (
     classic_script,
+    classic_worker,
     embed_fonts,
     inline_safe,
-    module_text,
     payload,
     payload_json,
 )
@@ -147,7 +148,7 @@ class ReportRenderer:
         """Prepara las plantillas y los recursos una sola vez (se reutilizan).
 
         Args:
-            tiles: De dónde bajar las calles del mapa del PDF
+            tiles: De dónde bajar las calles del mapa del PDF y del HTML
                 (``basemap.HttpTiles``); sin él, el plano táctico solo.
         """
         self._tiles = tiles
@@ -185,7 +186,7 @@ class ReportRenderer:
         self._maplibre = classic_script(
             MAPLIBRE_MODULE.read_text(encoding="utf-8"), MAPLIBRE_GLOBAL
         )
-        self._maplibre_worker = module_text(MAPLIBRE_WORKER.read_text(encoding="utf-8"))
+        self._maplibre_worker = classic_worker(MAPLIBRE_WORKER.read_text(encoding="utf-8"))
         self._maplibre_css = MAPLIBRE_STYLESHEET.read_text(encoding="utf-8")
 
     def pdf(self, data: ReportData) -> bytes:
@@ -234,12 +235,24 @@ class ReportRenderer:
     def html(self, data: ReportData) -> str:
         """El reporte como un solo archivo HTML interactivo.
 
+        Tarda unos segundos la primera vez que se pide una zona (baja sus
+        calles, ``embedded_tiles.py``): quien lo llame desde código asíncrono
+        debe correrlo en un hilo aparte.
+
         Args:
             data: Lo que lleva el reporte.
 
         Returns:
-            La página completa, con MapLibre, las fuentes y los datos adentro.
+            La página completa, con MapLibre, las fuentes, las calles de la
+            zona y los datos adentro: no pide nada a internet al abrirse.
         """
+        located = [
+            (stop.point.lat, stop.point.lng)
+            for view in number_views(data)
+            for stop in view.stops
+            if stop.point.lat is not None and stop.point.lng is not None
+        ]
+        tiles = embed_tiles(located, self._tiles) if self._tiles else None
         return self._env.get_template(HTML_TEMPLATE).render(
             data=data,
             subtitle=subtitle(data),
@@ -249,5 +262,5 @@ class ReportRenderer:
             maplibre=Markup(self._maplibre),  # noqa: S704 — MapLibre de vendor/, revisado por inline_safe
             maplibre_worker=Markup(self._maplibre_worker),  # noqa: S704 — worker de vendor/, revisado por inline_safe
             script=Markup(self._web_script),  # noqa: S704 — script propio del repositorio
-            payload=Markup(payload_json(payload(data))),  # noqa: S704 — JSON con < > & escapados
+            payload=Markup(payload_json(payload(data, tiles))),  # noqa: S704 — JSON con < > & escapados
         )

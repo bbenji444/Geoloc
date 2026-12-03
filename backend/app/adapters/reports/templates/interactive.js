@@ -24,10 +24,22 @@
  *   enciende su fila, su marca en la línea de tiempo y su barra de velocidad,
  *   y al revés.
  *
+ * - **Calles sin internet** (Benji, 02/12/2026: «no me está cargando el
+ *   mapa»): las teselas de la zona vienen dentro del JSON (``basemap``,
+ *   embedded_tiles.py) y MapLibre las lee con su propio protocolo
+ *   (``reporte://``), sin pedir nada a la red. Donde no se trajo una tesela,
+ *   se amplía un pedazo de la del zoom anterior. Se ven en oscuro: las
+ *   claras de OpenStreetMap se invierten y se apagan (STREETS_PAINT).
+ * - **Worker clásico**: abierto con doble clic (``file://``), Chrome no
+ *   arranca el worker de MapLibre como módulo y sin worker no se dibujan ni
+ *   la ruta ni el calor. La dirección del worker termina en «.cjs» para que
+ *   MapLibre lo arranque como script clásico (WORKER_SUFFIX).
+ * - **Calor con detalle**: tocar una zona del calor abre una ventana con el
+ *   tiempo total, las consultas y la primera y última vez en ese lugar.
+ *
  * Todo el texto de los datos entra con textContent: nunca como HTML. Los
- * colores que llegan en el JSON se revisan (#rrggbb) antes de usarlos. El
- * mapa intenta las calles de OpenFreeMap (sin llave); sin internet queda en
- * fondo oscuro con los puntos, la ruta y el calor.
+ * colores que llegan en el JSON se revisan (#rrggbb) antes de usarlos. La
+ * página no se conecta a nadie (la CSP de la plantilla lo impide).
  *
  * Con «Reducir movimiento» del sistema: sin animaciones, la reproducción va
  * de parada en parada sin viaje y la cámara salta en lugar de volar.
@@ -40,10 +52,36 @@
 
   // ------------------------------------------------------------ Constantes
 
-  // Estilo oscuro de OpenFreeMap: gratis, sin llave ni registro (ADR-0005).
-  var STREETS_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
-  // Si las calles no responden en este tiempo, el mapa sigue sin ellas.
-  var STREETS_TIMEOUT_MS = 6000;
+  // Las calles del reporte (embedded_tiles.py): su protocolo propio en
+  // MapLibre y el tamaño de cada tesela del estándar «slippy map».
+  var TILE_PROTOCOL = "reporte";
+  var TILE_SIZE_PX = 256;
+  // Cuántos zooms hacia arriba se busca una tesela para ampliarla: con 8, un
+  // pixel de la de arriba ya llena la tesela entera.
+  var MAX_OVERZOOM_LEVELS = 8;
+  // Las teselas de OpenStreetMap son claras. Brillo mínimo 1 y máximo bajo
+  // las invierte (fondo casi negro, letras claras); el giro de 180° antes de
+  // invertir regresa cada tono a su lugar (agua azulada, parques verdosos) y
+  // la saturación baja los deja casi grises, como el mapa nocturno de «Casos».
+  var STREETS_PAINT = {
+    "raster-brightness-min": 0.78,
+    "raster-brightness-max": 0.02,
+    "raster-hue-rotate": 180,
+    "raster-saturation": -0.9,
+    "raster-contrast": 0.06,
+    "raster-fade-duration": 0,
+  };
+  // Encima de las calles, un velo del azul de la escena (--a1 de Oráculo muy
+  // oscuro): las deja del mismo tono que la consola y no compiten con la ruta.
+  var STREETS_TINT = "#002a3a";
+  var STREETS_TINT_OPACITY = 0.32;
+  // MapLibre arranca un worker clásico (no módulo) cuando su dirección
+  // termina en «.cjs» (maplibre-gl.mjs, Ky). Desde file:// Chrome no deja
+  // arrancar un worker módulo desde blob: (comprobado en Chrome 158).
+  var WORKER_SUFFIX = ".cjs";
+  // En el mapa de calor, un toque a esta distancia (px) de un lugar abre su
+  // ventana: más o menos el radio de su mancha en zoom 11 (dwell.py).
+  var HEAT_PICK_PX = 44;
   // La reproducción (ui/trajectory.ts): de una parada a la siguiente y lo que
   // se queda en cada antena, a 1×.
   var STEP_MS = 3000;
@@ -110,14 +148,34 @@
   var PENDING_COLOR = "#5f7377";
   var SOURCE_COLORS = { fuente_a: "#00d2ff", fuente_b: "#ffb020" };
   var HEX_COLOR = /^#[0-9a-f]{6}$/i;
-  var DARK_STYLE = {
-    version: 8,
-    name: "Oscuro",
-    sources: {},
-    layers: [{ id: "fondo", type: "background", paint: { "background-color": SCENE_COLOR } }],
-  };
 
   var data = JSON.parse(document.getElementById("report-data").textContent);
+  var basemap = data.basemap && data.basemap.tiles ? data.basemap : null;
+
+  /** El estilo del mapa: el fondo de la escena y, si el reporte las trae, las calles. */
+  function mapStyle() {
+    var style = {
+      version: 8,
+      name: "Reporte",
+      sources: {},
+      layers: [{ id: "fondo", type: "background", paint: { "background-color": SCENE_COLOR } }],
+    };
+    if (!basemap) return style;
+    style.sources.calles = {
+      type: "raster",
+      tiles: [TILE_PROTOCOL + "://{z}/{x}/{y}"],
+      tileSize: TILE_SIZE_PX,
+      minzoom: basemap.minZoom,
+      maxzoom: basemap.maxZoom,
+      bounds: basemap.bounds,
+      attribution: basemap.credit,
+    };
+    style.layers.push(
+      { id: "calles", type: "raster", source: "calles", paint: STREETS_PAINT },
+      { id: "tinte", type: "background", paint: { "background-color": STREETS_TINT, "background-opacity": STREETS_TINT_OPACITY } },
+    );
+    return style;
+  }
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var multi = data.numbers.length > 1;
 
@@ -149,6 +207,16 @@
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+  });
+  // Primera y última vez en un lugar del calor: fecha y hora sin segundos.
+  var whenFormat = new Intl.DateTimeFormat("es-MX", {
+    timeZone: TIME_ZONE,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   });
   var intFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
   var oneDecimal = new Intl.NumberFormat("en-US", {
@@ -254,27 +322,6 @@
       flat.push(Number(pair[0]), Number(pair[1]));
     });
     return flat;
-  }
-
-  function heatColor(share) {
-    var value = Math.min(Math.max(share, 0), 1);
-    for (var i = 1; i < heatRamp.length; i++) {
-      var low = heatRamp[i - 1];
-      var high = heatRamp[i];
-      if (value <= high[0]) {
-        var mix = high[0] === low[0] ? 0 : (value - low[0]) / (high[0] - low[0]);
-        var a = safeColor(low[1]).slice(1);
-        var b = safeColor(high[1]).slice(1);
-        var out = "#";
-        for (var k = 0; k < 6; k += 2) {
-          var x = parseInt(a.slice(k, k + 2), 16);
-          var y = parseInt(b.slice(k, k + 2), 16);
-          out += ("0" + Math.round(x + (y - x) * mix).toString(16)).slice(-2);
-        }
-        return out;
-      }
-    }
-    return heatRamp[heatRamp.length - 1][1];
   }
 
   // ------------------------------------------------------------ DOM seguro
@@ -1019,11 +1066,25 @@
     located(visibleStops()).forEach(function (stop) {
       if (!stop.site || stop.dwellH == null) return;
       if (!sums[stop.site]) {
-        sums[stop.site] = { site: stop.site, number: stop.number, hours: 0, tags: [], lat: stop.lat, lng: stop.lng };
+        sums[stop.site] = {
+          site: stop.site,
+          number: stop.number,
+          hours: 0,
+          tags: [],
+          visits: 0,
+          firstMs: stop.ms,
+          lastMs: stop.ms,
+          lat: stop.lat,
+          lng: stop.lng,
+        };
         order.push(sums[stop.site]);
       }
-      sums[stop.site].hours += stop.dwellH;
-      sums[stop.site].tags.push(stop.tag);
+      var place = sums[stop.site];
+      place.hours += stop.dwellH;
+      place.tags.push(stop.tag);
+      place.visits += 1;
+      place.firstMs = Math.min(place.firstMs, stop.ms);
+      place.lastMs = Math.max(place.lastMs, stop.ms);
     });
     return order
       .map(function (place, i) {
@@ -1070,10 +1131,9 @@
       item.tabIndex = 0;
       item.style.setProperty("--i", String(i));
       item.style.setProperty("--c", place.number.color);
-      // El largo de la barra compara con el primero; su color es el del
-      // mapa (horas de verdad, la misma rampa).
+      // El largo de la barra compara con el primero (va en cian: el color
+      // del calor se queda en el mapa y su leyenda).
       item.style.setProperty("--parte", String(place.hours / longest));
-      item.style.setProperty("--calor", heatColor(heatWeight(place.hours)));
       var name = el("span", "lugar-nombre", placeLabel(place));
       var info = placeInfo[place.site];
       item.append(
@@ -1107,6 +1167,7 @@
         var options = { center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM - 1), pitch: 0 };
         if (reduceMotion) map.jumpTo(options);
         else map.flyTo(Object.assign({ duration: FLY_MS }, options));
+        if (state.mode === "heat") openPlacePopup(place);
         document.getElementById("scene").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
       };
       item.addEventListener("click", go);
@@ -1475,7 +1536,6 @@
   var markers = new Map();
   var popup = null;
   var focusMarker = null;
-  var streetsStyle = null;
   var camera = { bearing: 0, zoom: 0, at: 0, primed: false };
   var mapStatus = document.getElementById("map-status");
   var lastIndexKey = null;
@@ -1619,11 +1679,6 @@
         "heatmap-color": ramp,
       },
     });
-    // El fondo del estilo de calles, del color de la escena del trayecto.
-    var layers = map.getStyle().layers || [];
-    layers.forEach(function (layer) {
-      if (layer.type === "background") map.setPaintProperty(layer.id, "background-color", SCENE_COLOR);
-    });
     applyMode();
     updateStatic();
     lastIndexKey = null;
@@ -1754,9 +1809,62 @@
         hotPlace(null);
         hideTip();
       });
+      button.addEventListener("click", function (event) {
+        event.stopPropagation();
+        hideTip();
+        openPlacePopup(place);
+      });
       var marker = new lib.Marker({ element: wrapMarker(button) }).setLngLat([place.lng, place.lat]);
       if (state.mode === "heat") marker.addTo(map);
       placePins.set(place.site, { marker: marker, button: button });
+    });
+  }
+
+  /** El lugar del calor más cercano a un punto de la pantalla, si está a la mano. */
+  function placeAt(point) {
+    if (!map) return null;
+    var best = null;
+    var bestDistance = HEAT_PICK_PX;
+    currentPlaces.forEach(function (place) {
+      var at = map.project([place.lng, place.lat]);
+      var distance = Math.hypot(at.x - point.x, at.y - point.y);
+      if (distance <= bestDistance) {
+        best = place;
+        bestDistance = distance;
+      }
+    });
+    return best;
+  }
+
+  function placeContent(place) {
+    var rank = currentPlaces.indexOf(place) + 1;
+    var box = el("div", "pop");
+    var title = el("div", "pop-titulo", (rank ? rank + " · " : "") + placeLabel(place));
+    box.append(title, el("div", "pop-sub", numberName(place.number)));
+    var list = el("dl", "pop-datos");
+    [
+      ["Tiempo total", hoursText(place.hours)],
+      ["Consultas ahí", intFormat.format(place.visits) + " · " + place.tags.join(", ")],
+      ["Primera vez", whenFormat.format(new Date(place.firstMs))],
+      ["Última vez", whenFormat.format(new Date(place.lastMs))],
+      ["Coordenadas", (placeInfo[place.site] || {}).coords || "—"],
+    ].forEach(function (row) {
+      list.append(el("dt", null, row[0]), el("dd", null, row[1]));
+    });
+    box.append(list);
+    return box;
+  }
+
+  function openPlacePopup(place) {
+    if (!map) return;
+    if (popup) popup.remove();
+    hotPlace(place.site);
+    popup = new lib.Popup({ offset: 18, maxWidth: "300px", closeButton: true })
+      .setLngLat([place.lng, place.lat])
+      .setDOMContent(placeContent(place))
+      .addTo(map);
+    popup.on("close", function () {
+      hotPlace(null);
     });
   }
 
@@ -1872,20 +1980,78 @@
     });
   }
 
-  function loadStreets() {
-    // El estilo se pide aparte para poder rendirse a tiempo sin internet.
-    var controller = typeof AbortController === "function" ? new AbortController() : null;
-    var timer = setTimeout(function () {
-      if (controller) controller.abort();
-    }, STREETS_TIMEOUT_MS);
-    return fetch(STREETS_STYLE_URL, controller ? { signal: controller.signal } : {})
-      .then(function (response) {
-        if (!response.ok) throw new Error("estilo " + response.status);
-        return response.json();
-      })
-      .finally(function () {
-        clearTimeout(timer);
-      });
+  // ------------------------------------------------------------ Calles del reporte
+
+  // "z/x/y" → la imagen como Blob (se arma la primera vez que se pide) y,
+  // para las que se amplían, ya decodificada.
+  var tileBlobs = {};
+  var tileBitmaps = {};
+
+  function tileBlob(key) {
+    if (tileBlobs[key]) return tileBlobs[key];
+    var encoded = basemap && basemap.tiles[key];
+    if (typeof encoded !== "string") return null;
+    var raw = atob(encoded);
+    var bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    tileBlobs[key] = new Blob([bytes], { type: "image/png" });
+    return tileBlobs[key];
+  }
+
+  function emptyTile() {
+    // Fuera de lo que trajo el reporte: transparente (se ve el fondo oscuro).
+    return createImageBitmap(new ImageData(1, 1));
+  }
+
+  /**
+   * La imagen de una tesela: la que trae el reporte o, si no vino, el pedazo
+   * que le toca de la más cercana de un zoom menor, ampliado. MapLibre se
+   * queda con la imagen que recibe: cada vez se le da una nueva.
+   */
+  function tileImage(z, x, y) {
+    var exact = tileBlob(z + "/" + x + "/" + y);
+    if (exact) return createImageBitmap(exact);
+    for (var up = 1; up <= MAX_OVERZOOM_LEVELS && up <= z; up++) {
+      var key = z - up + "/" + (x >> up) + "/" + (y >> up);
+      var parent = tileBlob(key);
+      if (!parent) continue;
+      var cut = function (full) {
+        var size = full.width / (1 << up);
+        var left = (x - ((x >> up) << up)) * size;
+        var top = (y - ((y >> up) << up)) * size;
+        return createImageBitmap(full, left, top, size, size, {
+          resizeWidth: TILE_SIZE_PX,
+          resizeHeight: TILE_SIZE_PX,
+          resizeQuality: "high",
+        });
+      };
+      if (!tileBitmaps[key]) tileBitmaps[key] = createImageBitmap(parent);
+      return tileBitmaps[key].then(cut);
+    }
+    return emptyTile();
+  }
+
+  function registerTiles() {
+    if (!basemap || typeof lib.addProtocol !== "function") return;
+    lib.addProtocol(TILE_PROTOCOL, function (params) {
+      var found = /(\d+)\/(\d+)\/(\d+)$/.exec(params.url);
+      if (!found) return emptyTile().then(function (image) { return { data: image }; });
+      return tileImage(Number(found[1]), Number(found[2]), Number(found[3]))
+        .catch(emptyTile)
+        .then(function (image) {
+          return { data: image };
+        });
+    });
+  }
+
+  /**
+   * El worker de MapLibre como dirección data: que termina en «.cjs»:
+   * MapLibre lo baja con fetch, lo vuelve blob: y lo arranca como script
+   * clásico, que Chrome sí deja correr desde file:// (WORKER_SUFFIX).
+   */
+  function workerUrl() {
+    var code = document.getElementById("maplibre-worker").textContent;
+    return "data:text/javascript;charset=utf-8," + encodeURIComponent(code + "\n//") + WORKER_SUFFIX;
   }
 
   function initMap() {
@@ -1894,11 +2060,11 @@
       return;
     }
     try {
-      var worker = document.getElementById("maplibre-worker").textContent;
-      lib.setWorkerUrl(URL.createObjectURL(new Blob([worker], { type: "text/javascript" })));
+      lib.setWorkerUrl(workerUrl());
+      registerTiles();
       var options = {
         container: "map",
-        style: DARK_STYLE,
+        style: mapStyle(),
         // Sin puntos con ubicación: el país entero (centro de la CDMX).
         center: [-99.1332, 19.4326],
         zoom: 4,
@@ -1907,7 +2073,6 @@
       };
       var placed = located(stops);
       if (placed.length) {
-        // Mientras llegan las calles, el mapa ya enseña los puntos.
         var lngs = placed.map(function (stop) {
           return stop.lng;
         });
@@ -1926,18 +2091,30 @@
       setStatus("Este navegador no puede dibujar el mapa (WebGL). La tabla y el detalle siguen aquí.");
       return;
     }
-    // El crédito de las calles (OpenFreeMap, OpenMapTiles y OpenStreetMap)
-    // lo trae su propio estilo; el pie de la página lo repite en español.
+    // El crédito de las calles va en el propio mapa (lo pide su licencia) y
+    // el pie de la página lo repite.
     map.addControl(new lib.AttributionControl({ compact: true }), "bottom-right");
     map.addControl(new lib.NavigationControl({ visualizePitch: true }), "bottom-right");
     map.addControl(new lib.ScaleControl({ unit: "metric" }), "bottom-left");
     map.on("styledata", ensureLayers);
     map.on("load", ensureLayers);
-    map.on("click", function () {
+    map.on("click", function (event) {
+      if (state.mode === "heat") {
+        var place = placeAt(event.point);
+        if (place) {
+          openPlacePopup(place);
+          return;
+        }
+      }
       if (popup) popup.remove();
     });
+    map.on("mousemove", function (event) {
+      // En el calor, la mano dice que esa zona se puede tocar.
+      var near = state.mode === "heat" && placeAt(event.point);
+      map.getCanvas().style.cursor = near ? "pointer" : "";
+    });
     map.on("error", function () {
-      // Un mosaico que no llegó no rompe el reporte: los puntos siguen.
+      // Una tesela que no se pudo leer no rompe el reporte: los puntos siguen.
     });
     ["dragstart", "rotatestart", "pitchstart", "wheel", "touchstart"].forEach(function (type) {
       map.on(type, function (event) {
@@ -1946,27 +2123,12 @@
       });
     });
     makePins();
-    setStatus("Cargando calles…", true);
-    // La bajada de entrada espera a las calles: cambiar de estilo a media
-    // animación la cortaba y el mapa se quedaba lejos (medido en v3).
-    var startIntro = function () {
-      if (map.loaded()) intro();
-      else map.once("load", intro);
-    };
-    loadStreets()
-      .then(function (style) {
-        streetsStyle = style;
-        map.once("style.load", intro);
-        // El crédito se arma con los datos del estilo nuevo: se pliega al
-        // terminar de dibujar, no antes.
-        map.once("idle", collapseCredit);
-        map.setStyle(streetsStyle, { diff: false });
-        setStatus("");
-      })
-      .catch(function () {
-        setStatus("Sin internet: mapa oscuro con los puntos, la ruta y el calor.", true);
-        startIntro();
-      });
+    if (!basemap) {
+      setStatus("Este reporte se generó sin calles: fondo oscuro con los puntos, la ruta y el calor.", true);
+    }
+    map.once("idle", collapseCredit);
+    if (map.loaded()) intro();
+    else map.once("load", intro);
   }
 
   function collapseCredit() {

@@ -10,9 +10,14 @@
   que sigue al marcador, línea de tiempo con una pista por número, y un modo
   «Mapa de calor» (dónde pasó más tiempo, dwell.py).
 
-  Lo único que sale a internet son las calles del mapa (OpenFreeMap, sin
-  llave). Sin conexión, el mapa queda en fondo oscuro con los puntos y la
-  ruta (excepción anotada en el ADR-0005; solo para el archivo descargado).
+  No sale a internet: las calles de la zona vienen dentro del JSON
+  (embedded_tiles.py) y la CSP de abajo prohíbe cualquier conexión. Así se
+  ve igual con doble clic (file://), en la pestaña que abre la app y sin red,
+  y el archivo no le avisa a nadie qué zona se está mirando.
+
+  La CSP: scripts y estilos solo en línea (los de este archivo), imágenes y
+  letras solo data:/blob:, fetch solo a data: (MapLibre baja así su worker,
+  WORKER_SUFFIX de interactive.js) y el worker solo desde blob:.
 
   Los íconos son SVG propios en línea (trazos simples): la letra de íconos de
   la interfaz pesa 125 KB y no hace falta para una docena.
@@ -22,6 +27,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src data:; worker-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark">
@@ -202,7 +208,7 @@
 
 <footer class="pie">
   <p><strong>Confidencial.</strong> Uso exclusivo de la persona que lo generó y de su equipo. No lo reenvíes ni lo publiques. La generación de este reporte quedó en la bitácora de auditoría.</p>
-  <p>Las distancias son en línea recta entre consultas y la velocidad es estimada (distancia entre tiempo): una antena cubre un radio, no un punto exacto. El mapa de calor pesa cada antena por el tiempo hasta la siguiente consulta del mismo número, con tope. Calles: © OpenFreeMap, © OpenMapTiles, datos © colaboradores de OpenStreetMap.</p>
+  <p>Las distancias son en línea recta entre consultas y la velocidad es estimada (distancia entre tiempo): una antena cubre un radio, no un punto exacto. El mapa de calor pesa cada antena por el tiempo hasta la siguiente consulta del mismo número, con tope. Calles: © colaboradores de OpenStreetMap, guardadas dentro de este archivo al generarlo (no se descargan al abrirlo).</p>
 </footer>
 
 <script type="application/json" id="report-data">{{ payload }}</script>

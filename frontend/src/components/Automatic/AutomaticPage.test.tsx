@@ -212,6 +212,45 @@ describe('las tarjetas', () => {
     expect(screen.getByText(/Próxima: 03\/12 14:00/)).toBeTruthy();
   });
 
+  it('tras su última corrida dice «Terminó» aunque la fecha de fin no haya pasado', async () => {
+    // Hoy era su último día y ya corrió a las 07:00 y a las 11:00.
+    const done = {
+      ...ACTIVE,
+      times: ['07:00', '11:00'],
+      endsOn: '2026-12-01',
+      runsPerDay: 2,
+      totalRuns: 0,
+      upcoming: [],
+      lastRun: { slot: '2026-12-01T17:00:00Z', status: 'found', lookupId: 41 },
+    };
+    fakeApi({ items: [done] });
+    show();
+    expect(await screen.findByText('Terminó')).toBeTruthy();
+    expect(screen.queryByText(/Próxima/)).toBeNull();
+    // Ya no hay nada que pausar; sí se puede editar (para alargarla) o borrar.
+    expect(screen.queryByRole('button', { name: 'Pausar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy();
+  });
+
+  it('si hoy ya no le toca más, lo dice junto a la próxima', async () => {
+    // Las 07:00 y las 11:00 ya pasaron; la próxima es mañana.
+    const doneToday = {
+      ...ACTIVE,
+      id: 12,
+      query: '5550000004',
+      times: ['07:00', '11:00'],
+      runsPerDay: 2,
+      totalRuns: 12,
+      upcoming: ['2026-12-02T13:00:00Z', '2026-12-02T17:00:00Z', '2026-12-03T13:00:00Z'],
+    };
+    fakeApi({ items: [ACTIVE, doneToday] });
+    show();
+    expect(await screen.findByText(/^Hoy ya no hay más · Próxima: mañana 07:00/)).toBeTruthy();
+    // La otra todavía corre hoy a las 15:00.
+    expect(screen.getAllByText(/Hoy ya no hay más/)).toHaveLength(1);
+    expect(screen.getByText(/^Próxima: hoy 15:00/)).toBeTruthy();
+  });
+
   it('sin búsquedas, dice cómo crear la primera', async () => {
     fakeApi({ items: [] });
     show();

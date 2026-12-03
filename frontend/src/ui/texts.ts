@@ -251,6 +251,8 @@ export const TEXTS = {
     `Se consultará ${masked} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día ${dates}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
   automaticConfirmHint: 'Cada corrida es una consulta real y queda en la bitácora.',
   automaticNext: 'Próxima',
+  // Antes de «Próxima: mañana 07:00» si hoy ya corrió todo lo que le tocaba.
+  automaticDoneToday: 'Hoy ya no hay más',
   automaticLast: 'Última',
   automaticNoRuns: 'Todavía no ha corrido.',
   automaticUntil: (date: string) => `hasta el ${date}`,

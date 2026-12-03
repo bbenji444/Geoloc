@@ -68,13 +68,7 @@ export const TEXTS = {
   paste: 'Pegar',
   pasteFailed: 'No se pudo leer lo copiado: mantén el dedo en el campo y elige «Pegar».',
   retry: 'Reintentar',
-  directions: 'Cómo llegar',
   share: 'Compartir',
-  distance: '¿A qué distancia estoy?',
-  distanceAsking: 'Ubicándote…',
-  distanceFrom: 'Desde donde estás',
-  distanceDenied: 'Sin permiso para usar tu ubicación: actívalo en el navegador.',
-  distanceFailed: 'No se pudo saber dónde estás. Intenta de nuevo.',
   queriedAt: 'Consultado',
   // El aviso del monitor (GlobeUnavailable), con lo que sigue funcionando aquí.
   globeLostTitle: 'No se pudo dibujar el globo',

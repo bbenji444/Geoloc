@@ -886,22 +886,22 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(screen.queryByRole('button', { name: 'Pegar' })).toBeNull();
   });
 
-  it('la ficha lleva «Cómo llegar», la hora de la consulta y «Compartir» si el teléfono lo tiene', async () => {
+  it('la ficha lleva la hora de la consulta y «Compartir» si el teléfono lo tiene, sin «Cómo llegar» ni distancia', async () => {
     fakeApi({ '5550000001': FOUND });
     const share = vi.fn((data: ShareData) =>
       data.text ? Promise.resolve() : Promise.reject(new Error('sin texto')),
     );
     giveNavigator('share', share);
+    vi.stubGlobal('isSecureContext', true);
+    giveNavigator('geolocation', { getCurrentPosition: vi.fn() });
     renderPanel();
 
     ask('5550000001');
     const card = await screen.findByRole('article', { name: 'Resultado' });
 
-    const route = within(card).getByRole('link', { name: /Cómo llegar/ });
-    expect(route.getAttribute('href')).toBe(
-      'https://www.google.com/maps/dir/?api=1&destination=19.432608,-99.133209',
-    );
-    expect(route.getAttribute('rel')).toBe('noopener noreferrer');
+    // Se quitaron a petición de Benji (02/12/2026).
+    expect(within(card).queryByRole('link', { name: /Cómo llegar/ })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /distancia/ })).toBeNull();
     expect(within(card).getByText(/Consultado \d{2}\/\d{2}\/\d{4}/)).toBeTruthy();
 
     fireEvent.click(within(card).getByRole('button', { name: /Compartir/ }));
@@ -920,42 +920,6 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(within(card).queryByRole('link', { name: /Cómo llegar/ })).toBeNull();
     expect(within(card).queryByRole('button', { name: /Compartir/ })).toBeNull();
     expect(within(card).queryByRole('button', { name: /distancia/ })).toBeNull();
-  });
-
-  it('«¿A qué distancia estoy?» dice a cuántos km y hacia dónde, o que falta el permiso', async () => {
-    fakeApi({ '5550000001': FOUND });
-    vi.stubGlobal('isSecureContext', true);
-    let answer: 'ok' | 'denied' = 'ok';
-    const getCurrentPosition = vi.fn(
-      (
-        ok: PositionCallback,
-        fail: (error: { code: number; PERMISSION_DENIED: number }) => void,
-      ) => {
-        if (answer === 'denied') {
-          fail({ code: 1, PERMISSION_DENIED: 1 });
-          return;
-        }
-        // Unos 3 km al sur del Zócalo.
-        ok({ coords: { latitude: 19.4056, longitude: -99.1332 } } as GeolocationPosition);
-      },
-    );
-    giveNavigator('geolocation', { getCurrentPosition });
-    renderPanel();
-
-    ask('5550000001');
-    const card = await screen.findByRole('article', { name: 'Resultado' });
-
-    answer = 'denied';
-    fireEvent.click(within(card).getByRole('button', { name: /A qué distancia estoy/ }));
-    expect(within(card).getByText(/Sin permiso para usar tu ubicación/)).toBeTruthy();
-
-    answer = 'ok';
-    fireEvent.click(within(card).getByRole('button', { name: /A qué distancia estoy/ }));
-    // El valor de la barrita del radio (`<output>`) también es un «status».
-    const distance = within(card)
-      .getAllByRole('status')
-      .find((item) => item.textContent.startsWith('Desde donde estás'));
-    expect(distance?.textContent).toBe('Desde donde estás: a 3 km, al norte');
   });
 
   it('con dos o más puntos marcados, el historial ofrece desmarcarlos y copiar solo esos', async () => {

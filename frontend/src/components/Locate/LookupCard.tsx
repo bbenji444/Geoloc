@@ -10,15 +10,11 @@
  * 02/12/2026: «eso ya no lo vamos a necesitar»); el enlace solo va en el
  * texto de «Copiar ficha», que deja los datos para pegarlos en un informe.
  *
- * Para quien sale a buscar con el celular (Benji, 27/11/2026):
- * - «Cómo llegar» abre la ruta en Google Maps hasta la antena;
- * - «Compartir» manda la ficha con el menú del teléfono (WhatsApp, correo…),
- *   solo si el navegador lo tiene;
- * - «¿A qué distancia estoy?» pide la ubicación del teléfono (el navegador
- *   pregunta antes) y dice a cuántos km y hacia dónde está la antena. La
- *   ubicación propia no sale del teléfono.
- * También dice a qué hora se consultó. Las tres ayudas solo existen en
- * https o en localhost: el navegador no las da en una dirección sin candado.
+ * Para quien sale a buscar con el celular (Benji, 27/11/2026), «Compartir»
+ * manda la ficha con el menú del teléfono (WhatsApp, correo…), solo si el
+ * navegador lo tiene. «Cómo llegar» y «¿A qué distancia estoy?» se quitaron
+ * (Benji, 02/12/2026: no quedaba claro cómo funcionaban). También dice a
+ * qué hora se consultó.
  *
  * Para que no se sature (Benji, 27/11/2026): la ubicación va a la vista, con
  * «Copiar coordenadas» y, si el mismo número ya se había consultado, cuánto
@@ -54,7 +50,6 @@ import { formatCoordinates } from '../../ui/coordinates';
 import { copyText } from '../../ui/copyText';
 import { formatMexicoCity } from '../../ui/dates';
 import { formatElapsed } from '../../ui/elapsed';
-import { directionsUrl, distanceText } from '../../ui/geo';
 import { movementSincePrevious, movementText } from '../../ui/history';
 import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
@@ -116,77 +111,9 @@ function Field({
 
 // Los botones de la ficha: 44 px de alto en el celular, chicos en la computadora.
 const ACTION = 'buscador-boton inline-flex items-center gap-2 md:min-w-0';
-// Cuánto se espera la ubicación del teléfono antes de darse por vencido.
-const GEO_TIMEOUT_MS = 15_000;
-// Una ubicación de hace un minuto sirve: quien busca no se movió mucho.
-const GEO_MAX_AGE_MS = 60_000;
-
-type Distance =
-  | { state: 'idle' }
-  | { state: 'asking' }
-  | { state: 'done'; text: string }
-  | { state: 'denied' }
-  | { state: 'failed' };
 
 function canShare(): boolean {
   return typeof navigator.share === 'function';
-}
-
-function canLocateMe(): boolean {
-  return window.isSecureContext && 'geolocation' in navigator;
-}
-
-/** «¿A qué distancia estoy?»: pide la ubicación del teléfono y la compara con la antena. */
-function DistanceFromMe({ to }: { to: { lat: number; lng: number } }) {
-  const [distance, setDistance] = useState<Distance>({ state: 'idle' });
-  const ask = () => {
-    setDistance({ state: 'asking' });
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const me = { lat: position.coords.latitude, lng: position.coords.longitude };
-        setDistance({ state: 'done', text: distanceText(me, to) });
-      },
-      (error) => {
-        setDistance({ state: error.code === error.PERMISSION_DENIED ? 'denied' : 'failed' });
-      },
-      { enableHighAccuracy: true, timeout: GEO_TIMEOUT_MS, maximumAge: GEO_MAX_AGE_MS },
-    );
-  };
-  if (distance.state === 'done') {
-    return (
-      <p role="status" className="entrada-ficha flex items-center gap-2 text-sm text-cyan-200">
-        <Icon name="my_location" />
-        <span>
-          <span className="text-slate-400">{TEXTS.distanceFrom}: </span>
-          {distance.text}
-        </span>
-      </p>
-    );
-  }
-  return (
-    <div className="space-y-1">
-      <HudButton
-        size="sm"
-        variant="ghost"
-        className={ACTION}
-        disabled={distance.state === 'asking'}
-        onClick={ask}
-      >
-        <Icon name="my_location" />{' '}
-        {distance.state === 'asking' ? TEXTS.distanceAsking : TEXTS.distance}
-      </HudButton>
-      {distance.state === 'denied' && (
-        <p role="status" className="text-xs text-amber-200">
-          {TEXTS.distanceDenied}
-        </p>
-      )}
-      {distance.state === 'failed' && (
-        <p role="status" className="text-xs text-amber-200">
-          {TEXTS.distanceFailed}
-        </p>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -339,35 +266,20 @@ export function LookupCard({
           ` · ${TEXTS.answeredIn} ${formatElapsed(result.elapsedMs)}`}
         {result.receivedAt && ` · ${TEXTS.queriedAt} ${formatMexicoCity(result.receivedAt)}`}
       </p>
-      {point && (
-        <div className="mt-3 grid grid-cols-2 gap-2 md:flex md:flex-wrap">
-          <a
-            href={directionsUrl(point)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`hud-btn hud-btn--sm hud-btn--solid ${ACTION} justify-center`}
+      {point && canShare() && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <HudButton
+            size="sm"
+            className={ACTION}
+            onClick={() => {
+              // Si la persona cierra el menú sin elegir, no pasa nada.
+              navigator
+                .share({ title: formatPhone(result.query), text: summaryText(result) })
+                .catch(() => undefined);
+            }}
           >
-            <Icon name="directions" /> {TEXTS.directions}
-          </a>
-          {canShare() && (
-            <HudButton
-              size="sm"
-              className={ACTION}
-              onClick={() => {
-                // Si la persona cierra el menú sin elegir, no pasa nada.
-                navigator
-                  .share({ title: formatPhone(result.query), text: summaryText(result) })
-                  .catch(() => undefined);
-              }}
-            >
-              <Icon name="share" /> {TEXTS.share}
-            </HudButton>
-          )}
-        </div>
-      )}
-      {point && canLocateMe() && (
-        <div className="mt-2">
-          <DistanceFromMe to={point} />
+            <Icon name="share" /> {TEXTS.share}
+          </HudButton>
         </div>
       )}
       <section aria-label={placeGroup.title} className="mt-3">

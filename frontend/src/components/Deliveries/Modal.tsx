@@ -1,7 +1,7 @@
 /**
  * Ventana al centro de la pantalla para la sección «Envíos» (mismo estilo que
- * el filtro del expediente). Se cierra con Esc, con «×» o con un clic en el
- * fondo oscuro.
+ * el filtro del expediente). Se cierra con Esc (si ningún control de adentro
+ * la usó antes), con «×» o con un clic en el fondo oscuro.
  *
  * No hace: no decide su contenido.
  */
@@ -36,9 +36,12 @@ export function Modal({ title, onClose, children }: ModalProps) {
     if (panel && !panel.contains(document.activeElement)) panel.focus();
   }, []);
 
+  // Esc cierra, salvo que un control de adentro ya la usó para cerrarse él
+  // (un selector de hora, un calendario o una lista abiertos marcan la tecla
+  // con `preventDefault`): si no, se perdía todo el formulario.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current();
+      if (event.key === 'Escape' && !event.defaultPrevented) onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {

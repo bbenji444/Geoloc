@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** Ventana al centro: a dónde va el foco al abrir y cuándo la cierra Esc. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { HudTimePicker } from '../ui/HudTimePicker';
 import { Modal } from './Modal';
 
 afterEach(cleanup);
@@ -46,5 +47,34 @@ describe('Modal', () => {
     );
 
     expect(document.activeElement).toBe(field);
+  });
+
+  it('Esc la cierra', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="Aviso" onClose={onClose}>
+        <p>Texto</p>
+      </Modal>,
+    );
+
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Aviso' }), { key: 'Escape' });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('Esc en un selector abierto adentro cierra el selector, no la ventana', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="Nueva búsqueda automática" onClose={onClose}>
+        <HudTimePicker label="Desde las" value="09:00" onChange={vi.fn()} />
+      </Modal>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Desde las/ }));
+    const picker = screen.getByRole('dialog', { name: 'Elegir hora: Desde las' });
+
+    fireEvent.keyDown(within(picker).getByRole('listbox', { name: 'Horas' }), { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog', { name: 'Elegir hora: Desde las' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

@@ -9,7 +9,8 @@
  * `public` y `close` ya estaban revisados en `ui/Icon.tsx`. `description`,
  * `map` y `picture_as_pdf` (los de «Generar reporte», ADR-0005) se revisaron
  * igual el 02/12/2026, y `visibility` y `visibility_off` (ver u ocultar un
- * número en el trayecto) también el 02/12/2026.
+ * número en el trayecto) también el 02/12/2026, igual que `unfold_more` y
+ * `unfold_less` (agrandar o achicar los mandos de cámara).
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
@@ -38,6 +39,8 @@ export type CaseIconName =
   | 'speed'
   | 'straighten'
   | 'timeline'
+  | 'unfold_less'
+  | 'unfold_more'
   | 'visibility'
   | 'visibility_off'
   | 'zoom_out_map';

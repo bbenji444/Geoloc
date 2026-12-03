@@ -426,6 +426,15 @@ export const CASE_TEXTS = {
   overviewShort: 'Ver todo',
   globeViewShort: 'Globo',
   globeViewExitShort: 'Salir',
+  // Modo del trayecto: el recorrido animado o el mapa de calor (02/12/2026).
+  viewModeLabel: 'Cómo se ve el trayecto',
+  controlsBigger: 'Mandos con etiquetas',
+  controlsSmaller: 'Mandos compactos (solo íconos)',
+  viewModeRoute: 'Recorrido',
+  viewModeHeat: 'Mapa de calor',
+  heatLegendTitle: 'Tiempo en la antena',
+  heatLegendHint:
+    'Cada antena calienta según el tiempo que el número se quedó ahí, hasta su siguiente consulta (de 5 min a 3 h por consulta; 3 h o más es lo más cálido). Con varios números se suman.',
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',
@@ -508,7 +517,6 @@ export const CASE_TEXTS = {
   // persona; o sea, alternar entre uno y otro».
   laneFollowHint: 'Seguir a este número: la cámara y las cifras de abajo serán las suyas.',
   laneShow: (name: string) => `Ver en el mapa: ${name}`,
-  laneFollowedHint: 'Lo sigue la cámara: elige seguir a otro para poder ocultarlo.',
   watchCardHint: 'Seguir este número en el trayecto',
   cameraTarget: 'Cámara:',
   cameraTargetLabel: 'A quién sigue la cámara',

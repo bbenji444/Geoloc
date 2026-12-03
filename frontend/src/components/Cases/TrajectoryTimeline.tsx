@@ -94,7 +94,8 @@ interface LaneTracksProps {
 }
 
 /** Los nombres y las pistas de los números (sin la barra que se arrastra). */
-function LaneTracks({ lanes, reached, onSeekStop }: LaneTracksProps) {
+// Memorizadas: solo se repintan al cambiar de parada, no en cada cuadro.
+const LaneTracks = memo(function LaneTracks({ lanes, reached, onSeekStop }: LaneTracksProps) {
   return (
     <>
       <div className="trayecto-pistas-nombres" aria-hidden="true">
@@ -127,7 +128,7 @@ function LaneTracks({ lanes, reached, onSeekStop }: LaneTracksProps) {
       </div>
     </>
   );
-}
+});
 
 interface TrajectoryTimelineProps {
   /** La línea común (lleva el reloj y la duración). */
@@ -139,6 +140,11 @@ interface TrajectoryTimelineProps {
   clockText: string;
   /** Con dos o más, una pista por número; con uno o ninguno, la barra de siempre. */
   lanes?: readonly TimelineLane[];
+  /**
+   * La carpeta tiene varios números: la pista lleva el nombre y el color del
+   * número aunque se vea uno solo.
+   */
+  byNumber?: boolean;
 }
 
 export function TrajectoryTimeline({
@@ -147,8 +153,9 @@ export function TrajectoryTimeline({
   reached,
   clockText,
   lanes = [],
+  byNumber = false,
 }: TrajectoryTimelineProps) {
-  const multi = lanes.length > 1;
+  const multi = lanes.length > 1 || (byNumber && lanes.length > 0);
   const resumeRef = useRef(false);
   const share = timeline.durationMs === 0 ? 0 : playback.t / timeline.durationMs;
   const first = timeline.stops[0];

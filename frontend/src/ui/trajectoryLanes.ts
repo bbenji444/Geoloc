@@ -306,3 +306,41 @@ export function coincidencesAt(lanes: readonly Lane[], frames: readonly Frame[])
   }
   return found;
 }
+
+/** Qué números se ven y cuál sigue la cámara, después de tocar un ojo. */
+export interface ShownLanes {
+  shown: string[];
+  lead: string;
+}
+
+/**
+ * Muestra u oculta un número con su ojo (Benji, 02/12/2026: «ver solo el
+ * rosa sin el azul»). Cualquiera se puede ocultar, también el que sigue la
+ * cámara, mientras quede al menos uno a la vista. Si se oculta el que sigue
+ * la cámara, la cámara pasa sola al siguiente que se ve (en el orden de la
+ * carpeta, dando la vuelta).
+ *
+ * @param order Los números de la carpeta, en su orden.
+ * @param shown Los que se ven ahora.
+ * @param query El número cuyo ojo se tocó.
+ * @param lead El que sigue la cámara.
+ * @example toggleShown(['a', 'b'], ['a', 'b'], 'a', 'a') // { shown: ['b'], lead: 'b' }
+ */
+export function toggleShown(
+  order: readonly string[],
+  shown: readonly string[],
+  query: string,
+  lead: string,
+): ShownLanes {
+  const visible = order.filter((item) => shown.includes(item));
+  if (!visible.includes(query)) {
+    return { shown: order.filter((item) => item === query || shown.includes(item)), lead };
+  }
+  // El último a la vista no se oculta: el globo nunca se queda vacío.
+  if (visible.length <= 1) return { shown: visible, lead };
+  const rest = visible.filter((item) => item !== query);
+  if (query !== lead) return { shown: rest, lead };
+  const from = order.indexOf(query);
+  const after = [...order.slice(from + 1), ...order.slice(0, from)];
+  return { shown: rest, lead: after.find((item) => rest.includes(item)) ?? rest[0] ?? lead };
+}

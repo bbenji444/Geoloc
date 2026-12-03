@@ -33,6 +33,12 @@
 .caso-pagina[data-folder='true'] {
   max-width: 120rem;
 }
+/* «Casos» usa casi todo el alto: el margen de abajo de las secciones (64 px,
+   `pb-16` en App) cortaba la línea de tiempo del trayecto (Benji,
+   02/12/2026). Con 12 px queda aire sin perder espacio. */
+main[data-seccion='casos'] {
+  padding-bottom: 12px;
+}
 
 /* ── Lista de carpetas ─────────────────────────────────────────────────── */
 .caso-rejilla {
@@ -461,7 +467,9 @@
 }
 @container carpeta (min-width: 1000px) {
   .trayecto {
-    --trayecto-reserva: 400px;
+    /* +24 px por la barra de mandos de cámara (fuera del mapa) menos el
+       pie que se quitó; medido a 1920×960 el 02/12/2026. */
+    --trayecto-reserva: 424px;
     --trayecto-alto-min: 320px;
     --trayecto-alto-max: 820px;
   }
@@ -1700,5 +1708,101 @@
   }
   .trayecto-pistas-nombres {
     max-width: 6.5rem;
+  }
+}
+
+/* --- Mapa de calor del trayecto (02/12/2026) --------------------------------
+   En calor se esconde el recorrido: los marcadores son HTML y no son capas
+   del mapa, así que se esconden aquí. La leyenda ocupa el lugar del HUD
+   (abajo a la izquierda; en calor no hay hora ni velocidad que leer), con la misma rampa que la capa (map/trajectoryLayer.ts):
+   de casi transparente a cian, verde, ámbar y rosa (tokens de hud.css). */
+.trayecto-calor .trayecto-marcador {
+  display: none;
+}
+
+/* --- Mandos de cámara fuera del mapa (02/12/2026) ---------------------------
+   Una barra compacta entre los chips de los números y el globo: encima del
+   mapa tapaban mucho. Compacta = solo íconos (su nombre en el title); con
+   etiquetas = ícono y texto corto. En el celular se acomoda en renglones
+   sin desbordarse. */
+.trayecto-mandos-camara {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.trayecto--pantalla .trayecto-mandos-camara {
+  margin-bottom: 0;
+}
+.trayecto-mandos-camara .trayecto-camara {
+  min-height: 30px;
+  padding: 4px 10px;
+  backdrop-filter: none;
+}
+.trayecto-mandos-camara[data-compact='true'] .trayecto-camara {
+  justify-content: center;
+  min-width: 30px;
+  padding: 4px;
+}
+.trayecto-camara-texto {
+  white-space: nowrap;
+}
+.trayecto-camara--tamano {
+  margin-left: auto;
+}
+.trayecto-mandos-camara .trayecto-camara-quien {
+  max-width: 100%;
+  min-width: 0;
+}
+/* La mira de «Cámara:», del color del número que sigue. */
+.trayecto-camara-quien-icono {
+  color: var(--carril-color);
+  font-size: 16px;
+}
+.trayecto-calor-leyenda {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 2;
+  display: grid;
+  gap: 4px;
+  width: min(240px, calc(100% - 24px));
+  padding: 8px 10px;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 10px;
+  background: var(--hud-panel);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+.trayecto-calor-leyenda-titulo {
+  color: var(--hud-muted);
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.trayecto-calor-leyenda-rampa {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgb(0 95 127 / 0) 0%,
+    rgb(0 95 127 / 0.35) 8.33%,
+    rgb(0 144 184 / 0.55) 16.67%,
+    rgb(0 210 255 / 0.7) 33.33%,
+    rgb(255 176 32 / 0.85) 66.67%,
+    rgb(255 51 51 / 0.92) 100%
+  );
+}
+.trayecto-calor-leyenda-extremos,
+.trayecto-calor-leyenda-marcas {
+  display: flex;
+  justify-content: space-between;
+  color: var(--hud-ink);
+  font-size: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .trayecto-calor-leyenda {
+    backdrop-filter: none;
   }
 }

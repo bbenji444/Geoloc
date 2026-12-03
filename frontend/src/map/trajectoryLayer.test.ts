@@ -8,6 +8,9 @@ import { buildTimeline, DWELL_MS, frameAt, STEP_MS } from '../ui/trajectory';
 import {
   FLASH_MS,
   flashFeatures,
+  heatFeatures,
+  heatLayer,
+  ROUTE_MODE_LAYERS,
   routeFeatures,
   stopFeatures,
   stopState,
@@ -104,5 +107,29 @@ describe('capas', () => {
     expect(new Set(ids).size).toBe(ids.length);
     const trail = layers.find((layer) => layer.id === 'trayecto-estela');
     expect(trail?.paint).toHaveProperty('line-gradient');
+  });
+});
+
+describe('mapa de calor del trayecto', () => {
+  it('cada punto lleva su peso', () => {
+    const data = heatFeatures([{ position: ZOCALO, hours: 1.5, weight: 0.5 }]);
+    expect(data.features[0]?.properties).toEqual({ weight: 0.5 });
+  });
+
+  it('la capa nace escondida, con rampa amplia y radio e intensidad por zoom', () => {
+    const layer = heatLayer();
+    expect(layer.layout?.visibility).toBe('none');
+    const color = layer.paint?.['heatmap-color'] as unknown[];
+    // interpolate, linear y densidad; luego pares (parada, color).
+    const stops = (color.length - 3) / 2;
+    expect(stops).toBeGreaterThanOrEqual(5);
+    expect(stops).toBeLessThanOrEqual(7);
+    expect(JSON.stringify(layer.paint?.['heatmap-radius'])).toContain('zoom');
+    expect(JSON.stringify(layer.paint?.['heatmap-intensity'])).toContain('zoom');
+  });
+
+  it('el modo calor esconde todas las capas del recorrido', () => {
+    const ids = trajectoryLayers().map((layer) => layer.id);
+    expect([...ROUTE_MODE_LAYERS].sort()).toEqual([...ids].sort());
   });
 });

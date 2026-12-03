@@ -13,7 +13,7 @@
  *
  * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
  */
-import type { CSSProperties, Ref } from 'react';
+import { type CSSProperties, memo, type Ref } from 'react';
 
 import { sourceName } from '../../services/lookups';
 import { formatCoordinates } from '../../ui/coordinates';
@@ -55,8 +55,21 @@ interface TrajectoryHudProps {
   place: string | null;
 }
 
-/** Arriba: la parada en la que va y lo que la distingue. */
-export function TrajectoryStopChips({
+/**
+ * Arriba: la parada en la que va y lo que la distingue. Solo cambia al
+ * cambiar de parada (o al arrancar o frenar): no se repinta en cada cuadro.
+ */
+export const TrajectoryStopChips = memo(StopChips, (before, after) => {
+  return (
+    before.timeline === after.timeline &&
+    before.frame.index === after.frame.index &&
+    before.frame.moving === after.frame.moving &&
+    before.lane?.name === after.lane?.name &&
+    before.lane?.color === after.lane?.color
+  );
+});
+
+function StopChips({
   timeline,
   frame,
   lane,

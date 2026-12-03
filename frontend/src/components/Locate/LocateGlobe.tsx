@@ -21,6 +21,8 @@
  *   haz del radar y las ondas de «gota de agua» (`map/ripples.ts`), en cada
  *   zona que se ve a la vez. Con dos o más, una línea con su distancia las
  *   une (`map/zoneLinks.ts`). La de la ficha o la consulta bajo el ratón late.
+ *   En el centro de cada zona se levanta una antena de telefonía con sus
+ *   ondas de señal (`map/radar/antenna.ts`).
  * - Los números que en pantalla se encimarían van juntos en un grupo («×3»,
  *   `map/markerClusters.ts`), que se rehace al mover la cámara. Al tocarlo se
  *   abre en abanico, con una pata de cada número al punto real; tocar su
@@ -31,9 +33,11 @@
  * - Al mover la barrita del radio, la zona se estira suave y la cámara se
  *   aleja o se acerca para que siga cabiendo.
  * - Mientras hay consultas en curso, la cámara se aleja, el globo gira
- *   rápido dentro de la esfera de radar del monitor (`map/radar/shell.ts`) y
- *   por todo el mundo se encienden destellos (`map/scanSparkles.ts`). Cada
- *   resultado con punto suelta un destello grande en su lugar al llegar.
+ *   rápido dentro de la esfera de radar del monitor (`map/radar/shell.ts`),
+ *   unos satélites lanzan señales a antenas del mundo
+ *   (`map/radar/satellites.ts`) y por todo el mundo se encienden destellos
+ *   (`map/scanSparkles.ts`). Cada resultado con punto suelta un destello
+ *   grande en su lugar al llegar.
  * - La cámara vuela a la antena elegida (`target` del store) o encuadra
  *   varias juntas (`frameRequest`).
  * - En el celular, la hoja de abajo tapa parte de la pantalla
@@ -82,6 +86,8 @@ import {
   SPIN_RAMP_MS,
 } from '../../map/motion';
 import { BEAM_SPEED_RAD_S } from '../../map/radar/dome';
+import { addAntennaLayer, type AntennaRadar } from '../../map/radar/antenna';
+import { addSatellites } from '../../map/radar/satellites';
 import { addWorldShell, type WorldShell } from '../../map/radar/shell';
 import { RIPPLE_SOURCE, rippleFeatures, rippleLayers } from '../../map/ripples';
 import {
@@ -114,6 +120,7 @@ import {
   SOURCE_BY_LEVEL,
 } from '../../map/style';
 import {
+  antennaSites,
   boundsOf,
   extraPadding,
   type GlobeMarker,
@@ -254,7 +261,7 @@ const FRAME_MARGIN_PX = 80;
 // Al encuadrar puntos muy juntos, no acercarse más que esto (se ven las zonas).
 const FRAME_MAX_ZOOM = 13;
 // Al llegar a una antena, la cámara se inclina más que en una nota del
-// monitor (45°) para que se lean la columna y el muro (Benji, 27/11/2026).
+// monitor (45°) para que se lean la torre y el muro (Benji, 27/11/2026).
 const RESULT_PITCH = 55;
 // El haz del radar se redibuja a unos 30 cuadros por segundo: más no se nota.
 const SWEEP_FRAME_MS = 33;
@@ -604,6 +611,8 @@ interface TargetsState {
   openId: number | null;
   /** Los que se agrupan: los que se ven (no el que se asoma bajo el ratón). */
   grouped: Set<number>;
+  /** La capa de las antenas del centro de cada zona (`map/radar/antenna.ts`). */
+  antenna: AntennaRadar | null;
 }
 
 /** Un grupo abierto en abanico: cuál, y desde cuándo se abre o se cierra. */
@@ -629,6 +638,7 @@ function newTargetsState(): TargetsState {
     spider: null,
     openId: null,
     grouped: new Set(),
+    antenna: null,
   };
 }
 
@@ -799,6 +809,8 @@ function paintTargets(
     .getSource<GeoJSONSource>(STRUCTURE_SOURCE)
     ?.setData(structureFeatures(state.live, state.activeIds));
   void map.getSource<GeoJSONSource>(PULSE_SOURCE)?.setData(pulseFeatures(state.pulses, now));
+  // Solo rearma su malla si cambió algo (altura al levantarse, la elegida…).
+  state.antenna?.setSites(antennaSites(state.live, state.activeIds));
   return moving;
 }
 
@@ -1241,6 +1253,12 @@ export function LocateGlobe({
       for (const layer of rippleLayers()) map.addLayer(layer, 'target-halo');
       map.addSource(LINK_SOURCE, { type: 'geojson', data: linkFeatures([], 0) });
       for (const layer of linkLayers()) map.addLayer(layer, 'target-halo');
+      // La antena del centro de cada zona: encima del muro y de las ondas del
+      // piso, debajo del número.
+      targets.antenna = addAntennaLayer(map, {
+        animate: () => motionRef.current !== 'off',
+        beforeId: 'target-halo',
+      });
       map.addSource(PULSE_SOURCE, { type: 'geojson', data: pulseFeatures([], 0) });
       map.addLayer(pulseLayer());
       // El abanico de un grupo, encima de los puntos: sus números se tocan.
@@ -1319,6 +1337,9 @@ export function LocateGlobe({
     let markersFrame = 0;
     map.on('move', onMove);
     map.on('resize', onMove);
+    // Si el cambio de día/noche recarga el estilo completo (no solo sus
+    // diferencias), la capa propia de las antenas se pierde: se vuelve a poner.
+    map.on('styledata', () => targets.antenna?.ensure());
 
     // Al aterrizar (no en cada paso del giro), se levantan las zonas nuevas
     // que quedaron a la vista. Se mira en el cuadro siguiente: si un vuelo
@@ -1522,13 +1543,24 @@ export function LocateGlobe({
     });
     shellRef.current = shell;
     shell.setBlips(useSessionStore.getState().batch.length);
+    // Satélites que mandan señales a antenas del mundo mientras se busca
+    // (Benji, 02/12/2026), encima de la esfera.
+    const satellites = addSatellites(map, {
+      animate: motionRef.current !== 'off',
+      daylight: earth === 'day',
+    });
     return () => {
       shellRef.current = null;
       // Terminó la búsqueda: destella y se disuelve. Si solo cambió día/noche
       // (sigue buscando), se quita en el acto y se vuelve a poner con el
       // estilo nuevo, que no sabe de ella.
-      if (runningCount(useSessionStore.getState()) > 0) shell.remove();
-      else shell.dissolve();
+      if (runningCount(useSessionStore.getState()) > 0) {
+        shell.remove();
+        satellites.remove();
+      } else {
+        shell.dissolve();
+        satellites.dissolve();
+      }
     };
   }, [scanning, ready, earth]);
 

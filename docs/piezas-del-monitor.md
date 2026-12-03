@@ -41,8 +41,8 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 
 - `frontend/src/components/Explore/useIdleSpin.ts` (y su prueba) ya no se usa. El globo de «Localizar» decide solo cuándo vuelve a girar (a los 8 s sin zona a la vista; viendo una zona, tras 30 s sin tocar nada; nunca con una ficha abierta), en `components/Locate/idleSpin.ts`, que usa `components/Locate/LocateGlobe.tsx`.
-- `frontend/src/map/radar/dome.ts`: la cúpula sobre México ya no se dibuja al buscar; solo se usa su velocidad del haz (`BEAM_SPEED_RAD_S`).
-- `frontend/src/map/radar/shell.ts`: la esfera «Todo el mundo» del monitor es ahora el radar de la búsqueda.
+- `frontend/src/map/radar/dome.ts`: la cúpula sobre México ya no se dibuja al buscar; solo se usan su velocidad del haz (`BEAM_SPEED_RAD_S`) y, desde el 02/12/2026, sus cuentas sobre la esfera (`angularDistance`, `destination`, `EARTH_RADIUS_M`) para las órbitas de `radar/satellites.ts`. La torre de `radar/antenna.ts` proyecta con la misma fórmula, escrita en su propio shader.
+- `frontend/src/map/radar/shell.ts`: la esfera «Todo el mundo» del monitor es ahora el radar de la búsqueda. Desde el 02/12/2026, `radar/satellites.ts` usa su aparición y disolución (`shellEnvelope`, `DISSOLVE_S`), su punto sobre la esfera y su distancia de la cámara, para entrar y salir junto con ella.
 
 ### Archivos
 
@@ -228,7 +228,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/map/muro/geometry.ts` | `27fc1a4cb7b2` | `27fc1a4cb7b2` | idéntico | |
 | `frontend/src/map/newsLayers.test.ts` | `89f202767169` | `8b06a7daac97` | adaptado | F7: en `frontend/src/map/callout.test.ts`, solo «lado visible del globo» y «acomodo de la ficha», sin cambios. Después, una prueba del margen de los paneles |
 | `frontend/src/map/newsLayers.ts` | `79270a244c10` | `2e4cd66a7786` | adaptado | F7: en `frontend/src/map/callout.ts`, solo `isOnVisibleSide` y `calloutPlacement`, sin cambios. Después, `calloutPlacement` respeta lo que tapan los paneles de la izquierda (`viewport.left`) |
-| `frontend/src/map/radar/README.md` | `41977857adb3` | `41977857adb3` | idéntico | |
+| `frontend/src/map/radar/README.md` | `41977857adb3` | `41977857adb3` | idéntico | F7: filas y uso de `antenna.ts` y `satellites.ts` (piezas propias del localizador) y qué revisar de ellas al actualizar maplibre-gl |
 | `frontend/src/map/radar/dome.test.ts` | `4b127a957ae2` | `4b127a957ae2` | idéntico | |
 | `frontend/src/map/radar/dome.ts` | `962aa33c7b23` | `962aa33c7b23` | idéntico | |
 | `frontend/src/map/radar/gl.ts` | `6ff685111d69` | `6ff685111d69` | idéntico | |

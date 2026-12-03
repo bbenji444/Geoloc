@@ -76,6 +76,9 @@ const ANCHOR_DOT_R = 3;
 // Teclas que no cuentan como «ir al anterior/siguiente»: se está escribiendo
 // o moviendo un control.
 const TYPING = 'input, textarea, select, [contenteditable="true"], .maplibregl-map';
+// Una ventana encima de todo («Confirmar búsqueda», «Agregar a caso», la ficha
+// del equipo…): mientras está abierta, el teclado es de ella.
+const MODAL = '[aria-modal="true"]';
 
 type Direction = 'none' | 'next' | 'prev';
 
@@ -271,6 +274,11 @@ export function LookupPopup({
     const onKey = (event: KeyboardEvent) => {
       if (deviceImei !== null || event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
+      // Esc en «Confirmar búsqueda» cerraba esa ventana y también esta ficha
+      // detrás (QA, 03/12/2026); las flechas la cambiaban sin verla. Se mira
+      // también de dónde salió la tecla: el Esc de esa ventana llega primero
+      // y, para cuando llega aquí, React ya la quitó de la página.
+      if (document.querySelector(MODAL) !== null || target?.closest(MODAL)) return;
       const typing = target !== null && target.closest(TYPING) !== null;
       const inside = target !== null && windowRef.current?.contains(target) === true;
       if (event.key === 'Escape') {

@@ -27,6 +27,8 @@
 /* Las carpetas de casos y el reproductor del trayecto (F7), en su propia
    hoja. Un @import va antes que cualquier regla. */
 @import './casos.css';
+/* «Generar reporte» de una carpeta o de una consulta (F7, ADR-0005). */
+@import './reportes.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,

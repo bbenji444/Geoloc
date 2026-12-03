@@ -61,6 +61,7 @@ import { cardGroups, summaryText } from '../../ui/lookupFields';
 import { formatPhone } from '../../ui/phone';
 import { FIELD_LABELS, TEXTS } from '../../ui/texts';
 import { AddToCaseButton } from '../Cases/AddToCase';
+import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { PANEL_TITLE } from '../Explore/ui';
@@ -467,6 +468,8 @@ export function LookupCard({
         )}
         {/* Guardar el número en una carpeta de caso (F7, ADR-0003). */}
         <AddToCaseButton query={result.query} lookupId={result.lookupId} variant="button" />
+        {/* Su reporte en PDF o HTML interactivo (F7, ADR-0005). */}
+        <ReportButton subject={{ kind: 'lookup', lookupId: result.lookupId }} />
         {copied === 'si' && <span className="text-xs text-emerald-300">{TEXTS.copied}</span>}
         {copied === 'no' && <span className="text-xs text-rose-300">{TEXTS.copyFailed}</span>}
       </div>

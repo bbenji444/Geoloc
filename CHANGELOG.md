@@ -4,6 +4,16 @@ Todos los cambios importantes del localizador se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [Sin publicar]
+
+### Agregado
+
+- **Reportes de carpetas y consultas (F7, ADR-0005)**
+  - «Generar reporte» en cada carpeta (también las ajenas que ve el superusuario), en la ficha de un resultado y en cada renglón del historial.
+  - PDF como el del monitor: portada, resumen, números, mapa del trayecto, tabla de consultas con antena e IMEI, fichas del equipo, búsquedas automáticas y anexo.
+  - HTML interactivo de un solo archivo: mapa con calles (OpenFreeMap) o fondo oscuro sin internet, reproducción del trayecto 1× a 8×, filtros por número, compañía y fecha, detalle de cada consulta, gráfica de velocidad y fichas del equipo.
+  - Cada reporte queda en la bitácora (quién, de qué y en qué formato), sin el número completo.
+
 ## [0.7.0] - 2026-12-02
 
 Primera versión etiquetada. Junta las fases F0 a F4, F6 y F7. La F5 (VM e integración con Oráculo) sigue pendiente.

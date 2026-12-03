@@ -10,7 +10,7 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 - **Adaptada en otra ruta (F6, ADR-0002):** `backend/app/adapters/delivery/composio_channels.py` dio `backend/app/adapters/mail/composio_mail.py`, escrito en su propio commit y no copiado tal cual: el original importa los puertos de envíos del monitor, que este módulo no tiene. Su fila dice «adaptado» y su «Local» es el archivo nuevo al entrar.
 - **Sacadas a otra ruta (F7):** de `frontend/src/map/newsLayers.ts` y su prueba solo se trajeron `isOnVisibleSide` y `calloutPlacement` (el lado visible del globo y el acomodo de la ficha junto a su punto), con sus pruebas, a `frontend/src/map/callout.ts` y `callout.test.ts`. Las funciones y las pruebas llegaron sin cambios en su propio commit; el resto de ese archivo son capas de noticias. Sus filas dicen «adaptado» y su «Local» es el archivo nuevo al entrar.
 
-- **Reportes de casos (F7, 02/12/2026, ADR-0005):** del reporte del monitor (su ADR-0018) llegaron sin cambios y en su propio commit `templates/report.css` y las fuentes de `fonts/` (Noto Sans, Barlow y Orbitron, con sus licencias y su manifiesto). El PDF del caso las usa tal cual; lo propio va en archivos nuevos (`case-report.css`, `case_report.html.j2`). No se copiaron `report.html.j2`, `report-web.css` ni `report-web.js` (son de noticias: dona, categorías, medios). Tampoco `static_map.py`: usa PostGIS, y el mapa del caso se dibuja en Python (`track_map.py`). Se escribieron adaptados, sin pasar por una copia idéntica (como `composio_mail.py`: el original importa piezas de noticias que este módulo no tiene), `labels.py`, `render.py`, `README.md`, `__init__.py` y la red de la portada de `oraculo.py` (en `cover.py`); sus filas dicen «adaptado» y qué cambió. MapLibre GL 6.14.0 (`vendor/`, BSD-3) no es del monitor: su origen y su SHA-256 están en `vendor/README.md`.
+- **Reportes de casos (F7, 02/12/2026, ADR-0005):** del reporte del monitor (su ADR-0018) llegaron sin cambios y en su propio commit `templates/report.css` y las fuentes de `fonts/` (Noto Sans, Barlow y Orbitron, con sus licencias y su manifiesto). El PDF del caso las usa tal cual; lo propio va en archivos nuevos (`case-report.css`, `case_report.html.j2`). No se copiaron `report.html.j2`, `report-web.css` ni `report-web.js` (son de noticias: dona, categorías, medios). Tampoco `static_map.py`: usa PostGIS, y el mapa del caso se dibuja en Python (`track_map.py`). Se escribieron adaptados, sin pasar por una copia idéntica (como `composio_mail.py`: el original importa piezas de noticias que este módulo no tiene), `labels.py`, `render.py`, `README.md`, `__init__.py`, la red de la portada de `oraculo.py` (en `cover.py`) y `frontend/src/hooks/useDownloads.ts`; sus filas dicen «adaptado» y qué cambió. MapLibre GL 6.14.0 (`vendor/`, BSD-3) no es del monitor: su origen y su SHA-256 están en `vendor/README.md`.
 
 ### Sustitución de IP internas
 
@@ -235,6 +235,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/hooks/useAccess.ts` | `c34127516fca` | `c34127516fca` | idéntico | |
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
 | `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió); F1: al cambiar de persona quita la ubicación del globo; F4: también vacía el historial de consultas de la sesión |
+| `frontend/src/hooks/useDownloads.ts` | `fdcefe295b13` | `bdad77efb65a` | adaptado | F7 (ADR-0005): `saveFile` igual; en vez de las descargas de una búsqueda (PDF, CSV, GeoJSON, imprimir), `useReportDownload` pide el reporte de una carpeta o de una consulta en PDF o HTML |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
 | `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | F4: carga `styles/localizador.css` (lo propio del módulo) después de las hojas copiadas |
@@ -271,7 +272,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/services/appConfig.ts` | `5a7d557d7eab` | `a52ef88a85ff` | IP sustituidas | |
 | `frontend/src/services/auth.ts` | `281692a8f15f` | `281692a8f15f` | idéntico | F0, commit 5: secciones `localizar` y `accesos` |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
-| `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada` |
+| `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada`; F7: `requestFile` también manda un cuerpo JSON (los reportes de casos piden con POST y el id en el cuerpo, ADR-0005) |
 | `frontend/src/store/camera.ts` | `6e6f6e77d795` | `6e6f6e77d795` | idéntico | |
 | `frontend/src/styles/hud.css` | `aac3dc713dad` | `aac3dc713dad` | idéntico | |
 | `frontend/src/styles/index.css` | `fd8634449805` | `fd8634449805` | idéntico | |

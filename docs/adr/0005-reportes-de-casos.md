@@ -81,6 +81,6 @@ La sección 5.4 dice: «sin servidores de mapas externos». **Benji aceptó una 
 
 - Tres dependencias más en Python (`jinja2`, `weasyprint`, `pypdf` en pruebas) y Pango en WSL y en la VM (F5).
 - Las piezas copiadas del monitor (`report.css` y las fuentes) se comparan con `make verificar-copia`, como las demás (ADR-0001).
-- El HTML pesa alrededor de 1.2 MB, casi todo MapLibre. Para subir de versión hay que reemplazar `vendor/` y su huella junto con el `package.json` del frontend.
+- El HTML pesa alrededor de 1.9 MB (medido el 02/12/2026 con la carpeta de ejemplo): MapLibre y su worker son 1.6 MB; el resto, las fuentes y los datos. Para subir de versión hay que reemplazar `vendor/` y su huella junto con el `package.json` del frontend.
 - Generar un PDF tarda alrededor de un segundo. Corre en un hilo aparte para no frenar la API.
 - El reporte es una foto del momento: no se guarda en el servidor. Cada descarga se vuelve a armar y queda en la bitácora.

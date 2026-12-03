@@ -46,9 +46,12 @@ from app.adapters.persistence.automatic_lookups_repository import (
     ScopeSwitch,
 )
 from app.adapters.persistence.cases_repository import PostgresCases
+from app.adapters.persistence.device_repository import PostgresDeviceCache, PostgresTacDirectory
 from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
+from app.adapters.persistence.reports_repository import PostgresReports
 from app.adapters.persistence.team_lookups_repository import PostgresTeamLookups
+from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.sources import build_lookup_source
@@ -68,6 +71,7 @@ from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.lookup import RunLookup
 from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.application.use_cases.lookup_jobs import LookupJobs
+from app.application.use_cases.reports import GenerateReports
 from app.application.use_cases.team_lookups import ReadTeamLookups
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
@@ -234,6 +238,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.device_lookup = build_device_lookup(settings, engine, device_client, _utc_now)
         # Carpetas de casos (F7): su seguimiento es una búsqueda automática.
         app.state.cases = ManageCases(PostgresCases(engine), app.state.automatic_lookups)
+        # Reportes de carpetas y consultas (ADR-0005): la ficha del equipo sale
+        # solo de lo ya guardado, nunca de internet.
+        app.state.reports = GenerateReports(
+            cases=PostgresCases(engine),
+            store=PostgresReports(engine),
+            device_cache=PostgresDeviceCache(engine),
+            tac_directory=PostgresTacDirectory(engine),
+            documents=ReportRenderer(),
+            clock=_utc_now,
+        )
         automatic: asyncio.Task[None] | None = None
         if settings.automatic_lookups_enabled:
             loop = _automatic_loop(settings, engine, app.state.run_lookup)

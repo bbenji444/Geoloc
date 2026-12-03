@@ -1,0 +1,241 @@
+{#
+  Reporte PDF de una carpeta de caso o de una consulta (ADR-0005).
+
+  Usa report.css del monitor sin cambios (portada Oráculo, encabezado y pie de
+  cada hoja, cifras, secciones y tablas) y case-report.css para lo propio:
+  mapa del trayecto, tabla de consultas y fichas del equipo.
+
+  Estructura:
+  1. Portada: red de nodos, expediente, título, periodo, quién lo generó,
+     cifras y banda de confidencialidad.
+  2. Resumen: cifras, datos clave, notas y los números de la carpeta.
+  3. Trayecto: el mapa (SVG de track_map.py) y una tabla por número con cada
+     consulta y su tramo.
+  4. Fichas del equipo (si alguna consulta trajo IMEI y hay ficha o lista TAC).
+  5. Búsquedas automáticas ligadas (si hay).
+  6. Anexo: cómo leer el reporte y aviso de confidencialidad.
+
+  Todo el texto se escapa; solo los SVG (mapa y red, armados en Python con
+  cifras y etiquetas propias) van tal cual.
+#}
+{% set qn = namespace(n=0) %}
+{% macro qnum() %}{% set qn.n = qn.n + 1 %}<span class="q-num">{{ "%02d" | format(qn.n) }}</span>{% endmacro %}
+{% set t = data.totals %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{{ data.code }} · {{ data.title }}</title>
+  <meta name="author" content="Oráculo · Localizador">
+  <meta name="description" content="Reporte del localizador: {{ data.title }}.">
+</head>
+<body>
+
+{# ------------------------------------------------------------------ Portada #}
+<section class="cover">
+  <div class="cover-art">{{ network_svg }}</div>
+  <div class="cover-top">
+    <span class="cover-brand">ORÁCULO</span>
+    <span class="cover-code">{{ data.code }}</span>
+  </div>
+  <div class="cover-body">
+    <p class="kicker">{% if data.kind.value == "case" %}Localizador · Reporte de caso{% else %}Localizador · Reporte de consulta{% endif %}</p>
+    <h1 class="doc-title">{{ data.title }}</h1>
+    <p class="region doc-region">{{ subtitle }}</p>
+    <table class="cover-meta">
+      <tr><th>Periodo</th><td>{% if t.started_at %}{{ t.started_at | mx_datetime }} – {{ t.ended_at | mx_datetime }}{% else %}Sin consultas con ubicación{% endif %}</td></tr>
+      <tr><th>Emitido</th><td class="generated">{{ data.generated_at | mx_datetime }} (Ciudad de México)</td></tr>
+      <tr><th>Generó</th><td>{{ data.generated_by }} ({{ data.generated_by_username }})</td></tr>
+      {% if data.case %}<tr><th>Carpeta</th><td>Nº {{ data.case.case_id }}{% if data.case.owner_name and not data.case.own %} · creada por {{ data.case.owner_name }}{% endif %}</td></tr>{% endif %}
+    </table>
+    <div class="cover-kpis">
+      <div><strong>{{ t.numbers }}</strong><span>{{ "número" if t.numbers == 1 else "números" }}</span></div>
+      <div><strong>{{ t.points }}</strong><span>{{ "consulta" if t.points == 1 else "consultas" }}</span></div>
+      <div><strong>{{ t.distance_m | distance }}</strong><span>recorridos (estimado)</span></div>
+      <div><strong>{{ t.hours | hours }}</strong><span>de seguimiento</span></div>
+    </div>
+  </div>
+  <div class="cover-band">USO INTERNO · CONFIDENCIAL · {{ data.code }} · EMITIDO {{ data.generated_at | mx_datetime }}</div>
+</section>
+
+{# ----------------------------------------------------------------- Resumen #}
+<section class="panorama">
+  {# Encabezado y pie de cada hoja (string-set), en el flujo normal: WeasyPrint
+     no los toma de la portada posicionada. #}
+  <div class="doc-strings" aria-hidden="true"><span class="s-code">{{ data.code }}</span><span class="s-title">{{ data.title }}</span><span class="s-region">{% if data.case %}Carpeta de caso{% else %}Consulta individual{% endif %}</span><span class="s-date">Emitido {{ data.generated_at | mx_datetime }} · por {{ data.generated_by_username }}</span></div>
+  <h2 class="section">Resumen</h2>
+
+  <h2 class="q-title">{{ qnum() }}¿Qué hay en este reporte?</h2>
+  <p class="q-answer">{{ headline }}</p>
+  <div class="kpis">
+    <div class="kpi kpi-main"><strong>{{ t.points }}</strong><span>{{ "consulta" if t.points == 1 else "consultas" }}</span></div>
+    <div class="kpi kpi-inside"><strong>{{ t.located }}</strong><span>con ubicación</span></div>
+    <div class="kpi kpi-outside"><strong>{{ t.distance_m | distance }}</strong><span>entre antenas</span></div>
+    <div class="kpi kpi-unlocated"><strong>{{ t.average_kmh | speed }}</strong><span>velocidad media estimada</span></div>
+  </div>
+
+  <h3>Datos clave</h3>
+  <div class="facts">
+    <div class="fact"><span class="fact-label">Primera consulta con ubicación</span><strong class="fact-value">{{ t.started_at | mx_datetime }}</strong></div>
+    <div class="fact"><span class="fact-label">Última consulta con ubicación</span><strong class="fact-value">{{ t.ended_at | mx_datetime }}</strong></div>
+    <div class="fact"><span class="fact-label">Tiempo de seguimiento</span><strong class="fact-value">{{ t.hours | hours }}</strong></div>
+    <div class="fact"><span class="fact-label">Compañías</span><strong class="fact-value">{{ companies or "—" }}</strong></div>
+    <div class="fact"><span class="fact-label">Equipos distintos (IMEI)</span><strong class="fact-value">{{ data.devices | length }}</strong></div>
+    <div class="fact"><span class="fact-label">Alcance</span><strong class="fact-value">{% if data.case %}{{ "Todo el historial" if data.include_all else "Lo del caso" }}{% else %}Una consulta{% endif %}</strong></div>
+  </div>
+
+  {% if data.case and data.case.draft.notes %}
+    <h3>Notas de la carpeta</h3>
+    <div class="summary case-notes">
+      {% for paragraph in data.case.draft.notes | paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+    </div>
+  {% endif %}
+
+  <h2 class="q-title">{{ qnum() }}{% if data.case %}¿Qué números se siguen?{% else %}¿Qué número se consultó?{% endif %}</h2>
+  <table class="grid numbers-table">
+    <thead>
+      <tr><th></th><th>Número</th><th>Etiqueta</th><th class="num">Consultas</th><th class="num">Con ubicación</th><th class="num">Distancia</th><th class="num">Vel. media</th><th>Primera</th><th>Última</th></tr>
+    </thead>
+    <tbody>
+      {% for view in views %}
+        {% set s = view.number.summary %}
+        <tr>
+          <td><span class="swatch" style="background: {{ view.color }}">{{ view.letter or "•" }}</span></td>
+          <td class="phone">{{ view.number.query | phone }}</td>
+          <td>{{ view.number.label or "—" }}</td>
+          <td class="num">{{ s.points }}</td>
+          <td class="num">{{ s.located }}</td>
+          <td class="num">{{ s.distance_m | distance }}</td>
+          <td class="num">{{ s.average_kmh | speed }}</td>
+          <td>{{ s.started_at | mx_datetime }}</td>
+          <td>{{ s.ended_at | mx_datetime }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="muted">La carpeta todavía no tiene números.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{# ----------------------------------------------------------------- Trayecto #}
+<section class="analysis">
+  <h2 class="section">Trayecto</h2>
+  <h2 class="q-title">{{ qnum() }}¿Por dónde se movió?</h2>
+  {% if map_svg %}
+    <p class="q-answer">Cada punto es una consulta con ubicación, en el orden en que se hizo. Las líneas unen las antenas de cada número; la flecha dice hacia dónde fue.</p>
+    <figure class="track-figure">
+      {{ map_svg }}
+      <figcaption>
+        {% for view in views %}<span class="legend-item"><i style="background: {{ view.color }}"></i>{% if view.letter %}{{ view.letter }} · {% endif %}{{ view.number.query | phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %}</span>{% endfor %}
+        <span class="legend-item"><i class="ring"></i>Radio de cobertura de la antena</span>
+      </figcaption>
+    </figure>
+  {% else %}
+    <p class="q-answer">Ninguna consulta trajo coordenadas: no hay trayecto que dibujar.</p>
+  {% endif %}
+
+  {% for view in views %}
+    {% set s = view.number.summary %}
+    <h2 class="q-title number-title">{{ qnum() }}<span class="swatch" style="background: {{ view.color }}">{{ view.letter or "•" }}</span>{{ view.number.query | phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %}</h2>
+    <p class="q-answer">{{ s.points }} {{ "consulta" if s.points == 1 else "consultas" }}, {{ s.located }} con ubicación{% if s.located > 1 %}: {{ s.distance_m | distance }} en {{ s | span_hours | hours }}, a {{ s.average_kmh | speed }} en promedio{% endif %}.{% if view.number.added_at %} En la carpeta desde el {{ view.number.added_at | mx_datetime }}.{% endif %}</p>
+    <table class="grid stops">
+      <thead>
+        <tr><th>#</th><th>Fecha y hora</th><th>Compañía</th><th>Estado</th><th>Coordenadas</th><th class="num">Radio</th><th>Antena</th><th>Equipo</th><th class="num">Tramo</th><th class="num">Vel.</th></tr>
+      </thead>
+      <tbody>
+        {% for stop in view.stops %}
+          {% set p = stop.point %}
+          <tr class="{{ 'unlocated' if not p.located }}">
+            <td><span class="tag" style="border-color: {{ view.color }}; color: {{ view.color }}">{{ stop.tag }}</span></td>
+            <td class="when">{{ p.at | mx_seconds }}{% if p.automatic %}<br><small>Automática</small>{% endif %}{% if not p.in_case %}<br><small>Antes del caso</small>{% endif %}</td>
+            <td>{{ p.source | source_name }}</td>
+            <td>{{ p.status | status_name }}</td>
+            <td class="coords">{{ coords(p.lat, p.lng) }}</td>
+            <td class="num">{{ p.radius_m | distance if p.radius_m else "—" }}</td>
+            <td>{% if p.cell_id or p.lac %}{{ p.lac or "—" }} · {{ p.cell_id or "—" }}{% if p.mcc %}<br><small>MCC {{ p.mcc }} · MNC {{ p.mnc or "—" }}</small>{% endif %}{% else %}—{% endif %}</td>
+            <td class="device">{% if p.imei %}{{ p.imei }}{% if p.device_model %}<br><small>{{ p.device_model }}</small>{% endif %}{% else %}—{% endif %}</td>
+            <td class="num">{{ stop.leg.distance_m | distance if stop.leg else "—" }}</td>
+            <td class="num">{{ stop.leg.kmh | speed if stop.leg else "—" }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="10" class="muted">Sin consultas{% if data.case and not data.include_all %} desde que entró a la carpeta{% endif %}.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+</section>
+
+{# ------------------------------------------------------- Fichas del equipo #}
+{% if data.devices %}
+<section class="devices">
+  <h2 class="section">Fichas del equipo</h2>
+  <p class="q-answer plain">Del IMEI solo se usa el TAC (los primeros 8 dígitos), que dice la marca y el modelo. Las características y la foto vienen de fuentes públicas (ADR-0004).</p>
+  {% for device in data.devices %}
+    {% set profile = device.profile %}
+    <div class="device-card">
+      {% if device.image %}<img class="device-photo" src="{{ device.image | data_uri }}" alt="">{% endif %}
+      <div class="device-body">
+        <p class="device-kicker">TAC {{ profile.tac }}{% if profile.model_code %} · {{ profile.model_code }}{% endif %}{% if profile.year %} · {{ profile.year }}{% endif %}</p>
+        <h3 class="device-title">{{ device | device_title }}</h3>
+        {% if not profile.found %}<p class="muted small">El TAC no está en las listas públicas: no se sabe el modelo.</p>{% endif %}
+        {% for section in profile.sections[:max_device_sections] %}
+          <table class="specs">
+            <tr><th colspan="2">{{ section.title }}</th></tr>
+            {% for item in section.items %}<tr><td>{{ item.label }}</td><td>{{ item.value }}</td></tr>{% endfor %}
+          </table>
+        {% endfor %}
+        {% if profile.image_credit and device.image %}<p class="credit">Foto: {{ profile.image_credit.author or "autor sin nombre" }}{% if profile.image_credit.license %} · {{ profile.image_credit.license }}{% endif %}</p>{% endif %}
+        {% if profile.sources %}<p class="credit">Fuentes: {% for source in profile.sources %}{{ source.name }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      </div>
+    </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{# ------------------------------------------------ Búsquedas automáticas #}
+{% set followed = views | selectattr("number.follow") | list %}
+{% if followed %}
+<section class="follows">
+  <h2 class="q-title">{{ qnum() }}¿Qué números se siguen solos?</h2>
+  <p class="q-answer">Búsquedas automáticas creadas desde la carpeta («Seguir cada X minutos»).</p>
+  <table class="grid">
+    <thead><tr><th></th><th>Número</th><th>Horas (Ciudad de México)</th><th>Hasta</th><th>Estado</th></tr></thead>
+    <tbody>
+      {% for view in followed %}
+        {% set f = view.number.follow %}
+        <tr>
+          <td><span class="swatch" style="background: {{ view.color }}">{{ view.letter or "•" }}</span></td>
+          <td class="phone">{{ view.number.query | phone }}</td>
+          <td>{{ f.times | times }}</td>
+          <td>{{ f.ends_on_iso | iso_date }}</td>
+          <td>{{ "Activa" if f.is_active else "En pausa" }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{# ------------------------------------------------------------------- Anexo #}
+<section class="annex">
+  <h2 class="section">Cómo leer este reporte</h2>
+  <div class="method">
+    <div>
+      <h3>Qué es cada dato</h3>
+      <ol>
+        <li>Cada consulta es una pregunta a la compañía (Telcel o Altán) por la antena a la que estaba conectado el teléfono en ese momento.</li>
+        <li>Las coordenadas son las de la <b>antena</b>, no las del teléfono: el equipo está en algún lugar dentro de su radio de cobertura.</li>
+        <li>El <b>tramo</b> es la distancia en línea recta entre dos antenas seguidas; la <b>velocidad</b> es ese tramo entre el tiempo que pasó. Son estimaciones: el camino real puede ser más largo.</li>
+        <li>{% if data.case %}{% if data.include_all %}Este reporte trae todo el historial de cada número; las consultas de antes de entrar a la carpeta dicen «Antes del caso».{% else %}Este reporte trae lo que cuenta para el caso: las consultas ligadas a mano y las hechas desde que el número entró a la carpeta.{% endif %}{% else %}Este reporte trae una sola consulta del historial de quien lo generó.{% endif %}</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Confidencialidad</h3>
+      <p>Documento de uso interno. Contiene números telefónicos y ubicaciones: no lo reenvíe fuera del área ni lo publique.</p>
+      <p>Generar este reporte quedó registrado en la bitácora del localizador: quién, cuándo, de qué {{ "carpeta" if data.case else "consulta" }} y en qué formato.</p>
+    </div>
+  </div>
+  <p class="small muted">Generado por {{ data.generated_by }} ({{ data.generated_by_username }}) el {{ data.generated_at | mx_datetime }} (Ciudad de México) · {{ data.code }} · USO INTERNO · CONFIDENCIAL.</p>
+</section>
+</body>
+</html>

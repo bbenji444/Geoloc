@@ -328,7 +328,7 @@ const CameraControls = memo(function CameraControls({
           className="trayecto-camara-quien"
           style={{ '--carril-color': lead.color } as CSSProperties}
         >
-          <CaseIcon name="gps_fixed" className="trayecto-camara-quien-texto" />
+          <CaseIcon name="gps_fixed" className="trayecto-camara-quien-icono" />
           <HudSelect
             size="sm"
             label={CASE_TEXTS.cameraTargetLabel}

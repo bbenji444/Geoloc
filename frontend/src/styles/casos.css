@@ -1755,6 +1755,11 @@ main[data-seccion='casos'] {
   max-width: 100%;
   min-width: 0;
 }
+/* La mira de «Cámara:», del color del número que sigue. */
+.trayecto-camara-quien-icono {
+  color: var(--carril-color);
+  font-size: 16px;
+}
 .trayecto-calor-leyenda {
   position: absolute;
   bottom: 12px;

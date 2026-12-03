@@ -202,23 +202,25 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
             </button>
           )}
         </div>
-        {/* En el celular «Buscar 3 números» apretaría el campo: se lee
-            «Buscar» con el 3 en un círculo; el nombre completo queda para el
-            lector de pantalla. */}
+        {/* «Buscar 3 números» apretaría el campo: se lee «Buscar» con el 3 en
+            un círculo; el nombre completo queda para el lector de pantalla y
+            al pasar el ratón. Igual en la computadora: el panel mide lo mismo
+            y el campo se quedaba en 62 px, con cada número partido en tres
+            renglones (QA, 03/12/2026). */}
         <button
           type="submit"
           disabled={fresh.length === 0}
           aria-label={submitLabel(fresh.length)}
+          title={submitLabel(fresh.length)}
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton shrink-0 whitespace-nowrap"
         >
           <Icon name="search" className="text-lg" />
           {/* Con menos de 400 px de pantalla, solo la lupa: con la palabra, a
               375 y 390 px «Introduce el número» se cortaba (le faltaban ~20 px,
               medido el 02/12/2026); a 414 px ya caben las dos. */}
-          <span className="max-[399px]:hidden md:hidden">{TEXTS.submit}</span>
-          <span className="hidden md:inline">{submitLabel(fresh.length)}</span>
+          <span className="max-[399px]:hidden">{TEXTS.submit}</span>
           {fresh.length > 1 && (
-            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-cyan-300 px-1 font-mono text-[11px] text-[#03141c] md:hidden">
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-cyan-300 px-1 font-mono text-[11px] text-[#03141c]">
               {fresh.length}
             </span>
           )}

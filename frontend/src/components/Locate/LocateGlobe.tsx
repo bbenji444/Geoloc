@@ -33,9 +33,11 @@
  * - Al mover la barrita del radio, la zona se estira suave y la cámara se
  *   aleja o se acerca para que siga cabiendo.
  * - Mientras hay consultas en curso, la cámara se aleja, el globo gira
- *   rápido dentro de la esfera de radar del monitor (`map/radar/shell.ts`) y
- *   por todo el mundo se encienden destellos (`map/scanSparkles.ts`). Cada
- *   resultado con punto suelta un destello grande en su lugar al llegar.
+ *   rápido dentro de la esfera de radar del monitor (`map/radar/shell.ts`),
+ *   unos satélites lanzan señales a antenas del mundo
+ *   (`map/radar/satellites.ts`) y por todo el mundo se encienden destellos
+ *   (`map/scanSparkles.ts`). Cada resultado con punto suelta un destello
+ *   grande en su lugar al llegar.
  * - La cámara vuela a la antena elegida (`target` del store) o encuadra
  *   varias juntas (`frameRequest`).
  * - En el celular, la hoja de abajo tapa parte de la pantalla
@@ -85,6 +87,7 @@ import {
 } from '../../map/motion';
 import { BEAM_SPEED_RAD_S } from '../../map/radar/dome';
 import { addAntennaLayer, type AntennaRadar } from '../../map/radar/antenna';
+import { addSatellites } from '../../map/radar/satellites';
 import { addWorldShell, type WorldShell } from '../../map/radar/shell';
 import { RIPPLE_SOURCE, rippleFeatures, rippleLayers } from '../../map/ripples';
 import {
@@ -1528,13 +1531,24 @@ export function LocateGlobe({
     });
     shellRef.current = shell;
     shell.setBlips(useSessionStore.getState().batch.length);
+    // Satélites que mandan señales a antenas del mundo mientras se busca
+    // (Benji, 02/12/2026), encima de la esfera.
+    const satellites = addSatellites(map, {
+      animate: motionRef.current !== 'off',
+      daylight: earth === 'day',
+    });
     return () => {
       shellRef.current = null;
       // Terminó la búsqueda: destella y se disuelve. Si solo cambió día/noche
       // (sigue buscando), se quita en el acto y se vuelve a poner con el
       // estilo nuevo, que no sabe de ella.
-      if (runningCount(useSessionStore.getState()) > 0) shell.remove();
-      else shell.dissolve();
+      if (runningCount(useSessionStore.getState()) > 0) {
+        shell.remove();
+        satellites.remove();
+      } else {
+        shell.dissolve();
+        satellites.dissolve();
+      }
     };
   }, [scanning, ready, earth]);
 

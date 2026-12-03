@@ -6,10 +6,14 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Satélites durante la búsqueda (F7):** mientras se busca, cinco satélites orbitan sobre el globo y mandan haces de señal a antenas de tierra en distintas ciudades del mundo. Giran con el globo y se apagan junto con la esfera del radar al terminar.
+
 ### Cambiado
 
 - **Torre celular en cada zona (F7):** en el centro de una zona encontrada ya no hay una columna de luz, sino una torre de celosía con tres paneles, plato de microondas, punta dorada que parpadea y ondas de señal que salen hacia la zona.
-- Con «Menos movimiento» del sistema, la torre queda quieta y no pide cuadros de más.
+- Con «Menos movimiento» del sistema, la torre y los satélites quedan quietos y no piden cuadros de más.
 
 ## [0.7.0] - 2026-12-02
 

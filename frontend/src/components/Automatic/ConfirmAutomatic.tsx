@@ -1,6 +1,6 @@
 /**
  * La ventana que se confirma antes de guardar una búsqueda automática, con el
- * gasto a la vista (especificación 9.7): «Se consultará 55 •••• 5088 a Telcel
+ * gasto a la vista (especificación 9.7): «Se consultará 55 5000 5088 a Telcel
  * 3 veces al día hasta el 07/12/2026: 21 consultas en total», y debajo la
  * regla en palabras (ADR-0006: «Los jueves, cada 30 minutos de 14:00 a
  * 16:30…»).

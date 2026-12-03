@@ -200,7 +200,7 @@ class ManageAutomaticLookups:
         mine = await self._store.mine()
         return AutomaticLookupList(
             items=tuple(self.view(item) for item in mine),
-            daily_runs=daily_runs((item.draft for item in mine), self._now().date()),
+            daily_runs=daily_runs((item.draft for item in mine), self._now()),
             daily_limit=DAILY_LIMITS[user.role],
         )
 
@@ -217,7 +217,7 @@ class ManageAutomaticLookups:
         draft = form.validated(now.date())
         check_runs_left(draft, now)
         mine = await self._store.mine()
-        check_daily_limit(draft, [item.draft for item in mine], user.role, now.date())
+        check_daily_limit(draft, [item.draft for item in mine], user.role, now)
         audit = AuditEntry(Actor(user.username, ip), ACTION_CREATED, _audit_payload(draft))
         lookup_id = await self._store.create(draft, audit)
         return await self._fresh(lookup_id)
@@ -229,12 +229,17 @@ class ManageAutomaticLookups:
 
         Su horario vuelve a contar desde ahora si cambian las horas, los días
         o la fecha de inicio, o si se vuelve a prender: así no corre de golpe
-        una hora que ya pasó. En esos casos, prendida, tiene que quedarle
-        alguna corrida; cambiar solo la nota o el correo no lo revisa.
+        una hora que ya pasó.
+
+        Prendida, tiene que quedarle alguna corrida aunque solo cambie la
+        nota o el correo (Benji, 03/12/2026: no se guarda una que ya no hará
+        nada). Una guardada así sigue en la lista: se puede pausar, alargar
+        o borrar.
 
         Raises:
             NotFoundError: Si no existe o no es suya.
-            ScheduleValidationError: Si no cumple las reglas o pasa del tope.
+            ScheduleValidationError: Si no cumple las reglas, pasa del tope o,
+                prendida, ya no le queda ninguna corrida.
         """
         now = self._now()
         draft = form.validated(now.date())
@@ -244,10 +249,9 @@ class ManageAutomaticLookups:
             raise NotFoundError(_NOT_FOUND)
         before = current.draft
         restart = not before.same_rule(draft) or (draft.is_active and not before.is_active)
-        if restart:
-            check_runs_left(draft, now)
+        check_runs_left(draft, now)
         others = [item.draft for item in mine if item.lookup_id != lookup_id]
-        check_daily_limit(draft, others, user.role, now.date())
+        check_daily_limit(draft, others, user.role, now)
         audit = AuditEntry(
             Actor(user.username, ip),
             _update_action(before, draft),

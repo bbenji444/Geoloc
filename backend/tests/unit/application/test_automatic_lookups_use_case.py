@@ -269,14 +269,45 @@ async def test_cambiar_la_fecha_de_inicio_reinicia_pero_la_de_fin_no(
     assert changed.stored.draft.schedule.times == (420, 900, 1380)
 
 
-async def test_cambiar_solo_la_nota_no_revisa_si_quedan_corridas(
+async def test_no_se_guarda_prendida_al_editar_si_ya_no_le_queda_ninguna(
     manage: ManageAutomaticLookups, store: FakeAutomaticStore
 ) -> None:
-    created = await manage.create(ANA, None, replace(FORM, ends_on=date(2026, 12, 1)))
+    # Benji, 03/12/2026: guardar una sin consultas por hacer no sirve de nada.
+    today_only = replace(FORM, ends_on=date(2026, 12, 1))
+    created = await manage.create(ANA, None, today_only)
+    lookup_id = created.stored.lookup_id
     store.now = cdmx(1, 23, 30)
 
-    changed = await manage.update(
-        ANA, None, created.stored.lookup_id, replace(FORM, ends_on=date(2026, 12, 1), note="x")
-    )
+    # Ni cambiando solo la nota: la regla ya no tiene ninguna por delante.
+    with pytest.raises(ScheduleValidationError, match="ya no queda ninguna"):
+        await manage.update(ANA, None, lookup_id, replace(today_only, note="x"))
+    # La guardada sigue ahí, sin tocar, y se puede pausar o alargar.
+    assert store.items[lookup_id].draft.note == "Caso 123"
+    paused = await manage.update(ANA, None, lookup_id, replace(today_only, is_active=False))
+    assert paused.total_runs == 0
+    longer = await manage.update(ANA, None, lookup_id, replace(FORM, ends_on=date(2026, 12, 2)))
+    assert longer.total_runs == 3
 
-    assert changed.total_runs == 0
+
+async def test_acortar_la_fecha_de_fin_tambien_revisa_si_quedan(
+    manage: ManageAutomaticLookups, store: FakeAutomaticStore
+) -> None:
+    created = await manage.create(ANA, None, FORM)
+    store.now = cdmx(1, 23, 30)
+
+    with pytest.raises(ScheduleValidationError, match="ya no queda ninguna"):
+        await manage.update(
+            ANA, None, created.stored.lookup_id, replace(FORM, ends_on=date(2026, 12, 1))
+        )
+
+
+async def test_una_sin_corridas_por_hacer_no_suma_al_tope_de_la_lista(
+    manage: ManageAutomaticLookups, store: FakeAutomaticStore
+) -> None:
+    # Las tres de hoy (07:00, 15:00 y 23:00) y luego ninguna.
+    await manage.create(BENJI, None, replace(FORM, ends_on=date(2026, 12, 1)))
+    assert (await manage.mine(BENJI)).daily_runs == 3
+
+    store.now = cdmx(1, 23, 30)
+
+    assert (await manage.mine(BENJI)).daily_runs == 0

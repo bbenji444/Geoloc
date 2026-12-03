@@ -40,7 +40,7 @@ describe('corridas', () => {
 });
 
 describe('spendText', () => {
-  it('dice el gasto con el número tapado', () => {
+  it('dice el gasto con el número completo, para no confundir uno con otro', () => {
     expect(
       spendText({
         query: '5550000001',
@@ -51,8 +51,24 @@ describe('spendText', () => {
         total: 21,
       }),
     ).toBe(
-      'Se consultará 55 •••• 0001 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total.',
+      'Se consultará 55 5000 0001 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total.',
     );
+  });
+
+  it('dos números que solo cambian en medio no se ven iguales', () => {
+    const summary = {
+      company: 'Telcel',
+      runsPerDay: 1,
+      startsOn: null,
+      endsOn: '2026-12-07',
+      total: 7,
+    };
+    const first = spendText({ ...summary, query: '5550000001' });
+    const second = spendText({ ...summary, query: '5560000001' });
+
+    expect(first).toContain('55 5000 0001 a Telcel');
+    expect(second).toContain('55 6000 0001 a Telcel');
+    expect(first).not.toBe(second);
   });
 
   it('en singular con una', () => {
@@ -66,7 +82,7 @@ describe('spendText', () => {
         total: 1,
       }),
     ).toBe(
-      'Se consultará 55 •••• 0001 a Altán 1 vez al día hasta el 01/12/2026: 1 consulta en total.',
+      'Se consultará 55 5000 0001 a Altán 1 vez al día hasta el 01/12/2026: 1 consulta en total.',
     );
   });
 
@@ -81,7 +97,7 @@ describe('spendText', () => {
         total: 65,
       }),
     ).toBe(
-      'Se consultará 55 •••• 0004 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
+      'Se consultará 55 5000 0004 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
     );
     expect(datesText({ startsOn: null, endsOn: '2026-12-31' })).toBe('hasta el 31/12/2026');
   });

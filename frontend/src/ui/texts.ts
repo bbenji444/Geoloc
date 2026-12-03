@@ -209,6 +209,9 @@ export const TEXTS = {
     `Del ${from} al ${to} no cae ninguno de los días elegidos: agrega días o cambia las fechas.`,
   automaticNoRunsLeft:
     'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
+  // Junto al botón de guardar, cuando lo apaga `automaticNoRunsLeft`.
+  automaticNoRunsBlocked:
+    'No se puede guardar: no le queda ninguna consulta por hacer (ve la vista previa).',
   // La regla en palabras: «Los jueves, cada 30 minutos de 14:00 a 16:30 (6
   // consultas), hasta el 31/12/2026.»
   automaticRuleEveryDay: 'todos los días',
@@ -247,8 +250,8 @@ export const TEXTS = {
   automaticSaving: 'Guardando…',
   automaticConfirmTitle: 'Confirmar búsqueda automática',
   // `dates`: «hasta el 07/12/2026» o «del 04/12/2026 al 08/12/2026».
-  automaticSpend: (masked: string, company: string, perDay: number, dates: string, total: number) =>
-    `Se consultará ${masked} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día ${dates}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
+  automaticSpend: (phone: string, company: string, perDay: number, dates: string, total: number) =>
+    `Se consultará ${phone} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día ${dates}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
   automaticConfirmHint: 'Cada corrida es una consulta real y queda en la bitácora.',
   automaticNext: 'Próxima',
   // Antes de «Próxima: mañana 07:00» si hoy ya corrió todo lo que le tocaba.

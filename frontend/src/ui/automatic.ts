@@ -16,7 +16,7 @@ import type { RunStatus } from '../services/automaticLookups';
 import type { HistoryStatus } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
 import { historyStatusText, historySucceeded } from './history';
-import { maskPhone } from './notify';
+import { formatPhone } from './phone';
 import { TEXTS } from './texts';
 
 /** Máximo de horas al día de una búsqueda (ADR-0002, igual que el monitor). */
@@ -117,11 +117,15 @@ export interface SpendSummary {
 }
 
 /**
- * «Se consultará 55 •••• 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21
+ * «Se consultará 55 5000 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21
  * consultas en total.» Con rango: «… al día del 04/12/2026 al 08/12/2026: …».
- * El número va tapado, como en los avisos.
+ *
+ * El número va completo junto a la compañía (Benji, 03/12/2026): tapado,
+ * «55 •••• 0001» no distingue 5550000001 de 5560000001 y se podía programar
+ * el número equivocado. Los avisos del navegador, los correos y la bitácora
+ * lo siguen tapando (`maskPhone`).
  */
 export function spendText(summary: SpendSummary): string {
   const { query, company, runsPerDay, total } = summary;
-  return TEXTS.automaticSpend(maskPhone(query), company, runsPerDay, datesText(summary), total);
+  return TEXTS.automaticSpend(formatPhone(query), company, runsPerDay, datesText(summary), total);
 }

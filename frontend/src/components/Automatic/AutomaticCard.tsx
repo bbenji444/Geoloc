@@ -2,8 +2,10 @@
  * La tarjeta de una búsqueda automática (especificación 9.7): el número, la
  * compañía y la nota; la regla en palabras («Los jueves, cada 30 minutos de
  * 14:00 a 16:30 (6 consultas), hasta el 31/12/2026.», ADR-0006); «Próxima:
- * hoy 15:00» y, si su rango aún no empieza, «Empieza el 04/12/2026»; la última
- * corrida con «Exitoso» o «Error»; «Pausada» o «Terminó», y los botones
+ * hoy 15:00» (con «Hoy ya no hay más · » delante si hoy ya corrió todo lo que
+ * le tocaba) y, si su rango aún no empieza, «Empieza el 04/12/2026»; la última
+ * corrida con «Exitoso» o «Error»; «Pausada» o «Terminó» (su fecha de fin ya
+ * pasó o ya hizo todas sus consultas), y los botones
  * «Pausar», «Editar» y «Borrar» (este último pide confirmación en el mismo
  * lugar, con `ConfirmDelete`). «Ver corridas» despliega las últimas 50.
  *
@@ -22,7 +24,7 @@ import {
 import { type AutomaticLookup, inputOf } from '../../services/automaticLookups';
 import { sourceName } from '../../services/lookups';
 import { runStatusView, whenText } from '../../ui/automatic';
-import { ruleSummary } from '../../ui/automaticPlan';
+import { ruleSummary, runsOnDate } from '../../ui/automaticPlan';
 import { shortDate, todayInMexico } from '../../ui/calendar';
 import { formatPhone } from '../../ui/phone';
 import { maskPhone } from '../../ui/notify';
@@ -73,11 +75,21 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
   const save = useSaveAutomatic();
   const remove = useDeleteAutomatic();
   const [showRuns, setShowRuns] = useState(false);
-  const running = item.isActive && !item.expired;
+  const today = todayInMexico();
+  // El servidor solo manda las próximas de una que corre: sin ninguna, ya
+  // hizo todas sus consultas aunque su fecha de fin sea hoy.
+  const ended = item.expired || (item.isActive && item.upcoming.length === 0);
+  const running = item.isActive && !ended;
   const [next] = item.upcoming;
+  // Hoy le tocaba correr, ya corrió todo y la próxima es otro día.
+  const doneToday =
+    running &&
+    next !== undefined &&
+    todayInMexico(new Date(next)) !== today &&
+    runsOnDate(item, today) > 0;
   const last = item.lastRun ? runStatusView(item.lastRun.status) : null;
   const error = save.error ?? remove.error;
-  const notStarted = running && item.startsOn !== null && item.startsOn > todayInMexico();
+  const notStarted = running && item.startsOn !== null && item.startsOn > today;
   // Sin regla que se pueda leer (una API de antes), las horas tal cual.
   const summary = ruleSummary(item) ?? item.times.join(' · ');
 
@@ -90,7 +102,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-base text-slate-50">{formatPhone(item.query)}</span>
             <span className="text-xs text-slate-400">{sourceName(item.source)}</span>
-            {item.expired ? (
+            {ended ? (
               <HudChip tone="slate">{TEXTS.automaticEnded}</HudChip>
             ) : (
               !item.isActive && <HudChip tone="amber">{TEXTS.automaticPaused}</HudChip>
@@ -107,6 +119,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
           <p className="text-xs text-cyan-100">{summary}</p>
           {running && next && (
             <p className="text-xs text-slate-300">
+              {doneToday && `${TEXTS.automaticDoneToday} · `}
               {TEXTS.automaticNext}: {whenText(next)}
               <span className="text-slate-500"> · {TEXTS.automaticLeft(item.totalRuns)}</span>
             </p>
@@ -123,7 +136,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {!item.expired && (
+          {!ended && (
             <HudButton
               size="sm"
               variant="ghost"

@@ -212,6 +212,45 @@ describe('las tarjetas', () => {
     expect(screen.getByText(/Próxima: 03\/12 14:00/)).toBeTruthy();
   });
 
+  it('tras su última corrida dice «Terminó» aunque la fecha de fin no haya pasado', async () => {
+    // Hoy era su último día y ya corrió a las 07:00 y a las 11:00.
+    const done = {
+      ...ACTIVE,
+      times: ['07:00', '11:00'],
+      endsOn: '2026-12-01',
+      runsPerDay: 2,
+      totalRuns: 0,
+      upcoming: [],
+      lastRun: { slot: '2026-12-01T17:00:00Z', status: 'found', lookupId: 41 },
+    };
+    fakeApi({ items: [done] });
+    show();
+    expect(await screen.findByText('Terminó')).toBeTruthy();
+    expect(screen.queryByText(/Próxima/)).toBeNull();
+    // Ya no hay nada que pausar; sí se puede editar (para alargarla) o borrar.
+    expect(screen.queryByRole('button', { name: 'Pausar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy();
+  });
+
+  it('si hoy ya no le toca más, lo dice junto a la próxima', async () => {
+    // Las 07:00 y las 11:00 ya pasaron; la próxima es mañana.
+    const doneToday = {
+      ...ACTIVE,
+      id: 12,
+      query: '5550000004',
+      times: ['07:00', '11:00'],
+      runsPerDay: 2,
+      totalRuns: 12,
+      upcoming: ['2026-12-02T13:00:00Z', '2026-12-02T17:00:00Z', '2026-12-03T13:00:00Z'],
+    };
+    fakeApi({ items: [ACTIVE, doneToday] });
+    show();
+    expect(await screen.findByText(/^Hoy ya no hay más · Próxima: mañana 07:00/)).toBeTruthy();
+    // La otra todavía corre hoy a las 15:00.
+    expect(screen.getAllByText(/Hoy ya no hay más/)).toHaveLength(1);
+    expect(screen.getByText(/^Próxima: hoy 15:00/)).toBeTruthy();
+  });
+
   it('sin búsquedas, dice cómo crear la primera', async () => {
     fakeApi({ items: [] });
     show();
@@ -312,6 +351,20 @@ describe('el formulario', () => {
     ]);
   });
 
+  it('al abrir una nueva, el cursor queda en el número; al editar, no', async () => {
+    fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    expect(document.activeElement).toBe(screen.getByLabelText('Número'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    // Al editar, el número ya está: el foco queda en la ventana.
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('dialog', { name: 'Editar búsqueda automática' }),
+    );
+  });
+
   it('avisa si dos horas quedan a menos de 60 minutos y no deja guardar', async () => {
     fakeApi();
     show();
@@ -380,6 +433,34 @@ describe('el formulario', () => {
     expect(within(dialog).getByLabelText<HTMLInputElement>('Número').value).toBe('55 5000 0004');
     // La hora sigue elegida (su etiqueta con «×»; la vista previa también la dice).
     expect(within(dialog).getByRole('button', { name: 'Quitar las 07:00' })).toBeTruthy();
+  });
+
+  it('el mensaje del 422 se quita en cuanto se corrige algo', async () => {
+    fakeApi({
+      saveError: {
+        error: {
+          code: 'invalid_schedule',
+          message: 'Revisa el horario.',
+          details: {
+            problemas: [
+              { campo: 'endsOn', mensaje: 'La fecha de fin ya pasó: elige hoy o un día después.' },
+            ],
+          },
+        },
+      },
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550000004' } });
+    addTime('07:00');
+    fireEvent.click(screen.getByRole('button', { name: 'Programar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    const message = 'La fecha de fin ya pasó: elige hoy o un día después.';
+    expect(await screen.findByText(message)).toBeTruthy();
+
+    // Se elige otra fecha de fin: el mensaje era de lo que se mandó.
+    pickDate('¿Hasta qué día?', '5 de diciembre de 2026');
+    expect(screen.queryByText(message)).toBeNull();
   });
 
   it('«Editar» abre la búsqueda y guarda con PUT', async () => {

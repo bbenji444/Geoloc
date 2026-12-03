@@ -14,7 +14,7 @@
  *
  * Revisar aquí solo sirve para avisar (`ui/automaticPlan.ts`, el espejo del
  * servidor): quien decide es el servidor, y sus mensajes (422
- * `invalid_schedule`) salen junto a cada campo.
+ * `invalid_schedule`) salen junto a cada campo hasta que se cambia algo.
  *
  * Lo usa `AutomaticPage`, dentro de la ventana de «Nueva» o «Editar». No
  * hace: no guarda ni confirma el gasto (avisa con `onSubmit`).
@@ -96,7 +96,26 @@ export function AutomaticForm({
   const [endsOn, setEndsOn] = useState<string | undefined>(initial.endsOn || undefined);
   const [notifyEmail, setNotifyEmail] = useState(initial.notifyEmail);
   const [reportEmails, setReportEmails] = useState(initial.reportEmails);
-  const fields = automaticFieldErrors(error);
+  // Tras un 422 el formulario vuelve a abrirse con lo que se mandó. Los
+  // mensajes del servidor hablan de eso: en cuanto se cambia cualquier campo
+  // ya no valen y se quitan (si se deja todo como se mandó, regresan).
+  const snapshot = JSON.stringify([
+    phone,
+    source,
+    note,
+    mode,
+    times,
+    draft,
+    days,
+    datesMode,
+    startsOn ?? null,
+    endsOn ?? null,
+    notifyEmail,
+    reportEmails,
+  ]);
+  const [sent] = useState(snapshot);
+  const serverError = snapshot === sent ? error : null;
+  const fields = automaticFieldErrors(serverError);
   const today = todayInMexico();
   const query = normalizePhone(phone);
 
@@ -155,11 +174,15 @@ export function AutomaticForm({
           <label htmlFor={`${id}-phone`} className="hud-label">
             {TEXTS.automaticPhone}
           </label>
+          {/* Una nueva empieza por el número: el cursor ya está ahí. Al editar
+              (o desde «Automatizar») el número ya viene y el foco queda en la
+              ventana (`Modal`). */}
           <input
             id={`${id}-phone`}
             value={phone}
             inputMode="tel"
             autoComplete="off"
+            autoFocus={initial.query === ''}
             placeholder={TEXTS.queryPlaceholder}
             onChange={(event) => {
               setPhone(event.target.value);
@@ -264,9 +287,9 @@ export function AutomaticForm({
         errors={fields.reportEmails}
       />
 
-      {error && Object.keys(fields).length === 0 && (
+      {serverError && Object.keys(fields).length === 0 && (
         <p role="alert" className="text-xs text-rose-300">
-          {error.message}
+          {serverError.message}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

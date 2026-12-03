@@ -410,10 +410,12 @@ export const CASE_TEXTS = {
   overview: 'Vista general',
   // Benji, 02/12/2026: «que ese mismo seguimiento también se pueda ver en el globo».
   globeView: 'Vista en globo',
+  globeViewExit: 'Salir del globo',
   // Los mismos botones en el celular, donde el texto largo no cabe sobre el mapa.
   followCameraShort: 'Perseguir',
   overviewShort: 'Ver todo',
   globeViewShort: 'Globo',
+  globeViewExitShort: 'Salir',
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',

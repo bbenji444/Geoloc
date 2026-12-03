@@ -6,13 +6,14 @@
  * del monitor y no se edita (ADR-0001, `docs/piezas-del-monitor.md`). Los
  * nombres se revisaron en el navegador el 01/12/2026: cada uno se dibuja
  * como un solo ícono (si la ligadura no se formara, se leería la palabra);
- * `public` ya estaba revisado en `ui/Icon.tsx`.
+ * `public` y `close` ya estaban revisados en `ui/Icon.tsx`.
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
 
 export type CaseIconName =
   | 'add'
+  | 'close'
   | 'create_new_folder'
   | 'fast_forward'
   | 'folder'

@@ -186,27 +186,32 @@ describe('una carpeta abierta', () => {
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
   });
 
-  it('las cámaras se excluyen: «Vista en globo» apaga «Cámara: seguir» y al revés', async () => {
+  it('«Vista en globo» abre el reproductor a pantalla completa y se sale con su botón o con Esc', async () => {
     fakeApi();
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const follow = await screen.findByRole('button', { name: 'Cámara: seguir' });
-    const globe = screen.getByRole('button', { name: 'Vista en globo' });
-    fireEvent.click(follow);
+    const player = () => screen.getByRole('region', { name: /55 5000 0001/ });
+    fireEvent.click(await screen.findByRole('button', { name: 'Vista en globo' }));
+    // Va al body (un portal), encima de todo, con su globo, su línea de tiempo y Play.
+    expect(player().classList.contains('trayecto--pantalla')).toBe(true);
+    expect(player().parentElement).toBe(document.body);
+    expect(within(player()).getByTestId('globo-del-trayecto')).toBeTruthy();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Play sigue al marcador, como en el recuadro.
+    fireEvent.click(within(player()).getByRole('button', { name: 'Reproducir' }));
+    const follow = within(player()).getByRole('button', { name: 'Cámara: seguir' });
     expect(follow.getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(globe);
-    expect(globe.getAttribute('aria-pressed')).toBe('true');
-    expect(follow.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(within(player()).getByRole('button', { name: 'Salir del globo' }));
+    expect(player().classList.contains('trayecto--pantalla')).toBe(false);
+    expect(document.body.style.overflow).toBe('');
 
-    // Play en el globo no baja la cámara a la calle.
-    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
-    expect(follow.getAttribute('aria-pressed')).toBe('false');
-    expect(globe.getAttribute('aria-pressed')).toBe('true');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Vista general' }));
-    expect(globe.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    expect(player().classList.contains('trayecto--pantalla')).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(player().classList.contains('trayecto--pantalla')).toBe(false);
   });
 
   it('la de otra persona se ve pero no se cambia', async () => {

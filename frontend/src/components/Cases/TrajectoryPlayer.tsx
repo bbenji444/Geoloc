@@ -10,9 +10,12 @@
  *   número (las de antes del caso salen marcadas «Antes del caso»).
  * - Al dar Play, la cámara sigue al marcador; si la persona mueve el globo,
  *   deja de seguir hasta que vuelva a pedirlo («Cámara: seguir»).
- * - «Vista en globo» sube la cámara al espacio y ve el mismo recorrido sobre
- *   la Tierra; con Play, el globo gira detrás del marcador.
- * - Las tres cámaras se excluyen: elegir una apaga las otras.
+ * - «Vista en globo» abre el reproductor a pantalla completa, encima de todo
+ *   (Benji, 02/12/2026: «como si pusieras pantalla completa de la pestaña
+ *   principal, se hiciera el zoom y… el trayecto en el globo completo»), con
+ *   la misma línea de tiempo, Play y velocidades. Se sale con su botón o con
+ *   Esc. Va en un portal al `body`: los paneles de vidrio de la carpeta
+ *   (`backdrop-filter`) no dejarían que `position: fixed` llenara la ventana.
  * - Con el foco en el reproductor: barra espaciadora = Play/Pausa, flechas =
  *   parada anterior o siguiente.
  * - Con «Reducir movimiento» del sistema, avanza de parada en parada sin
@@ -20,7 +23,8 @@
  *
  * Lo usa `CaseFolder`. No hace: no cambia la carpeta.
  */
-import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useTrack } from '../../hooks/useCases';
 import { useTrajectoryPlayback } from '../../hooks/useTrajectoryPlayback';
@@ -74,14 +78,12 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
   const located = timeline.firstLocated !== null;
   const onUserMove = useCallback(() => {
     setFollow(false);
-    setGlobe(false);
   }, []);
   const onPlace = useCallback((value: string | null) => {
     setPlace(value);
   }, []);
   const togglePlay = () => {
-    // En la vista en globo, Play no baja la cámara: la sigue desde el espacio.
-    if (!playback.playing && located && !globe) setFollow(true);
+    if (!playback.playing && located) setFollow(true);
     playback.toggle();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -98,16 +100,34 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
     }
   };
 
+  // Pantalla completa: Esc sale; la página de atrás no se desplaza.
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!globe) return undefined;
+    sectionRef.current?.focus();
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setGlobe(false);
+    };
+    document.addEventListener('keydown', onEscape);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onEscape);
+      document.body.style.overflow = overflow;
+    };
+  }, [globe]);
+
   const clock = formatHudClock(frame.clock);
   const empty = track.data !== undefined && timeline.stops.length === 0;
 
-  return (
+  const player = (
     <section
+      ref={sectionRef}
       aria-label={`${CASE_TEXTS.trackTitle} ${formatPhone(entry.query)}`}
       // El reproductor recibe el foco para sus atajos de teclado.
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      className="trayecto hud-reveal outline-none"
+      className={`trayecto hud-reveal outline-none${globe ? ' trayecto--pantalla' : ''}`}
     >
       {/* Dos renglones: «Trayecto» con el interruptor, y el número con su
           etiqueta (recortada si no cabe; completa está en su tarjeta). */}
@@ -157,7 +177,6 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
                 aria-pressed={follow}
                 aria-label={CASE_TEXTS.followCamera}
                 onClick={() => {
-                  setGlobe(false);
                   setFollow((current) => !current);
                 }}
               >
@@ -171,7 +190,6 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
                 aria-label={CASE_TEXTS.overview}
                 onClick={() => {
                   setFollow(false);
-                  setGlobe(false);
                   setOverviewKey((key) => key + 1);
                 }}
               >
@@ -183,17 +201,19 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
                 type="button"
                 className="trayecto-camara trayecto-camara--globo"
                 aria-pressed={globe}
-                aria-label={CASE_TEXTS.globeView}
+                aria-label={globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeView}
                 onClick={() => {
                   setFollow(false);
-                  // Al apagarla, de vuelta a la vista general (no se queda en el espacio).
-                  if (globe) setOverviewKey((key) => key + 1);
                   setGlobe(!globe);
                 }}
               >
-                <CaseIcon name="public" />
-                <span className="trayecto-camara-largo">{CASE_TEXTS.globeView}</span>
-                <span className="trayecto-camara-corto">{CASE_TEXTS.globeViewShort}</span>
+                <CaseIcon name={globe ? 'close' : 'public'} />
+                <span className="trayecto-camara-largo">
+                  {globe ? CASE_TEXTS.globeViewExit : CASE_TEXTS.globeView}
+                </span>
+                <span className="trayecto-camara-corto">
+                  {globe ? CASE_TEXTS.globeViewExitShort : CASE_TEXTS.globeViewShort}
+                </span>
               </button>
             </div>
           )}
@@ -230,4 +250,6 @@ export function TrajectoryPlayer({ caseId, entry }: TrajectoryPlayerProps) {
       )}
     </section>
   );
+
+  return globe ? createPortal(player, document.body) : player;
 }

@@ -8,10 +8,10 @@
  *   videojuego: inclinada, mirando hacia donde viaja, de cerca en la calle y
  *   de lejos de ciudad a ciudad; los giros y el zoom se suavizan. Si la
  *   persona mueve el globo con la mano, deja de seguir (`onUserMove`).
- * - Con «Vista en globo», la cámara sube al espacio, encuadra la Tierra con
- *   el trayecto al centro y, al reproducir, la gira suave detrás del
- *   marcador. De lejos el marcador se vuelve una baliza que late
- *   (`.trayecto-lejos`), porque la ruta mide unos pocos pixeles.
+ * - Con «Vista en globo» el reproductor llena la pantalla y este mapa se
+ *   vuelve a crear allá (`globe`): sale con la Tierra completa y baja con
+ *   zoom, más despacio, hasta el trayecto; Play lo recorre como siempre. De lejos el marcador se vuelve una baliza que
+ *   late (`.trayecto-lejos`), porque la ruta mide unos pocos pixeles.
  * - El marcador es HTML (`Marker` acostado sobre el mapa): un núcleo que
  *   brilla, un anillo que gira, una flecha con el rumbo y una onda al llegar
  *   a cada antena (`styles/casos.css`).
@@ -78,17 +78,12 @@ const CAMERA_SMOOTH_MS = 450;
 const PLACE_EVERY_MS = 350;
 // Las capas de INEGI de donde sale el lugar, de la más chica a la más grande.
 const PLACE_LAYERS = ['municipalities-fill', 'states-fill', 'countries-fill'];
-// La vista en globo: un poco inclinada para que se vea la curva de la Tierra
-// y el halo; el vuelo de subida dura lo que la entrada desde el espacio.
-const GLOBE_VIEW_PITCH = 20;
-const GLOBE_FLIGHT_MS = INTRO_MS;
-// En el globo la cámara alcanza al marcador más despacio que en la calle:
-// se siente como la Tierra girando, no como un salto.
-const GLOBE_SMOOTH_MS = 900;
+// A pantalla completa la bajada desde el espacio dura más que la entrada en
+// el recuadro: es el momento de impacto de la presentación (Benji, 02/12/2026:
+// «se hiciera el zoom y pues se hiciera el trayecto en el globo completo»).
+const FULLSCREEN_DIVE_MS = 4200;
 // Abajo de este zoom el marcador es una baliza (la ruta ya no se distingue).
 const FAR_ZOOM = 6;
-// Menos que esto (≈ 10 cm) ya es el mismo lugar: no se mueve la cámara.
-const SAME_PLACE_DEG = 1e-6;
 // Un cuadro muy largo (la pestaña estuvo oculta) no cuenta como suavizado.
 const MAX_SMOOTH_DT_MS = 100;
 // Lo que tapa cada orilla cuenta, cuando mucho, 30 % del alto del mapa: con
@@ -115,7 +110,7 @@ interface TrajectoryMapProps {
   timeline: Timeline;
   frame: Frame;
   follow: boolean;
-  /** La vista en globo: la cámara en el espacio, con el trayecto al centro. */
+  /** «Vista en globo»: el reproductor a pantalla completa. */
   globe: boolean;
   reduced: boolean;
   /** Cambia cada vez que se pide la vista general (botón). */
@@ -150,6 +145,36 @@ function placeOf(features: MapGeoJSONFeature[]): string | null {
   return names.length > 0 ? names.join(' · ') : null;
 }
 
+/**
+ * La vista general: encuadra todas las antenas del trayecto entre lo que
+ * tapa el globo arriba y abajo, sin inclinación ni giro.
+ */
+function frameRoute(map: MapLibreMap, timeline: Timeline, covers: MapCovers, duration: number) {
+  const positions = timeline.stops.flatMap((stop) => (stop.position ? [stop.position] : []));
+  const first = positions[0];
+  if (!first) return;
+  const bounds = positions.reduce(
+    (box, position) => box.extend(position),
+    new LngLatBounds(first, first),
+  );
+  // Sin el corrimiento de la persecución (marcador en el tercio de abajo).
+  // Va antes del vuelo: cambiarlo después lo cortaría.
+  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  map.fitBounds(bounds, {
+    // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista.
+    padding: {
+      top: Math.max(OVERVIEW_PADDING, covered(map, covers.top.current, 'top')),
+      bottom: Math.max(OVERVIEW_PADDING, covered(map, covers.bottom.current, 'bottom')),
+      left: OVERVIEW_PADDING,
+      right: OVERVIEW_PADDING,
+    },
+    maxZoom: OVERVIEW_MAX_ZOOM,
+    pitch: 0,
+    bearing: 0,
+    duration,
+  });
+}
+
 function setData(map: MapLibreMap, source: string, data: TrajectoryCollection) {
   void map.getSource<GeoJSONSource>(source)?.setData(data);
 }
@@ -173,15 +198,14 @@ export function TrajectoryMap({
   const earthRef = useRef(useGlobeStore.getState().earth);
   const userMoveRef = useRef(onUserMove);
   const timelineRef = useRef(timeline);
-  const frameRef = useRef(frame);
   useEffect(() => {
     userMoveRef.current = onUserMove;
     timelineRef.current = timeline;
-    frameRef.current = frame;
   });
-  // Mientras la cámara sube al espacio, los cuadros no la mueven (la cortarían).
-  const globeFlying = useRef(false);
   const camera = useRef({ bearing: 0, zoom: 0, at: 0, primed: false });
+  // Cada mapa (el del recuadro o el de pantalla completa) entra una vez desde el espacio.
+  const introDone = useRef(false);
+  const globeRef = useRef(globe);
   const lastStops = useRef('');
   const lastArrival = useRef<number | null>(null);
   const lastPlace = useRef(0);
@@ -195,7 +219,13 @@ export function TrajectoryMap({
       container,
       style: buildMapStyle(pageBase(), earthRef.current),
       center: SPACE_CENTER,
-      zoom: SPACE_ZOOM,
+      // A pantalla completa, la Tierra entera llenando la vista (como en «Localizar»).
+      zoom: globeRef.current
+        ? globeZoomFor(
+            { width: container.clientWidth, height: container.clientHeight },
+            SPACE_CENTER[1],
+          )
+        : SPACE_ZOOM,
       // Los créditos van arriba, bajo los botones del mapa: abajo los tapa el HUD.
       attributionControl: false,
     });
@@ -259,56 +289,12 @@ export function TrajectoryMap({
     lastStops.current = '';
     lastArrival.current = null;
     camera.current.primed = false;
-    const positions = timeline.stops.flatMap((stop) => (stop.position ? [stop.position] : []));
-    const first = positions[0];
-    if (!first) return;
-    const bounds = positions.reduce(
-      (box, position) => box.extend(position),
-      new LngLatBounds(first, first),
-    );
-    // La primera vez entra desde el espacio; después, solo se reencuadra.
-    const duration = reduced ? 0 : overviewKey === 0 ? INTRO_MS : OVERVIEW_MS;
-    // Sin el corrimiento de la persecución (marcador en el tercio de abajo).
-    // Va antes del vuelo: cambiarlo después lo cortaría.
-    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    map.fitBounds(bounds, {
-      // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista.
-      padding: {
-        top: Math.max(OVERVIEW_PADDING, covered(map, covers.top.current, 'top')),
-        bottom: Math.max(OVERVIEW_PADDING, covered(map, covers.bottom.current, 'bottom')),
-        left: OVERVIEW_PADDING,
-        right: OVERVIEW_PADDING,
-      },
-      maxZoom: OVERVIEW_MAX_ZOOM,
-      pitch: 0,
-      bearing: 0,
-      duration,
-    });
+    // La primera vez entra desde el espacio (a pantalla completa, más
+    // despacio); después, solo se reencuadra.
+    const intro = globeRef.current ? FULLSCREEN_DIVE_MS : INTRO_MS;
+    frameRoute(map, timeline, covers, reduced ? 0 : introDone.current ? OVERVIEW_MS : intro);
+    introDone.current = true;
   }, [timeline, ready, overviewKey, reduced, covers]);
-
-  // --- La vista en globo: subir al espacio --------------------------------
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready || !globe) return;
-    const current = frameRef.current;
-    const first = timelineRef.current.stops.find((stop) => stop.position)?.position;
-    const center = current.position ?? first;
-    if (!center) return;
-    const canvas = map.getCanvas();
-    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    globeFlying.current = !reduced;
-    map.once('moveend', () => {
-      globeFlying.current = false;
-    });
-    map.flyTo({
-      center,
-      zoom: globeZoomFor({ width: canvas.clientWidth, height: canvas.clientHeight }, center[1]),
-      pitch: GLOBE_VIEW_PITCH,
-      bearing: 0,
-      duration: reduced ? 0 : GLOBE_FLIGHT_MS,
-      essential: false,
-    });
-  }, [globe, ready, reduced]);
 
   // --- Cada cuadro: estela, antenas, destello, marcador y cámara -----------
   useEffect(() => {
@@ -380,27 +366,6 @@ export function TrajectoryMap({
           right: 0,
         },
       });
-    } else if (globe) {
-      camera.current.primed = false;
-      if (!globeFlying.current) {
-        // El globo gira detrás del marcador, suave (o directo sin movimiento).
-        const now = performance.now();
-        const cam = camera.current;
-        const share = reduced
-          ? 1
-          : 1 - Math.exp(-Math.min(MAX_SMOOTH_DT_MS, now - cam.at) / GLOBE_SMOOTH_MS);
-        cam.at = now;
-        const from = map.getCenter();
-        const [lng, lat] = frame.position;
-        if (
-          Math.abs(lng - from.lng) > SAME_PLACE_DEG ||
-          Math.abs(lat - from.lat) > SAME_PLACE_DEG
-        ) {
-          map.jumpTo({
-            center: [from.lng + (lng - from.lng) * share, from.lat + (lat - from.lat) * share],
-          });
-        }
-      }
     } else {
       camera.current.primed = false;
     }
@@ -412,7 +377,7 @@ export function TrajectoryMap({
       const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
       onPlace(layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null);
     }
-  }, [frame, timeline, ready, follow, globe, reduced, onPlace, covers]);
+  }, [frame, timeline, ready, follow, reduced, onPlace, covers]);
 
   // MapLibre le pone `position: relative` a su contenedor: el que llena la
   // escena es el de afuera.

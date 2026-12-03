@@ -10,6 +10,7 @@ import {
   flashFeatures,
   heatFeatures,
   heatLayer,
+  PENDING_COLOR,
   ROUTE_MODE_LAYERS,
   routeFeatures,
   stopFeatures,
@@ -86,6 +87,33 @@ describe('antenas', () => {
     expect(areas.map((f) => f.properties.reference)).toEqual([false, true]);
     // Altán en ámbar, Telcel en cian.
     expect(areas.map((f) => f.properties.color)).toEqual(['#00d2ff', '#ffb020']);
+  });
+});
+
+describe('varios números: cada uno con su color desde el inicio (Benji, 02/12/2026)', () => {
+  it('las antenas que faltan llevan el color de su número; antes salían grises', () => {
+    const frame = frameAt(TIMELINE, 0);
+    const pending = (color?: string) =>
+      stopFeatures(TIMELINE, frame, color).features.find(
+        (f) => f.geometry.type === 'Point' && f.properties.state === 'pending',
+      );
+    // Con color de número (varios a la vista), su recorrido completo se ve de su color.
+    expect(pending('#ff5ccd')?.properties.fill).toBe('#ff5ccd');
+    // Un solo número sin color elegido: las que faltan, apagadas, como siempre.
+    expect(pending()?.properties.fill).toBe(PENDING_COLOR);
+  });
+
+  it('el punto de cada antena se pinta con su relleno', () => {
+    const stop = trajectoryLayers().find((layer) => layer.id === 'trayecto-parada');
+    expect(stop?.paint).toHaveProperty('circle-color', ['get', 'fill']);
+  });
+
+  it('la ruta y las estelas llevan un borde oscuro debajo, para leerse en el mapa de día', () => {
+    const ids = trajectoryLayers().map((layer) => layer.id);
+    expect(ids).toContain('trayecto-ruta-borde');
+    expect(ids).toContain('trayecto-estelas-borde');
+    expect(ids.indexOf('trayecto-ruta-borde')).toBeLessThan(ids.indexOf('trayecto-ruta'));
+    expect(ids.indexOf('trayecto-estelas-borde')).toBeLessThan(ids.indexOf('trayecto-estelas'));
   });
 });
 

@@ -4,7 +4,8 @@
  * llegar a cada una.
  *
  * Capas, de abajo hacia arriba:
- * - **ruta**: el camino completo, punteado y tenue (el mapa de la misión);
+ * - **ruta**: el camino completo, punteado sobre un borde oscuro (el mapa de
+ *   la misión); con color de número, gruesa y bien marcada desde el inicio;
  * - **radios**: el círculo de cobertura de cada antena ya visitada; la actual
  *   más fuerte. Si la compañía no mandó radio, se usa el de referencia y el
  *   borde va punteado (igual que en «Localizar»);
@@ -13,15 +14,17 @@
  *   de un cometa;
  * - **destello**: dos ondas que se abren desde la antena al llegar;
  * - **paradas**: un punto por antena con su número de orden (1, 2, 3…). Las
- *   que faltan, chicas y apagadas.
+ *   que faltan, chicas y apagadas; con color de número, de su color y
+ *   también numeradas (se ve todo el recorrido de cada uno).
  *
  * El color dice la compañía, como en «Localizar»: cian para Telcel, ámbar
  * para Altán (`SOURCE_COLORS`).
  *
  * **Varios números a la vez** (`ui/trajectoryLanes.ts`): el color dice el
  * número (`color` en cada figura). Su ruta va en la misma capa de la ruta;
- * sus estelas, en **estelas** (una línea brillante de su color: el degradado
- * de la estela de un solo número no acepta un color por figura); y, encima,
+ * sus estelas, en **estelas** (una línea sólida de su color sobre un borde
+ * oscuro: el degradado de la estela de un solo número no acepta un color por
+ * figura); y, encima,
  * las **relaciones**: una línea tenue y punteada entre dos marcadores que
  * coinciden cerca en el lugar y en el tiempo.
  *
@@ -61,8 +64,13 @@ const FLASH_TO_SHARE = 1.25;
 const TRAIL_COLOR = '#00d2ff';
 const TRAIL_CORE = '#e6fbff';
 const ROUTE_COLOR = '#bfefff';
-const PENDING_COLOR = '#64748b';
+/** Las antenas que faltan de un solo número (sin color de número): apagadas. */
+export const PENDING_COLOR = '#64748b';
 const STOP_STROKE = '#F8FAFC';
+// El borde oscuro bajo las rutas, las estelas y las antenas que faltan: sin
+// él, el cian o el amarillo de un número se pierden en el mapa de día (gris
+// claro) y el rosa en las calles; con él se leen en los dos (02/12/2026).
+const CASING_COLOR = '#020617';
 // La línea de relación: blanca y tenue, para que no se confunda con ninguna
 // ruta (cada una lleva el color de su número).
 const RELATION_COLOR = '#f8fafc';
@@ -167,11 +175,23 @@ export function stopFeatures(
   laneColor?: string,
 ): TrajectoryCollection {
   const features: Feature[] = [];
+  const tinted = laneColor !== undefined;
   for (const stop of timeline.stops) {
     if (!stop.position) continue;
     const state = stopState(stop.index, frame);
     const color = laneColor ?? SOURCE_COLORS[stop.point.source];
-    const properties = { index: stop.index, label: String(stop.index + 1), state, color };
+    // Con color de número, también las que faltan van de su color: así se ve
+    // el recorrido completo de cada número desde el inicio, no solo el del
+    // que ya arrancó (antes eran grises y el segundo número «no salía»).
+    const fill = state === 'pending' && !tinted ? PENDING_COLOR : color;
+    const properties = {
+      index: stop.index,
+      label: String(stop.index + 1),
+      state,
+      color,
+      fill,
+      tinted,
+    };
     if (state !== 'pending') {
       const radius = stop.point.radiusM ?? REFERENCE_RADIUS_M;
       features.push({
@@ -220,9 +240,30 @@ const IS_AREA: ExpressionSpecification = ['==', ['geometry-type'], 'Polygon'];
 const IS_POINT: ExpressionSpecification = ['==', ['geometry-type'], 'Point'];
 const IS_CURRENT: ExpressionSpecification = ['==', ['get', 'state'], 'current'];
 const IS_PENDING: ExpressionSpecification = ['==', ['get', 'state'], 'pending'];
+// La antena es de un número con su color (varios a la vista o color elegido).
+const IS_TINTED: ExpressionSpecification = ['==', ['get', 'tinted'], true];
+// La ruta (o la estela) es de un número con su color.
+const HAS_COLOR: ExpressionSpecification = ['has', 'color'];
 
 function byState(current: number, past: number, pending = past): ExpressionSpecification {
   return ['case', IS_CURRENT, current, IS_PENDING, pending, past];
+}
+
+/** Como `byState`, pero las que faltan de un número con color se ven más (su recorrido completo). */
+function byStateTinted(
+  current: number,
+  past: number,
+  pendingTinted: number,
+  pending: number,
+): ExpressionSpecification {
+  return [
+    'case',
+    IS_CURRENT,
+    current,
+    IS_PENDING,
+    ['case', IS_TINTED, pendingTinted, pending],
+    past,
+  ];
 }
 
 // La estela se apaga hacia el inicio: la cola del cometa.
@@ -234,6 +275,7 @@ export const HEAT_SOURCE = 'trayecto-calor';
 export const HEAT_LAYER = 'trayecto-calor';
 /** Las capas que se esconden en el modo «Mapa de calor» (todas las del recorrido). */
 export const ROUTE_MODE_LAYERS = [
+  'trayecto-ruta-borde',
   'trayecto-ruta',
   'trayecto-radio',
   'trayecto-radio-borde',
@@ -241,7 +283,7 @@ export const ROUTE_MODE_LAYERS = [
   'trayecto-estela-halo',
   'trayecto-estela',
   'trayecto-estela-nucleo',
-  'trayecto-estelas-halo',
+  'trayecto-estelas-borde',
   'trayecto-estelas',
   'trayecto-relacion',
   'trayecto-destello',
@@ -321,17 +363,30 @@ export function trajectoryLayers(): (
 )[] {
   return [
     {
+      // El borde oscuro de la ruta: la hace legible en el mapa de día.
+      id: 'trayecto-ruta-borde',
+      type: 'line',
+      source: ROUTE_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': CASING_COLOR,
+        'line-width': ['case', HAS_COLOR, 6, 4],
+        'line-opacity': ['case', HAS_COLOR, 0.5, 0.3],
+      },
+    },
+    {
       id: 'trayecto-ruta',
       type: 'line',
       source: ROUTE_SOURCE,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        // Con varios números, cada ruta del color de su número y un poco más
-        // visible (si no, se pierden entre sí).
+        // Con varios números, cada ruta completa del color de su número, bien
+        // marcada desde el inicio (punteada: lo que falta; la estela, sólida,
+        // es lo ya recorrido). Antes era de 1.4 px al 55 % y no se veía.
         'line-color': ['coalesce', ['get', 'color'], ROUTE_COLOR],
-        'line-width': 1.4,
-        'line-opacity': ['case', ['has', 'color'], 0.55, 0.35],
-        'line-dasharray': ['literal', [1.5, 2.5]],
+        'line-width': ['case', HAS_COLOR, 3, 1.8],
+        'line-opacity': ['case', HAS_COLOR, 0.9, 0.55],
+        'line-dasharray': ['literal', [1.6, 1.4]],
       },
     },
     {
@@ -399,15 +454,16 @@ export function trajectoryLayers(): (
       },
     },
     {
-      id: 'trayecto-estelas-halo',
+      // Borde oscuro en vez del halo de color: el halo se perdía en el mapa
+      // de día y el borde se lee en los dos.
+      id: 'trayecto-estelas-borde',
       type: 'line',
       source: LANES_TRAIL_SOURCE,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-color': ['get', 'color'],
-        'line-width': 12,
-        'line-blur': 9,
-        'line-opacity': 0.4,
+        'line-color': CASING_COLOR,
+        'line-width': 8,
+        'line-opacity': 0.6,
       },
     },
     {
@@ -415,7 +471,7 @@ export function trajectoryLayers(): (
       type: 'line',
       source: LANES_TRAIL_SOURCE,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': ['get', 'color'], 'line-width': 3.5 },
+      paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 },
     },
     {
       id: 'trayecto-relacion',
@@ -446,27 +502,31 @@ export function trajectoryLayers(): (
       source: STOPS_SOURCE,
       filter: IS_POINT,
       paint: {
-        'circle-color': ['case', IS_PENDING, PENDING_COLOR, ['get', 'color']],
-        'circle-radius': byState(9, 7, 4),
-        'circle-opacity': byState(1, 0.9, 0.7),
-        'circle-stroke-color': STOP_STROKE,
-        'circle-stroke-width': byState(2, 1.5, 1),
-        'circle-stroke-opacity': byState(1, 0.8, 0.4),
+        // El relleno ya viene decidido (`stopFeatures`): gris solo para las
+        // que faltan de un número sin color.
+        'circle-color': ['get', 'fill'],
+        'circle-radius': byStateTinted(9, 7, 6.5, 4),
+        'circle-opacity': byStateTinted(1, 0.95, 0.75, 0.7),
+        'circle-stroke-color': ['case', IS_PENDING, CASING_COLOR, STOP_STROKE],
+        'circle-stroke-width': byStateTinted(2, 1.5, 1.5, 1),
+        'circle-stroke-opacity': byStateTinted(1, 0.85, 0.7, 0.4),
       },
     },
     {
       id: 'trayecto-parada-numero',
       type: 'symbol',
       source: STOPS_SOURCE,
-      filter: ['all', IS_POINT, ['!', IS_PENDING]],
+      // Numeradas las ya visitadas y, con color de número, también las que
+      // faltan: se lee el orden de todo su recorrido.
+      filter: ['all', IS_POINT, ['any', ['!', IS_PENDING], IS_TINTED]],
       layout: {
         'text-field': ['get', 'label'],
         'text-font': [LABEL_FONT],
-        'text-size': 10,
+        'text-size': ['case', IS_PENDING, 9, 10],
         'text-allow-overlap': true,
         'text-ignore-placement': true,
       },
-      paint: { 'text-color': LABEL_COLOR },
+      paint: { 'text-color': LABEL_COLOR, 'text-opacity': ['case', IS_PENDING, 0.85, 1] },
     },
   ];
 }

@@ -302,6 +302,29 @@ export function frameAt(timeline: Timeline, t: number): Frame {
   };
 }
 
+/** Dónde se pinta el marcador de un número en un cuadro. */
+export interface MarkerSpot {
+  position: Position;
+  /** Todavía no llega la hora de su primera consulta: espera en su primera antena. */
+  waiting: boolean;
+}
+
+/**
+ * Dónde va el marcador de un número: donde dice su cuadro o, si la hora de
+ * su primera consulta aún no llega, en su primera antena con coordenadas,
+ * esperando. Con varios números, el que empieza más tarde ya se ve en el
+ * mapa desde el inicio (Benji, 02/12/2026: «solo me aparece el punto azul…
+ * el punto verde de Demo Galaxy no me sale»).
+ *
+ * @returns `null` solo si el número no tiene ninguna consulta con coordenadas.
+ * @example markerSpot(timeline, frameAt(timeline, 0)) // { position, waiting: true } si empieza después
+ */
+export function markerSpot(timeline: Timeline, frame: Frame): MarkerSpot | null {
+  if (frame.position) return { position: frame.position, waiting: false };
+  const first = timeline.firstLocated === null ? undefined : timeline.stops[timeline.firstLocated];
+  return first?.position ? { position: first.position, waiting: true } : null;
+}
+
 function lastArrival(timeline: Timeline, time: number): number | null {
   let found: number | null = null;
   for (const stop of timeline.stops) {

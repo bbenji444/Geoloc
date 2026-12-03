@@ -163,9 +163,12 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
         </div>
         <div className="caso-columna-trayecto">
           {entry ? (
-            // Sin `key`: al cambiar de número se queda el mismo globo y solo
-            // cambia el trayecto (crear otro mapa tarda).
-            <TrajectoryPlayer caseId={data.id} entries={data.entries} entry={entry} />
+            // La `key` es la carpeta, no el número: al cambiar de número se
+            // queda el mismo globo y solo cambia el trayecto (crear otro mapa
+            // tarda); al cambiar de carpeta (p. ej. «Agregar a caso» con otra
+            // abierta) empieza de cero, sin los números a la vista, el modo ni
+            // la pantalla completa de la anterior.
+            <TrajectoryPlayer key={data.id} caseId={data.id} entries={data.entries} entry={entry} />
           ) : (
             <p className="text-sm text-slate-400">{CASE_TEXTS.trackPick}</p>
           )}

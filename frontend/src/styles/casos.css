@@ -837,6 +837,19 @@ main[data-seccion='casos'] {
   border: 2px solid var(--trayecto-color);
   opacity: 0;
 }
+/* Con varios números, el que aún no llega a la hora de su primera consulta
+   espera en su primera antena: se ve (es de su color), pero tenue y sin
+   rumbo, para no confundirlo con uno que ya anda. */
+.trayecto-marcador.en-espera {
+  opacity: 0.65;
+}
+.trayecto-marcador.en-espera .trayecto-marcador-rumbo {
+  display: none;
+}
+.trayecto-marcador.en-espera .trayecto-marcador-anillo {
+  border-style: dotted;
+  animation: none;
+}
 /* Desde el espacio («Vista en globo») la ruta mide unos pixeles: el marcador
    se vuelve una baliza con halo, y la onda late sin parar (abajo, con
    movimiento); sin movimiento queda un anillo fijo. */

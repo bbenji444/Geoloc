@@ -32,7 +32,7 @@
  *   ajustado (`resultsTable`).
  * Los dos van juntos en una barra con ícono (`.historial-acciones`).
  * Con dos o más casillas marcadas, «Copiar» actúa solo sobre las marcadas y
- * lo dice («Copiar seleccionados (3)»); sin casillas, o
+ * lo dice («Copiar selección (3)»); sin casillas, o
  * con una sola (la del renglón que se tocó), sobre toda la lista (Benji,
  * 29/11/2026: «si no tengo nada seleccionado, se selecciona todo por
  * defecto»).

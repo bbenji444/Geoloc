@@ -526,7 +526,7 @@ describe('panel de «Localizar»', () => {
     expect(useSessionStore.getState().hoveredId).toBeNull();
   });
 
-  it('al terminar una tanda, «Copiar seleccionados» copia la tabla en texto, con encabezado', async () => {
+  it('al terminar una tanda, «Copiar selección» copia la tabla en texto, con encabezado', async () => {
     let copiedText = '';
     Object.defineProperty(document, 'execCommand', {
       value: vi.fn(() => {
@@ -541,7 +541,7 @@ describe('panel de «Localizar»', () => {
     ask('5550000001\n5560000001');
     await historyShows(2);
     // Las dos que llegaron quedan marcadas: el botón copia esas.
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar seleccionados (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar selección (2)' }));
 
     await waitFor(() => {
       expect(copiedText).not.toBe('');
@@ -970,7 +970,7 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     // ambiguo»).
     const history = within(historyRegion());
     expect(history.queryByRole('button', { name: /en el mapa/ })).toBeNull();
-    expect(history.getByRole('button', { name: 'Copiar seleccionados (3)' })).toBeTruthy();
+    expect(history.getByRole('button', { name: 'Copiar selección (3)' })).toBeTruthy();
 
     fireEvent.click(history.getByRole('button', { name: 'Deseleccionar todos' }));
 

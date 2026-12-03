@@ -37,7 +37,7 @@ export const TEXTS = {
   noCoordinatesDetail: 'La compañía respondió, pero sin ubicación: el globo no se mueve.',
   openExternal: 'Abrir en Google Maps',
   copyResults: 'Copiar resultados',
-  copyChosen: (count: number) => `Copiar seleccionados (${String(count)})`,
+  copyChosen: (count: number) => `Copiar selección (${String(count)})`,
   selectAll: 'Seleccionar todos',
   deselectAll: 'Deseleccionar todos',
   historyActions: 'Acciones del historial',

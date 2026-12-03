@@ -470,7 +470,7 @@ describe('historial: todas mis consultas en una sola lista', () => {
     await screen.findByText('55 5000 0009');
     expect([...useSessionStore.getState().selectedIds].sort()).toEqual([12, 30]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar seleccionados (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar selección (2)' }));
     await waitFor(() => {
       expect(copiedText).not.toBe('');
     });
@@ -503,7 +503,7 @@ describe('historial: todas mis consultas en una sola lista', () => {
         .getAllByRole<HTMLInputElement>('checkbox', { name: /Ver también en el globo/ })
         .every((box) => box.checked),
     ).toBe(true);
-    expect(screen.getByRole('button', { name: 'Copiar seleccionados (2)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copiar selección (2)' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Seleccionar todos' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Deseleccionar todos' }));

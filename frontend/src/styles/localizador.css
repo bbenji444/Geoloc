@@ -1097,25 +1097,31 @@ body {
   flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   border: 0;
-  padding: 8px 12px;
+  padding: 7px 8px;
   background: transparent;
   color: var(--hud-ink);
-  font: 400 0.68rem/1.2 var(--font-display);
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
-  white-space: nowrap;
+  /* Sin mayúsculas y más chica: con mayúsculas y espaciado, «Copiar
+     seleccionados (12)» no cabía en medio panel y se cortaba con «…». */
+  font: 400 0.66rem/1.25 var(--font-display);
+  letter-spacing: 0.3px;
+  text-align: left;
   cursor: pointer;
   transition:
     background-color 0.25s var(--hud-ease),
     color 0.25s var(--hud-ease),
     text-shadow 0.25s var(--hud-ease);
 }
+/* En un panel angosto el texto baja a un segundo renglón parejo en vez de
+   cortarse. */
 .historial-accion > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-wrap: balance;
+}
+/* El ícono no se encoge: si falta espacio, cede el texto. */
+.historial-accion-icono {
+  flex: none;
 }
 .historial-accion + .historial-accion {
   border-left: 1px solid var(--hud-cyan-line);

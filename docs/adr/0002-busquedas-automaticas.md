@@ -2,6 +2,7 @@
 
 - **Estado:** aceptado (01/12/2026). Benji: «si apruebo».
 - **Fase:** F6.
+- **Ampliado por:** [ADR-0006](0006-automaticas-cada-x-minutos-y-rango-de-fechas.md) en el punto 1 (el horario): además de horas fijas, «cada X minutos» y un rango de fechas.
 
 ## Contexto
 

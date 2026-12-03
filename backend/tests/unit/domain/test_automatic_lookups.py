@@ -1,5 +1,6 @@
-"""Reglas de las búsquedas automáticas (F6, ADR-0002)."""
+"""Reglas de las búsquedas automáticas (F6, ADR-0002 y ADR-0006)."""
 
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -12,12 +13,14 @@ from app.domain.automatic_lookups import (
     RunStatus,
     ScheduledLookup,
     check_daily_limit,
+    check_runs_left,
     clean_phone,
     daily_runs,
     masked_phone,
     remaining_runs,
     run_key,
 )
+from app.domain.automatic_plan import IntervalRequest, IntervalRule, ScheduleMode
 from app.domain.errors import ScheduleValidationError
 from app.domain.lookup import LookupSource, LookupStatus
 from app.domain.schedule import RunSchedule
@@ -208,3 +211,182 @@ def test_la_llave_de_la_corrida_es_la_busqueda_y_su_hora() -> None:
 def test_el_estado_de_la_corrida_sale_de_la_consulta() -> None:
     assert RunStatus.of(LookupStatus.FOUND) is RunStatus.FOUND
     assert RunStatus.of(LookupStatus.CANCELLED) is RunStatus.CANCELLED
+
+
+# --- Cada X minutos y rango de fechas (ADR-0006) -------------------------------
+
+THURSDAY = 4
+SIX_THURSDAYS = IntervalRequest(840, 30, count=6)  # 14:00 a 16:30
+NINE_TO_ONE = IntervalRequest(540, 20, until=780)  # 09:00 a 13:00, 13 consultas
+
+
+def interval_draft(
+    interval: IntervalRequest | None = SIX_THURSDAYS,
+    days: tuple[int, ...] = (THURSDAY,),
+    ends_on: date = date(2026, 12, 31),
+    starts_on: date | None = None,
+) -> AutomaticLookupDraft:
+    return AutomaticLookupDraft.validated(
+        query="5550000001",
+        source=LookupSource.A,
+        note="",
+        times=(),
+        days=days,
+        ends_on=ends_on,
+        notify_email=False,
+        is_active=True,
+        today=TODAY,
+        mode=ScheduleMode.INTERVAL,
+        interval=interval,
+        starts_on=starts_on,
+    )
+
+
+def test_cada_30_minutos_guarda_la_regla_y_las_horas_del_dia() -> None:
+    result = interval_draft()
+
+    assert result.mode is ScheduleMode.INTERVAL
+    assert result.interval == IntervalRule(840, 30, 6)
+    assert result.schedule.times == (840, 870, 900, 930, 960, 990)
+    assert result.schedule.days == (THURSDAY,)
+    assert result.runs_per_day() == 6
+    assert result.limit_field() == "intervalCount"
+
+
+def test_cada_x_minutos_no_pide_60_minutos_entre_horas_ni_tope_de_8() -> None:
+    every_twenty = interval_draft(NINE_TO_ONE, days=())
+
+    assert every_twenty.runs_per_day() == 13
+
+
+def test_cada_x_minutos_sin_regla_dice_que_falta() -> None:
+    with pytest.raises(ScheduleValidationError) as error:
+        interval_draft(None)
+    assert problem_field(error) == "intervalStart"
+
+
+def test_con_horas_fijas_la_regla_de_intervalo_no_cuenta() -> None:
+    fixed = draft()
+
+    assert fixed.mode is ScheduleMode.TIMES
+    assert fixed.interval is None
+    assert fixed.limit_field() == "times"
+
+
+def test_el_rango_de_fechas_va_en_orden() -> None:
+    with pytest.raises(ScheduleValidationError) as error:
+        interval_draft(starts_on=date(2026, 12, 9), ends_on=date(2026, 12, 8))
+    assert problem_field(error) == "startsOn"
+    assert "09/12/2026" in str(error.value)
+    assert "08/12/2026" in str(error.value)
+
+    same_day = interval_draft(days=(), starts_on=date(2026, 12, 4), ends_on=date(2026, 12, 4))
+    assert same_day.starts_on == date(2026, 12, 4)
+
+
+def test_un_rango_sin_los_dias_elegidos_se_explica() -> None:
+    # Del viernes 4 al domingo 6 no hay jueves.
+    with pytest.raises(ScheduleValidationError) as error:
+        interval_draft(starts_on=date(2026, 12, 4), ends_on=date(2026, 12, 6))
+    assert problem_field(error) == "days"
+    assert "04/12/2026" in str(error.value)
+
+
+def test_la_fecha_de_inicio_puede_haber_pasado() -> None:
+    # Se edita una que ya empezó: su «desde» quedó atrás.
+    started = interval_draft(days=(), starts_on=TODAY - timedelta(days=3))
+
+    assert started.starts_on == date(2026, 11, 28)
+
+
+def test_el_tope_cuenta_la_fecha_con_mas_corridas() -> None:
+    # 13 del 4 al 8 y 13 del 10 al 12: no coinciden, no se suman.
+    first = interval_draft(NINE_TO_ONE, (), date(2026, 12, 8), date(2026, 12, 4))
+    second = interval_draft(NINE_TO_ONE, (), date(2026, 12, 12), date(2026, 12, 10))
+    overlapping = interval_draft(
+        IntervalRequest(600, 60, count=2), (), date(2026, 12, 8), date(2026, 12, 8)
+    )
+
+    assert daily_runs([first, second], TODAY) == 13
+    assert daily_runs([first, second, overlapping], TODAY) == 15
+    with pytest.raises(ScheduleValidationError) as error:
+        check_daily_limit(first, [], Role.USER, TODAY)
+    assert problem_field(error) == "intervalCount"
+    assert "serían 13" in str(error.value)
+    check_daily_limit(first, [second], Role.SUPERUSER, TODAY)
+
+
+def test_una_serie_que_cruza_la_medianoche_suma_en_cada_fecha() -> None:
+    late = interval_draft(IntervalRequest(23 * 60, 30, count=4), days=(THURSDAY,))
+    early_friday = interval_draft(IntervalRequest(60, 60, count=10), days=(5,))
+
+    # Jueves: 23:00 y 23:30. Viernes: 00:00 y 00:30, más las 10 del viernes.
+    assert daily_runs([late], TODAY) == 2
+    assert daily_runs([late, early_friday], TODAY) == 12
+
+
+def test_prendida_tiene_que_quedarle_alguna_corrida() -> None:
+    today_only = interval_draft(SIX_THURSDAYS, (), date(2026, 12, 1), date(2026, 12, 1))
+
+    check_runs_left(today_only, cdmx(1, 16, 29))
+    with pytest.raises(ScheduleValidationError) as error:
+        check_runs_left(today_only, cdmx(1, 16, 30))
+    assert problem_field(error) == "endsOn"
+
+    paused = replace(today_only, is_active=False)
+    check_runs_left(paused, cdmx(1, 22))
+
+
+def test_misma_regla_no_cuenta_la_fecha_de_fin() -> None:
+    base = interval_draft()
+
+    assert base.same_rule(replace(base, ends_on=date(2026, 12, 20), note="otra"))
+    assert not base.same_rule(replace(base, starts_on=date(2026, 12, 3)))
+    assert not base.same_rule(replace(base, interval=IntervalRule(840, 30, 5)))
+
+
+def interval_scheduled(
+    interval: IntervalRule,
+    days: tuple[int, ...] = (THURSDAY,),
+    starts_on: date | None = None,
+) -> ScheduledLookup:
+    return ScheduledLookup(
+        lookup_id=8,
+        user_id=1,
+        query="5550000001",
+        source=LookupSource.A,
+        note="",
+        schedule=RunSchedule(interval.times_of_day(), days),
+        ends_on=date(2026, 12, 31),
+        notify_email=False,
+        active_since=SIX_AM,
+        interval=interval,
+        starts_on=starts_on,
+    )
+
+
+def test_el_reloj_corre_cada_30_minutos_los_jueves() -> None:
+    item = interval_scheduled(IntervalRule(840, 30, 6))
+
+    assert item.due_slot(cdmx(3, 14, 0)) == cdmx(3, 14)
+    assert item.due_slot(cdmx(3, 14, 31)) == cdmx(3, 14, 30)
+    assert item.due_slot(cdmx(3, 16, 41)) is None
+    assert item.missed_slot(cdmx(3, 16, 41)) == cdmx(3, 16, 30)
+    # El miércoles no le toca nada.
+    assert item.due_slot(cdmx(2, 14, 1)) is None
+
+
+def test_el_reloj_corre_la_madrugada_de_una_serie_del_jueves() -> None:
+    item = interval_scheduled(IntervalRule(23 * 60 + 30, 30, 3))
+
+    assert item.due_slot(cdmx(4, 0, 1)) == cdmx(4, 0)
+    # La madrugada del jueves no es de ninguna serie de jueves.
+    assert item.due_slot(cdmx(3, 0, 1)) is None
+
+
+def test_el_reloj_no_corre_antes_del_desde() -> None:
+    every_day = interval_scheduled(IntervalRule(540, 20, 13), days=(), starts_on=date(2026, 12, 4))
+
+    assert every_day.due_slot(cdmx(3, 9, 1)) is None
+    assert every_day.missed_slot(cdmx(3, 12)) is None
+    assert every_day.due_slot(cdmx(4, 9, 1)) == cdmx(4, 9)

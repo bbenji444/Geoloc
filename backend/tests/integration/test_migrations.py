@@ -267,6 +267,34 @@ def test_la_base_vuelve_a_revisar_el_numero_y_las_horas(
         conn.execute(insert, {"u": user_id, "q": "5550000001", "t": []})
 
 
+def test_las_de_antes_quedan_en_horas_fijas_y_cada_x_minutos_admite_hasta_48(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    user_id = _benji_id(conn)
+    fixed = text(
+        "INSERT INTO automatic_lookups (user_id, source, query, times, ends_on) "
+        "VALUES (:u, 'fuente_a', '5550000001', :t, current_date) "
+        "RETURNING schedule_mode, starts_on, interval_start"
+    )
+    interval = text(
+        "INSERT INTO automatic_lookups (user_id, source, query, times, ends_on, schedule_mode, "
+        "interval_start, interval_minutes, interval_count) "
+        "VALUES (:u, 'fuente_a', '5550000001', :t, current_date, 'interval', 0, 20, :n)"
+    )
+    every_twenty = list(range(0, 13 * 20, 20))
+
+    before = conn.execute(fixed, {"u": user_id, "t": [420]}).one()
+    conn.execute(interval, {"u": user_id, "t": every_twenty, "n": 13})
+
+    assert tuple(before) == ("times", None, None)
+    # Con horas fijas siguen siendo hasta 8.
+    with pytest.raises(IntegrityError, match="times_count"), conn.begin_nested():
+        conn.execute(fixed, {"u": user_id, "t": every_twenty})
+    with pytest.raises(IntegrityError, match="interval_rule"), conn.begin_nested():
+        conn.execute(interval, {"u": user_id, "t": every_twenty, "n": 73})
+
+
 def test_una_consulta_dice_de_que_busqueda_automatica_salio(
     alembic_config: Config, conn: Connection
 ) -> None:

@@ -14,9 +14,14 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
   - PDF como el del monitor: portada, resumen, números, mapa del trayecto, tabla de consultas con antena e IMEI, fichas del equipo, búsquedas automáticas y anexo.
   - HTML interactivo de un solo archivo: mapa con calles (OpenFreeMap) o fondo oscuro sin internet, reproducción del trayecto 1× a 8×, filtros por número, compañía y fecha, detalle de cada consulta, gráfica de velocidad y fichas del equipo.
   - Cada reporte queda en la bitácora (quién, de qué y en qué formato), sin el número completo.
+- **Automáticas cada X minutos y con rango de fechas (F7, ADR-0006)**
+  - Además de horas fijas, «Cada X minutos»: hora de inicio, cada 10, 15, 20, 30, 45, 60, 90 o 120 minutos (u otro de 10 a 720) y hasta cuándo, por cantidad o por hora de fin. Ejemplo: los jueves, cada 30 minutos desde las 14:00, 6 consultas.
+  - Rango de fechas opcional («Desde … hasta …»): fuera de él no corre ninguna y al terminar se apaga sola.
+  - El formulario dice la regla en palabras y las próximas consultas antes de guardar; cada tarjeta dice su regla y la siguiente.
 
 ### Cambiado
 
+- **Tope diario de las automáticas (F7, ADR-0006):** se suma por fecha (la que tiene más consultas en los próximos 30 días), no por día de la semana: dos búsquedas en semanas distintas ya no se estorban.
 - **Torre celular en cada zona (F7):** en el centro de una zona encontrada ya no hay una columna de luz, sino una torre de celosía con tres paneles, plato de microondas, punta dorada que parpadea y ondas de señal que salen hacia la zona.
 - Con «Menos movimiento» del sistema, la torre y los satélites quedan quietos y no piden cuadros de más.
 

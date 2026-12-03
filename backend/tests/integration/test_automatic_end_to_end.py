@@ -44,6 +44,7 @@ from app.application.use_cases.reports import GenerateReports
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.automatic_lookups import RunStatus
+from app.domain.automatic_plan import IntervalRequest, ScheduleMode
 from app.domain.lookup import LookupSource
 from app.domain.lookup_history import HistoryQuery
 from tests.unit.fake_lookup import FakeClock, FakeLimiter
@@ -169,6 +170,50 @@ async def test_se_crea_corre_a_su_hora_y_deja_historial_y_aviso(
     assert status == "pending"
     assert TEST_NUMBER not in subject + html_body
     assert str(history[0].result.lat) not in html_body
+
+
+async def test_cada_30_minutos_corre_sus_horas_y_ninguna_mas(
+    settings: Settings, api_engine: AsyncEngine, owner: AuthUser, sync_engine: Engine
+) -> None:
+    # Cada 30 minutos desde las 15:00, dos veces, del 1 al 7 (ADR-0006).
+    offline = settings.model_copy(update={"source_mode": "fixture"})
+    lookup = RunLookup(
+        build_lookup_source(offline), PostgresLookupLog(api_engine), FakeLimiter(), FakeClock()
+    )
+    manage = ManageAutomaticLookups(PostgresAutomaticLookups(api_engine), lambda: CREATED_AT)
+    form = replace(
+        FORM,
+        times=(),
+        notify_email=False,
+        mode=ScheduleMode.INTERVAL,
+        interval=IntervalRequest(900, 30, count=2),
+        starts_on=date(2026, 12, 1),
+    )
+    with as_user(owner):
+        created = await manage.create(owner, None, form)
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE automatic_lookups SET active_since = :since WHERE id = :id"),
+            {"since": CREATED_AT, "id": created.stored.lookup_id},
+        )
+    runs = PostgresAutomaticRuns(api_engine)
+    launched: list[int] = []
+    for hour, minute in ((15, 1), (15, 31), (16, 1)):
+        moment = datetime(2026, 12, 1, hour, minute, tzinfo=MEXICO_CITY)
+        clock = RunAutomaticLookups(runs, lookup, ScopeSwitch(), lambda at=moment: at, None)
+        tasks = await clock.tick()
+        launched.append(len(tasks))
+        await asyncio.gather(*tasks)
+
+    with as_user(owner):
+        done = await manage.runs(created.stored.lookup_id)
+    assert created.stored.draft.interval is not None
+    assert created.stored.draft.interval.offsets() == (900, 930)
+    assert launched == [1, 1, 0]
+    assert [(f"{run.slot:%H:%M}", run.status) for run in done] == [
+        ("15:30", RunStatus.FOUND),
+        ("15:00", RunStatus.FOUND),
+    ]
 
 
 async def test_la_corrida_manda_el_reporte_pdf_a_sus_correos(

@@ -16,6 +16,7 @@ from app.application.use_cases.automatic_lookups import (
     ManageAutomaticLookups,
 )
 from app.domain.access import AuthUser, Role
+from app.domain.automatic_plan import IntervalRequest, ScheduleMode
 from app.domain.errors import NotFoundError, ScheduleValidationError
 from app.domain.lookup import LookupSource
 from tests.unit.fake_automatic import FakeAutomaticStore
@@ -37,8 +38,8 @@ FORM = AutomaticLookupForm(
 )
 
 
-def cdmx(day: int, hour: int) -> datetime:
-    return datetime(2026, 12, day, hour, 0, tzinfo=MEXICO_CITY)
+def cdmx(day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, day, hour, minute, tzinfo=MEXICO_CITY)
 
 
 @pytest.fixture
@@ -163,3 +164,119 @@ async def test_las_corridas_de_una_propia(
     created = await manage.create(ANA, None, FORM)
 
     assert await manage.runs(created.stored.lookup_id) == []
+
+
+# --- Cada X minutos y rango de fechas (ADR-0006) -------------------------------
+
+# El ejemplo de Benji: los jueves, cada 30 minutos desde las 14:00, 6 veces.
+THURSDAYS = replace(
+    FORM,
+    times=(),
+    days=(4,),
+    ends_on=date(2026, 12, 31),
+    mode=ScheduleMode.INTERVAL,
+    interval=IntervalRequest(840, 30, count=6),
+)
+# Del 4 al 8 de diciembre, cada 20 minutos de 09:00 a 13:00.
+RANGE = replace(
+    THURSDAYS,
+    days=(),
+    starts_on=date(2026, 12, 4),
+    ends_on=date(2026, 12, 8),
+    interval=IntervalRequest(540, 20, until=780),
+)
+
+
+async def test_crear_cada_30_minutos_dice_sus_proximas(
+    manage: ManageAutomaticLookups, store: FakeAutomaticStore
+) -> None:
+    view = await manage.create(ANA, None, THURSDAYS)
+
+    assert view.upcoming == (
+        datetime(2026, 12, 3, 14, 0, tzinfo=MEXICO_CITY),
+        datetime(2026, 12, 3, 14, 30, tzinfo=MEXICO_CITY),
+        datetime(2026, 12, 3, 15, 0, tzinfo=MEXICO_CITY),
+    )
+    # Cinco jueves del 3 al 31 de diciembre, seis cada uno.
+    assert view.total_runs == 30
+    assert view.runs_per_day == 6
+    [audit] = store.audits
+    assert audit.payload["modo"] == "interval"
+    assert audit.payload["intervalo"] == {
+        "inicio": "14:00",
+        "cada": 30,
+        "cuantas": 6,
+        "hasta": None,
+    }
+    assert audit.payload["desde"] is None
+
+
+async def test_un_rango_de_fechas_no_corre_antes_ni_despues(
+    manage: ManageAutomaticLookups, store: FakeAutomaticStore
+) -> None:
+    view = await manage.create(BENJI, None, RANGE)
+
+    assert view.upcoming[0] == datetime(2026, 12, 4, 9, 0, tzinfo=MEXICO_CITY)
+    assert view.total_runs == 5 * 13
+    assert store.audits[0].payload["desde"] == "2026-12-04"
+    assert store.audits[0].payload["intervalo"] == {
+        "inicio": "09:00",
+        "cada": 20,
+        "cuantas": 13,
+        "hasta": "13:00",
+    }
+
+
+async def test_el_rango_cuenta_para_el_tope_de_la_persona(
+    manage: ManageAutomaticLookups,
+) -> None:
+    with pytest.raises(ScheduleValidationError, match="serían 13"):
+        await manage.create(ANA, None, RANGE)
+    # Otra de 6 los jueves sí cabe: 6 + 6 = 12.
+    await manage.create(ANA, None, THURSDAYS)
+    await manage.create(ANA, None, THURSDAYS)
+    with pytest.raises(ScheduleValidationError, match="serían 18"):
+        await manage.create(ANA, None, THURSDAYS)
+
+
+async def test_no_se_crea_prendida_si_ya_no_le_queda_ninguna(
+    manage: ManageAutomaticLookups, store: FakeAutomaticStore
+) -> None:
+    store.now = cdmx(1, 23)
+    today_only = replace(THURSDAYS, days=(), starts_on=date(2026, 12, 1), ends_on=date(2026, 12, 1))
+
+    with pytest.raises(ScheduleValidationError, match="ya no queda ninguna"):
+        await manage.create(ANA, None, today_only)
+    paused = await manage.create(ANA, None, replace(today_only, is_active=False))
+    assert paused.total_runs == 0
+
+
+async def test_cambiar_la_fecha_de_inicio_reinicia_pero_la_de_fin_no(
+    manage: ManageAutomaticLookups, store: FakeAutomaticStore
+) -> None:
+    created = await manage.create(BENJI, None, RANGE)
+    lookup_id = created.stored.lookup_id
+
+    await manage.update(BENJI, None, lookup_id, replace(RANGE, ends_on=date(2026, 12, 9)))
+    await manage.update(BENJI, None, lookup_id, replace(RANGE, starts_on=date(2026, 12, 5)))
+    changed = await manage.update(
+        BENJI, None, lookup_id, replace(RANGE, mode=ScheduleMode.TIMES, times=FORM.times)
+    )
+
+    assert store.restarts == [False, True, True]
+    # De vuelta a horas fijas: las de FORM, sin regla de intervalo.
+    assert changed.stored.draft.interval is None
+    assert changed.stored.draft.schedule.times == (420, 900, 1380)
+
+
+async def test_cambiar_solo_la_nota_no_revisa_si_quedan_corridas(
+    manage: ManageAutomaticLookups, store: FakeAutomaticStore
+) -> None:
+    created = await manage.create(ANA, None, replace(FORM, ends_on=date(2026, 12, 1)))
+    store.now = cdmx(1, 23, 30)
+
+    changed = await manage.update(
+        ANA, None, created.stored.lookup_id, replace(FORM, ends_on=date(2026, 12, 1), note="x")
+    )
+
+    assert changed.total_runs == 0

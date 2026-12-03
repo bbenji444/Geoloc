@@ -1,4 +1,4 @@
-"""Búsquedas automáticas en PostgreSQL (migración 0005).
+"""Búsquedas automáticas en PostgreSQL (migraciones 0005, 0008 y 0009).
 
 - ``PostgresAutomaticLookups`` (``AutomaticLookupStorePort``): las de la
   persona de la petición. La persona sale de ``app_user_id()`` (migración
@@ -41,15 +41,21 @@ from app.domain.automatic_lookups import (
     run_key,
 )
 from app.domain.automatic_notices import NoticeContent
+from app.domain.automatic_plan import IntervalRule, ScheduleMode
 from app.domain.lookup import LookupSource
 from app.domain.schedule import RunSchedule
 
 ENTITY = "automatic_lookup"
 
+# Las columnas de la regla (migración 0009): las leen la lista y el reloj.
+_RULE_COLUMNS = (
+    "a.schedule_mode, a.interval_start, a.interval_minutes, a.interval_count, "
+    "a.interval_end, a.starts_on"
+)
 _MINE = text(
-    """
+    f"""
     SELECT a.id, a.source, a.query, a.note, a.times, a.days, a.ends_on, a.notify_email,
-           a.is_active, a.active_since, a.report_emails,
+           a.is_active, a.active_since, a.report_emails, {_RULE_COLUMNS},
            r.id AS run_id, r.slot, r.status, r.lookup_id
     FROM automatic_lookups a
     LEFT JOIN LATERAL (
@@ -58,14 +64,17 @@ _MINE = text(
     ) r ON true
     WHERE a.user_id = app_user_id() AND a.deleted_at IS NULL
     ORDER BY a.id DESC
-    """
+    """  # noqa: S608 — solo se interpola un fragmento fijo de este módulo, no datos.
 )
 _CREATE = text(
     """
     INSERT INTO automatic_lookups (user_id, source, query, note, times, days, ends_on,
-                                   notify_email, is_active, report_emails)
+                                   notify_email, is_active, report_emails, schedule_mode,
+                                   interval_start, interval_minutes, interval_count,
+                                   interval_end, starts_on)
     VALUES (app_user_id(), :source, :query, :note, :times, :days, :ends_on,
-            :notify_email, :is_active, :report_emails)
+            :notify_email, :is_active, :report_emails, :schedule_mode,
+            :interval_start, :interval_minutes, :interval_count, :interval_end, :starts_on)
     RETURNING id
     """
 )
@@ -74,7 +83,10 @@ _UPDATE = text(
     UPDATE automatic_lookups
     SET source = :source, query = :query, note = :note, times = :times, days = :days,
         ends_on = :ends_on, notify_email = :notify_email, is_active = :is_active,
-        report_emails = :report_emails,
+        report_emails = :report_emails, schedule_mode = :schedule_mode,
+        interval_start = :interval_start, interval_minutes = :interval_minutes,
+        interval_count = :interval_count, interval_end = :interval_end,
+        starts_on = :starts_on,
         active_since = CASE WHEN :restart THEN now() ELSE active_since END,
         updated_at = now()
     WHERE id = :id AND user_id = app_user_id() AND deleted_at IS NULL
@@ -102,15 +114,17 @@ _AUDIT = text(
     "CAST(:ip AS inet))"
 )
 
+# La fecha de inicio no se filtra aquí: el plan del dominio no corre nada
+# antes de ella, y así basta el índice automatic_lookups_active (0005).
 _ACTIVE = text(
-    """
+    f"""
     SELECT a.id, a.source, a.query, a.note, a.times, a.days, a.ends_on, a.notify_email,
-           a.is_active, a.active_since, a.report_emails,
+           a.is_active, a.active_since, a.report_emails, {_RULE_COLUMNS},
            a.user_id
     FROM automatic_lookups a
     WHERE a.is_active AND a.deleted_at IS NULL AND a.ends_on >= :today
     ORDER BY a.id
-    """
+    """  # noqa: S608 — solo se interpola un fragmento fijo de este módulo, no datos.
 )
 # El índice case_numbers_automatic_lookup_id (migración 0008) la cubre.
 _CASE_OF = text(
@@ -191,6 +205,18 @@ def _local(moment: datetime) -> datetime:
     return moment.astimezone(MEXICO_CITY)
 
 
+def _interval(row: RowMapping) -> IntervalRule | None:
+    # Horas fijas: las columnas del intervalo van vacías (lo exige la base).
+    if ScheduleMode(row["schedule_mode"]) is ScheduleMode.TIMES:
+        return None
+    return IntervalRule(
+        start=row["interval_start"],
+        every=row["interval_minutes"],
+        count=row["interval_count"],
+        until=row["interval_end"],
+    )
+
+
 def _draft(row: RowMapping) -> AutomaticLookupDraft:
     return AutomaticLookupDraft(
         query=row["query"],
@@ -201,6 +227,8 @@ def _draft(row: RowMapping) -> AutomaticLookupDraft:
         notify_email=row["notify_email"],
         is_active=row["is_active"],
         report_emails=tuple(row["report_emails"]),
+        interval=_interval(row),
+        starts_on=row["starts_on"],
     )
 
 
@@ -214,6 +242,7 @@ def _run(row: RowMapping) -> RunRecord:
 
 
 def _values(draft: AutomaticLookupDraft) -> dict[str, object]:
+    rule = draft.interval
     return {
         "source": draft.source.value,
         "query": draft.query,
@@ -224,6 +253,12 @@ def _values(draft: AutomaticLookupDraft) -> dict[str, object]:
         "notify_email": draft.notify_email,
         "is_active": draft.is_active,
         "report_emails": list(draft.report_emails),
+        "schedule_mode": draft.mode.value,
+        "interval_start": rule.start if rule else None,
+        "interval_minutes": rule.every if rule else None,
+        "interval_count": rule.count if rule else None,
+        "interval_end": rule.until if rule else None,
+        "starts_on": draft.starts_on,
     }
 
 
@@ -333,6 +368,8 @@ class PostgresAutomaticRuns:
                 notify_email=row["notify_email"],
                 active_since=_local(row["active_since"]),
                 report_emails=tuple(row["report_emails"]),
+                interval=_interval(row),
+                starts_on=row["starts_on"],
             )
             for row in rows
         ]

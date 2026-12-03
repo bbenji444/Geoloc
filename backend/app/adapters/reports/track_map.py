@@ -6,8 +6,10 @@ tiene PostGIS ni puede pedir teselas desde WeasyPrint. Desde el rediseño del
 blanco y mapas con calles) los mapas son **claros**, como los de un
 navegador:
 
-- abajo, las calles (``basemap.py``) con un velo blanco tenue para que no
-  compitan con los datos; sin internet, un fondo gris claro con una
+- abajo, las calles del mapa base propio dibujadas en SVG
+  (``street_svg.py``: agua, parques, calles y sus nombres, con los colores
+  claros del globo) con un velo blanco tenue para que no compitan con los
+  datos; sin mapa base (o fuera de México), un fondo gris claro con una
   cuadrícula en metros;
 - la escala («500 m») abajo a la izquierda y el norte arriba a la derecha,
   en el azul marino de la barra del reporte;
@@ -32,8 +34,8 @@ La proyección es equirectangular local (metros alrededor del centro): en las
 distancias de un caso (calles, una ciudad, un estado) la deformación no se
 nota. Todo el texto que entra al SVG son etiquetas y cifras armadas aquí.
 
-No hace: no decide qué puntos van (``view.py``, ``sheet.py``) ni baja las
-calles (``basemap.py``).
+No hace: no decide qué puntos van (``view.py``, ``sheet.py``) ni lee las
+calles (``street_svg.py`` con ``basemap.py``).
 """
 
 import itertools
@@ -41,7 +43,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.adapters.reports.basemap import Canvas, TileFetcher, basemap_images
+from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
 from app.adapters.reports.dwell import (
     HEAT_LEGEND,
     HEAT_RAMP,
@@ -51,6 +53,7 @@ from app.adapters.reports.dwell import (
     heat_weight,
 )
 from app.adapters.reports.labels import distance_text
+from app.adapters.reports.street_svg import Canvas, street_ground, street_svg
 from app.adapters.reports.view import NumberView, StopView
 
 
@@ -128,16 +131,18 @@ INK = "#18283e"
 MUTED = "#5b6472"
 PAPER = "#eef1f5"
 GRID = "#d9dfe7"
-# Velo blanco sobre las calles de OSM: sin él, los verdes y naranjas del
-# mapa compiten con la ruta (Benji: «no tan colorido»).
+# Velo blanco sobre las calles: sin él, los verdes de los parques y el azul
+# del agua compiten con la ruta (Benji: «no tan colorido»). Los nombres van
+# encima del velo para que se lean.
 STREETS_VEIL_OPACITY = 0.3
 # El rojo del radio y del marcador de «Localizado» (el del ejemplo), y su
 # borde un poco más oscuro.
 LOCATED_RED = "#e5533d"
 LOCATED_RED_DARK = "#b23a2a"
 LOCATED_FILL_OPACITY = 0.22
-# El crédito de las calles: lo pide la licencia de OpenStreetMap (ODbL).
-STREETS_CREDIT = "© OpenStreetMap"
+# El crédito de las calles: lo pide la licencia de OpenStreetMap (ODbL), y el
+# mapa base es de Protomaps (el mismo del globo).
+STREETS_CREDIT = BASEMAP_CREDIT
 
 # Tamaños en unidades del lienzo (~0.58 pt cada una).
 LABEL_FONT = 10
@@ -364,37 +369,37 @@ def _arrow(x1: float, y1: float, x2: float, y2: float) -> str:
     )
 
 
-def _streets(projection: _Projection, tiles: TileFetcher | None) -> list[str]:
-    if tiles is None:
-        return []
+def _canvas(projection: _Projection) -> Canvas:
     frame = projection.frame
     north, west = projection.lat_lng(0, 0)
     south, east = projection.lat_lng(frame.width, frame.height)
-    canvas = Canvas(frame.width, frame.height, projection.point, north, south, west, east)
-    return basemap_images(canvas, tiles)
+    return Canvas(frame.width, frame.height, projection.point, north, south, west, east)
 
 
 @dataclass(frozen=True, slots=True)
 class _Base:
     """Lo que comparten todos los mapas."""
 
-    # Fondo, calles (o cuadrícula) y velo (abajo de todo).
+    # Fondo, calles (o cuadrícula), velo y nombres de calles (abajo de todo).
     under: list[str]
     # Escala, norte y crédito de las calles (arriba de todo).
     over: list[str]
 
 
-def _base(projection: _Projection, tiles: TileFetcher | None, veil: float) -> _Base:
+def _base(projection: _Projection, basemap: Basemap | None, veil: float) -> _Base:
     frame = projection.frame
-    streets = _streets(projection, tiles)
     under = [f'<rect width="{frame.width}" height="{frame.height}" fill="{PAPER}"/>']
     over = [_scale_bar(projection), _north(frame)]
-    if streets:
-        under.extend(streets)
+    streets = street_svg(_canvas(projection), basemap) if basemap else None
+    if streets and streets.shapes:
+        # El suelo del mapa claro del globo, en lugar del gris del plano.
+        under[0] = f'<rect width="{frame.width}" height="{frame.height}" fill="{street_ground()}"/>'
+        under.extend(streets.shapes)
         under.append(
             f'<rect width="{frame.width}" height="{frame.height}" fill="#ffffff" '
             f'fill-opacity="{veil}"/>'
         )
+        under.extend(streets.labels)
         over.append(
             _halo_text(
                 frame.width - CREDIT_MARGIN,
@@ -513,13 +518,13 @@ def _path_points(projection: _Projection, stops: Sequence[StopView]) -> list[tup
     ]
 
 
-def track_svg(views: Sequence[NumberView], tiles: TileFetcher | None = None) -> str | None:
+def track_svg(views: Sequence[NumberView], basemap: Basemap | None = None) -> str | None:
     """El mapa del trayecto de todos los números.
 
     Args:
         views: Los números con su color y sus consultas (``number_views``).
-        tiles: De dónde bajar las calles de fondo; sin él (o sin internet),
-            el plano gris con su cuadrícula.
+        basemap: El mapa base propio para las calles de fondo; sin él (o
+            fuera de su zona), el plano gris con su cuadrícula.
 
     Returns:
         Un ``<svg>`` completo, o ``None`` si ninguna consulta trae
@@ -535,11 +540,11 @@ def track_svg(views: Sequence[NumberView], tiles: TileFetcher | None = None) -> 
         rings.extend(_rings(projection, view.located, view.color))
         routes.extend(_route(_path_points(projection, view.located), view.color))
         marks.extend(_markers(projection, view.located, view.color))
-    base = _base(projection, tiles, STREETS_VEIL_OPACITY)
+    base = _base(projection, basemap, STREETS_VEIL_OPACITY)
     return _svg([*base.under, *rings, *routes, *marks, *base.over], WIDE_FRAME, "map track-map")
 
 
-def location_svg(stop: StopView, tiles: TileFetcher | None = None) -> str | None:
+def location_svg(stop: StopView, basemap: Basemap | None = None) -> str | None:
     """La última ubicación de un número: su radio en rojo translúcido y un marcador.
 
     El encuadre se centra en la antena y deja ver todo el radio de cobertura
@@ -547,7 +552,7 @@ def location_svg(stop: StopView, tiles: TileFetcher | None = None) -> str | None
 
     Args:
         stop: La consulta con coordenadas que se muestra.
-        tiles: De dónde bajar las calles.
+        basemap: El mapa base para las calles.
 
     Returns:
         Un ``<svg>``, o ``None`` si la consulta no trae coordenadas.
@@ -570,12 +575,12 @@ def location_svg(stop: StopView, tiles: TileFetcher | None = None) -> str | None
             f'fill-opacity="{LOCATED_FILL_OPACITY}" stroke="{LOCATED_RED}" stroke-width="2"/>'
         )
     body.append(_pin(x, y))
-    base = _base(projection, tiles, STREETS_VEIL_OPACITY)
+    base = _base(projection, basemap, STREETS_VEIL_OPACITY)
     return _svg([*base.under, *body, *base.over], frame, "map location-map")
 
 
 def route_svg(
-    view: NumberView, latest: StopView | None, tiles: TileFetcher | None = None
+    view: NumberView, latest: StopView | None, basemap: Basemap | None = None
 ) -> str | None:
     """Las otras ubicaciones de un número y su ruta; la última, en rojo.
 
@@ -583,7 +588,7 @@ def route_svg(
         view: El número con sus consultas.
         latest: La consulta que ya está en el mapa grande (lleva el
             marcador rojo en lugar de su etiqueta).
-        tiles: De dónde bajar las calles.
+        basemap: El mapa base para las calles.
 
     Returns:
         Un ``<svg>``, o ``None`` si el número no tiene más consultas con
@@ -603,7 +608,7 @@ def route_svg(
     ]
     if latest is not None and latest.point.lat is not None and latest.point.lng is not None:
         body.append(_pin(*projection.point(latest.point.lat, latest.point.lng)))
-    base = _base(projection, tiles, STREETS_VEIL_OPACITY)
+    base = _base(projection, basemap, STREETS_VEIL_OPACITY)
     return _svg([*base.under, *body, *base.over], ROUTE_FRAME, "map route-map")
 
 
@@ -693,7 +698,7 @@ def _legend(frame: Frame) -> str:
 def heat_svg(
     views: Sequence[NumberView],
     ranked: Sequence[Place],
-    tiles: TileFetcher | None = None,
+    basemap: Basemap | None = None,
 ) -> str | None:
     """El mapa de calor: dónde pasó más tiempo cada número (``dwell.py``).
 
@@ -708,7 +713,7 @@ def heat_svg(
     Args:
         views: Los números (para el encuadre).
         ranked: Los sitios, del de más tiempo al de menos (``dwell.places``).
-        tiles: De dónde bajar las calles; sin él, el plano gris.
+        basemap: El mapa base para las calles; sin él, el plano gris.
 
     Returns:
         Un ``<svg>`` completo, o ``None`` si no hay sitios con coordenadas.
@@ -747,6 +752,6 @@ def heat_svg(
             f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" font-size="{LABEL_FONT + 1}" '
             f'font-weight="500" fill="{INK}">{rank}</text></g>'
         )
-    base = _base(projection, tiles, HEAT_VEIL_OPACITY)
+    base = _base(projection, basemap, HEAT_VEIL_OPACITY)
     body = [*base.under, *blobs, *marks, _legend(WIDE_FRAME), *base.over]
     return _svg(body, WIDE_FRAME, "map heat-map")

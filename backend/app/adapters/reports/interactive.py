@@ -8,7 +8,11 @@ El HTML es **un solo archivo** que se abre sin servidor. Lleva adentro:
   como texto de un worker clásico (``classic_worker``): desde ``file://``
   Chrome no deja importar módulos ni arrancar un worker módulo;
 - las fuentes en ``data:`` (``embed_fonts``);
-- las calles de la zona en base64 (``embedded_tiles.py``), en el mismo JSON.
+- las calles de la zona: un recorte del mapa base propio (teselas
+  vectoriales, letras, íconos, capas y colores del globo) en base64, en el
+  mismo JSON (``embedded_tiles.py``);
+- si ``REPORT_LIVE_TILES_URL`` lo pide, la dirección de la capa en vivo
+  (OpenFreeMap), que con internet rellena lo que el recorte no trae.
 
 El script de la página (``templates/interactive.js``) lee el JSON y arma
 todo con ``textContent``: nunca mete texto de los datos como HTML.
@@ -23,6 +27,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from app.adapters.reports.basemap import BASEMAP_CREDIT, basemap_style
 from app.adapters.reports.dwell import (
     HEAT_FULL_HOURS,
     HEAT_INTENSITY_BY_ZOOM,
@@ -37,7 +42,7 @@ from app.adapters.reports.dwell import (
     places,
     site_key,
 )
-from app.adapters.reports.embedded_tiles import STREETS_CREDIT, EmbeddedTiles
+from app.adapters.reports.embedded_tiles import EmbeddedBasemap
 from app.adapters.reports.labels import (
     coords_text,
     distance_text,
@@ -56,6 +61,9 @@ from app.domain.devices import DeviceImage
 from app.domain.schedule import format_time
 
 FONTS_DIR = Path(__file__).parent / "fonts"
+# El crédito de la capa en vivo: OpenFreeMap pide nombrar a OpenMapTiles y a
+# OpenStreetMap (el suyo es opcional; se pone igual), <https://openfreemap.org>.
+LIVE_CREDIT = "© OpenFreeMap · © OpenMapTiles · © colaboradores de OpenStreetMap"
 # Una fuente del CSS: url("archivo.woff2").
 _WOFF2_URL = re.compile(r'url\("([\w.-]+\.woff2)"\)')
 # El único ``export {…}`` de un módulo ESM ya empaquetado (al final).
@@ -313,25 +321,45 @@ def _place(place: Place) -> dict[str, Any]:
     }
 
 
-def _basemap(tiles: EmbeddedTiles | None) -> dict[str, Any] | None:
-    if tiles is None:
+def _basemap(embedded: EmbeddedBasemap | None) -> dict[str, Any] | None:
+    if embedded is None:
         return None
+    style = basemap_style()
     return {
-        "tiles": tiles.tiles,
-        "minZoom": tiles.min_zoom,
-        "maxZoom": tiles.max_zoom,
-        "bounds": list(tiles.bounds),
-        "credit": STREETS_CREDIT,
+        "tiles": embedded.tiles,
+        "gzip": embedded.gzip,
+        "minZoom": embedded.min_zoom,
+        "maxZoom": embedded.max_zoom,
+        "bounds": list(embedded.bounds),
+        "credit": BASEMAP_CREDIT,
+        "glyphs": embedded.glyphs,
+        "sprites": embedded.sprites,
+        # Las capas del globo de noche (basemap-style.json), ya resueltas.
+        "layers": style["layers"],
+        "package": style["package"],
     }
 
 
-def payload(data: ReportData, tiles: EmbeddedTiles | None = None) -> dict[str, Any]:
+def _live(url: str | None) -> dict[str, Any] | None:
+    if not url:
+        return None
+    return {"url": url, "credit": LIVE_CREDIT}
+
+
+def payload(
+    data: ReportData,
+    embedded: EmbeddedBasemap | None = None,
+    live_url: str | None = None,
+) -> dict[str, Any]:
     """Todo lo que necesita el script del HTML, con los textos ya en español.
 
     Args:
         data: El reporte.
-        tiles: Las calles de la zona (``embedded_tiles.embed_tiles``), o
-            ``None`` si no hay (el mapa queda en el fondo oscuro).
+        embedded: El recorte del mapa base propio (``embedded_tiles``), o
+            ``None`` si el servidor no lo tiene (el mapa queda en el fondo
+            oscuro, o con la capa en vivo si hay internet).
+        live_url: El TileJSON de la capa en vivo (``REPORT_LIVE_TILES_URL``),
+            o ``None`` para que la página no se conecte a nadie.
 
     Returns:
         Un diccionario que se puede pasar a ``payload_json``.
@@ -380,5 +408,9 @@ def payload(data: ReportData, tiles: EmbeddedTiles | None = None) -> dict[str, A
             "speed": speed_text(totals.average_kmh),
             "hours": hours_text(totals.hours),
         },
-        "basemap": _basemap(tiles),
+        "basemap": _basemap(embedded),
+        "live": _live(live_url),
+        # Los colores del globo de noche (Protomaps «dark»): la capa en vivo
+        # se pinta con ellos; el script no inventa ningún color del mapa.
+        "mapColors": basemap_style()["flavors"]["dark"],
     }

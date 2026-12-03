@@ -1,179 +1,386 @@
-"""Las calles de fondo del mapa del PDF: teselas de internet (ADR-0005).
+"""El mapa base propio de los reportes: el mismo del globo (ADR-0001 y ADR-0005, punto 7).
 
-Benji, 02/12/2026: en el PDF «no se les ve el mapa». El plano táctico
-(``track_map.py``) solo tenía la cuadrícula en metros; ahora, debajo de la
-ruta, van las calles de un servicio público de teselas raster (por omisión
-las de OpenStreetMap), igual que el HTML interactivo usa las de OpenFreeMap.
+Antes las calles de los reportes se bajaban de ``tile.openstreetmap.org`` al
+armar cada PDF y cada HTML (hasta 200 teselas por HTML). La política de
+OpenStreetMap no permite el uso sin conexión ni bajar teselas que nadie mira
+(<https://operations.osmfoundation.org/policies/tiles/>). Desde el 03/12/2026
+(Benji: «¿Con el mapa base ya se podría ver bien sin internet? Si sí, con ese
+se puede poner mixto») los reportes usan el mapa base que ya tiene el sistema:
 
-- La API baja las teselas al armar el PDF (WeasyPrint no sale a internet: le
-  llegan ya como ``data:``). Se piden en paralelo, con tiempo de espera, y
-  se guardan en memoria para no repetirlas.
-- Si no hay internet o el servicio no responde, el PDF sale igual con el
-  plano táctico de siempre: nunca falla por las calles.
-- A internet sale solo qué teselas (zona del mapa) se piden, sin número ni
-  nombre del caso; es lo mismo que ya sale desde el HTML interactivo.
+- ``basemap_mexico.pmtiles``: teselas vectoriales de Protomaps (datos de
+  OpenStreetMap, ODbL) de México, zooms 0 a 14, en la carpeta
+  ``REPORT_BASEMAP_DIR`` (por omisión ``geodata/output``, la misma que sirve
+  nginx en ``/tiles/`` y que llena ``make geo-copiar``). El zoom 14 trae todas
+  las calles con su nombre, colonias, agua y parques; MapLibre lo amplía sin
+  perder nitidez hasta el zoom de calle (es vectorial).
+- ``basemap-assets/fonts``: las letras (glifos Noto Sans en PBF, OFL) de los
+  nombres, por bloques de 256 caracteres.
+- ``basemap-assets/sprites/v4``: los íconos del mapa (oscuro y claro).
+- ``templates/basemap-style.json``: las capas y colores del globo ya
+  resueltos (``scripts/dev/estilo_mapa_reporte.mjs`` los saca de
+  ``@protomaps/basemaps``, la misma versión que el frontend).
 
-No hace: no proyecta la ruta ni dibuja nada más que las teselas
-(``track_map.py``), y nunca escribe coordenadas en un log.
+Leer el archivo no sale a internet: nadie se entera de qué zona se mira.
+
+Lo usan ``embedded_tiles.py`` (las teselas que van dentro del HTML) y
+``street_svg.py`` (las calles del PDF).
+
+No hace: no elige qué teselas van (``embedded_tiles.py``) ni dibuja nada.
 """
 
 import base64
+import gzip
+import json
 import logging
 import math
+import re
 import threading
 from collections import OrderedDict
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
-import httpx2
+from app.adapters.reports.pmtiles_file import (
+    Compression,
+    PMTilesError,
+    PMTilesFile,
+    TileType,
+)
+from app.adapters.reports.vector_tile import Layer, VectorTileError, decode
 
 logger = logging.getLogger(__name__)
 
-# Las teselas del estándar «slippy map» miden 256 px.
-TILE_SIZE_PX = 256
-# Pixeles de tesela por unidad del lienzo: un poco más de uno para que las
-# calles se lean nítidas al imprimir el PDF.
-PRINT_DENSITY = 1.5
-# Zooms que tiene cualquier servicio de teselas (OSM llega a 19).
-MIN_ZOOM = 1
-MAX_ZOOM = 18
-# Tope de teselas por mapa (un lienzo de 1000 × 560 a 1.5 pide unas 40).
-MAX_TILES = 64
-# Teselas en paralelo y en memoria (unas 25 KB cada una: ~12 MB de tope).
-WORKERS = 8
-CACHE_TILES = 512
+# Los archivos dentro de REPORT_BASEMAP_DIR (los mismos nombres del monitor y
+# de map/style.ts del frontend).
+BASEMAP_FILE = "basemap_mexico.pmtiles"
+GLYPHS_DIR = Path("basemap-assets") / "fonts"
+SPRITES_DIR = Path("basemap-assets") / "sprites" / "v4"
+# Las capas y los colores del globo, resueltos a JSON (ver el docstring).
+STYLE_FILE = Path(__file__).parent / "templates" / "basemap-style.json"
+# El crédito que piden los datos (ODbL) y el mapa base, como en el globo
+# (ATTRIBUTION_OSM de map/style.ts, sin enlaces: el reporte no navega).
+BASEMAP_CREDIT = "© colaboradores de OpenStreetMap · Protomaps"
+# Los glifos de MapLibre vienen en bloques de 256 caracteres («0-255.pbf»).
+GLYPH_BLOCK = 256
+# El último carácter que puede pedir MapLibre (plano básico de Unicode).
+MAX_GLYPH_CODEPOINT = 0xFFFF
+# Teselas ya leídas y sin gzip que se guardan en memoria: un PDF dibuja
+# varios mapas de la misma zona y reusa las mismas teselas (una del centro
+# de la Ciudad de México pesa ~80 KB sin gzip; 96 son ~8 MB de tope).
+CACHED_TILES = 96
+# Proporciones de pixel de los íconos que trae el mapa base (1× y 2×).
+SPRITE_RATIOS = (1, 2)
+# Latitud máxima de la proyección de las teselas (Web Mercator).
+MAX_MERCATOR_LAT = 85.0511
+# Los operadores de las expresiones de MapLibre van en minúsculas y signos
+# («get», «case», «<=»); un nombre de letra lleva mayúsculas y espacios.
+_OPERATOR = re.compile(r"[a-z0-9_:!<>=+\-*/%^]+")
 
 
-@dataclass(frozen=True, slots=True)
-class Canvas:
-    """El lienzo y cómo se pasa de grados a sus unidades."""
-
-    width: float
-    height: float
-    # (lat, lng) → (x, y) en el lienzo.
-    to_canvas: Callable[[float, float], tuple[float, float]]
-    # Las orillas del lienzo en grados.
-    north: float
-    south: float
-    west: float
-    east: float
-
-
-class HttpTiles:
-    """Baja teselas raster de una plantilla ``{z}/{x}/{y}`` y las recuerda."""
-
-    def __init__(self, url_template: str, user_agent: str, timeout_seconds: float) -> None:
-        """Prepara el cliente HTTP (uno para todos los PDF).
-
-        Args:
-            url_template: Dirección con ``{z}``, ``{x}`` y ``{y}``.
-            user_agent: Cómo se presenta la API (lo pide la política de OSM).
-            timeout_seconds: Espera máxima por tesela.
-        """
-        self._template = url_template
-        self._client = httpx2.Client(
-            timeout=httpx2.Timeout(timeout_seconds),
-            headers={"User-Agent": user_agent},
-            follow_redirects=True,
-        )
-        self._cache: OrderedDict[tuple[int, int, int], bytes] = OrderedDict()
-        self._lock = threading.Lock()
-
-    def __call__(self, z: int, x: int, y: int) -> bytes | None:
-        """La tesela en PNG, o ``None`` si no se pudo bajar."""
-        key = (z, x, y)
-        with self._lock:
-            cached = self._cache.get(key)
-            if cached is not None:
-                self._cache.move_to_end(key)
-                return cached
-        try:
-            response = self._client.get(self._template.format(z=z, x=x, y=y))
-        except (httpx2.TimeoutException, httpx2.TransportError):
-            return None
-        if response.status_code != httpx2.codes.OK or not response.content:
-            return None
-        with self._lock:
-            self._cache[key] = response.content
-            while len(self._cache) > CACHE_TILES:
-                self._cache.popitem(last=False)
-        return response.content
-
-
-TileFetcher = Callable[[int, int, int], bytes | None]
-
-
-def _tile_x(lng: float, zoom: int) -> float:
+def tile_fx(lng: float, zoom: int) -> float:
+    """La columna de teselas (con fracción) de una longitud."""
     return (lng + 180.0) / 360.0 * (1 << zoom)
 
 
-def _tile_y(lat: float, zoom: int) -> float:
-    rad = math.radians(lat)
+def tile_fy(lat: float, zoom: int) -> float:
+    """El renglón de teselas (con fracción) de una latitud (Web Mercator)."""
+    rad = math.radians(max(-MAX_MERCATOR_LAT, min(MAX_MERCATOR_LAT, lat)))
     return (1.0 - math.asinh(math.tan(rad)) / math.pi) / 2.0 * (1 << zoom)
 
 
-def _tile_lng(x: float, zoom: int) -> float:
+def tile_lng(x: float, zoom: int) -> float:
+    """La longitud de una columna de teselas (con fracción)."""
     return x / (1 << zoom) * 360.0 - 180.0
 
 
-def _tile_lat(y: float, zoom: int) -> float:
+def tile_lat(y: float, zoom: int) -> float:
+    """La latitud de un renglón de teselas (con fracción, Web Mercator)."""
     return math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / (1 << zoom)))))
 
 
-def zoom_for(canvas: Canvas) -> int:
-    """El zoom de teselas que da ``PRINT_DENSITY`` pixeles por unidad del lienzo.
-
-    Example:
-        Un lienzo de 1000 de ancho sobre 0.05° de longitud: zoom 15.
-    """
-    span = max(canvas.east - canvas.west, 1e-9)
-    wanted = canvas.width * PRINT_DENSITY * 360.0 / (span * TILE_SIZE_PX)
-    zoom = round(math.log2(wanted))
-    return max(MIN_ZOOM, min(MAX_ZOOM, zoom))
-
-
-def basemap_images(canvas: Canvas, fetch: TileFetcher) -> list[str]:
-    """Las teselas que cubren el lienzo, como ``<image>`` de SVG.
-
-    Args:
-        canvas: El lienzo con sus orillas en grados.
-        fetch: Quién baja cada tesela (``HttpTiles`` o un falso en pruebas).
+@lru_cache(maxsize=1)
+def basemap_style() -> dict[str, Any]:
+    """Las capas y los colores del globo (``templates/basemap-style.json``).
 
     Returns:
-        Un ``<image>`` por tesela bajada; vacío si no llegó ninguna (el mapa
-        queda como plano táctico).
+        ``{"package", "lang", "source", "flavors": {"dark", "light"},
+        "layers"}``; las capas apuntan a la fuente ``source``.
     """
-    zoom = zoom_for(canvas)
-    x0, x1 = math.floor(_tile_x(canvas.west, zoom)), math.floor(_tile_x(canvas.east, zoom))
-    y0, y1 = math.floor(_tile_y(canvas.north, zoom)), math.floor(_tile_y(canvas.south, zoom))
-    # Con un zoom muy cerrado (casi nunca), uno más abierto cabe en el tope.
-    while (x1 - x0 + 1) * (y1 - y0 + 1) > MAX_TILES and zoom > MIN_ZOOM:
-        zoom -= 1
-        x0, x1 = math.floor(_tile_x(canvas.west, zoom)), math.floor(_tile_x(canvas.east, zoom))
-        y0, y1 = math.floor(_tile_y(canvas.north, zoom)), math.floor(_tile_y(canvas.south, zoom))
-    last = (1 << zoom) - 1
-    keys = [
-        (zoom, x, y)
-        for x in range(max(x0, 0), min(x1, last) + 1)
-        for y in range(max(y0, 0), min(y1, last) + 1)
-    ]
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        tiles = list(pool.map(lambda key: fetch(*key), keys))
-    images: list[str] = []
-    for (z, x, y), png in zip(keys, tiles, strict=True):
-        if png is None:
-            continue
-        left, top = canvas.to_canvas(_tile_lat(y, z), _tile_lng(x, z))
-        right, bottom = canvas.to_canvas(_tile_lat(y + 1, z), _tile_lng(x + 1, z))
-        href = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
-        # Medio pixel de más por lado: sin él, entre teselas se ve una raya.
-        images.append(
-            f'<image href="{href}" x="{left - 0.5:.2f}" y="{top - 0.5:.2f}" '
-            f'width="{right - left + 1:.2f}" height="{bottom - top + 1:.2f}" '
-            'preserveAspectRatio="none"/>'
+    data: dict[str, Any] = json.loads(STYLE_FILE.read_text(encoding="utf-8"))
+    return data
+
+
+def _walk(expression: Any) -> Iterator[Any]:
+    yield expression
+    if isinstance(expression, list):
+        for item in expression:
+            yield from _walk(item)
+    elif isinstance(expression, dict):
+        for item in expression.values():
+            yield from _walk(item)
+
+
+def label_keys(style: dict[str, Any]) -> frozenset[str]:
+    """Las propiedades de las teselas que se escriben como texto en el mapa.
+
+    Args:
+        style: El estilo (``basemap_style``).
+
+    Returns:
+        Los nombres de propiedad que aparecen como ``["get", …]`` dentro de
+        algún ``text-field`` (``name``, ``name:es``, ``ref``…).
+    """
+    keys: set[str] = set()
+    for layer in style["layers"]:
+        field = layer.get("layout", {}).get("text-field")
+        for node in _walk(field):
+            if (
+                isinstance(node, list)
+                and len(node) == 2  # noqa: PLR2004 — ["get", "nombre"]
+                and node[0] == "get"
+                and isinstance(node[1], str)
+            ):
+                keys.add(node[1])
+    return frozenset(keys)
+
+
+def fontstacks(style: dict[str, Any]) -> frozenset[str]:
+    """Las letras que piden las etiquetas del estilo («Noto Sans Regular»…).
+
+    Args:
+        style: El estilo (``basemap_style``).
+
+    Returns:
+        Cada familia, tal como la pide MapLibre en la dirección de los glifos.
+    """
+    stacks: set[str] = set()
+    for layer in style["layers"]:
+        font = layer.get("layout", {}).get("text-font")
+        for node in _walk(font):
+            # Una lista de nombres de letra: ["Noto Sans Regular"], suelta o
+            # dentro de ["literal", [...]] en una expresión. Una lista de
+            # puros textos que empieza con un operador (["get", "x"]) no lo es.
+            if (
+                isinstance(node, list)
+                and node
+                and all(isinstance(item, str) for item in node)
+                and not _OPERATOR.fullmatch(node[0])
+            ):
+                stacks.add(",".join(node))
+    return frozenset(stacks)
+
+
+def glyph_blocks(texts: set[str]) -> list[int]:
+    """Los bloques de glifos (inicio de cada uno) que hacen falta para unos textos.
+
+    Args:
+        texts: Los nombres que se pueden ver en el mapa.
+
+    Returns:
+        El inicio de cada bloque de ``GLYPH_BLOCK`` caracteres, en orden; el
+        primero (0-255, el español completo) siempre va.
+    """
+    blocks = {0}
+    for text in texts:
+        for char in text:
+            codepoint = ord(char)
+            if codepoint <= MAX_GLYPH_CODEPOINT:
+                blocks.add(codepoint - codepoint % GLYPH_BLOCK)
+    return sorted(blocks)
+
+
+@dataclass(frozen=True, slots=True)
+class Sprite:
+    """Los íconos del mapa en una proporción de pixel.
+
+    Attributes:
+        index: El JSON con el lugar de cada ícono en la imagen.
+        image: La imagen PNG.
+    """
+
+    index: dict[str, Any]
+    image: bytes
+
+
+class Basemap:
+    """El mapa base propio en disco: teselas vectoriales, letras e íconos."""
+
+    def __init__(self, directory: Path) -> None:
+        """Abre el archivo de teselas.
+
+        Args:
+            directory: La carpeta con ``basemap_mexico.pmtiles`` y
+                ``basemap-assets/`` (``REPORT_BASEMAP_DIR``).
+
+        Raises:
+            OSError: Si no se puede abrir el archivo.
+            PMTilesError: Si no es un PMTiles v3 de teselas vectoriales.
+        """
+        self.directory = directory
+        self._file = PMTilesFile(directory / BASEMAP_FILE)
+        header = self._file.header
+        if header.tile_type is not TileType.MVT:
+            self._file.close()
+            msg = f"El mapa base trae teselas {header.tile_type.name}, no vectoriales."
+            raise PMTilesError(msg)
+        if header.tile_compression not in (Compression.GZIP, Compression.NONE):
+            self._file.close()
+            msg = f"Teselas en {header.tile_compression.name}: solo se entiende gzip."
+            raise PMTilesError(msg)
+        self._decoded: OrderedDict[tuple[int, int, int, frozenset[str]], list[Layer]] = (
+            OrderedDict()
         )
-    missing = len(keys) - len(images)
-    if missing:
-        logger.warning("report.basemap_incomplete", extra={"tiles": len(keys), "missing": missing})
-    return images
+        self._lock = threading.Lock()
+
+    @classmethod
+    def open(cls, directory: Path | None) -> "Basemap | None":
+        """Abre el mapa base si está; si no, avisa en el log y sigue sin él.
+
+        Args:
+            directory: ``REPORT_BASEMAP_DIR``, o ``None`` para no usarlo.
+
+        Returns:
+            El mapa base, o ``None`` si falta o está dañado: los reportes
+            salen igual, sin calles (el HTML todavía puede usar la capa en
+            vivo si hay internet).
+        """
+        if directory is None:
+            return None
+        try:
+            return cls(directory)
+        except (OSError, PMTilesError) as error:
+            logger.warning(
+                "report.basemap_unavailable",
+                extra={"path": str(directory / BASEMAP_FILE), "error": str(error)},
+            )
+            return None
+
+    def close(self) -> None:
+        """Cierra el archivo de teselas."""
+        self._file.close()
+
+    @property
+    def gzip(self) -> bool:
+        """Si las teselas vienen en gzip (así las guarda el mapa base)."""
+        return self._file.header.tile_compression is Compression.GZIP
+
+    @property
+    def min_zoom(self) -> int:
+        """El zoom más abierto que trae."""
+        return self._file.header.min_zoom
+
+    @property
+    def max_zoom(self) -> int:
+        """El zoom más cerrado que trae (14 en el de México)."""
+        return self._file.header.max_zoom
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        """Lo que cubre: ``(oeste, sur, este, norte)``."""
+        return self._file.header.bounds
+
+    def tile(self, z: int, x: int, y: int) -> bytes | None:
+        """Los bytes de una tesela tal cual vienen en el archivo (gzip).
+
+        Args:
+            z: Zoom.
+            x: Columna.
+            y: Renglón.
+
+        Returns:
+            Los bytes, o ``None`` si el archivo no la trae o no se pudo leer.
+        """
+        try:
+            return self._file.tile(z, x, y)
+        except (OSError, PMTilesError) as error:
+            logger.warning("report.basemap_tile_error", extra={"error": str(error)})
+            return None
+
+    def raw_tile(self, z: int, x: int, y: int) -> bytes | None:
+        """La tesela sin gzip, lista para ``vector_tile``.
+
+        Returns:
+            Los bytes de la MVT, o ``None`` si no hay o vino dañada.
+        """
+        stored = self.tile(z, x, y)
+        if stored is None:
+            return None
+        if not self.gzip:
+            return stored
+        try:
+            return gzip.decompress(stored)
+        except (OSError, EOFError) as error:
+            logger.warning("report.basemap_tile_error", extra={"error": str(error)})
+            return None
+
+    def layers(self, z: int, x: int, y: int, only: frozenset[str]) -> list[Layer]:
+        """Las capas de una tesela ya leídas (se guardan en memoria).
+
+        Args:
+            z: Zoom.
+            x: Columna.
+            y: Renglón.
+            only: Qué capas leer (``roads``, ``water``…).
+
+        Returns:
+            Las capas pedidas que trae la tesela; vacío si no hay tesela.
+        """
+        key = (z, x, y, only)
+        with self._lock:
+            cached = self._decoded.get(key)
+            if cached is not None:
+                self._decoded.move_to_end(key)
+                return cached
+        raw = self.raw_tile(z, x, y)
+        try:
+            layers = decode(raw, only) if raw else []
+        except VectorTileError as error:
+            logger.warning("report.basemap_tile_error", extra={"error": str(error)})
+            layers = []
+        with self._lock:
+            self._decoded[key] = layers
+            while len(self._decoded) > CACHED_TILES:
+                self._decoded.popitem(last=False)
+        return layers
+
+    def glyphs(self, fontstack: str, start: int) -> bytes | None:
+        """Un bloque de glifos de una letra («Noto Sans Regular», 0 → ``0-255.pbf``).
+
+        Args:
+            fontstack: La letra como la pide el estilo.
+            start: El primer carácter del bloque (múltiplo de ``GLYPH_BLOCK``).
+
+        Returns:
+            El PBF, o ``None`` si el mapa base no lo trae.
+        """
+        path = self.directory / GLYPHS_DIR / fontstack / f"{start}-{start + GLYPH_BLOCK - 1}.pbf"
+        try:
+            return path.read_bytes()
+        except OSError:
+            return None
+
+    def sprite(self, flavor: str, ratio: int) -> Sprite | None:
+        """Los íconos de una variante («dark» o «light») en una proporción.
+
+        Args:
+            flavor: La variante del mapa.
+            ratio: 1 o 2 (pantallas de alta densidad).
+
+        Returns:
+            Los íconos, o ``None`` si faltan sus archivos.
+        """
+        suffix = "" if ratio == 1 else f"@{ratio}x"
+        base = self.directory / SPRITES_DIR / f"{flavor}{suffix}"
+        try:
+            index = json.loads(base.with_suffix(".json").read_text(encoding="utf-8"))
+            image = base.with_suffix(".png").read_bytes()
+        except (OSError, ValueError):
+            return None
+        return Sprite(index if isinstance(index, dict) else {}, image)
+
+
+def b64(content: bytes) -> str:
+    """Bytes en base64 (texto ASCII), para el JSON del HTML."""
+    return base64.b64encode(content).decode("ascii")

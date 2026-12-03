@@ -15,10 +15,12 @@ import io
 import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from pypdf import PdfReader
 
+from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
 from app.adapters.reports.coincidences import shared_sites
 from app.adapters.reports.render import ReportRenderer
 from app.adapters.reports.sheet import (
@@ -40,6 +42,7 @@ from app.domain.access import AuthUser, Role
 from app.domain.cases import TrackPoint, summarize
 from app.domain.lookup import LookupSource, LookupStatus
 from app.domain.reports import ReportFormat, legs, totals
+from tests.unit.fake_basemap import AVENUE, make_basemap_dir, town_tiles
 from tests.unit.fake_reports import (
     DEMO_NUMBER,
     LOOKUP_ID,
@@ -369,24 +372,59 @@ def test_el_qr_es_un_svg_escalable() -> None:
     assert ' width="' not in svg.split(">", 1)[0]
 
 
-async def test_el_mapa_de_la_ultima_ubicacion_lleva_radio_y_marcador() -> None:
+async def test_el_mapa_de_la_ultima_ubicacion_lleva_radio_marcador_y_calles(
+    tmp_path: Path,
+) -> None:
     data = await _case_data()
     view = number_views(data)[0]
-    asked: list[tuple[int, int, int]] = []
+    last = view.stops[-1].point
+    assert last.lat is not None
+    assert last.lng is not None
+    basemap = Basemap.open(make_basemap_dir(tmp_path, town_tiles([(last.lat, last.lng)])))
+    assert basemap is not None
 
-    def tiles(z: int, x: int, y: int) -> bytes:
-        asked.append((z, x, y))
-        return b"\x89PNG\r\n\x1a\nfalso"
-
-    svg = location_svg(view.stops[-1], tiles)
+    svg = location_svg(view.stops[-1], basemap)
+    basemap.close()
 
     assert svg is not None
     assert f'fill="{LOCATED_RED}"' in svg
-    assert "<image " in svg
-    assert asked
-    assert "© OpenStreetMap" in svg
+    # Las calles son trazos del mapa base propio, no imágenes bajadas.
+    assert "<image " not in svg
+    assert 'stroke-linecap="round"' in svg
+    assert AVENUE in svg
+    assert BASEMAP_CREDIT in svg
     # La tercera consulta de A no trae coordenadas: no hay mapa para ella.
     assert location_svg(view.stops[2]) is None
+
+
+async def test_sin_mapa_base_el_mapa_queda_como_plano() -> None:
+    data = await _case_data()
+    view = number_views(data)[0]
+
+    svg = location_svg(view.stops[-1])
+
+    assert svg is not None
+    assert BASEMAP_CREDIT not in svg
+    assert AVENUE not in svg
+
+
+async def test_el_pdf_con_calles_se_arma(tmp_path: Path) -> None:
+    data = await _case_data()
+    located = [
+        (stop.point.lat, stop.point.lng)
+        for view in number_views(data)
+        for stop in view.stops
+        if stop.point.lat is not None and stop.point.lng is not None
+    ]
+    basemap = Basemap.open(make_basemap_dir(tmp_path, town_tiles(located)))
+    assert basemap is not None
+
+    content = ReportRenderer(basemap=basemap).pdf(data)
+    basemap.close()
+
+    assert content.startswith(b"%PDF")
+    text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(content)).pages)
+    assert BASEMAP_CREDIT in text
 
 
 async def test_el_mapa_de_otras_ubicaciones_necesita_mas_de_una() -> None:

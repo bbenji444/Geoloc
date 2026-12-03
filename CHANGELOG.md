@@ -24,6 +24,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 - **Tope diario de las automáticas (F7, ADR-0006):** se suma por fecha (la que tiene más consultas en los próximos 30 días), no por día de la semana: dos búsquedas en semanas distintas ya no se estorban.
 - **Torre celular en cada zona (F7):** en el centro de una zona encontrada ya no hay una columna de luz, sino una torre de celosía con tres paneles, plato de microondas, punta dorada que parpadea y ondas de señal que salen hacia la zona.
 - Con «Menos movimiento» del sistema, la torre y los satélites quedan quietos y no piden cuadros de más.
+- **Calles de los reportes desde el mapa base propio (ADR-0005, punto 7):** el PDF y el HTML ya no bajan teselas de OpenStreetMap (su política no lo permite); usan el mismo mapa del globo. El HTML es mixto: sin internet se ven calles y nombres con el recorte que lleva dentro, y con internet una capa en vivo de OpenFreeMap rellena lo que queda fuera. En el PDF las calles salen nítidas, con nombres de colonias y calles.
 - **HTML del reporte con el diseño del sistema:** botones, segmentados, cifras y paneles como los de la interfaz (tinte cian, 4 px, Orbitron y Roboto, también en los créditos y las ventanas del mapa); menos color: el de cada número en su trayecto y la rampa del calor solo en el mapa. Al tocar una zona del mapa de calor sale su tiempo total, cuántas consultas y la primera y la última vez.
 
 ### Corregido

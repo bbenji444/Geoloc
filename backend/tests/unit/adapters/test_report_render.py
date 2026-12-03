@@ -11,40 +11,56 @@ import io
 import json
 import re
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
 from pypdf import PdfReader
 
-from app.adapters.reports.basemap import WORKERS
-from app.adapters.reports.embedded_tiles import (
-    DETAIL_MAX_ZOOM,
-    MAX_EMBEDDED_BYTES,
-    STREETS_CREDIT,
-)
+from app.adapters.reports import embedded_tiles as et
+from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap, basemap_style
 from app.adapters.reports.interactive import (
+    LIVE_CREDIT,
     classic_script,
     classic_worker,
     inline_safe,
     payload_json,
 )
-from app.adapters.reports.render import MAPLIBRE_MODULE, MAPLIBRE_WORKER, ReportRenderer
+from app.adapters.reports.render import (
+    MAPLIBRE_MODULE,
+    MAPLIBRE_WORKER,
+    ReportRenderer,
+    live_origin,
+)
 from app.adapters.reports.track_map import track_svg
 from app.adapters.reports.view import number_views
 from app.application.ports.reports import ReportData
 from app.domain.access import AuthUser, Role
 from app.domain.reports import ReportFormat
+from tests.unit.fake_basemap import (
+    LINESTRING,
+    FakeFeature,
+    encode_tile,
+    make_basemap_dir,
+    town_tiles,
+)
 from tests.unit.fake_reports import DEMO_NUMBER, LOOKUP_ID, sample_world
 
 pytestmark = pytest.mark.anyio
 
 ANA = AuthUser(7, "ana", "Ana Analista", Role.USER)
 _PAYLOAD = re.compile(r'<script type="application/json" id="report-data">(.*?)</script>', re.S)
-# Una tesela cualquiera: al reporte solo le importan sus bytes.
-_TILE = b"\x89PNG-tesela"
 # Lo más que debe pesar el HTML con el tope de calles lleno (ADR-0005): se
 # abre con doble clic y se manda por correo interno.
 MAX_HTML_BYTES = 8_000_000
+LIVE_URL = "https://tiles.openfreemap.org/planet"
+# Lo que pesan las letras y los íconos de verdad en un caso cargado: tres
+# bloques de cada una de las tres letras (0-255 el español, 256-511 latino
+# extendido, 8192-8447 comillas y guiones) y las dos imágenes de íconos. En
+# geodata/output (03/12/2026) esos bloques pesan de 53 a 133 KB (~90 en
+# promedio) y los íconos 16 y 28 KB: 100 KB a cada uno queda de sobra.
+REAL_GLYPH_BLOCKS = (0, 256, 8192)
+REAL_ASSET_BYTES = 100_000
 
 
 @pytest.fixture(scope="module")
@@ -116,11 +132,11 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
 
     assert page.startswith("<!doctype html>")
     # Nada se pide aparte: ni scripts, ni hojas de estilo, ni letras, ni el
-    # estilo del mapa (antes OpenFreeMap; sin red no había calles).
+    # estilo del mapa. Sin capa en vivo (este renderer), ni sus teselas.
     assert "<script src" not in page
     assert "<link" not in page
     assert not re.search(r"url\(\s*[\"']?(https?:)?//", page)
-    assert "openfreemap" not in page.lower()
+    assert "tiles.openfreemap.org" not in page
     assert "globalThis.maplibregl=" in page
     assert "import.meta" not in page
     assert 'id="maplibre-worker"' in page
@@ -135,8 +151,9 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
     families = set(re.findall(r'font-family:\s*"([^"]+)"', page))
     assert families == {"Orbitron HUD", "Roboto HUD"}
     payload = _payload(page)
-    # Sin servicio de teselas (este renderer), el mapa va sin calles.
+    # Sin mapa base ni capa en vivo (este renderer), el mapa va sin calles.
     assert payload["basemap"] is None
+    assert payload["live"] is None
     assert payload["code"] == data.code
     assert payload["includeAll"] is True
     assert payload["numbers"][0]["query"] == DEMO_NUMBER
@@ -146,62 +163,129 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
     assert payload["devices"][0]["image"].startswith("data:image/png;base64,")
 
 
-async def test_el_html_lleva_las_calles_de_la_zona_adentro() -> None:
+def _located(data: ReportData) -> list[tuple[float, float]]:
+    return [
+        (stop.point.lat, stop.point.lng)
+        for view in number_views(data)
+        for stop in view.stops
+        if stop.point.lat is not None and stop.point.lng is not None
+    ]
+
+
+def _noise_tile(seed: str, size: int) -> bytes:
+    """Una MVT válida de ``size`` bytes que no se deja comprimir.
+
+    Una sola calle cuyo ``kind`` es texto que parece al azar (siempre el
+    mismo para la misma semilla) y cuyo nombre pide tres bloques de letras
+    («ő» del 256-511 y «’» del 8192-8447, además del 0-255).
+    """
+    text = base64.b64encode(hashlib.shake_256(seed.encode()).digest(size)).decode()
+
+    def tile(kind: str) -> bytes:
+        props = {"name": "Calle Kőrösi’", "kind": kind}
+        return encode_tile({"roads": [FakeFeature(LINESTRING, props, [[(0, 0), (9, 9)]])]})
+
+    # Lo que sobra del tope (llaves, geometría, largos) se quita del texto.
+    return tile(text[: len(text) - (len(tile(text)) - size)])
+
+
+def _csp(page: str) -> str:
+    found = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', page)
+    assert found is not None
+    return found.group(1)
+
+
+async def test_sin_red_el_html_lleva_las_calles_del_mapa_base(tmp_path: Path) -> None:
     data = await _case_data()
-    asked: list[tuple[int, int, int]] = []
-
-    def fetch(z: int, x: int, y: int) -> bytes | None:
-        asked.append((z, x, y))
-        return _TILE
-
-    page = ReportRenderer(tiles=fetch).html(data)
-
-    basemap = _payload(page)["basemap"]
+    basemap = Basemap.open(make_basemap_dir(tmp_path, town_tiles(_located(data))))
     assert basemap is not None
-    assert len(basemap["tiles"]) == len(asked)
-    assert {base64.b64decode(image) for image in basemap["tiles"].values()} == {_TILE}
-    assert basemap["maxZoom"] == DETAIL_MAX_ZOOM
-    assert basemap["minZoom"] < basemap["maxZoom"]
-    west, south, east, north = basemap["bounds"]
-    assert west < east
-    assert south < north
-    assert basemap["credit"] == STREETS_CREDIT
+
+    page = ReportRenderer(basemap=basemap).html(data)
+    basemap.close()
+
+    payload = _payload(page)
+    streets = payload["basemap"]
+    assert streets is not None
+    assert streets["tiles"]
+    assert streets["gzip"] is True
+    # Las capas, colores y letras del globo de noche (basemap-style.json).
+    assert streets["layers"] == basemap_style()["layers"]
+    assert "Noto Sans Regular/0-255" in streets["glyphs"]
+    assert set(streets["sprites"]) == {"1", "2"}
+    assert streets["maxZoom"] == 14
+    assert streets["minZoom"] < streets["maxZoom"]
+    assert streets["credit"] == BASEMAP_CREDIT
+    assert payload["mapColors"] == basemap_style()["flavors"]["dark"]
     # Las teselas son de la zona de la carpeta: sus puntos caen adentro.
-    stops = [stop for number in _payload(page)["numbers"] for stop in number["stops"]]
-    located = [stop for stop in stops if stop["lat"] is not None]
-    assert located
-    assert all(west < stop["lng"] < east and south < stop["lat"] < north for stop in located)
+    west, south, east, north = streets["bounds"]
+    assert all(west < lng < east and south < lat < north for lat, lng in _located(data))
+    # Sin capa en vivo la página no se conecta a nadie.
+    assert payload["live"] is None
+    assert "http" not in _csp(page)
+    assert "tiles.openfreemap.org" not in page
+    assert BASEMAP_CREDIT in page
 
 
-async def test_sin_internet_al_generarlo_el_html_sale_igual_sin_calles() -> None:
+async def test_con_red_el_html_suma_la_capa_en_vivo(tmp_path: Path) -> None:
     data = await _case_data()
-    asked: list[tuple[int, int, int]] = []
+    basemap = Basemap.open(make_basemap_dir(tmp_path, town_tiles(_located(data))))
+    assert basemap is not None
 
-    def offline(z: int, x: int, y: int) -> bytes | None:
-        asked.append((z, x, y))
-        return None
+    page = ReportRenderer(basemap=basemap, live_tiles_url=LIVE_URL).html(data)
+    basemap.close()
 
-    page = ReportRenderer(tiles=offline).html(data)
+    payload = _payload(page)
+    assert payload["basemap"]["tiles"]
+    assert payload["live"] == {"url": LIVE_URL, "credit": LIVE_CREDIT}
+    # La única conexión que deja la CSP: el origen de la capa en vivo.
+    csp = _csp(page)
+    assert "connect-src data: https://tiles.openfreemap.org;" in csp
+    assert re.findall(r"https?://[^\s;]+", csp) == ["https://tiles.openfreemap.org"]
+    assert LIVE_CREDIT in page
+
+
+def test_la_capa_en_vivo_solo_por_https() -> None:
+    assert live_origin(LIVE_URL) == "https://tiles.openfreemap.org"
+    assert live_origin("https://mapas.example.org:8443/tiles.json") == (
+        "https://mapas.example.org:8443"
+    )
+    assert live_origin("http://tiles.openfreemap.org/planet") is None
+    assert live_origin("") is None
+    assert live_origin(None) is None
+
+
+async def test_sin_mapa_base_la_capa_en_vivo_va_sola() -> None:
+    data = await _case_data()
+
+    page = ReportRenderer(live_tiles_url=LIVE_URL).html(data)
 
     payload = _payload(page)
     assert payload["basemap"] is None
+    assert payload["live"]["url"] == LIVE_URL
     assert payload["numbers"][0]["stops"]
-    assert 'id="maplibre-worker"' in page
-    # Se rindió al primer bloque, no esperó tesela por tesela.
-    assert len(asked) == WORKERS
 
 
-async def test_el_html_con_el_tope_de_calles_no_pasa_de_8_mb() -> None:
+async def test_el_html_con_el_tope_de_calles_no_pasa_de_8_mb(tmp_path: Path) -> None:
     data = await _case_data()
-    # Bytes que parecen al azar (siempre los mismos) y del tamaño justo para
-    # llenar el tope de bytes con diez teselas.
-    noise = hashlib.shake_256(b"teselas").digest(MAX_EMBEDDED_BYTES // 10)
+    keys = et.wanted_tiles(_located(data), 14)
+    # Teselas que no se comprimen (bytes que parecen al azar, siempre los
+    # mismos) y del tamaño justo para llenar el tope con diez; letras e
+    # íconos del tamaño de los de verdad.
+    size = et.MAX_EMBEDDED_BYTES // 10
+    tiles = {key: _noise_tile(repr(key), size) for key in keys[:12]}
+    folder = make_basemap_dir(
+        tmp_path, tiles, compress=False, blocks=REAL_GLYPH_BLOCKS, asset_padding=REAL_ASSET_BYTES
+    )
+    basemap = Basemap.open(folder)
+    assert basemap is not None
 
-    page = ReportRenderer(tiles=lambda z, x, y: noise).html(data)
+    page = ReportRenderer(basemap=basemap, live_tiles_url=LIVE_URL).html(data)
+    basemap.close()
 
-    basemap = _payload(page)["basemap"]
-    assert sum(len(base64.b64decode(image)) for image in basemap["tiles"].values()) == (
-        10 * len(noise)
+    streets = _payload(page)["basemap"]
+    assert len(streets["tiles"]) == 10
+    assert sum(len(base64.b64decode(t)) for t in streets["tiles"].values()) <= (
+        et.MAX_EMBEDDED_BYTES
     )
     assert len(page.encode("utf-8")) <= MAX_HTML_BYTES
 

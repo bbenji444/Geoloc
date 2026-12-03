@@ -16,7 +16,8 @@ reporte lleva una hoja como la primera del ejemplo:
 Después va su «Histórico de ubicaciones» (``history``: de la más nueva a la
 más vieja, con palomita o tache según traiga coordenadas).
 
-El reporte nunca sale a internet salvo por las calles del mapa: el QR solo
+El PDF nunca sale a internet (las calles salen del mapa base propio,
+``street_svg.py``): el QR solo
 **lleva escrita** la liga a Google Maps (se abre si alguien lo escanea). No
 hay dirección postal: la compañía no la manda y adivinarla con un servicio
 externo sacaría las coordenadas del sistema.
@@ -32,7 +33,7 @@ from urllib.parse import quote
 
 import segno
 
-from app.adapters.reports.basemap import TileFetcher
+from app.adapters.reports.basemap import Basemap
 from app.adapters.reports.labels import (
     SOURCE_LABEL,
     distance_text,
@@ -322,14 +323,14 @@ def _status(view: NumberView, place: StopView | None) -> str:
 
 
 def number_sheet(
-    view: NumberView, devices: Sequence[ReportDevice], tiles: TileFetcher | None = None
+    view: NumberView, devices: Sequence[ReportDevice], basemap: Basemap | None = None
 ) -> NumberSheet:
     """La hoja de un número.
 
     Args:
         view: El número (``view.number_views``).
         devices: Las fichas de los equipos del reporte (``ReportData.devices``).
-        tiles: De dónde bajar las calles de los mapas; sin él, el plano gris.
+        basemap: El mapa base para las calles de los mapas; sin él, el plano gris.
 
     Returns:
         Los datos de la hoja, con sus mapas y su QR ya dibujados.
@@ -353,8 +354,8 @@ def number_sheet(
         antenna=_antenna(place or latest),
         maps_url=url,
         qr_svg=qr_svg(url) if url else None,
-        location_map=location_svg(place, tiles) if place else None,
-        route_map=route_svg(view, place, tiles),
+        location_map=location_svg(place, basemap) if place else None,
+        route_map=route_svg(view, place, basemap),
         device=device,
         device_fields=_device_fields(device),
         other_devices=others,
@@ -363,16 +364,16 @@ def number_sheet(
 
 
 def number_sheets(
-    views: Sequence[NumberView], devices: Sequence[ReportDevice], tiles: TileFetcher | None = None
+    views: Sequence[NumberView], devices: Sequence[ReportDevice], basemap: Basemap | None = None
 ) -> tuple[NumberSheet, ...]:
     """Una hoja por número, en el orden del reporte.
 
     Args:
         views: Los números (``view.number_views``).
         devices: Las fichas de los equipos.
-        tiles: De dónde bajar las calles.
+        basemap: El mapa base para las calles.
 
     Returns:
         Las hojas.
     """
-    return tuple(number_sheet(view, devices, tiles) for view in views)
+    return tuple(number_sheet(view, devices, basemap) for view in views)

@@ -24,12 +24,17 @@
  *   enciende su fila, su marca en la línea de tiempo y su barra de velocidad,
  *   y al revés.
  *
- * - **Calles sin internet** (Benji, 02/12/2026: «no me está cargando el
- *   mapa»): las teselas de la zona vienen dentro del JSON (``basemap``,
- *   embedded_tiles.py) y MapLibre las lee con su propio protocolo
- *   (``reporte://``), sin pedir nada a la red. Donde no se trajo una tesela,
- *   se amplía un pedazo de la del zoom anterior. Se ven en oscuro: las
- *   claras de OpenStreetMap se invierten y se apagan (STREETS_PAINT).
+ * - **Mapa mixto** (Benji, 03/12/2026: «la opción con Internet y sin
+ *   Internet»):
+ *   - Sin red: las calles son un recorte del mapa base del sistema que viene
+ *     dentro del JSON (``basemap``, embedded_tiles.py): teselas vectoriales,
+ *     letras e íconos que MapLibre lee con sus propios protocolos
+ *     (``reporte://``, ``reporte-letras://``, ``reporte-iconos://``) y dibuja
+ *     con las capas del globo de noche (basemap-style.json). Donde no cupo
+ *     una tesela, se amplía la de un zoom menor.
+ *   - Con red: debajo, la capa en vivo de OpenFreeMap (``live``), que rellena
+ *     lo que queda fuera del recorte. Si la red falla, se queda lo embebido
+ *     sin aviso.
  * - **Worker clásico**: abierto con doble clic (``file://``), Chrome no
  *   arranca el worker de MapLibre como módulo y sin worker no se dibujan ni
  *   la ruta ni el calor. La dirección del worker termina en «.cjs» para que
@@ -39,7 +44,8 @@
  *
  * Todo el texto de los datos entra con textContent: nunca como HTML. Los
  * colores que llegan en el JSON se revisan (#rrggbb) antes de usarlos. La
- * página no se conecta a nadie (la CSP de la plantilla lo impide).
+ * página solo se conecta a la capa en vivo, si el reporte la trae (la CSP de
+ * la plantilla no deja ninguna otra conexión).
  *
  * Con «Reducir movimiento» del sistema: sin animaciones, la reproducción va
  * de parada en parada sin viaje y la cámara salta en lugar de volar.
@@ -52,29 +58,26 @@
 
   // ------------------------------------------------------------ Constantes
 
-  // Las calles del reporte (embedded_tiles.py): su protocolo propio en
-  // MapLibre y el tamaño de cada tesela del estándar «slippy map».
+  // El mapa base del reporte (embedded_tiles.py): sus protocolos propios en
+  // MapLibre para las teselas, las letras (glifos) y los íconos, que vienen
+  // dentro del JSON. Nada de esto sale a la red.
   var TILE_PROTOCOL = "reporte";
-  var TILE_SIZE_PX = 256;
-  // Cuántos zooms hacia arriba se busca una tesela para ampliarla: con 8, un
-  // pixel de la de arriba ya llena la tesela entera.
-  var MAX_OVERZOOM_LEVELS = 8;
-  // Las teselas de OpenStreetMap son claras. Brillo mínimo 1 y máximo bajo
-  // las invierte (fondo casi negro, letras claras); el giro de 180° antes de
-  // invertir regresa cada tono a su lugar (agua azulada, parques verdosos) y
-  // la saturación baja los deja casi grises, como el mapa nocturno de «Casos».
-  var STREETS_PAINT = {
-    "raster-brightness-min": 0.78,
-    "raster-brightness-max": 0.02,
-    "raster-hue-rotate": 180,
-    "raster-saturation": -0.9,
-    "raster-contrast": 0.06,
-    "raster-fade-duration": 0,
-  };
-  // Encima de las calles, un velo del azul de la escena (--a1 de Oráculo muy
-  // oscuro): las deja del mismo tono que la consola y no compiten con la ruta.
-  var STREETS_TINT = "#002a3a";
-  var STREETS_TINT_OPACITY = 0.32;
+  var GLYPH_PROTOCOL = "reporte-letras";
+  var SPRITE_PROTOCOL = "reporte-iconos";
+  // La fuente de las calles embebidas: las capas de basemap-style.json
+  // apuntan a ella (scripts/dev/estilo_mapa_reporte.mjs).
+  var BASE_SOURCE = "base";
+  // La capa en vivo (REPORT_LIVE_TILES_URL, OpenFreeMap con el esquema
+  // OpenMapTiles): va DEBAJO de las calles embebidas. Donde el archivo trae
+  // la zona, su suelo opaco la tapa; donde no (más lejos o más cerca de lo
+  // que cupo), se ve la en vivo. Sin red no se pide nada.
+  var LIVE_SOURCE = "vivo";
+  var LIVE_PREFIX = "vivo-";
+  // El rechazo de una tesela que no cupo (registerProtocols): el aviso de
+  // error de MapLibre que trae este texto no es una falla.
+  var MISSING_TILE = "tesela fuera del reporte";
+  // La base de los anchos de calle de Protomaps (interpolación exponencial).
+  var WIDTH_BASE = 1.6;
   // MapLibre arranca un worker clásico (no módulo) cuando su dirección
   // termina en «.cjs» (maplibre-gl.mjs, Ky). Desde file:// Chrome no deja
   // arrancar un worker módulo desde blob: (comprobado en Chrome 158).
@@ -150,9 +153,120 @@
   var HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
   var data = JSON.parse(document.getElementById("report-data").textContent);
-  var basemap = data.basemap && data.basemap.tiles ? data.basemap : null;
+  // El recorte del mapa base (puede venir sin teselas: sin puntos, o fuera
+  // de México; sus letras e íconos igual sirven a la capa en vivo).
+  var basemap = data.basemap && data.basemap.layers ? data.basemap : null;
+  var hasStreets = !!(basemap && Object.keys(basemap.tiles).length);
+  // La capa en vivo solo si el servidor la pidió y el navegador cree tener
+  // red: sin red no se intenta (ni un error de red en la consola).
+  var live = data.live && data.live.url && navigator.onLine !== false ? data.live : null;
+  var liveShown = false;
+  var liveFailed = false;
 
-  /** El estilo del mapa: el fondo de la escena y, si el reporte las trae, las calles. */
+  /** Como ["interpolate", ["exponential", 1.6], ["zoom"], …] de MapLibre (anchos de Protomaps). */
+  function byZoom(stops) {
+    return ["interpolate", ["exponential", WIDTH_BASE], ["zoom"]].concat(stops);
+  }
+
+  /**
+   * Las capas de la capa en vivo (esquema OpenMapTiles de OpenFreeMap) con
+   * los colores y las letras del globo de noche (data.mapColors, Protomaps
+   * «dark»): agua, parques, edificios, calles por jerarquía y sus nombres.
+   * Es más sencilla que la embebida, pero del mismo tono, para que la orilla
+   * del recorte casi no se note.
+   */
+  function liveLayers(flavor) {
+    var src = { source: LIVE_SOURCE };
+    function layer(id, spec) {
+      var item = { id: LIVE_PREFIX + id };
+      Object.keys(src).forEach(function (key) { item[key] = src[key]; });
+      Object.keys(spec).forEach(function (key) { item[key] = spec[key]; });
+      return item;
+    }
+    var roadColor = ["match", ["get", "class"], "motorway", flavor.highway, ["trunk", "primary", "secondary", "tertiary"], flavor.major, ["minor", "service"], flavor.minor_a, flavor.other];
+    var roadWidth = byZoom([
+      6, ["match", ["get", "class"], "motorway", 1.1, 0],
+      12, ["match", ["get", "class"], "motorway", 1.6, ["trunk", "primary", "secondary", "tertiary"], 1.6, ["minor", "service"], 0.5, 0],
+      15, ["match", ["get", "class"], "motorway", 5, ["trunk", "primary", "secondary", "tertiary"], 3, ["minor", "service"], 2, 1],
+      18, ["match", ["get", "class"], "motorway", 15, ["trunk", "primary", "secondary", "tertiary"], 13, ["minor", "service"], 11, 7],
+    ]);
+    var label = ["coalesce", ["get", "name:es"], ["get", "name"]];
+    return [
+      layer("parques", { type: "fill", "source-layer": "park", paint: { "fill-color": flavor.park_b } }),
+      layer("suelo", {
+        type: "fill",
+        "source-layer": "landcover",
+        filter: ["in", ["get", "class"], ["literal", ["wood", "grass", "sand"]]],
+        paint: { "fill-color": ["match", ["get", "class"], "wood", flavor.wood_a, "sand", flavor.sand, flavor.park_a] },
+      }),
+      layer("usos", {
+        type: "fill",
+        "source-layer": "landuse",
+        filter: ["in", ["get", "class"], ["literal", ["hospital", "school", "university", "college", "industrial", "cemetery", "stadium", "pitch", "playground"]]],
+        paint: {
+          "fill-color": ["match", ["get", "class"], "hospital", flavor.hospital, ["school", "university", "college"], flavor.school, "industrial", flavor.industrial, flavor.park_b],
+        },
+      }),
+      layer("agua", { type: "fill", "source-layer": "water", paint: { "fill-color": flavor.water } }),
+      layer("rios", {
+        type: "line",
+        "source-layer": "waterway",
+        paint: { "line-color": flavor.water, "line-width": byZoom([9, 0, 9.5, 1, 18, 12]) },
+      }),
+      layer("edificios", { type: "fill", "source-layer": "building", minzoom: 13, paint: { "fill-color": flavor.buildings, "fill-opacity": 0.5 } }),
+      layer("calles", {
+        type: "line",
+        "source-layer": "transportation",
+        filter: ["!", ["in", ["get", "class"], ["literal", ["rail", "transit", "ferry"]]]],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": roadColor, "line-width": roadWidth },
+      }),
+      layer("vias", {
+        type: "line",
+        "source-layer": "transportation",
+        filter: ["==", ["get", "class"], "rail"],
+        paint: { "line-color": flavor.railway, "line-opacity": 0.5, "line-dasharray": [0.3, 0.75], "line-width": byZoom([3, 0, 6, 0.15, 18, 9]) },
+      }),
+      layer("nombres-calles", {
+        type: "symbol",
+        "source-layer": "transportation_name",
+        minzoom: 13,
+        layout: {
+          "symbol-placement": "line",
+          "text-font": ["Noto Sans Regular"],
+          "text-field": label,
+          "text-size": 12,
+        },
+        paint: { "text-color": flavor.roads_label_minor, "text-halo-color": flavor.roads_label_minor_halo, "text-halo-width": 1 },
+      }),
+      layer("nombres-agua", {
+        type: "symbol",
+        "source-layer": "water_name",
+        layout: { "text-font": ["Noto Sans Italic"], "text-field": label, "text-size": 12 },
+        paint: { "text-color": flavor.ocean_label, "text-halo-color": flavor.roads_label_minor_halo, "text-halo-width": 1 },
+      }),
+      layer("colonias", {
+        type: "symbol",
+        "source-layer": "place",
+        filter: ["in", ["get", "class"], ["literal", ["suburb", "quarter", "neighbourhood"]]],
+        minzoom: 12,
+        layout: { "text-font": ["Noto Sans Regular"], "text-field": label, "text-size": 11, "text-transform": "uppercase", "text-letter-spacing": 0.1 },
+        paint: { "text-color": flavor.subplace_label, "text-halo-color": flavor.subplace_label_halo, "text-halo-width": 1 },
+      }),
+      layer("ciudades", {
+        type: "symbol",
+        "source-layer": "place",
+        filter: ["in", ["get", "class"], ["literal", ["city", "town", "village"]]],
+        layout: { "text-font": ["Noto Sans Medium"], "text-field": label, "text-size": 14 },
+        paint: { "text-color": flavor.city_label, "text-halo-color": flavor.city_label_halo, "text-halo-width": 1 },
+      }),
+    ];
+  }
+
+  /**
+   * El estilo del mapa: el fondo de la escena, la capa en vivo (si hay red)
+   * y, encima, el recorte del mapa base con las capas del globo.
+   */
   function mapStyle() {
     var style = {
       version: 8,
@@ -160,20 +274,29 @@
       sources: {},
       layers: [{ id: "fondo", type: "background", paint: { "background-color": SCENE_COLOR } }],
     };
-    if (!basemap) return style;
-    style.sources.calles = {
-      type: "raster",
-      tiles: [TILE_PROTOCOL + "://{z}/{x}/{y}"],
-      tileSize: TILE_SIZE_PX,
-      minzoom: basemap.minZoom,
-      maxzoom: basemap.maxZoom,
-      bounds: basemap.bounds,
-      attribution: basemap.credit,
-    };
-    style.layers.push(
-      { id: "calles", type: "raster", source: "calles", paint: STREETS_PAINT },
-      { id: "tinte", type: "background", paint: { "background-color": STREETS_TINT, "background-opacity": STREETS_TINT_OPACITY } },
-    );
+    // Las letras vienen en el JSON; un bloque que no trae llega vacío.
+    if (basemap) style.glyphs = GLYPH_PROTOCOL + "://{fontstack}/{range}";
+    if (live) {
+      style.sources[LIVE_SOURCE] = { type: "vector", url: live.url, attribution: live.credit };
+      // Sin el mapa base en el servidor no vienen letras: la capa en vivo va
+      // sin nombres.
+      var layers = liveLayers(data.mapColors).filter(function (layer) {
+        return basemap || layer.type !== "symbol";
+      });
+      style.layers = style.layers.concat(layers);
+    }
+    if (hasStreets) {
+      style.sprite = SPRITE_PROTOCOL + "://oscuro";
+      style.sources[BASE_SOURCE] = {
+        type: "vector",
+        tiles: [TILE_PROTOCOL + "://{z}/{x}/{y}"],
+        minzoom: basemap.minZoom,
+        maxzoom: basemap.maxZoom,
+        bounds: basemap.bounds,
+        attribution: basemap.credit,
+      };
+      style.layers = style.layers.concat(basemap.layers);
+    }
     return style;
   }
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1980,67 +2103,82 @@
     });
   }
 
-  // ------------------------------------------------------------ Calles del reporte
+  // ------------------------------------------------------------ Mapa base del reporte
 
-  // "z/x/y" → la imagen como Blob (se arma la primera vez que se pide) y,
-  // para las que se amplían, ya decodificada.
-  var tileBlobs = {};
-  var tileBitmaps = {};
-
-  function tileBlob(key) {
-    if (tileBlobs[key]) return tileBlobs[key];
-    var encoded = basemap && basemap.tiles[key];
-    if (typeof encoded !== "string") return null;
+  /** Base64 → bytes. */
+  function fromBase64(encoded) {
     var raw = atob(encoded);
     var bytes = new Uint8Array(raw.length);
     for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    tileBlobs[key] = new Blob([bytes], { type: "image/png" });
-    return tileBlobs[key];
+    return bytes;
   }
 
-  function emptyTile() {
-    // Fuera de lo que trajo el reporte: transparente (se ve el fondo oscuro).
-    return createImageBitmap(new ImageData(1, 1));
+  function emptyBuffer() {
+    // Una tesela o un bloque de letras que no vino: vacío, sin error (se ve
+    // el fondo, o la capa en vivo si cargó).
+    return Promise.resolve({ data: new ArrayBuffer(0) });
   }
 
   /**
-   * La imagen de una tesela: la que trae el reporte o, si no vino, el pedazo
-   * que le toca de la más cercana de un zoom menor, ampliado. MapLibre se
-   * queda con la imagen que recibe: cada vez se le da una nueva.
+   * Una tesela vectorial del JSON como ArrayBuffer. Vienen en gzip, como en
+   * el archivo .pmtiles; el navegador las abre con DecompressionStream (lo
+   * mismo que hace la librería pmtiles del globo).
    */
-  function tileImage(z, x, y) {
-    var exact = tileBlob(z + "/" + x + "/" + y);
-    if (exact) return createImageBitmap(exact);
-    for (var up = 1; up <= MAX_OVERZOOM_LEVELS && up <= z; up++) {
-      var key = z - up + "/" + (x >> up) + "/" + (y >> up);
-      var parent = tileBlob(key);
-      if (!parent) continue;
-      var cut = function (full) {
-        var size = full.width / (1 << up);
-        var left = (x - ((x >> up) << up)) * size;
-        var top = (y - ((y >> up) << up)) * size;
-        return createImageBitmap(full, left, top, size, size, {
-          resizeWidth: TILE_SIZE_PX,
-          resizeHeight: TILE_SIZE_PX,
-          resizeQuality: "high",
-        });
-      };
-      if (!tileBitmaps[key]) tileBitmaps[key] = createImageBitmap(parent);
-      return tileBitmaps[key].then(cut);
-    }
-    return emptyTile();
+  function tileBuffer(encoded) {
+    var bytes = fromBase64(encoded);
+    if (!basemap.gzip) return Promise.resolve(bytes.buffer);
+    var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).arrayBuffer();
   }
 
-  function registerTiles() {
+  /** Lo que va después de «protocolo://», sin escapes de URL. */
+  function protocolPath(url) {
+    return decodeURIComponent(url.replace(/^[a-z-]+:\/\//, ""));
+  }
+
+  /** Si el JSON trae alguna tesela de un zoom menor que cubra a ésta. */
+  function hasAncestor(z, x, y) {
+    for (var up = 1; up <= z - basemap.minZoom; up++) {
+      if (basemap.tiles[z - up + "/" + (x >> up) + "/" + (y >> up)]) return true;
+    }
+    return false;
+  }
+
+  function registerProtocols() {
     if (!basemap || typeof lib.addProtocol !== "function") return;
     lib.addProtocol(TILE_PROTOCOL, function (params) {
       var found = /(\d+)\/(\d+)\/(\d+)$/.exec(params.url);
-      if (!found) return emptyTile().then(function (image) { return { data: image }; });
-      return tileImage(Number(found[1]), Number(found[2]), Number(found[3]))
-        .catch(emptyTile)
-        .then(function (image) {
-          return { data: image };
-        });
+      if (!found) return emptyBuffer();
+      var z = Number(found[1]);
+      var x = Number(found[2]);
+      var y = Number(found[3]);
+      var encoded = basemap.tiles[z + "/" + x + "/" + y];
+      if (typeof encoded !== "string") {
+        // No cupo en el reporte, pero sí una de un zoom menor: se rechaza, y
+        // MapLibre dibuja en su lugar la de arriba ampliada (una tesela con
+        // error busca a su «padre»). Sin ninguna arriba, vacía y sin error.
+        if (hasAncestor(z, x, y)) return Promise.reject(new Error(MISSING_TILE));
+        return emptyBuffer();
+      }
+      return tileBuffer(encoded)
+        .then(function (buffer) {
+          return { data: buffer };
+        })
+        .catch(emptyBuffer);
+    });
+    lib.addProtocol(GLYPH_PROTOCOL, function (params) {
+      // «Noto Sans Regular/0-255»: el mismo nombre con que viene en el JSON.
+      var encoded = basemap.glyphs[protocolPath(params.url)];
+      if (typeof encoded !== "string") return emptyBuffer();
+      return Promise.resolve({ data: fromBase64(encoded).buffer });
+    });
+    lib.addProtocol(SPRITE_PROTOCOL, function (params) {
+      // MapLibre pide «oscuro.json» y «oscuro.png» (o «@2x» en pantallas densas).
+      var path = protocolPath(params.url);
+      var sprite = basemap.sprites[/@2x\./.test(path) ? "2" : "1"] || basemap.sprites["1"];
+      if (!sprite) return Promise.reject(new Error("Sin íconos en el reporte"));
+      if (/\.json$/.test(path)) return Promise.resolve({ data: sprite.index });
+      return Promise.resolve({ data: fromBase64(sprite.image).buffer });
     });
   }
 
@@ -2061,7 +2199,7 @@
     }
     try {
       lib.setWorkerUrl(workerUrl());
-      registerTiles();
+      registerProtocols();
       var options = {
         container: "map",
         style: mapStyle(),
@@ -2113,8 +2251,13 @@
       var near = state.mode === "heat" && placeAt(event.point);
       map.getCanvas().style.cursor = near ? "pointer" : "";
     });
-    map.on("error", function () {
-      // Una tesela que no se pudo leer no rompe el reporte: los puntos siguen.
+    map.on("error", onMapError);
+    map.on("sourcedata", onLiveData);
+    map.setMissingStyleImageResolver(function (id) {
+      // Un ícono que el estilo pide y no viene en el reporte: transparente.
+      // MapLibre 6 avisa en la consola aunque se agregue en el evento
+      // «styleimagemissing»; con el resolvedor llega antes y no avisa.
+      if (!map.hasImage(id)) map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });
     });
     ["dragstart", "rotatestart", "pitchstart", "wheel", "touchstart"].forEach(function (type) {
       map.on(type, function (event) {
@@ -2123,12 +2266,53 @@
       });
     });
     makePins();
-    if (!basemap) {
-      setStatus("Este reporte se generó sin calles: fondo oscuro con los puntos, la ruta y el calor.", true);
-    }
+    if (!hasStreets && !live) noStreets();
     map.once("idle", collapseCredit);
     if (map.loaded()) intro();
     else map.once("load", intro);
+  }
+
+  function noStreets() {
+    setStatus("Este reporte se generó sin calles: fondo oscuro con los puntos, la ruta y el calor.", true);
+  }
+
+  // Tras una tesela con error, MapLibre busca a su «padre» hasta la
+  // siguiente vez que revisa sus teselas, y eso solo pasa al mover el mapa o
+  // al llegar otra tesela. Volver a poner el mismo zoom mínimo lo pide ya
+  // (setMinZoom revisa las fuentes y no mueve la cámara); una vez por cuadro.
+  var refreshPending = false;
+
+  function refreshTiles() {
+    if (refreshPending) return;
+    refreshPending = true;
+    requestAnimationFrame(function () {
+      refreshPending = false;
+      if (map) map.setMinZoom(map.getMinZoom());
+    });
+  }
+
+  /**
+   * Una tesela o una fuente que no se pudo leer no rompe el reporte: los
+   * puntos siguen y no sale aviso. Si la capa en vivo falla antes de dibujar
+   * algo y el reporte no trae calles, se dice que el mapa va sin calles.
+   */
+  function onMapError(event) {
+    if (event.sourceId === BASE_SOURCE && event.tile) refreshTiles();
+    if (event.sourceId === LIVE_SOURCE && !liveShown && !hasStreets && !liveFailed) {
+      liveFailed = true;
+      noStreets();
+    }
+  }
+
+  /**
+   * Cuando llega la primera tesela en vivo, el fondo de la escena toma el
+   * color del suelo del mapa: la capa en vivo deja ver el fondo donde no hay
+   * nada dibujado y así no se notan huecos negros.
+   */
+  function onLiveData(event) {
+    if (liveShown || event.sourceId !== LIVE_SOURCE || !event.tile) return;
+    liveShown = true;
+    map.setPaintProperty("fondo", "background-color", data.mapColors.earth);
   }
 
   function collapseCredit() {

@@ -492,7 +492,8 @@ export const CASE_TEXTS = {
  */
 export const REPORT_TEXTS = {
   generate: 'Generar reporte',
-  generateHint: 'Descargar el reporte en PDF o en HTML interactivo con mapa',
+  generateHint:
+    'El reporte en PDF (se descarga) o en HTML interactivo con mapa (se abre en otra pestaña)',
   caseTitle: 'Reporte de la carpeta',
   lookupTitle: 'Reporte de la consulta',
   caseIntro: (name: string) =>

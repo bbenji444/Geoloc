@@ -46,13 +46,14 @@ Cómo queda:
 5. **PDF (WeasyPrint):**
    - el **mismo `report.css` del monitor sin cambios**: portada Oráculo oscura con red de nodos, número de expediente, encabezado y pie en cada hoja («USO INTERNO · CONFIDENCIAL», «Página X de Y»), y las mismas fuentes;
    - encima, `case-report.css` con lo propio del caso: tabla de consultas, ficha del equipo y mapa;
-   - el **mapa fijo** es un SVG armado en Python con los puntos numerados, la ruta, los radios de cobertura, una cuadrícula con escala y el norte. No usa PostGIS;
+   - el **mapa fijo** es un SVG armado en Python con los puntos numerados, la ruta, los radios de cobertura, una cuadrícula con escala y el norte. No usa PostGIS. Debajo lleva **calles** (Benji, 02/12/2026: «no se les ve el mapa»): la API baja las teselas raster estándar de OpenStreetMap (`REPORT_TILES_URL`, sin llave; las de CARTO ya piden llave) en paralelo, con espera de 4 s por tesela y memoria, y las pone como `data:` en el SVG con el crédito «© OpenStreetMap». Sin internet, sale el plano sin calles;
    - WeasyPrint solo lee archivos locales y `data:` (la foto del equipo). Nunca pide nada a internet.
 6. **HTML interactivo:** un solo archivo autocontenido:
    - MapLibre GL 6.14.0 (la misma versión del frontend) va **dentro** del archivo, copiado en `backend/app/adapters/reports/vendor/` con su licencia y huella;
    - las fuentes van en `data:`;
    - los datos van en un bloque JSON escapado;
    - trae reproducción con Play, velocidades, línea de tiempo, filtros, tarjetas, ficha del equipo y totales que se recalculan.
+7. **El HTML se abre como página** (Benji, 02/12/2026: «me refería a la página dinámica»): el botón abre una pestaña nueva y le muestra el reporte (un `blob:` del mismo origen); si el navegador bloquea la pestaña, se descarga. Abierto como archivo (`file://`), el navegador no siempre carga las calles. *Pendiente de la F5:* detrás de nginx, la pestaña hereda la CSP de la página (sin scripts en línea ni conexiones externas); habrá que servir la vista del reporte con su propia CSP.
 7. **Mapa base del HTML:** el estilo `dark` de **OpenFreeMap** (`https://tiles.openfreemap.org/styles/dark`). Es libre, no pide llave ni registro y sus datos son de OpenStreetMap. Lleva su atribución: «OpenFreeMap © OpenMapTiles · Datos de © OpenStreetMap».
    - Si no hay internet, o el estilo no responde en unos segundos, el mapa usa un **fondo oscuro propio**, sin calles, con los mismos puntos, ruta y radios.
    - Hay un botón para cambiar entre «Calles» y «Oscuro».

@@ -51,6 +51,7 @@ from app.adapters.persistence.lookup_history_repository import PostgresLookupHis
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
 from app.adapters.persistence.reports_repository import PostgresReports
 from app.adapters.persistence.team_lookups_repository import PostgresTeamLookups
+from app.adapters.reports.basemap import HttpTiles
 from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
@@ -245,7 +246,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             store=PostgresReports(engine),
             device_cache=PostgresDeviceCache(engine),
             tac_directory=PostgresTacDirectory(engine),
-            documents=ReportRenderer(),
+            documents=ReportRenderer(
+                tiles=HttpTiles(
+                    settings.report_tiles_url,
+                    settings.device_catalog_user_agent,
+                    settings.report_tiles_timeout_seconds,
+                )
+                if settings.report_tiles_url
+                else None
+            ),
             clock=_utc_now,
         )
         automatic: asyncio.Task[None] | None = None

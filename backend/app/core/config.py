@@ -97,6 +97,15 @@ _DEFAULT_DEVICE_TAC_LIST_URL = (
     "https://raw.githubusercontent.com/MoazEb/tac-database/main/tac_full.csv"
 )
 _DEFAULT_DEVICE_TAC_LIST_PAGE = "https://github.com/MoazEb/tac-database"
+
+# Calles de fondo del mapa del PDF (ADR-0005; Benji, 02/12/2026: «no se les ve
+# el mapa»). Las teselas estándar de OpenStreetMap: gratis y sin llave (las
+# oscuras de CARTO ya salen con «API KEY REQUIRED», probado el 02/12/2026).
+# Su política pide User-Agent propio y uso ligero: un PDF baja unas 40 y se
+# guardan en memoria. Vacío = el plano táctico sin calles.
+_DEFAULT_REPORT_TILES_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+# Espera por tesela: un PDF sin calles es mejor que uno que tarda.
+_DEFAULT_REPORT_TILES_TIMEOUT_SECONDS = 4.0
 _DEFAULT_DEVICE_WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
 _DEFAULT_DEVICE_WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
 _DEFAULT_DEVICE_COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php"
@@ -220,6 +229,10 @@ class Settings(BaseSettings):
     device_wikipedia_api_url: str = _DEFAULT_DEVICE_WIKIPEDIA_API_URL
     device_commons_api_url: str = _DEFAULT_DEVICE_COMMONS_API_URL
     device_catalog_user_agent: str = Field(default=_DEFAULT_DEVICE_USER_AGENT, min_length=1)
+
+    # --- Calles de fondo del mapa del PDF (ADR-0005) ---
+    report_tiles_url: str = _DEFAULT_REPORT_TILES_URL
+    report_tiles_timeout_seconds: float = Field(default=_DEFAULT_REPORT_TILES_TIMEOUT_SECONDS, gt=0)
     device_catalog_timeout_seconds: float = Field(
         default=_DEFAULT_DEVICE_TIMEOUT_SECONDS, gt=0, le=_MAX_DEVICE_TIMEOUT_SECONDS
     )

@@ -9,13 +9,16 @@ tiene PostGIS ni puede pedir teselas desde WeasyPrint. Así que el mapa es un
 - el radio de cobertura de cada antena (relleno tenue y borde punteado);
 - la ruta de cada número en su color, con una flecha a la mitad de cada
   tramo que dice hacia dónde fue;
-- cada consulta con su etiqueta («A3»).
+- cada consulta con su etiqueta («A3»);
+- abajo de todo, las calles (``basemap.py``) si hay de dónde bajarlas
+  (Benji, 02/12/2026: «no se les ve el mapa»); sin internet, el plano solo.
 
 La proyección es equirectangular local (metros alrededor del centro): en las
 distancias de un caso (calles, una ciudad, un estado) la deformación no se
 nota. Todo el texto que entra al SVG son etiquetas y cifras armadas aquí.
 
-No hace: no decide qué puntos van (``view.py``) ni sabe de calles.
+No hace: no decide qué puntos van (``view.py``) ni baja las calles
+(``basemap.py``).
 """
 
 import itertools
@@ -23,6 +26,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.adapters.reports.basemap import Canvas, TileFetcher, basemap_images
 from app.adapters.reports.labels import distance_text
 from app.adapters.reports.view import NumberView
 
@@ -70,6 +74,10 @@ BACKGROUND = "#06121c"
 GRID = "#0f2a3a"
 GRID_LABEL = "#4b7184"
 FRAME = "#e3c779"
+# Sobre las calles, la cuadrícula se atenúa (si no, se confunde con ellas).
+GRID_OVER_STREETS_OPACITY = 0.35
+# El crédito de las calles: lo pide la licencia de OpenStreetMap (ODbL).
+STREETS_CREDIT = "© OpenStreetMap"
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,11 +225,22 @@ def _arrow(x1: float, y1: float, x2: float, y2: float, color: str) -> str:
     )
 
 
-def track_svg(views: Sequence[NumberView]) -> str | None:
+def _streets(projection: _Projection, tiles: TileFetcher | None) -> list[str]:
+    if tiles is None:
+        return []
+    north, west = projection.lat_lng(0, 0)
+    south, east = projection.lat_lng(SVG_WIDTH, SVG_HEIGHT)
+    canvas = Canvas(SVG_WIDTH, SVG_HEIGHT, projection.point, north, south, west, east)
+    return basemap_images(canvas, tiles)
+
+
+def track_svg(views: Sequence[NumberView], tiles: TileFetcher | None = None) -> str | None:
     """El mapa del trayecto de todos los números.
 
     Args:
         views: Los números con su color y sus consultas (``number_views``).
+        tiles: De dónde bajar las calles de fondo; sin él (o sin internet),
+            solo el plano táctico.
 
     Returns:
         Un ``<svg>`` completo, o ``None`` si ninguna consulta trae
@@ -270,10 +289,19 @@ def track_svg(views: Sequence[NumberView]) -> str | None:
             routes.extend(
                 _arrow(a.x, a.y, b.x, b.y, view.color) for a, b in itertools.pairwise(placed)
             )
+    streets = _streets(projection, tiles)
+    grid = _grid(projection)
+    if streets:
+        grid = [f'<g opacity="{GRID_OVER_STREETS_OPACITY}">', *grid[:-1], "</g>", grid[-1]]
+        grid.append(
+            f'<text x="{SVG_WIDTH - 10}" y="{SVG_HEIGHT - 24}" text-anchor="end" '
+            f'font-size="10" fill="{GRID_LABEL}">{STREETS_CREDIT}</text>'
+        )
     body = "".join(
         [
             f'<rect width="{SVG_WIDTH}" height="{SVG_HEIGHT}" fill="{BACKGROUND}"/>',
-            *_grid(projection),
+            *streets,
+            *grid,
             *rings,
             *routes,
             *dots,

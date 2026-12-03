@@ -31,6 +31,7 @@ from weasyprint import CSS, HTML
 from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher
 
+from app.adapters.reports.basemap import TileFetcher
 from app.adapters.reports.cover import network_svg
 from app.adapters.reports.interactive import (
     classic_script,
@@ -139,8 +140,14 @@ def companies(data: ReportData) -> str:
 class ReportRenderer:
     """Convierte un ``ReportData`` en PDF o en HTML interactivo."""
 
-    def __init__(self) -> None:
-        """Prepara las plantillas y los recursos una sola vez (se reutilizan)."""
+    def __init__(self, tiles: TileFetcher | None = None) -> None:
+        """Prepara las plantillas y los recursos una sola vez (se reutilizan).
+
+        Args:
+            tiles: De dónde bajar las calles del mapa del PDF
+                (``basemap.HttpTiles``); sin él, el plano táctico solo.
+        """
+        self._tiles = tiles
         self._env = Environment(
             loader=FileSystemLoader(TEMPLATES_DIR),
             autoescape=select_autoescape(["html", "j2"]),
@@ -191,7 +198,7 @@ class ReportRenderer:
             Los bytes del PDF.
         """
         views = number_views(data)
-        map_svg = track_svg(views)
+        map_svg = track_svg(views, self._tiles)
         html = self._env.get_template(PDF_TEMPLATE).render(
             data=data,
             views=views,

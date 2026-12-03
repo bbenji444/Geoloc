@@ -1,0 +1,143 @@
+"""``GenerateReports``: qué lleva el reporte, quién lo ve y qué queda en la bitácora."""
+
+import pytest
+
+from app.application.use_cases.reports import (
+    ACTION_CASE_REPORT,
+    ACTION_LOOKUP_REPORT,
+    ENTITY_CASE,
+    ENTITY_LOOKUP,
+)
+from app.domain.access import AuthUser, Role
+from app.domain.errors import CaseNotFoundError
+from app.domain.reports import LookupNotFoundError, ReportFormat, ReportKind
+from tests.unit.fake_reports import (
+    DEMO_NUMBER,
+    DEMO_TAC,
+    LOOKUP_ID,
+    OTHER_NUMBER,
+    OTHER_TAC,
+    TINY_PNG,
+    SampleWorld,
+    sample_world,
+)
+
+pytestmark = pytest.mark.anyio
+
+ANA = AuthUser(7, "ana", "Ana Analista", Role.USER)
+IP = "198.51.100.7"
+
+
+@pytest.fixture
+async def world() -> SampleWorld:
+    return await sample_world()
+
+
+async def test_reporte_de_carpeta_con_lo_del_caso(world: SampleWorld) -> None:
+    report = await world.reports().case(ANA, IP, world.case_id, ReportFormat.PDF)
+
+    assert report.content == b"%PDF-falso"
+    assert report.media_type == "application/pdf"
+    assert report.filename == f"reporte-caso-{world.case_id}-20261202-1530.pdf"
+    data = world.documents.seen[-1]
+    assert data.kind is ReportKind.CASE
+    assert data.title == "Robo en Coyoacán <prueba>"
+    assert data.generated_by == "Ana Analista"
+    assert data.generated_by_username == "ana"
+    # El primero que se agregó es el número 1.
+    assert [number.query for number in data.numbers] == [DEMO_NUMBER, OTHER_NUMBER]
+    demo = data.numbers[0]
+    # Sin «todo el historial», la consulta que no es del caso no va.
+    assert [p.lookup_id for p in demo.points] == [101, 102, 103, 104, 105]
+    assert len(demo.legs) == len(demo.points)
+    assert demo.follow is not None
+    assert data.totals.points == 8
+    assert data.totals.located == 7
+
+
+async def test_todo_el_historial_trae_tambien_lo_que_no_es_del_caso(world: SampleWorld) -> None:
+    await world.reports().case(ANA, IP, world.case_id, ReportFormat.HTML, include_all=True)
+
+    data = world.documents.seen[-1]
+    assert data.include_all is True
+    assert 106 in [p.lookup_id for p in data.numbers[0].points]
+
+
+async def test_el_reporte_de_carpeta_queda_en_la_bitacora_sin_numeros(world: SampleWorld) -> None:
+    await world.reports().case(ANA, IP, world.case_id, ReportFormat.HTML)
+
+    audit, entity_type, entity_id = world.store.records[-1]
+    assert audit.action == ACTION_CASE_REPORT
+    assert audit.actor.user_id == "ana"
+    assert audit.actor.ip == IP
+    assert (entity_type, entity_id) == (ENTITY_CASE, world.case_id)
+    assert audit.payload["formato"] == "html"
+    assert audit.payload["numeros"] == 2
+    assert audit.payload["todo_el_historial"] is False
+    assert DEMO_NUMBER not in str(dict(audit.payload))
+
+
+async def test_html_se_entrega_en_utf8(world: SampleWorld) -> None:
+    report = await world.reports().case(ANA, IP, world.case_id, ReportFormat.HTML)
+
+    assert report.media_type == "text/html; charset=utf-8"
+    assert report.content.startswith(b"<!doctype html>")
+
+
+async def test_carpeta_que_no_existe_o_no_se_ve(world: SampleWorld) -> None:
+    with pytest.raises(CaseNotFoundError):
+        await world.reports().case(ANA, IP, 999, ReportFormat.PDF)
+
+    assert world.store.records == []
+
+
+async def test_la_carpeta_ajena_que_se_ve_tambien_tiene_reporte(world: SampleWorld) -> None:
+    # El superusuario ve las carpetas de todos (la base decide quién ve qué).
+    foreign = world.cases.seed_foreign("De Pepe")
+    boss = AuthUser(1, "jefa", "Jefa", Role.SUPERUSER)
+
+    report = await world.reports().case(boss, IP, foreign, ReportFormat.PDF)
+
+    assert report.filename.startswith(f"reporte-caso-{foreign}-")
+    assert world.store.records[-1][0].actor.user_id == "jefa"
+
+
+async def test_fichas_de_la_cache_con_foto_y_de_la_lista_tac(world: SampleWorld) -> None:
+    await world.reports().case(ANA, IP, world.case_id, ReportFormat.PDF)
+
+    devices = {device.profile.tac: device for device in world.documents.seen[-1].devices}
+    assert set(devices) == {DEMO_TAC, OTHER_TAC}
+    cached = devices[DEMO_TAC]
+    assert cached.image is not None
+    assert cached.image.content == TINY_PNG
+    listed = devices[OTHER_TAC]
+    assert listed.image is None
+    assert listed.profile.found is True
+    assert listed.profile.brand == "Otra Marca"
+    assert listed.profile.complete is False
+
+
+async def test_reporte_de_una_consulta_propia(world: SampleWorld) -> None:
+    report = await world.reports().lookup(ANA, IP, LOOKUP_ID, ReportFormat.PDF)
+
+    assert report.filename == f"reporte-consulta-{LOOKUP_ID}-20261202-1530.pdf"
+    data = world.documents.seen[-1]
+    assert data.kind is ReportKind.LOOKUP
+    assert data.case is None
+    # El número como lo escribió la persona («55 5000 6666») queda en 10 dígitos.
+    assert data.numbers[0].query == DEMO_NUMBER
+    assert data.numbers[0].points[0].imei is not None
+    assert [device.profile.tac for device in data.devices] == [DEMO_TAC]
+    audit, entity_type, entity_id = world.store.records[-1]
+    assert audit.action == ACTION_LOOKUP_REPORT
+    assert (entity_type, entity_id) == (ENTITY_LOOKUP, LOOKUP_ID)
+    # En la bitácora, el número tapado.
+    assert DEMO_NUMBER not in str(dict(audit.payload))
+    assert audit.payload["numero"] != DEMO_NUMBER
+
+
+async def test_consulta_que_no_es_propia(world: SampleWorld) -> None:
+    with pytest.raises(LookupNotFoundError):
+        await world.reports().lookup(ANA, IP, 999, ReportFormat.HTML)
+
+    assert world.store.records == []

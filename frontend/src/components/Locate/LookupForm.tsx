@@ -149,7 +149,9 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
       </label>
       <div className="flex items-start gap-2">
         {/* «Pegar» va dentro del campo, a la derecha: a 360 px de ancho, como
-            botón aparte no dejaba leer «Introduce el número» completo. */}
+            botón aparte no dejaba leer «Introduce el número» completo. Con
+            ratón (desde 768 px) mide 32 px de ancho: con 40 se leía
+            «Introduce el númer» (QA, 03/12/2026; ver .buscador-campo). */}
         <div
           data-ready={ready || undefined}
           data-shaking={shaking || undefined}
@@ -180,7 +182,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
                 submit();
               }
             }}
-            className={`hud-input buscador-campo block w-full resize-none ${showPaste ? 'pr-12 md:pr-10' : ''} ${ready ? 'pr-9' : ''}`}
+            className={`hud-input buscador-campo block w-full resize-none ${showPaste ? 'pr-12 md:pr-8' : ''} ${ready ? 'pr-9' : ''}`}
           />
           {ready && (
             <Icon
@@ -194,7 +196,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
               onClick={paste}
               aria-label={TEXTS.paste}
               title={TEXTS.paste}
-              className="absolute top-0 right-0 grid size-12 place-items-center text-slate-400 hover:text-cyan-200 md:size-10"
+              className="absolute top-0 right-0 grid size-12 place-items-center text-slate-400 hover:text-cyan-200 md:h-10 md:w-8"
             >
               <Icon name="content_paste" className="text-lg" />
             </button>

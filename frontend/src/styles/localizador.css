@@ -167,6 +167,13 @@
     min-height: 40px;
     font-size: 14px;
   }
+  /* El panel mide lo mismo en toda pantalla de computadora: al campo le
+     quedan ~156 px junto a «Buscar» y «Pegar», y «Introduce el número» en
+     Orbitron de 14 px pide ~160 (se leía «Introduce el númer»; QA,
+     03/12/2026). Con 13 px pide ~148. */
+  .buscador-campo::placeholder {
+    font-size: 13px;
+  }
 }
 .buscador-boton {
   min-width: 48px;

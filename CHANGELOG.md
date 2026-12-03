@@ -4,6 +4,13 @@ Todos los cambios importantes del localizador se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [Sin publicar]
+
+### Cambiado
+
+- **Torre celular en cada zona (F7):** en el centro de una zona encontrada ya no hay una columna de luz, sino una torre de celosía con tres paneles, plato de microondas, punta dorada que parpadea y ondas de señal que salen hacia la zona.
+- Con «Menos movimiento» del sistema, la torre queda quieta y no pide cuadros de más.
+
 ## [0.7.0] - 2026-12-02
 
 Primera versión etiquetada. Junta las fases F0 a F4, F6 y F7. La F5 (VM e integración con Oráculo) sigue pendiente.

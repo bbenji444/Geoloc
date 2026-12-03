@@ -1,13 +1,36 @@
 /*
  * Script del reporte HTML interactivo (ADR-0005).
  *
- * Lee los datos del bloque JSON #report-data y arma la página: cifras, mapa
- * de seguimiento (MapLibre), reproductor del trayecto, filtros, detalle,
- * gráfica de velocidad, tabla, equipos, búsquedas automáticas y notas.
+ * Lee los datos del bloque JSON #report-data y arma la página. El trayecto
+ * se ve y se maneja como el de «Casos» del localizador (frontend:
+ * components/Cases/TrajectoryPlayer.tsx, TrajectoryHud.tsx,
+ * TrajectoryTimeline.tsx, TrajectoryMap.tsx y ui/trajectory.ts), reescrito
+ * aquí sin React:
  *
- * Todo el texto de los datos entra con textContent: nunca como HTML. El mapa
- * intenta las calles de OpenFreeMap (sin llave); si no hay internet, queda en
- * fondo oscuro con la cuadrícula, los puntos y la ruta.
+ * - **Línea de tiempo por paradas** (ui/trajectory.ts): cada consulta es una
+ *   parada y de una a la siguiente hay STEP_MS a 1× (entre dos consultas
+ *   pueden pasar horas). En cada antena el marcador se queda DWELL_MS y luego
+ *   viaja a la siguiente, arrancando y frenando suave. Con varios números, todas
+ *   sus consultas comparten la línea en orden de hora (ui/trajectoryLanes.ts):
+ *   cada marcador llega a cada antena cuando el reloj común marca su hora.
+ * - **Escena**: chips de la parada, cámara «seguir» (inclinada detrás del
+ *   marcador) y «vista general», HUD con hora, lugar, recorrido y velocidad,
+ *   marcador con núcleo, anillo, rumbo y onda, y estela tipo cometa.
+ * - **Mapa de calor** («Recorrido / Mapa de calor»): la capa heatmap de
+ *   MapLibre pesa cada consulta por el tiempo que pasó ahí (``dwellH``, que
+ *   calcula dwell.py en Python, con tope) y no por cuántas veces se consultó.
+ *   Los chips de número filtran también el calor.
+ * - **Enlace en las dos direcciones**: pasar el mouse por un punto del mapa
+ *   enciende su fila, su marca en la línea de tiempo y su barra de velocidad,
+ *   y al revés.
+ *
+ * Todo el texto de los datos entra con textContent: nunca como HTML. Los
+ * colores que llegan en el JSON se revisan (#rrggbb) antes de usarlos. El
+ * mapa intenta las calles de OpenFreeMap (sin llave); sin internet queda en
+ * fondo oscuro con los puntos, la ruta y el calor.
+ *
+ * Con «Reducir movimiento» del sistema: sin animaciones, la reproducción va
+ * de parada en parada sin viaje y la cámara salta en lugar de volar.
  *
  * No hace: no pide nada a la API del localizador ni guarda nada en el
  * navegador (ni localStorage ni cookies).
@@ -21,45 +44,105 @@
   var STREETS_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
   // Si las calles no responden en este tiempo, el mapa sigue sin ellas.
   var STREETS_TIMEOUT_MS = 6000;
-  // Lo que dura el trayecto completo a 1× (a 8× dura una octava parte).
-  var PLAY_DURATION_MS = 40000;
-  var SLIDER_STEPS = 1000;
+  // La reproducción (ui/trajectory.ts): de una parada a la siguiente y lo que
+  // se queda en cada antena, a 1×.
+  var STEP_MS = 3000;
+  var DWELL_MS = 900;
+  // La cámara que sigue al marcador (TrajectoryMap.tsx): inclinada como en
+  // un juego de carreras, con el marcador en el tercio de abajo.
+  var CHASE_PITCH = 58;
+  var CHASE_TOP_SHARE = 0.32;
+  var CAMERA_SMOOTH_MS = 450;
+  var MAX_SMOOTH_DT_MS = 100;
+  var CHASE_MIN_ZOOM = 4;
+  var CHASE_MAX_ZOOM = 15.5;
+  var CHASE_LEG_SHARE = 0.5;
+  // Metros por pixel en el ecuador a zoom 0 (teselas de 512 px de MapLibre).
+  var METERS_PER_PIXEL_Z0 = 78271.517;
+  // La vista general y la entrada (bajada desde más lejos al abrir).
+  var OVERVIEW_PADDING = 64;
+  var OVERVIEW_MAX_ZOOM = 15;
+  var OVERVIEW_MS = 1200;
+  var INTRO_MS = 2400;
+  var INTRO_ZOOM_OUT = 3.5;
+  var INTRO_PITCH = 45;
+  var INTRO_BEARING = -25;
+  // Lo que tapan el HUD (abajo) y los chips (arriba) al encuadrar.
+  var HUD_COVER_PX = 118;
+  var TOP_COVER_PX = 56;
+  // Al ir a un punto desde la tabla o la lista de lugares.
+  var FOCUS_ZOOM = 15;
+  var FLY_MS = 1200;
   var EARTH_RADIUS_M = 6371008.8;
   var METERS_PER_KM = 1000;
   var MS_PER_HOUR = 3600000;
   var MINUTES_PER_HOUR = 60;
   var HOURS_PER_DAY = 24;
-  // Al volar a un punto o encuadrar: lo más cerca que se acerca el mapa.
-  var FOCUS_ZOOM = 15;
-  var FIT_PADDING = 70;
-  var PITCH_3D = 55;
+  // Velocidad con un decimal abajo de 100 km/h (formatSpeed del frontend).
+  var SPEED_DECIMALS_BELOW = 100;
   // Puntos del círculo que dibuja el radio de una antena.
   var RING_STEPS = 48;
+  // Durante la reproducción, la estela (setData al worker de MapLibre) y el
+  // HUD se refrescan a lo más cada tanto; el marcador y la cámara sí van en
+  // cada cuadro. ~30 por segundo se ve fluido y deja al mapa respirar a 8×.
+  var PLAY_REFRESH_MS = 33;
+  // Cuántos lugares lleva «¿Dónde pasó más tiempo?» (dwell.TOP_PLACES).
+  var TOP_PLACES = 5;
+  // Las cifras de arriba cuentan hacia arriba en este tiempo.
+  var COUNT_UP_MS = 1100;
+  // Las filas de la tabla entran escalonadas; después de ésta, todas juntas.
+  var MAX_STAGGER = 24;
+  var TIP_OFFSET_PX = 14;
   var TIME_ZONE = "America/Mexico_City";
   var CHART_WIDTH = 320;
-  var CHART_HEIGHT = 140;
-  var CHART_PAD = 22;
+  var CHART_HEIGHT = 150;
+  var CHART_LEFT = 30;
+  var CHART_BOTTOM = 18;
+  var CHART_TOP = 10;
+  var CHART_GAP = 3;
   var SVG_NS = "http://www.w3.org/2000/svg";
+  // Colores del proyecto (frontend): la escena del trayecto, el cian de
+  // Oráculo, el núcleo de la estela, el gris de lo que falta y el de cada
+  // compañía (SOURCE_COLORS de map/targetLayer.ts).
+  var SCENE_COLOR = "#02070b";
+  var CYAN = "#00d2ff";
+  var TRAIL_CORE = "#e6fbff";
+  var PENDING_COLOR = "#5f7377";
+  var SOURCE_COLORS = { fuente_a: "#00d2ff", fuente_b: "#ffb020" };
+  var HEX_COLOR = /^#[0-9a-f]{6}$/i;
   var DARK_STYLE = {
     version: 8,
     name: "Oscuro",
     sources: {},
-    layers: [{ id: "fondo", type: "background", paint: { "background-color": "#04101a" } }],
+    layers: [{ id: "fondo", type: "background", paint: { "background-color": SCENE_COLOR } }],
   };
 
   var data = JSON.parse(document.getElementById("report-data").textContent);
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var multi = data.numbers.length > 1;
 
   // ------------------------------------------------------------ Formatos
 
-  var dateTimeFormat = new Intl.DateTimeFormat("es-MX", {
+  var dateFormat = new Intl.DateTimeFormat("es-MX", {
     timeZone: TIME_ZONE,
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
+  });
+  var clockFormat = new Intl.DateTimeFormat("es-MX", {
+    timeZone: TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  var shortFormat = new Intl.DateTimeFormat("es-MX", {
+    timeZone: TIME_ZONE,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   });
   var dayFormat = new Intl.DateTimeFormat("en-CA", {
     timeZone: TIME_ZONE,
@@ -67,24 +150,21 @@
     month: "2-digit",
     day: "2-digit",
   });
-  var numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-  var kmFormat = new Intl.NumberFormat("en-US", {
+  var intFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  var oneDecimal = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
 
-  function dateTimeText(ms) {
-    return dateTimeFormat.format(new Date(ms));
-  }
-
   function distanceText(meters) {
     if (meters == null) return "—";
-    if (meters < METERS_PER_KM) return numberFormat.format(meters) + " m";
-    return kmFormat.format(meters / METERS_PER_KM) + " km";
+    if (meters < METERS_PER_KM) return intFormat.format(meters) + " m";
+    return oneDecimal.format(meters / METERS_PER_KM) + " km";
   }
 
   function speedText(kmh) {
-    return kmh == null ? "—" : numberFormat.format(kmh) + " km/h";
+    if (kmh == null || !isFinite(kmh)) return "—";
+    return (kmh < SPEED_DECIMALS_BELOW ? oneDecimal.format(kmh) : intFormat.format(kmh)) + " km/h";
   }
 
   function hoursText(hours) {
@@ -109,6 +189,94 @@
     return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
   }
 
+  function bearingDeg(a, b) {
+    var rad = Math.PI / 180;
+    var lat1 = a.lat * rad;
+    var lat2 = b.lat * rad;
+    var dLng = (b.lng - a.lng) * rad;
+    var y = Math.sin(dLng) * Math.cos(lat2);
+    var x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+    return (Math.atan2(y, x) / rad + 360) % 360;
+  }
+
+  function easeInOutCubic(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  function easeOutCubic(t) {
+    return 1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 3);
+  }
+
+  function shortestTurn(from, to) {
+    return ((((to - from) % 360) + 540) % 360) - 180;
+  }
+
+  function chaseZoom(meters, lat, widthPx) {
+    if (meters <= 0 || widthPx <= 0) return CHASE_MAX_ZOOM;
+    var metersPerPixel = meters / (widthPx * CHASE_LEG_SHARE);
+    var zoom = Math.log2((METERS_PER_PIXEL_Z0 * Math.cos((lat * Math.PI) / 180)) / metersPerPixel);
+    return Math.min(CHASE_MAX_ZOOM, Math.max(CHASE_MIN_ZOOM, zoom));
+  }
+
+  function safeColor(value) {
+    return typeof value === "string" && HEX_COLOR.test(value) ? value : CYAN;
+  }
+
+  function rgba(hex, alpha) {
+    var value = safeColor(hex).slice(1);
+    var r = parseInt(value.slice(0, 2), 16);
+    var g = parseInt(value.slice(2, 4), 16);
+    var b = parseInt(value.slice(4, 6), 16);
+    return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+  }
+
+  // La fórmula del calor llega entera en el JSON (dwell.py: la misma del PDF
+  // y de «Casos»): [peso, color, opacidad], las horas que valen peso 1, las
+  // marcas de la leyenda y la intensidad y el radio por zoom. Aquí no se
+  // inventa ningún número del calor.
+  var heat = data.heat || {};
+  var heatRamp = (heat.ramp || []).filter(function (step) {
+    return typeof step[0] === "number" && HEX_COLOR.test(step[1]) && typeof step[2] === "number";
+  });
+  if (heatRamp.length < 2) heatRamp = [[0, "#005f7f", 0], [1, CYAN, 1]];
+  var heatFullHours = heat.fullHours > 0 ? heat.fullHours : 1;
+
+  function heatWeight(hours) {
+    return Math.min(Math.max(hours / heatFullHours, 0), 1);
+  }
+
+  /** [zoom, valor, zoom, valor…] para una expresión interpolate. */
+  function zoomStops(pairs, fallback) {
+    var flat = [];
+    (pairs && pairs.length ? pairs : fallback).forEach(function (pair) {
+      flat.push(Number(pair[0]), Number(pair[1]));
+    });
+    return flat;
+  }
+
+  function heatColor(share) {
+    var value = Math.min(Math.max(share, 0), 1);
+    for (var i = 1; i < heatRamp.length; i++) {
+      var low = heatRamp[i - 1];
+      var high = heatRamp[i];
+      if (value <= high[0]) {
+        var mix = high[0] === low[0] ? 0 : (value - low[0]) / (high[0] - low[0]);
+        var a = safeColor(low[1]).slice(1);
+        var b = safeColor(high[1]).slice(1);
+        var out = "#";
+        for (var k = 0; k < 6; k += 2) {
+          var x = parseInt(a.slice(k, k + 2), 16);
+          var y = parseInt(b.slice(k, k + 2), 16);
+          out += ("0" + Math.round(x + (y - x) * mix).toString(16)).slice(-2);
+        }
+        return out;
+      }
+    }
+    return heatRamp[heatRamp.length - 1][1];
+  }
+
   // ------------------------------------------------------------ DOM seguro
 
   function el(tag, className, text) {
@@ -126,6 +294,25 @@
     return node;
   }
 
+  // Íconos de trazo propios (los mismos dibujos que la plantilla).
+  var ICONS = {
+    clock: [["circle", { cx: 12, cy: 12, r: 8 }], ["path", { d: "M12 8v4.5l3 1.8" }]],
+    place: [
+      ["path", { d: "M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z" }],
+      ["circle", { cx: 12, cy: 10, r: 2.2 }],
+    ],
+    ruler: [["path", { d: "M3 15l12-12 6 6-12 12z" }], ["path", { d: "M7 11l2 2M10 8l2 2M13 5l2 2" }]],
+    speed: [["path", { d: "M4 17a8 8 0 1 1 16 0" }], ["path", { d: "M12 17l4-6" }]],
+  };
+
+  function icon(name) {
+    var node = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+    (ICONS[name] || []).forEach(function (part) {
+      node.append(svg(part[0], part[1]));
+    });
+    return node;
+  }
+
   function safeLink(url, text) {
     // Solo links https (los arma el servidor, pero no se confía a ciegas).
     if (typeof url !== "string" || url.indexOf("https://") !== 0) return el("span", null, text);
@@ -136,45 +323,101 @@
     return link;
   }
 
-  function badgeClass(status) {
-    if (status === "found") return "badge ok";
-    if (status === "found_without_coordinates") return "badge warn";
-    return "badge bad";
+  function statusClass(status) {
+    if (status === "found") return "estado ok";
+    if (status === "found_without_coordinates") return "estado aviso";
+    return "estado mal";
   }
+
+  // ------------------------------------------------------------ Tooltip
+
+  var tip = document.getElementById("tip");
+
+  function placeTip(x, y) {
+    var width = tip.offsetWidth;
+    var height = tip.offsetHeight;
+    var left = Math.min(x + TIP_OFFSET_PX, window.innerWidth - width - 8);
+    var top = y + TIP_OFFSET_PX + height > window.innerHeight ? y - height - TIP_OFFSET_PX : y + TIP_OFFSET_PX;
+    tip.style.setProperty("--x", Math.max(8, left) + "px");
+    tip.style.setProperty("--y", Math.max(8, top) + "px");
+  }
+
+  function showTip(event, title, lines, color) {
+    tip.replaceChildren();
+    if (title) tip.append(el("b", null, title));
+    (lines || []).forEach(function (line) {
+      if (line) tip.append(el("span", null, line));
+    });
+    tip.style.setProperty("--tip-c", safeColor(color));
+    tip.hidden = false;
+    placeTip(event.clientX, event.clientY);
+    tip.classList.add("visible");
+  }
+
+  function hideTip() {
+    tip.classList.remove("visible");
+  }
+
+  document.addEventListener("mousemove", function (event) {
+    if (tip.classList.contains("visible")) placeTip(event.clientX, event.clientY);
+  });
+  document.addEventListener("mouseover", function (event) {
+    var target = event.target.closest ? event.target.closest("[data-tip]") : null;
+    if (target) showTip(event, null, [target.getAttribute("data-tip")]);
+  });
+  document.addEventListener("mouseout", function (event) {
+    var target = event.target.closest ? event.target.closest("[data-tip]") : null;
+    if (target && !target.contains(event.relatedTarget)) hideTip();
+  });
 
   // ------------------------------------------------------------ Datos
 
   var stops = [];
   data.numbers.forEach(function (number, index) {
     number.index = index;
-    number.stops.forEach(function (stop) {
+    number.color = safeColor(number.color);
+    number.stops.forEach(function (stop, order) {
       stop.number = number;
+      stop.own = order;
       stop.ms = Date.parse(stop.at);
       stop.day = dayFormat.format(new Date(stop.ms));
       stop.located = stop.lat != null && stop.lng != null;
       stops.push(stop);
     });
   });
+  // A la misma hora, primero el número de arriba; dentro de un número, su
+  // propio orden (como buildLanes del frontend).
   stops.sort(function (a, b) {
-    return a.ms - b.ms;
+    return a.ms - b.ms || a.number.index - b.number.index || a.own - b.own;
   });
 
+  var placeInfo = {};
+  (data.places || []).forEach(function (place) {
+    placeInfo[place.site] = place;
+  });
+
+  // Con varios números, el color dice el número; con uno, la compañía
+  // (como el trayecto de «Casos»).
+  function stopColor(stop) {
+    return multi ? stop.number.color : SOURCE_COLORS[stop.source] || CYAN;
+  }
+
+  function numberName(number) {
+    return (number.letter ? number.letter + " · " : "") + number.phone;
+  }
+
   var state = {
-    numbers: new Set(data.numbers.map(function (n) {
-      return n.index;
-    })),
+    numbers: new Set(
+      data.numbers.map(function (number) {
+        return number.index;
+      }),
+    ),
     source: "",
     from: "",
     to: "",
-    time: null,
-    playing: false,
-    speed: 2,
+    mode: "route",
+    follow: false,
     selected: null,
-    heat: false,
-    rings: true,
-    pitched: false,
-    streets: false,
-    streetsStyle: null,
   };
 
   function visible(stop) {
@@ -195,10 +438,134 @@
     });
   }
 
-  function range() {
+  // ------------------------------------------------------------ Línea de tiempo
+
+  var timeline = { stops: [], lanes: [], duration: 0 };
+
+  function buildLane(number, own) {
+    var places = located(own);
+    var legs = [];
+    for (var i = 1; i < places.length; i++) {
+      var a = places[i - 1];
+      var b = places[i];
+      var meters = haversine(a, b);
+      var hours = (b.ms - a.ms) / MS_PER_HOUR;
+      legs.push({
+        from: a,
+        to: b,
+        departMs: a.slot * STEP_MS + DWELL_MS,
+        arriveMs: b.slot * STEP_MS,
+        distanceM: meters,
+        speedKmh: hours > 0 ? meters / METERS_PER_KM / hours : null,
+        // En la misma antena se queda mirando hacia donde venía.
+        bearing: meters > 0 ? bearingDeg(a, b) : legs.length ? legs[legs.length - 1].bearing : 0,
+      });
+    }
+    return {
+      number: number,
+      stops: own,
+      located: places,
+      legs: legs,
+      total: legs.reduce(function (sum, leg) {
+        return sum + leg.distanceM;
+      }, 0),
+      first: places[0] || null,
+    };
+  }
+
+  function buildTimeline() {
     var list = visibleStops();
-    if (!list.length) return null;
-    return { start: list[0].ms, end: list[list.length - 1].ms };
+    list.forEach(function (stop, slot) {
+      stop.slot = slot;
+    });
+    var lanes = data.numbers
+      .filter(function (number) {
+        return state.numbers.has(number.index);
+      })
+      .map(function (number) {
+        return buildLane(
+          number,
+          list.filter(function (stop) {
+            return stop.number === number;
+          }),
+        );
+      });
+    timeline = {
+      stops: list,
+      lanes: lanes,
+      duration: list.length ? (list.length - 1) * STEP_MS + DWELL_MS : 0,
+    };
+  }
+
+  function lerp(a, b, share) {
+    return [a.lng + (b.lng - a.lng) * share, a.lat + (b.lat - a.lat) * share];
+  }
+
+  /** Cómo se ve un número en el instante t (frameAt de ui/trajectory.ts). */
+  function laneFrame(lane, t) {
+    var trail = [];
+    var traveled = 0;
+    var position = null;
+    var bearing = null;
+    var speed = null;
+    var moving = false;
+    for (var i = 0; i < lane.legs.length; i++) {
+      var leg = lane.legs[i];
+      if (t >= leg.arriveMs) {
+        if (!trail.length) trail.push([leg.from.lng, leg.from.lat]);
+        trail.push([leg.to.lng, leg.to.lat]);
+        traveled += leg.distanceM;
+        position = [leg.to.lng, leg.to.lat];
+        bearing = leg.bearing;
+        speed = leg.speedKmh;
+        continue;
+      }
+      if (t > leg.departMs) {
+        var share = easeInOutCubic((t - leg.departMs) / (leg.arriveMs - leg.departMs));
+        if (!trail.length) trail.push([leg.from.lng, leg.from.lat]);
+        position = lerp(leg.from, leg.to, share);
+        trail.push(position);
+        traveled += leg.distanceM * share;
+        bearing = leg.bearing;
+        speed = leg.speedKmh;
+        moving = leg.distanceM > 0;
+      }
+      break;
+    }
+    if (!position && lane.first && t >= lane.first.slot * STEP_MS) {
+      position = [lane.first.lng, lane.first.lat];
+      bearing = lane.legs.length ? lane.legs[0].bearing : null;
+    }
+    var arrived = null;
+    lane.located.forEach(function (stop) {
+      if (stop.slot * STEP_MS <= t) arrived = stop;
+    });
+    return {
+      position: position,
+      bearing: bearing,
+      speed: speed,
+      moving: moving,
+      traveled: traveled,
+      trail: trail.length > 1 ? trail : [],
+      arrived: arrived,
+    };
+  }
+
+  function stopIndexAt(t) {
+    var slot = Math.floor(t / STEP_MS);
+    return Math.min(Math.max(slot, 0), Math.max(timeline.stops.length - 1, 0));
+  }
+
+  function clockAt(t) {
+    var index = stopIndexAt(t);
+    var stop = timeline.stops[index];
+    var next = timeline.stops[index + 1];
+    if (!stop) return null;
+    if (!next) return stop.ms;
+    // Una parada sin coordenadas no detiene el reloj (el marcador no para).
+    var start = stop.slot * STEP_MS + (stop.located ? DWELL_MS : 0);
+    var share = Math.min(1, Math.max(0, (t - start) / (next.slot * STEP_MS - start)));
+    return stop.ms + (next.ms - stop.ms) * share;
   }
 
   // ------------------------------------------------------------ Encabezado y cifras
@@ -243,49 +610,98 @@
     };
   }
 
+  var KPI_SPECS = [
+    ["numbers", "Números", intFormat.format],
+    ["points", "Consultas", intFormat.format],
+    ["located", "Con ubicación", intFormat.format],
+    ["distance", "Recorrido estimado", distanceText],
+    ["kmh", "Velocidad media", speedText],
+    ["hours", "Periodo", hoursText],
+  ];
+  var kpiValues = {};
+
+  (function buildKpis() {
+    var box = document.getElementById("kpis");
+    KPI_SPECS.forEach(function (spec, i) {
+      var card = el("div", "kpi entra");
+      card.style.setProperty("--i", String(i + 1));
+      var value = el("b", "kpi-valor", "—");
+      card.append(value, el("span", "kpi-rotulo", spec[1]));
+      kpiValues[spec[0]] = { node: value, value: null, format: spec[2], frame: null };
+      box.append(card);
+    });
+  })();
+
+  function countTo(entry, target) {
+    if (entry.frame) cancelAnimationFrame(entry.frame);
+    var from = entry.value == null ? 0 : entry.value;
+    entry.value = target;
+    if (target == null) {
+      entry.node.textContent = "—";
+      return;
+    }
+    if (reduceMotion || from === target) {
+      entry.node.textContent = entry.format(target);
+      return;
+    }
+    var start = null;
+    var step = function (now) {
+      if (start == null) start = now;
+      var share = easeOutCubic((now - start) / COUNT_UP_MS);
+      entry.node.textContent = entry.format(from + (target - from) * share);
+      if (share < 1) entry.frame = requestAnimationFrame(step);
+      else entry.frame = null;
+    };
+    entry.frame = requestAnimationFrame(step);
+  }
+
   function renderKpis() {
     var totals = computeTotals(visibleStops());
-    var box = document.getElementById("kpis");
-    box.replaceChildren();
-    [
-      [totals.numbers, totals.numbers === 1 ? "Número" : "Números"],
-      [totals.points, "Consultas"],
-      [totals.located, "Con ubicación"],
-      [distanceText(totals.distance), "Distancia"],
-      [speedText(totals.kmh), "Velocidad media"],
-      [hoursText(totals.hours), "Periodo"],
-    ].forEach(function (item) {
-      var card = el("div", "kpi");
-      card.append(el("b", null, item[0]), el("span", null, item[1]));
-      box.append(card);
+    if (totals.numbers === 1) kpiValues.numbers.node.nextSibling.textContent = "Número";
+    else kpiValues.numbers.node.nextSibling.textContent = "Números";
+    KPI_SPECS.forEach(function (spec) {
+      countTo(kpiValues[spec[0]], totals[spec[0]]);
     });
   }
 
-  // ------------------------------------------------------------ Filtros
+  // ------------------------------------------------------------ Chips de número
 
-  var chips = document.getElementById("number-chips");
+  var lanesBox = document.getElementById("lanes");
+  var laneChips = new Map();
   data.numbers.forEach(function (number) {
-    var chip = el("button", "chip");
+    var chip = el("button", "carril");
     chip.type = "button";
-    chip.style.setProperty("--c", number.color);
+    chip.style.setProperty("--carril", number.color);
     chip.setAttribute("aria-pressed", "true");
-    chip.append(el("span", "dot"));
-    chip.append(
-      document.createTextNode(
-        (number.letter ? number.letter + " · " : "") +
-          number.phone +
-          (number.label ? " · " + number.label : ""),
-      ),
-    );
-    chip.addEventListener("click", function () {
-      if (state.numbers.has(number.index)) state.numbers.delete(number.index);
-      else state.numbers.add(number.index);
-      chip.setAttribute("aria-pressed", String(state.numbers.has(number.index)));
-      refresh(true);
-    });
-    chips.append(chip);
+    chip.append(el("span", "carril-punto"));
+    if (number.letter) chip.append(el("span", "carril-letra", number.letter));
+    chip.append(el("span", "carril-cifra", number.phone));
+    if (number.label) chip.append(el("span", "carril-etiqueta", number.label));
+    if (multi) {
+      chip.title = "Mostrar u ocultar este número en el mapa, el calor y la tabla";
+      chip.addEventListener("click", function () {
+        var on = state.numbers.has(number.index);
+        // Siempre queda al menos uno a la vista.
+        if (on && state.numbers.size === 1) return;
+        if (on) state.numbers.delete(number.index);
+        else state.numbers.add(number.index);
+        chip.setAttribute("aria-pressed", String(!on));
+        refresh(true);
+      });
+      chip.addEventListener("mouseenter", function () {
+        highlightLane(number.index);
+      });
+      chip.addEventListener("mouseleave", function () {
+        highlightLane(null);
+      });
+    } else {
+      chip.disabled = true;
+    }
+    laneChips.set(number.index, chip);
+    lanesBox.append(chip);
   });
-  if (data.numbers.length < 2) chips.hidden = true;
+
+  // ------------------------------------------------------------ Filtros de la tabla
 
   var sourceSelect = document.getElementById("filter-source");
   var sources = {};
@@ -297,19 +713,21 @@
     option.value = value;
     sourceSelect.append(option);
   });
-  sourceSelect.addEventListener("change", function () {
-    state.source = sourceSelect.value;
-    refresh(true);
-  });
+  if (Object.keys(sources).length < 2) sourceSelect.closest("label").hidden = true;
 
   var fromInput = document.getElementById("filter-from");
   var toInput = document.getElementById("filter-to");
+  var resetButton = document.getElementById("filter-reset");
   if (stops.length) {
     [fromInput, toInput].forEach(function (input) {
       input.min = stops[0].day;
       input.max = stops[stops.length - 1].day;
     });
   }
+  sourceSelect.addEventListener("change", function () {
+    state.source = sourceSelect.value;
+    refresh(true);
+  });
   fromInput.addEventListener("change", function () {
     state.from = fromInput.value;
     refresh(true);
@@ -318,7 +736,7 @@
     state.to = toInput.value;
     refresh(true);
   });
-  document.getElementById("filter-reset").addEventListener("click", function () {
+  resetButton.addEventListener("click", function () {
     state.source = "";
     state.from = "";
     state.to = "";
@@ -327,42 +745,57 @@
     toInput.value = "";
     data.numbers.forEach(function (number) {
       state.numbers.add(number.index);
-    });
-    chips.querySelectorAll(".chip").forEach(function (chip) {
-      chip.setAttribute("aria-pressed", "true");
+      laneChips.get(number.index).setAttribute("aria-pressed", "true");
     });
     refresh(true);
   });
 
-  // ------------------------------------------------------------ Detalle
+  // ------------------------------------------------------------ Enlaces (mapa ↔ tabla)
 
-  function detailRows(stop) {
-    var rows = [
-      ["Número", stop.number.phone + (stop.number.label ? " · " + stop.number.label : "")],
-      ["Fecha y hora", stop.atText],
-      ["Compañía", stop.sourceName],
-      ["Coordenadas", stop.coords],
-      ["Radio", stop.radiusM != null ? distanceText(stop.radiusM) : "—"],
-      ["Antena", stop.cellId || "—"],
-      [
-        "LAC · MCC · MNC",
-        [stop.lac, stop.mcc, stop.mnc]
-          .map(function (v) {
-            return v || "—";
-          })
-          .join(" · "),
-      ],
-      ["IMEI", stop.imei || "—"],
-      ["Equipo", stop.deviceModel || deviceTitle(stop.tac) || "—"],
-      ["Tramo", stop.legM != null ? distanceText(stop.legM) : "—"],
-      ["Velocidad estimada", speedText(stop.legKmh)],
-      ["Origen", stop.automatic ? "Búsqueda automática" : "Consulta manual"],
-    ];
-    if (data.kind === "case" && data.includeAll) {
-      rows.push(["En el caso", stop.inCase ? "Sí" : "No (historial)"]);
-    }
-    return rows;
+  var rowOf = new Map();
+  var pinOf = new Map();
+  var tickOf = new Map();
+  var barOf = new Map();
+  var hot = null;
+
+  function hotStop(stop) {
+    if (hot === stop) return;
+    [hot, stop].forEach(function (item, i) {
+      if (!item) return;
+      var on = i === 1;
+      [rowOf.get(item), pinOf.get(item) && pinOf.get(item).button, tickOf.get(item), barOf.get(item)].forEach(
+        function (node) {
+          if (node) node.classList.toggle("caliente", on);
+        },
+      );
+    });
+    hot = stop;
+    var chart = document.getElementById("speed-chart");
+    chart.classList.toggle("atenua", !!(stop && barOf.get(stop)));
   }
+
+  function stopTipLines(stop) {
+    return [
+      stop.atText,
+      stop.sourceName + " · " + stop.statusName,
+      stop.located ? stop.coords : "Sin coordenadas",
+      stop.legKmh != null ? distanceText(stop.legM) + " · " + speedText(stop.legKmh) : null,
+      stop.dwellH != null ? "Tiempo ahí: " + hoursText(stop.dwellH) : null,
+    ];
+  }
+
+  function bindStopHover(node, stop) {
+    node.addEventListener("mouseenter", function (event) {
+      hotStop(stop);
+      showTip(event, stop.tag + " · " + stop.number.phone, stopTipLines(stop), stopColor(stop));
+    });
+    node.addEventListener("mouseleave", function () {
+      hotStop(null);
+      hideTip();
+    });
+  }
+
+  // ------------------------------------------------------------ Detalle
 
   function deviceTitle(tac) {
     if (!tac) return null;
@@ -372,70 +805,101 @@
     return found ? found.title : null;
   }
 
+  function detailRows(stop) {
+    var rows = [
+      ["Número", stop.number.phone + (stop.number.label ? " · " + stop.number.label : "")],
+      ["Fecha y hora", stop.atText],
+      ["Compañía", stop.sourceName],
+      ["Coordenadas", stop.coords],
+      ["Radio", stop.radiusM != null ? distanceText(stop.radiusM) : "—"],
+      ["Antena", (stop.lac || "—") + " · " + (stop.cellId || "—")],
+      [
+        "MCC · MNC",
+        [stop.mcc, stop.mnc]
+          .map(function (v) {
+            return v || "—";
+          })
+          .join(" · "),
+      ],
+      ["IMEI", stop.imei || "—"],
+      ["Equipo", stop.deviceModel || deviceTitle(stop.tac) || "—"],
+      ["Tramo", stop.legM != null ? distanceText(stop.legM) : "—"],
+      ["Velocidad", speedText(stop.legKmh)],
+      ["Tiempo ahí", stop.dwellH != null ? hoursText(stop.dwellH) : "—"],
+      ["Origen", stop.automatic ? "Búsqueda automática" : "Consulta manual"],
+    ];
+    if (data.kind === "case" && data.includeAll) {
+      rows.push(["En el caso", stop.inCase ? "Sí" : "No (historial)"]);
+    }
+    return rows;
+  }
+
   function renderDetail(stop) {
     var box = document.getElementById("detail");
     box.replaceChildren();
     if (!stop) {
-      box.append(el("p", "muted", "Toca un punto del mapa o una fila de la tabla."));
+      box.append(el("p", "detalle-vacio", "Toca un punto del mapa, una marca de la línea de tiempo o una fila de la tabla."));
       return;
     }
-    var head = el("div", "detail-head");
-    var tag = el("span", "tag", stop.tag);
-    tag.style.setProperty("--c", stop.number.color);
-    head.append(tag, el("span", badgeClass(stop.status), stop.statusName));
+    var wrap = el("div", "cambia");
+    var head = el("div", "detalle-cabeza");
+    var tag = el("span", "etiqueta", stop.tag);
+    tag.style.setProperty("--c", stopColor(stop));
+    head.append(tag, el("span", statusClass(stop.status), stop.statusName));
+    if (stop.automatic) head.append(el("span", "chip violeta", "Automática"));
     var list = el("dl");
     detailRows(stop).forEach(function (row) {
       list.append(el("dt", null, row[0]), el("dd", null, row[1]));
     });
-    box.append(head, list);
+    wrap.append(head, list);
+    box.append(wrap);
   }
 
   function popupContent(stop) {
     var box = el("div");
-    var title = el("div", "pop-title", stop.tag + " · " + stop.number.phone);
-    title.style.color = stop.number.color;
-    box.append(
-      title,
-      el("div", null, stop.atText),
-      el("div", "muted", stop.sourceName + " · " + stop.statusName),
-      el("div", null, stop.coords),
-    );
-    if (stop.radiusM != null) box.append(el("div", "muted", "Radio " + distanceText(stop.radiusM)));
-    if (stop.legKmh != null) {
-      box.append(el("div", null, distanceText(stop.legM) + " · " + speedText(stop.legKmh)));
-    }
+    var title = el("div", "pop-titulo", stop.tag + " · " + stop.number.phone);
+    title.style.color = stopColor(stop);
+    box.append(title);
+    stopTipLines(stop).forEach(function (line) {
+      if (line) box.append(el("div", null, line));
+    });
     return box;
   }
 
   // ------------------------------------------------------------ Tabla
 
   var tbody = document.querySelector("#stops tbody");
-  var rowOf = new Map();
 
   function renderTable() {
     var list = visibleStops();
     tbody.replaceChildren();
     rowOf.clear();
     document.getElementById("stops-count").textContent =
-      list.length + (list.length === 1 ? " consulta" : " consultas");
+      "· " + list.length + (list.length === 1 ? " consulta" : " consultas");
+    resetButton.hidden = !(state.source || state.from || state.to || state.numbers.size < data.numbers.length);
     if (!list.length) {
       var row = el("tr");
-      var cell = el("td", "empty", "Ninguna consulta con estos filtros.");
-      cell.colSpan = 10;
+      var cell = el("td", "vacio", "Ninguna consulta con estos filtros.");
+      cell.colSpan = 11;
       row.append(cell);
       tbody.append(row);
       return;
     }
-    list.forEach(function (stop) {
-      var tr = el("tr", stop.located ? "" : "unlocated");
+    list.forEach(function (stop, i) {
+      var tr = el("tr", stop.located ? "" : "sin-ubicacion");
+      tr.style.setProperty("--i", String(Math.min(i, MAX_STAGGER)));
+      tr.style.setProperty("--c", stopColor(stop));
       var tagCell = el("td");
-      var tag = el("span", "tag", stop.tag);
-      tag.style.setProperty("--c", stop.number.color);
+      var tag = el("span", "etiqueta", stop.tag);
+      tag.style.setProperty("--c", stopColor(stop));
       tagCell.append(tag);
-      var when = el("td", null, stop.atText);
+      var when = el("td", "fecha", stop.atText);
       if (stop.automatic) when.append(el("small", null, "Automática"));
+      if (data.includeAll && !stop.inCase) when.append(el("small", null, "Antes del caso"));
       var status = el("td");
-      status.append(el("span", badgeClass(stop.status), stop.statusName));
+      status.append(el("span", statusClass(stop.status), stop.statusName));
+      var antenna = el("td", null, stop.cellId || stop.lac ? (stop.lac || "—") + " · " + (stop.cellId || "—") : "—");
+      if (stop.mcc) antenna.append(el("small", null, "MCC " + stop.mcc + " · MNC " + (stop.mnc || "—")));
       var device = el("td", null, stop.imei || "—");
       var model = stop.deviceModel || deviceTitle(stop.tac);
       if (model) device.append(el("small", null, model));
@@ -444,17 +908,24 @@
         when,
         el("td", null, stop.sourceName),
         status,
-        el("td", null, stop.located ? stop.coords : "—"),
-        el("td", null, stop.radiusM != null ? distanceText(stop.radiusM) : "—"),
-        el("td", null, stop.cellId || "—"),
+        el("td", "coordenadas", stop.located ? stop.coords : "—"),
+        el("td", "num", stop.radiusM != null ? distanceText(stop.radiusM) : "—"),
+        antenna,
         device,
-        el("td", null, stop.legM != null ? distanceText(stop.legM) : "—"),
-        el("td", null, speedText(stop.legKmh)),
+        el("td", "num", stop.legM != null ? distanceText(stop.legM) : "—"),
+        el("td", "num", speedText(stop.legKmh)),
+        el("td", "num", stop.dwellH != null ? hoursText(stop.dwellH) : "—"),
       );
       tr.addEventListener("click", function () {
-        select(stop, true);
+        select(stop, { fly: true, seek: true });
       });
-      if (stop === state.selected) tr.classList.add("selected");
+      tr.addEventListener("mouseenter", function () {
+        hotStop(stop);
+      });
+      tr.addEventListener("mouseleave", function () {
+        hotStop(null);
+      });
+      if (stop === state.selected) tr.classList.add("elegida");
       rowOf.set(stop, tr);
       tbody.append(tr);
     });
@@ -465,6 +936,7 @@
   function renderChart() {
     var box = document.getElementById("speed-chart");
     box.replaceChildren();
+    barOf.clear();
     var list = visibleStops().filter(function (stop) {
       return stop.legKmh != null;
     });
@@ -479,44 +951,202 @@
       }),
     );
     max = max > 0 ? max : 1;
-    var chart = svg("svg", { viewBox: "0 0 " + CHART_WIDTH + " " + CHART_HEIGHT, role: "img" });
-    var inner = CHART_WIDTH - CHART_PAD;
-    var barWidth = Math.max(2, inner / list.length - 2);
-    chart.append(
-      svg("line", {
-        x1: CHART_PAD,
-        y1: CHART_HEIGHT - CHART_PAD,
-        x2: CHART_WIDTH,
-        y2: CHART_HEIGHT - CHART_PAD,
-        stroke: "rgba(227,199,121,.35)",
-      }),
-    );
-    var top = svg("text", { x: 0, y: 10 });
-    top.textContent = numberFormat.format(max);
-    var unit = svg("text", { x: 0, y: CHART_HEIGHT - CHART_PAD });
-    unit.textContent = "km/h";
-    chart.append(top, unit);
+    var chart = svg("svg", {
+      viewBox: "0 0 " + CHART_WIDTH + " " + CHART_HEIGHT,
+      role: "img",
+      "aria-label": "Velocidad estimada de cada tramo",
+    });
+    var base = CHART_HEIGHT - CHART_BOTTOM;
+    var usable = base - CHART_TOP;
+    [0, 0.5, 1].forEach(function (share) {
+      var y = base - usable * share;
+      chart.append(svg("line", { class: share ? "guia" : "eje", x1: CHART_LEFT, y1: y, x2: CHART_WIDTH, y2: y }));
+      var label = svg("text", { x: CHART_LEFT - 6, y: y + 3, "text-anchor": "end" });
+      label.textContent = intFormat.format(max * share);
+      chart.append(label);
+    });
+    var unit = svg("text", { x: CHART_LEFT, y: CHART_HEIGHT - 4 });
+    unit.textContent = "km/h por tramo";
+    chart.append(unit);
+    var slot = (CHART_WIDTH - CHART_LEFT) / list.length;
+    var width = Math.max(2, slot - CHART_GAP);
+    var lines = {};
     list.forEach(function (stop, i) {
-      var height = (stop.legKmh / max) * (CHART_HEIGHT - CHART_PAD - 12);
+      var height = Math.max(1.5, (stop.legKmh / max) * usable);
+      var x = CHART_LEFT + i * slot + CHART_GAP / 2;
+      var color = stopColor(stop);
       var bar = svg("rect", {
-        class: "bar",
-        x: CHART_PAD + i * (inner / list.length) + 1,
-        y: CHART_HEIGHT - CHART_PAD - height,
-        width: barWidth,
-        height: Math.max(1, height),
-        rx: 2,
-        fill: stop.number.color,
+        class: "barra-vel",
+        x: x,
+        y: base - height,
+        width: width,
+        height: height,
+        rx: 1.5,
+        fill: color,
+        style: "--i:" + Math.min(i, MAX_STAGGER) + ";color:" + color,
       });
-      var tip = svg("title", {});
-      tip.textContent = stop.tag + " · " + speedText(stop.legKmh) + " · " + stop.atText;
-      bar.append(tip);
+      bindStopHover(bar, stop);
       bar.addEventListener("click", function () {
-        select(stop, true);
+        select(stop, { fly: true, seek: true });
       });
+      barOf.set(stop, bar);
       chart.append(bar);
+      var key = stop.number.index;
+      (lines[key] = lines[key] || []).push(x + width / 2 + "," + (base - height));
+    });
+    Object.keys(lines).forEach(function (key) {
+      if (lines[key].length < 2) return;
+      var poly = svg("polyline", { class: "linea-vel", points: lines[key].join(" ") });
+      chart.append(poly);
+      // El trazo se «dibuja» de izquierda a derecha: el guion mide más que
+      // cualquier línea de la gráfica (ancho más alto, de sobra).
+      poly.style.setProperty("--largo", String(CHART_WIDTH + CHART_HEIGHT * 2));
     });
     box.append(chart);
   }
+
+  // ------------------------------------------------------------ ¿Dónde pasó más tiempo?
+
+  var placesList = document.getElementById("places");
+  var placeItems = new Map();
+  var placePins = new Map();
+  var hotSite = null;
+  var currentPlaces = [];
+
+  function rankedPlaces() {
+    var sums = {};
+    var order = [];
+    located(visibleStops()).forEach(function (stop) {
+      if (!stop.site || stop.dwellH == null) return;
+      if (!sums[stop.site]) {
+        sums[stop.site] = { site: stop.site, number: stop.number, hours: 0, tags: [], lat: stop.lat, lng: stop.lng };
+        order.push(sums[stop.site]);
+      }
+      sums[stop.site].hours += stop.dwellH;
+      sums[stop.site].tags.push(stop.tag);
+    });
+    return order
+      .map(function (place, i) {
+        place.first = i;
+        return place;
+      })
+      .sort(function (a, b) {
+        return b.hours - a.hours || a.number.index - b.number.index || a.first - b.first;
+      });
+  }
+
+  function placeLabel(place) {
+    var info = placeInfo[place.site];
+    return info && info.antenna ? "Antena " + info.antenna : info ? info.coords : place.site;
+  }
+
+  function hotPlace(site) {
+    if (hotSite === site) return;
+    [hotSite, site].forEach(function (item, i) {
+      if (!item) return;
+      var on = i === 1;
+      if (placeItems.get(item)) placeItems.get(item).classList.toggle("caliente", on);
+      if (placePins.get(item)) placePins.get(item).button.classList.toggle("caliente", on);
+    });
+    hotSite = site;
+    var place = currentPlaces.find(function (item) {
+      return item.site === site;
+    });
+    showFocus(place || null);
+  }
+
+  function renderPlaces() {
+    currentPlaces = rankedPlaces();
+    placesList.replaceChildren();
+    placeItems.clear();
+    var top = currentPlaces.slice(0, TOP_PLACES);
+    if (!top.length) {
+      placesList.append(el("li", "muted", "Ninguna consulta con ubicación con estos filtros."));
+      return;
+    }
+    var longest = top[0].hours || 1;
+    top.forEach(function (place, i) {
+      var item = el("li", "lugar");
+      item.tabIndex = 0;
+      item.style.setProperty("--i", String(i));
+      item.style.setProperty("--c", place.number.color);
+      // El largo de la barra compara con el primero; su color es el del
+      // mapa (horas de verdad, la misma rampa).
+      item.style.setProperty("--parte", String(place.hours / longest));
+      item.style.setProperty("--calor", heatColor(heatWeight(place.hours)));
+      var name = el("span", "lugar-nombre", placeLabel(place));
+      var info = placeInfo[place.site];
+      item.append(
+        el("span", "lugar-rango", i + 1),
+        name,
+        el("span", "lugar-tiempo", hoursText(place.hours)),
+        el(
+          "span",
+          "lugar-detalle",
+          numberName(place.number) + " · " + place.tags.join(", ") + (info ? " · " + info.coords : ""),
+        ),
+      );
+      var bar = el("span", "lugar-barra");
+      bar.append(el("span"));
+      item.append(bar);
+      item.addEventListener("mouseenter", function () {
+        hotPlace(place.site);
+      });
+      item.addEventListener("mouseleave", function () {
+        hotPlace(null);
+      });
+      item.addEventListener("focus", function () {
+        hotPlace(place.site);
+      });
+      item.addEventListener("blur", function () {
+        hotPlace(null);
+      });
+      var go = function () {
+        if (!map) return;
+        setFollow(false);
+        var options = { center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM - 1), pitch: 0 };
+        if (reduceMotion) map.jumpTo(options);
+        else map.flyTo(Object.assign({ duration: FLY_MS }, options));
+        document.getElementById("scene").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      };
+      item.addEventListener("click", go);
+      item.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          go();
+        }
+      });
+      placeItems.set(place.site, item);
+      placesList.append(item);
+    });
+  }
+
+  document.getElementById("places-heat").addEventListener("click", function () {
+    setMode("heat");
+    document.getElementById("scene").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+  });
+
+  // La leyenda del calor: la misma rampa del mapa (con su transparencia) y
+  // las horas de verdad debajo.
+  (function buildLegend() {
+    var stopsCss = heatRamp
+      .map(function (step) {
+        return rgba(step[1], step[2]) + " " + (step[0] * 100).toFixed(1) + "%";
+      })
+      .join(", ");
+    document.getElementById("heat-bar").style.background = "linear-gradient(90deg, " + stopsCss + ")";
+    var ticks = document.getElementById("heat-ticks");
+    (heat.legend || []).forEach(function (mark) {
+      if (typeof mark[0] !== "number") return;
+      var tick = el("span", mark[0] >= 1 ? "final" : null, mark[1]);
+      tick.style.left = mark[0] * 100 + "%";
+      ticks.append(tick);
+    });
+    document.getElementById("heat-note").textContent =
+      "Cada antena pesa el tiempo hasta la siguiente consulta del mismo número (hasta " +
+      (heat.capText || "unas horas") +
+      " por consulta), no cuántas veces se consultó. Varias visitas al mismo lugar se suman.";
+  })();
 
   // ------------------------------------------------------------ Equipos, seguimientos y notas
 
@@ -524,18 +1154,19 @@
     if (!data.devices.length) return;
     document.getElementById("devices-panel").hidden = false;
     var box = document.getElementById("devices");
-    data.devices.forEach(function (device) {
-      var card = el("article", "device");
-      if (device.image) {
+    data.devices.forEach(function (device, i) {
+      var card = el("article", "equipo" + (device.image ? "" : " sin-foto"));
+      card.style.setProperty("--i", String(i));
+      if (device.image && device.image.indexOf("data:image/") === 0) {
         var img = el("img");
         img.src = device.image;
         img.alt = device.title;
         card.append(img);
       }
       var body = el("div");
-      body.append(el("div", "kick", "TAC " + device.tac + (device.year ? " · " + device.year : "")));
+      body.append(el("p", "equipo-kicker", "TAC " + device.tac + (device.modelCode ? " · " + device.modelCode : "") + (device.year ? " · " + device.year : "")));
       body.append(el("h3", null, device.title));
-      if (!device.found) body.append(el("p", "muted", "Sin ficha en el directorio de equipos."));
+      if (!device.found) body.append(el("p", "muted", "El TAC no está en las listas públicas: no se sabe el modelo."));
       device.sections.forEach(function (section, index) {
         var details = el("details");
         if (index === 0) details.open = true;
@@ -550,15 +1181,15 @@
         body.append(details);
       });
       if (device.sources.length) {
-        var sourcesLine = el("div", "credit", "Fuentes: ");
-        device.sources.forEach(function (source, i) {
-          if (i) sourcesLine.append(document.createTextNode(" · "));
+        var sourcesLine = el("p", "credito", "Fuentes: ");
+        device.sources.forEach(function (source, k) {
+          if (k) sourcesLine.append(document.createTextNode(" · "));
           sourcesLine.append(safeLink(source.url, source.name));
         });
         body.append(sourcesLine);
       }
       if (device.credit) {
-        var credit = el("div", "credit", "Foto: ");
+        var credit = el("p", "credito", "Foto: ");
         credit.append(safeLink(device.credit.url, device.credit.author || "autor"));
         if (device.credit.license) credit.append(document.createTextNode(" · " + device.credit.license));
         body.append(credit);
@@ -575,20 +1206,17 @@
     if (!list.length) return;
     document.getElementById("follows-panel").hidden = false;
     var box = document.getElementById("follows");
-    list.forEach(function (number) {
-      var row = el("div", "follow");
-      var tag = el("span", "tag", number.letter || "•");
+    list.forEach(function (number, i) {
+      var row = el("div", "seguimiento");
+      row.style.setProperty("--i", String(i));
+      var tag = el("span", "etiqueta", number.letter || "•");
       tag.style.setProperty("--c", number.color);
       row.append(tag, el("strong", null, number.phone));
       row.append(el("span", null, "Horas: " + number.follow.times.join(" · ")));
       // AAAA-MM-DD como en la pantalla: DD/MM/AAAA.
       row.append(el("span", "muted", "Hasta " + number.follow.endsOn.split("-").reverse().join("/")));
       row.append(
-        el(
-          "span",
-          number.follow.active ? "badge ok" : "badge warn",
-          number.follow.active ? "Activa" : "Terminada",
-        ),
+        el("span", number.follow.active ? "estado ok" : "estado aviso", number.follow.active ? "Activa" : "En pausa"),
       );
       box.append(row);
     });
@@ -603,260 +1231,644 @@
     });
   }
 
+  // ------------------------------------------------------------ HUD y chips de la escena
+
+  var scene = document.getElementById("scene");
+  var hudBox = document.getElementById("hud");
+  var gauges = {};
+
+  [
+    ["time", "clock", "Hora"],
+    ["place", "place", "Lugar"],
+    ["distance", "ruler", "Recorrido"],
+    ["speed", "speed", "Velocidad"],
+  ].forEach(function (spec) {
+    var box = el("div", "medidor");
+    var label = el("span", "medidor-rotulo");
+    label.append(icon(spec[1]), document.createTextNode(spec[2]));
+    var value = el("span", "medidor-valor", "—");
+    var detail = el("span", "medidor-detalle", "");
+    box.append(label, value, detail);
+    if (spec[0] === "speed") box.title = "Distancia entre antenas entre el tiempo que pasó: es una estimación.";
+    gauges[spec[0]] = { value: value, detail: detail };
+    hudBox.append(box);
+  });
+
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+
+  function renderHud(lead, frame, clock) {
+    if (clock == null) {
+      ["time", "place", "distance", "speed"].forEach(function (key) {
+        setText(gauges[key].value, "—");
+        setText(gauges[key].detail, "");
+      });
+      return;
+    }
+    var date = new Date(clock);
+    setText(gauges.time.value, clockFormat.format(date));
+    setText(gauges.time.detail, dateFormat.format(date));
+    var arrived = frame && frame.arrived;
+    if (arrived) {
+      var antenna = arrived.cellId || arrived.lac ? "Antena " + (arrived.lac || "—") + " · " + (arrived.cellId || "—") : arrived.coords;
+      setText(gauges.place.value, antenna);
+      setText(
+        gauges.place.detail,
+        (arrived.radiusM != null ? "Radio " + distanceText(arrived.radiusM) + " · " : "") + arrived.coords,
+      );
+    } else {
+      setText(gauges.place.value, "—");
+      setText(gauges.place.detail, "Aún sin antena");
+    }
+    setText(gauges.distance.value, distanceText(frame ? frame.traveled : 0));
+    setText(gauges.distance.detail, "/ " + distanceText(lead ? lead.total : 0) + (multi && lead ? " · " + numberName(lead.number) : ""));
+    setText(gauges.speed.value, speedText(frame ? frame.speed : null));
+    setText(gauges.speed.detail, "Estimada");
+  }
+
+  var chipsBox = document.getElementById("stop-chips");
+
+  function chip(text, tone, dot, live) {
+    var node = el("span", "chip" + (tone ? " " + tone : ""));
+    if (dot) node.append(el("span", "chip-punto" + (live ? " vivo" : "")));
+    node.append(document.createTextNode(text));
+    return node;
+  }
+
+  function renderStopChips(index, moving) {
+    chipsBox.replaceChildren();
+    var stop = timeline.stops[index];
+    if (!stop) return;
+    chipsBox.append(chip("Parada " + (index + 1) + " de " + timeline.stops.length, null, true, moving));
+    if (multi) {
+      var lane = chip(numberName(stop.number), "gris", true, false);
+      lane.style.setProperty("--tono", stop.number.color);
+      chipsBox.append(lane);
+    }
+    chipsBox.append(chip(stop.sourceName, stop.source === "fuente_b" ? "ambar" : null));
+    if (!stop.located) chipsBox.append(chip("Sin coordenadas", "ambar"));
+    if (data.includeAll && !stop.inCase) chipsBox.append(chip("Antes del caso", "gris"));
+    if (stop.automatic) chipsBox.append(chip("Automática", "violeta"));
+  }
+
+  // ------------------------------------------------------------ Línea de tiempo (controles)
+
+  var slider = document.getElementById("slider");
+  var bar = document.getElementById("bar");
+  var tracksBox = document.getElementById("tracks");
+  var playButton = document.getElementById("play");
+  var cursorLine = el("div", "cursor");
+  bar.append(cursorLine);
+
+  function renderTicks() {
+    tracksBox.replaceChildren();
+    tickOf.clear();
+    var first = timeline.stops[0];
+    var last = timeline.stops[timeline.stops.length - 1];
+    document.getElementById("time-start").textContent = first ? shortFormat.format(new Date(first.ms)) : "";
+    document.getElementById("time-end").textContent = last ? shortFormat.format(new Date(last.ms)) : "";
+    var rows = multi ? timeline.lanes : [{ number: data.numbers[0], stops: timeline.stops }];
+    rows.forEach(function (lane) {
+      var row = el("div", "pista-numero");
+      row.style.setProperty("--c", lane.number.color);
+      lane.stops.forEach(function (stop) {
+        var tick = el("button", "marca" + (stop.located ? "" : " sin-coordenadas"));
+        tick.type = "button";
+        tick.tabIndex = -1;
+        tick.setAttribute("aria-label", "Consulta " + stop.tag + ", " + stop.atText);
+        tick.style.left = (timeline.duration ? ((stop.slot * STEP_MS) / timeline.duration) * 100 : 0) + "%";
+        tick.style.setProperty("--m", stopColor(stop));
+        tick.addEventListener("click", function () {
+          select(stop, { fly: false, seek: true });
+        });
+        bindStopHover(tick, stop);
+        tickOf.set(stop, tick);
+        row.append(tick);
+      });
+      tracksBox.append(row);
+    });
+  }
+
+  var playback = { t: 0, playing: false, speed: 2, last: null, timer: null, resume: false };
+
+  function setPlaying(playing) {
+    if (playing && !timeline.stops.length) return;
+    playback.playing = playing;
+    playButton.dataset.playing = String(playing);
+    playButton.setAttribute("aria-label", playing ? "Pausa" : playback.t >= timeline.duration ? "Repetir" : "Reproducir");
+    if (playback.timer) {
+      clearTimeout(playback.timer);
+      playback.timer = null;
+    }
+    if (!playing) return;
+    if (state.mode !== "route") setMode("route");
+    if (playback.t >= timeline.duration) seek(0);
+    if (!state.follow && timeline.lanes.some(function (lane) { return lane.first; })) setFollow(true);
+    playback.last = null;
+    if (reduceMotion) {
+      var hop = function () {
+        if (!playback.playing) return;
+        var next = (Math.floor(playback.t / STEP_MS) + 1) * STEP_MS;
+        if (next > timeline.duration) {
+          seek(timeline.duration);
+          setPlaying(false);
+          return;
+        }
+        seek(next);
+        playback.timer = setTimeout(hop, STEP_MS / playback.speed);
+      };
+      playback.timer = setTimeout(hop, STEP_MS / playback.speed);
+    } else {
+      requestAnimationFrame(step);
+    }
+  }
+
+  function step(now) {
+    if (!playback.playing) return;
+    if (playback.last != null) {
+      var dt = Math.min(now - playback.last, MAX_SMOOTH_DT_MS * 2);
+      var next = playback.t + dt * playback.speed;
+      if (next >= timeline.duration) {
+        seek(timeline.duration);
+        setPlaying(false);
+        return;
+      }
+      seek(next);
+    }
+    playback.last = now;
+    requestAnimationFrame(step);
+  }
+
+  function seek(t) {
+    playback.t = Math.min(Math.max(t, 0), timeline.duration);
+    setAttr(playButton, "data-ended", String(playback.t >= timeline.duration && timeline.duration > 0));
+    renderFrame();
+  }
+
+  function nextStop() {
+    var index = Math.floor(playback.t / STEP_MS) + 1;
+    if (index < timeline.stops.length) seek(index * STEP_MS);
+  }
+
+  function previousStop() {
+    var index = Math.floor(playback.t / STEP_MS);
+    var start = index * STEP_MS;
+    // Si apenas llegó a la parada, «anterior» es la de antes.
+    seek(playback.t - start > DWELL_MS / 2 ? start : Math.max(0, index - 1) * STEP_MS);
+  }
+
+  playButton.addEventListener("click", function () {
+    setPlaying(!playback.playing);
+  });
+  document.getElementById("next").addEventListener("click", function () {
+    setPlaying(false);
+    nextStop();
+  });
+  document.getElementById("prev").addEventListener("click", function () {
+    setPlaying(false);
+    previousStop();
+  });
+  slider.addEventListener("pointerdown", function () {
+    playback.resume = playback.playing;
+    setPlaying(false);
+  });
+  var stopDragging = function () {
+    if (playback.resume) setPlaying(true);
+    playback.resume = false;
+  };
+  slider.addEventListener("pointerup", stopDragging);
+  slider.addEventListener("pointercancel", stopDragging);
+  slider.addEventListener("input", function () {
+    seek(Number(slider.value));
+  });
+  document.querySelectorAll(".seg-btn").forEach(function (button) {
+    button.addEventListener("click", function () {
+      playback.speed = Number(button.dataset.speed);
+      document.querySelectorAll(".seg-btn").forEach(function (other) {
+        other.setAttribute("aria-pressed", String(other === button));
+      });
+    });
+  });
+
+  document.addEventListener("keydown", function (event) {
+    var target = event.target;
+    if (target && /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY|A|LI)$/.test(target.tagName)) return;
+    if (event.key === " ") {
+      event.preventDefault();
+      setPlaying(!playback.playing);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setPlaying(false);
+      nextStop();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setPlaying(false);
+      previousStop();
+    }
+  });
+
   // ------------------------------------------------------------ Mapa
 
   var map = null;
+  var lib = window.maplibregl;
   var markers = new Map();
-  var runners = new Map();
   var popup = null;
+  var focusMarker = null;
+  var streetsStyle = null;
+  var camera = { bearing: 0, zoom: 0, at: 0, primed: false };
   var mapStatus = document.getElementById("map-status");
+  var lastIndexKey = null;
 
-  function setStatus(text) {
+  function setStatus(text, corner) {
     mapStatus.textContent = text || "";
-  }
-
-  function ringFeature(stop) {
-    var coords = [];
-    var latRad = (stop.lat * Math.PI) / 180;
-    for (var i = 0; i <= RING_STEPS; i++) {
-      var angle = (i / RING_STEPS) * 2 * Math.PI;
-      var dLat = ((stop.radiusM * Math.cos(angle)) / EARTH_RADIUS_M) * (180 / Math.PI);
-      var dLng =
-        ((stop.radiusM * Math.sin(angle)) / (EARTH_RADIUS_M * Math.cos(latRad))) * (180 / Math.PI);
-      coords.push([stop.lng + dLng, stop.lat + dLat]);
-    }
-    return {
-      type: "Feature",
-      properties: { color: stop.number.color },
-      geometry: { type: "Polygon", coordinates: [coords] },
-    };
+    mapStatus.classList.toggle("esquina", !!corner);
   }
 
   function collection(features) {
     return { type: "FeatureCollection", features: features };
   }
 
-  function overlayData() {
-    var list = located(visibleStops());
-    var now = state.time == null ? Infinity : state.time;
-    var routes = [];
-    var trails = [];
-    data.numbers.forEach(function (number) {
-      var own = list.filter(function (stop) {
-        return stop.number === number;
-      });
-      if (own.length < 2) return;
-      var line = function (items) {
-        return items.map(function (stop) {
-          return [stop.lng, stop.lat];
-        });
-      };
-      trails.push({
-        type: "Feature",
-        properties: { color: number.color },
-        geometry: { type: "LineString", coordinates: line(own) },
-      });
-      var done = own.filter(function (stop) {
-        return stop.ms <= now;
-      });
-      var coords = line(done);
-      var runner = runnerPosition(own, now);
-      if (runner && done.length && done.length < own.length) coords.push([runner.lng, runner.lat]);
-      if (coords.length >= 2) {
-        routes.push({
-          type: "Feature",
-          properties: { color: number.color },
-          geometry: { type: "LineString", coordinates: coords },
-        });
-      }
-    });
-    var rings = list
-      .filter(function (stop) {
-        return stop.radiusM && stop.ms <= now;
-      })
-      .map(ringFeature);
-    var heat = list.map(function (stop) {
-      return {
-        type: "Feature",
-        properties: {},
-        geometry: { type: "Point", coordinates: [stop.lng, stop.lat] },
-      };
-    });
+  function ringFeature(stop, stopState) {
+    var coords = [];
+    var latRad = (stop.lat * Math.PI) / 180;
+    for (var i = 0; i <= RING_STEPS; i++) {
+      var angle = (i / RING_STEPS) * 2 * Math.PI;
+      var dLat = ((stop.radiusM * Math.cos(angle)) / EARTH_RADIUS_M) * (180 / Math.PI);
+      var dLng = ((stop.radiusM * Math.sin(angle)) / (EARTH_RADIUS_M * Math.cos(latRad))) * (180 / Math.PI);
+      coords.push([stop.lng + dLng, stop.lat + dLat]);
+    }
     return {
-      routes: collection(routes),
-      trails: collection(trails),
-      rings: collection(rings),
-      heat: collection(heat),
+      type: "Feature",
+      properties: { color: stopColor(stop), state: stopState, n: stop.number.index },
+      geometry: { type: "Polygon", coordinates: [coords] },
     };
   }
 
-  function addOverlay() {
+  function byState(current, past, pending) {
+    return ["match", ["get", "state"], "current", current, "past", past, pending];
+  }
+
+  function trailGradient(color, start, end) {
+    return ["interpolate", ["linear"], ["line-progress"], 0, rgba(color, start), 0.65, rgba(color, end), 1, rgba(color, end)];
+  }
+
+  var hotLane = null;
+
+  function laneOpacity(base, dim) {
+    return hotLane == null ? base : ["case", ["==", ["get", "n"], hotLane], base, dim];
+  }
+
+  /**
+   * Pone las capas propias si al estilo actual le faltan. Corre con cada
+   * «styledata» (el fondo oscuro, las calles o un cambio de estilo) y no hace
+   * nada si ya están: así el calor aparece siempre, con o sin internet, sin
+   * esperar a que terminen de bajar las calles.
+   */
+  function ensureLayers() {
+    if (!map || (map.getLayer("heat") && map.getSource("heat"))) return;
+    try {
+      addLayers();
+    } catch (error) {
+      // El estilo nuevo aún no termina de armarse: el siguiente «styledata»
+      // vuelve a intentar.
+    }
+  }
+
+  function addLayers() {
     if (!map) return;
-    var sets = overlayData();
-    ["routes", "trails", "rings", "heat"].forEach(function (name) {
-      if (!map.getSource(name)) map.addSource(name, { type: "geojson", data: sets[name] });
-    });
     var add = function (layer) {
       if (!map.getLayer(layer.id)) map.addLayer(layer);
     };
-    add({
-      id: "heat",
-      type: "heatmap",
-      source: "heat",
-      layout: { visibility: state.heat ? "visible" : "none" },
-      paint: {
-        "heatmap-radius": 38,
-        "heatmap-opacity": 0.75,
-        "heatmap-color": [
-          "interpolate",
-          ["linear"],
-          ["heatmap-density"],
-          0,
-          "rgba(0,0,0,0)",
-          0.3,
-          "#0e7490",
-          0.6,
-          "#22d3ee",
-          0.85,
-          "#34d399",
-          1,
-          "#e3c779",
-        ],
-      },
+    ["rings", "route", "heat"].forEach(function (name) {
+      if (!map.getSource(name)) map.addSource(name, { type: "geojson", data: collection([]) });
     });
     add({
       id: "rings-fill",
       type: "fill",
       source: "rings",
-      layout: { visibility: state.rings ? "visible" : "none" },
-      paint: { "fill-color": ["get", "color"], "fill-opacity": 0.06 },
+      paint: { "fill-color": ["get", "color"], "fill-opacity": byState(0.16, 0.05, 0.02) },
     });
     add({
       id: "rings-line",
       type: "line",
       source: "rings",
-      layout: { visibility: state.rings ? "visible" : "none" },
       paint: {
         "line-color": ["get", "color"],
-        "line-opacity": 0.55,
-        "line-width": 1,
-        "line-dasharray": [2, 2],
+        "line-width": byState(1.8, 0.9, 0.7),
+        "line-opacity": byState(0.9, 0.38, 0.16),
+        "line-dasharray": ["literal", [2, 2]],
       },
     });
     add({
-      id: "trails",
+      id: "route",
       type: "line",
-      source: "trails",
+      source: "route",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": ["get", "color"],
-        "line-opacity": 0.28,
-        "line-width": 2,
-        "line-dasharray": [1, 2],
+        "line-width": 1.4,
+        "line-opacity": laneOpacity(0.5, 0.12),
+        "line-dasharray": ["literal", [1.5, 2.5]],
       },
-    });
-    add({
-      id: "routes-glow",
-      type: "line",
-      source: "routes",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": ["get", "color"], "line-opacity": 0.3, "line-width": 10, "line-blur": 6 },
-    });
-    add({
-      id: "routes",
-      type: "line",
-      source: "routes",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": ["get", "color"], "line-width": 3 },
-    });
-  }
-
-  function updateOverlay() {
-    if (!map || !map.isStyleLoaded()) return;
-    var sets = overlayData();
-    Object.keys(sets).forEach(function (name) {
-      var source = map.getSource(name);
-      if (source) source.setData(sets[name]);
-    });
-  }
-
-  function makeMarkers() {
-    located(stops).forEach(function (stop) {
-      var node = el("button", "stop-marker", stop.tag);
-      node.type = "button";
-      node.style.setProperty("--c", stop.number.color);
-      node.setAttribute("aria-label", "Consulta " + stop.tag + ", " + stop.atText);
-      node.addEventListener("click", function (event) {
-        event.stopPropagation();
-        select(stop, false);
-      });
-      var marker = new maplibregl.Marker({ element: node }).setLngLat([stop.lng, stop.lat]).addTo(map);
-      markers.set(stop, marker);
     });
     data.numbers.forEach(function (number) {
-      var node = el("div", "runner");
-      node.style.setProperty("--c", number.color);
-      var marker = new maplibregl.Marker({ element: node }).setLngLat([0, 0]);
-      runners.set(number, { marker: marker, shown: false });
-    });
-  }
-
-  function runnerPosition(own, now) {
-    if (!own.length || now < own[0].ms) return null;
-    for (var i = 1; i < own.length; i++) {
-      if (now <= own[i].ms) {
-        var a = own[i - 1];
-        var b = own[i];
-        var span = b.ms - a.ms;
-        var t = span > 0 ? (now - a.ms) / span : 1;
-        return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t, leg: b };
-      }
-    }
-    var last = own[own.length - 1];
-    return { lat: last.lat, lng: last.lng, leg: null };
-  }
-
-  function updateMarkers() {
-    if (!map) return;
-    var now = state.time == null ? Infinity : state.time;
-    markers.forEach(function (marker, stop) {
-      var node = marker.getElement();
-      node.classList.toggle("dim", !visible(stop));
-      node.classList.toggle("future", stop.ms > now);
-      node.classList.toggle("selected", stop === state.selected);
-    });
-    var list = located(visibleStops());
-    var playingView = state.time != null && range() && state.time < range().end;
-    runners.forEach(function (runner, number) {
-      var own = list.filter(function (stop) {
-        return stop.number === number;
+      var id = "trail-" + number.index;
+      var color = multi ? number.color : CYAN;
+      if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: collection([]), lineMetrics: true });
+      add({
+        id: id + "-glow",
+        type: "line",
+        source: id,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-width": 16, "line-blur": 12, "line-gradient": trailGradient(color, 0, 0.55) },
       });
-      var position = playingView ? runnerPosition(own, now) : null;
-      if (position) {
-        runner.marker.setLngLat([position.lng, position.lat]);
-        if (!runner.shown) runner.marker.addTo(map);
-        runner.shown = true;
-        runner.position = position;
-      } else {
-        if (runner.shown) runner.marker.remove();
-        runner.shown = false;
-        runner.position = null;
-      }
+      add({
+        id: id + "-line",
+        type: "line",
+        source: id,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-width": 4, "line-gradient": trailGradient(color, 0.1, 1) },
+      });
+      add({
+        id: id + "-core",
+        type: "line",
+        source: id,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-width": 1.4, "line-gradient": trailGradient(TRAIL_CORE, 0, 1) },
+      });
+    });
+    // La densidad en el centro de un sitio es su peso (dwell.HEAT_UNIT_INTENSITY),
+    // así que cada paso de la rampa cae en sus horas: 15 min tenue, 3 h rojo.
+    var ramp = ["interpolate", ["linear"], ["heatmap-density"]];
+    heatRamp.forEach(function (step) {
+      ramp.push(step[0], rgba(step[1], step[2]));
+    });
+    add({
+      id: "heat",
+      type: "heatmap",
+      source: "heat",
+      layout: { visibility: state.mode === "heat" ? "visible" : "none" },
+      paint: {
+        "heatmap-weight": ["get", "w"],
+        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"]].concat(
+          zoomStops(heat.intensity, [[13, Math.sqrt(2 * Math.PI)]]),
+        ),
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"]].concat(zoomStops(heat.radius, [[13, 64]])),
+        "heatmap-opacity": 1,
+        "heatmap-color": ramp,
+      },
+    });
+    // El fondo del estilo de calles, del color de la escena del trayecto.
+    var layers = map.getStyle().layers || [];
+    layers.forEach(function (layer) {
+      if (layer.type === "background") map.setPaintProperty(layer.id, "background-color", SCENE_COLOR);
+    });
+    applyMode();
+    updateStatic();
+    lastIndexKey = null;
+    renderFrame();
+  }
+
+  function setData(name, value) {
+    var source = map && map.getSource(name);
+    if (source) source.setData(value);
+  }
+
+  /** Lo que solo cambia con los filtros: la ruta completa y el calor. */
+  function updateStatic() {
+    // Antes de que el estilo traiga las fuentes de datos no hay dónde ponerlos:
+    // addLayers vuelve a llamar al terminar.
+    if (!map || !map.getSource("route")) return;
+    var routes = timeline.lanes
+      .filter(function (lane) {
+        return lane.located.length > 1;
+      })
+      .map(function (lane) {
+        return {
+          type: "Feature",
+          properties: { color: multi ? lane.number.color : "#bfefff", n: lane.number.index },
+          geometry: {
+            type: "LineString",
+            coordinates: lane.located.map(function (stop) {
+              return [stop.lng, stop.lat];
+            }),
+          },
+        };
+      });
+    setData("route", collection(routes));
+    // Un punto por sitio con la suma de su tiempo, en horas de verdad
+    // (dwell.heat_weight): 3 h o más pesan 1; 5 minutos casi no se ven.
+    var sites = rankedPlaces();
+    setData(
+      "heat",
+      collection(
+        sites.map(function (place) {
+          return {
+            type: "Feature",
+            properties: { w: heatWeight(place.hours), n: place.number.index },
+            geometry: { type: "Point", coordinates: [place.lng, place.lat] },
+          };
+        }),
+      ),
+    );
+    data.numbers.forEach(function (number) {
+      if (!state.numbers.has(number.index)) setData("trail-" + number.index, collection([]));
     });
   }
 
-  function fitAll(animate) {
+  function highlightLane(index) {
+    hotLane = index;
+    if (map && map.getLayer("route")) map.setPaintProperty("route", "line-opacity", laneOpacity(0.5, 0.12));
+    if (map) {
+      data.numbers.forEach(function (number) {
+        var dim = index != null && number.index !== index;
+        ["-glow", "-line", "-core"].forEach(function (suffix) {
+          var id = "trail-" + number.index + suffix;
+          if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", dim ? 0.2 : 1);
+        });
+      });
+    }
+    pinOf.forEach(function (entry, stop) {
+      entry.button.style.opacity = index != null && stop.number.index !== index ? "0.25" : "";
+    });
+    if (state.mode === "heat" && map && map.getLayer("heat")) {
+      map.setFilter("heat", index == null ? null : ["==", ["get", "n"], index]);
+    }
+  }
+
+  function wrapMarker(button) {
+    // MapLibre mueve el marcador con transform: el que crece al pasar el
+    // mouse es el botón de adentro.
+    var wrap = el("div");
+    wrap.append(button);
+    return wrap;
+  }
+
+  function makePins() {
+    located(stops).forEach(function (stop) {
+      var button = el("button", "pin", stop.tag);
+      button.type = "button";
+      button.style.setProperty("--c", stopColor(stop));
+      button.setAttribute("aria-label", "Consulta " + stop.tag + ", " + stop.atText);
+      button.addEventListener("click", function (event) {
+        event.stopPropagation();
+        select(stop, { fly: false, seek: true, popup: true });
+      });
+      bindStopHover(button, stop);
+      var marker = new lib.Marker({ element: wrapMarker(button) }).setLngLat([stop.lng, stop.lat]).addTo(map);
+      pinOf.set(stop, { marker: marker, button: button });
+    });
+    data.numbers.forEach(function (number) {
+      var node = el("div", "marcador");
+      ["onda", "anillo", "rumbo", "nucleo"].forEach(function (part) {
+        node.append(el("span", "marcador-" + part));
+      });
+      var marker = new lib.Marker({ element: node, rotationAlignment: "map", pitchAlignment: "map" });
+      markers.set(number.index, { marker: marker, node: node, last: undefined, shown: false });
+    });
+    var ring = el("div", "foco");
+    focusMarker = new lib.Marker({ element: wrapMarker(ring) });
+  }
+
+  function renderPlacePins() {
+    placePins.forEach(function (entry) {
+      entry.marker.remove();
+    });
+    placePins.clear();
     if (!map) return;
-    var list = located(visibleStops());
+    currentPlaces.slice(0, TOP_PLACES).forEach(function (place, i) {
+      var button = el("button", "lugar-pin", i + 1);
+      button.type = "button";
+      button.style.setProperty("--c", place.number.color);
+      button.setAttribute("aria-label", "Lugar " + (i + 1) + ": " + placeLabel(place) + ", " + hoursText(place.hours));
+      button.addEventListener("mouseenter", function (event) {
+        hotPlace(place.site);
+        showTip(event, (i + 1) + " · " + placeLabel(place), [
+          numberName(place.number),
+          "Tiempo estimado: " + hoursText(place.hours),
+          "Consultas: " + place.tags.join(", "),
+        ], place.number.color);
+      });
+      button.addEventListener("mouseleave", function () {
+        hotPlace(null);
+        hideTip();
+      });
+      var marker = new lib.Marker({ element: wrapMarker(button) }).setLngLat([place.lng, place.lat]);
+      if (state.mode === "heat") marker.addTo(map);
+      placePins.set(place.site, { marker: marker, button: button });
+    });
+  }
+
+  function showFocus(place) {
+    if (!map || !focusMarker) return;
+    if (!place) {
+      focusMarker.remove();
+      return;
+    }
+    focusMarker.setLngLat([place.lng, place.lat]).addTo(map);
+  }
+
+  function placeMarker(lane, frame) {
+    var entry = markers.get(lane.number.index);
+    if (!entry) return;
+    if (!frame.position || state.mode !== "route") {
+      if (entry.shown) entry.marker.remove();
+      entry.shown = false;
+      return;
+    }
+    entry.marker.setLngLat(frame.position);
+    if (!entry.shown) entry.marker.addTo(map);
+    entry.shown = true;
+    var color = multi ? lane.number.color : frame.arrived ? stopColor(frame.arrived) : CYAN;
+    entry.node.style.setProperty("--color", color);
+    entry.node.style.setProperty("--rumbo", (frame.bearing || 0) + "deg");
+    entry.node.classList.toggle("en-movimiento", frame.moving);
+    if (frame.arrived !== entry.last) {
+      entry.last = frame.arrived;
+      // Vuelve a lanzar la onda: quitar la clase, forzar el repintado, ponerla.
+      entry.node.classList.remove("llego");
+      void entry.node.offsetWidth;
+      if (frame.arrived) entry.node.classList.add("llego");
+    }
+  }
+
+  function setFollow(on) {
+    state.follow = on;
+    camera.primed = false;
+    document.getElementById("cam-follow").setAttribute("aria-pressed", String(on));
+    if (on) renderFrame();
+  }
+
+  function overview(duration) {
+    if (!map) return;
+    var list = located(timeline.stops);
     if (!list.length) return;
-    var bounds = new maplibregl.LngLatBounds();
+    var bounds = new lib.LngLatBounds();
     list.forEach(function (stop) {
       bounds.extend([stop.lng, stop.lat]);
     });
+    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     map.fitBounds(bounds, {
-      padding: FIT_PADDING,
-      maxZoom: FOCUS_ZOOM,
-      duration: animate && !reduceMotion ? 900 : 0,
+      padding: {
+        top: Math.max(OVERVIEW_PADDING, TOP_COVER_PX + 16),
+        bottom: Math.max(OVERVIEW_PADDING, HUD_COVER_PX + 16),
+        left: OVERVIEW_PADDING,
+        right: OVERVIEW_PADDING,
+      },
+      maxZoom: OVERVIEW_MAX_ZOOM,
+      pitch: 0,
+      bearing: 0,
+      duration: reduceMotion ? 0 : duration,
+    });
+  }
+
+  function intro() {
+    var list = located(timeline.stops);
+    if (!list.length || reduceMotion) {
+      overview(0);
+      return;
+    }
+    var bounds = new lib.LngLatBounds();
+    list.forEach(function (stop) {
+      bounds.extend([stop.lng, stop.lat]);
+    });
+    var target = map.cameraForBounds(bounds, {
+      padding: { top: TOP_COVER_PX + 16, bottom: HUD_COVER_PX + 16, left: OVERVIEW_PADDING, right: OVERVIEW_PADDING },
+      maxZoom: OVERVIEW_MAX_ZOOM,
+    });
+    if (!target) {
+      overview(0);
+      return;
+    }
+    map.jumpTo({ center: target.center, zoom: target.zoom - INTRO_ZOOM_OUT, pitch: INTRO_PITCH, bearing: INTRO_BEARING });
+    map.easeTo({ center: target.center, zoom: target.zoom, pitch: 0, bearing: 0, duration: INTRO_MS, easing: easeInOutCubic });
+  }
+
+  function chase(lane, frame) {
+    var now = performance.now();
+    var leg = null;
+    lane.legs.forEach(function (item) {
+      if (item.departMs <= playback.t) leg = item;
+    });
+    leg = leg || lane.legs[0] || null;
+    var targetZoom = chaseZoom(leg ? leg.distanceM : 0, frame.position[1], map.getCanvas().clientWidth);
+    var targetBearing = frame.bearing == null ? camera.bearing : frame.bearing;
+    var share = reduceMotion || !camera.primed ? 1 : 1 - Math.exp(-Math.min(MAX_SMOOTH_DT_MS, now - camera.at) / CAMERA_SMOOTH_MS);
+    if (!camera.primed) {
+      camera.zoom = map.getZoom();
+      camera.bearing = map.getBearing();
+    }
+    camera.bearing += shortestTurn(camera.bearing, targetBearing) * share;
+    camera.zoom += (targetZoom - camera.zoom) * share;
+    camera.at = now;
+    camera.primed = true;
+    map.jumpTo({
+      center: frame.position,
+      zoom: camera.zoom,
+      bearing: camera.bearing,
+      pitch: CHASE_PITCH,
+      padding: { top: map.getCanvas().clientHeight * CHASE_TOP_SHARE, bottom: HUD_COVER_PX, left: 0, right: 0 },
     });
   }
 
@@ -876,16 +1888,7 @@
       });
   }
 
-  function setStyle(streets) {
-    state.streets = streets && !!state.streetsStyle;
-    map.setStyle(state.streets ? state.streetsStyle : DARK_STYLE, { diff: false });
-    var button = document.getElementById("tool-style");
-    button.textContent = state.streets ? "Oscuro" : "Calles";
-    button.disabled = !state.streetsStyle;
-  }
-
   function initMap() {
-    var lib = window.maplibregl;
     if (!lib) {
       setStatus("El mapa no se pudo cargar en este navegador. La tabla y el detalle siguen aquí.");
       return;
@@ -893,14 +1896,31 @@
     try {
       var worker = document.getElementById("maplibre-worker").textContent;
       lib.setWorkerUrl(URL.createObjectURL(new Blob([worker], { type: "text/javascript" })));
-      map = new lib.Map({
+      var options = {
         container: "map",
         style: DARK_STYLE,
+        // Sin puntos con ubicación: el país entero (centro de la CDMX).
         center: [-99.1332, 19.4326],
         zoom: 4,
         attributionControl: false,
         canvasContextAttributes: { preserveDrawingBuffer: true },
-      });
+      };
+      var placed = located(stops);
+      if (placed.length) {
+        // Mientras llegan las calles, el mapa ya enseña los puntos.
+        var lngs = placed.map(function (stop) {
+          return stop.lng;
+        });
+        var lats = placed.map(function (stop) {
+          return stop.lat;
+        });
+        options.bounds = [
+          [Math.min.apply(null, lngs), Math.min.apply(null, lats)],
+          [Math.max.apply(null, lngs), Math.max.apply(null, lats)],
+        ];
+        options.fitBoundsOptions = { padding: OVERVIEW_PADDING, maxZoom: OVERVIEW_MAX_ZOOM };
+      }
+      map = new lib.Map(options);
     } catch (error) {
       map = null;
       setStatus("Este navegador no puede dibujar el mapa (WebGL). La tabla y el detalle siguen aquí.");
@@ -911,266 +1931,296 @@
     map.addControl(new lib.AttributionControl({ compact: true }), "bottom-right");
     map.addControl(new lib.NavigationControl({ visualizePitch: true }), "bottom-right");
     map.addControl(new lib.ScaleControl({ unit: "metric" }), "bottom-left");
-    map.on("style.load", function () {
-      addOverlay();
-      updateOverlay();
-    });
+    map.on("styledata", ensureLayers);
+    map.on("load", ensureLayers);
     map.on("click", function () {
       if (popup) popup.remove();
     });
     map.on("error", function () {
       // Un mosaico que no llegó no rompe el reporte: los puntos siguen.
     });
-    makeMarkers();
-    fitAll(false);
-    var button = document.getElementById("tool-style");
-    button.disabled = true;
-    button.textContent = "Calles";
-    setStatus("Cargando calles…");
+    ["dragstart", "rotatestart", "pitchstart", "wheel", "touchstart"].forEach(function (type) {
+      map.on(type, function (event) {
+        // Solo cuando la persona mueve el mapa (no la cámara del script).
+        if (event.originalEvent && state.follow) setFollow(false);
+      });
+    });
+    makePins();
+    setStatus("Cargando calles…", true);
+    // La bajada de entrada espera a las calles: cambiar de estilo a media
+    // animación la cortaba y el mapa se quedaba lejos (medido en v3).
+    var startIntro = function () {
+      if (map.loaded()) intro();
+      else map.once("load", intro);
+    };
     loadStreets()
       .then(function (style) {
-        state.streetsStyle = style;
-        setStyle(true);
+        streetsStyle = style;
+        map.once("style.load", intro);
+        // El crédito se arma con los datos del estilo nuevo: se pliega al
+        // terminar de dibujar, no antes.
+        map.once("idle", collapseCredit);
+        map.setStyle(streetsStyle, { diff: false });
         setStatus("");
       })
       .catch(function () {
-        setStatus("Sin internet: mapa oscuro con los puntos y la ruta.");
-        button.disabled = true;
+        setStatus("Sin internet: mapa oscuro con los puntos, la ruta y el calor.", true);
+        startIntro();
       });
+  }
+
+  function collapseCredit() {
+    // El crédito compacto abre desplegado y tapa la escena: queda en su «i»
+    // (un toque lo abre otra vez).
+    var credit = map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show");
+    if (credit) {
+      credit.classList.remove("maplibregl-compact-show");
+      credit.removeAttribute("open");
+    }
+  }
+
+  document.getElementById("cam-follow").addEventListener("click", function () {
+    if (state.mode !== "route") setMode("route");
+    setFollow(!state.follow);
+  });
+  document.getElementById("cam-overview").addEventListener("click", function () {
+    setFollow(false);
+    overview(OVERVIEW_MS);
+  });
+  document.getElementById("cam-full").addEventListener("click", function () {
+    var section = document.getElementById("trayecto");
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (section.requestFullscreen) section.requestFullscreen();
+  });
+  document.addEventListener("fullscreenchange", function () {
+    var full = !!document.fullscreenElement;
+    document.getElementById("cam-full").setAttribute("aria-label", full ? "Salir de pantalla completa" : "Pantalla completa");
+    document.getElementById("cam-full").setAttribute("data-tip", full ? "Salir de pantalla completa (Esc)" : "Pantalla completa");
+    if (map) setTimeout(function () { map.resize(); }, 50);
+  });
+
+  // ------------------------------------------------------------ Modo: recorrido o calor
+
+  var modeBox = document.querySelector(".modos");
+
+  function applyMode() {
+    var heat = state.mode === "heat";
+    if (map && map.getLayer("heat")) {
+      map.setLayoutProperty("heat", "visibility", heat ? "visible" : "none");
+      ["rings-fill", "rings-line", "route"].forEach(function (id) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", heat ? "none" : "visible");
+      });
+      data.numbers.forEach(function (number) {
+        ["-glow", "-line", "-core"].forEach(function (suffix) {
+          var id = "trail-" + number.index + suffix;
+          if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", heat ? "none" : "visible");
+        });
+      });
+    }
+    pinOf.forEach(function (entry, stop) {
+      entry.button.classList.toggle("oculto", heat || !visible(stop));
+    });
+    placePins.forEach(function (entry) {
+      if (heat) entry.marker.addTo(map);
+      else entry.marker.remove();
+    });
+  }
+
+  function setMode(mode) {
+    if (state.mode === mode) return;
+    state.mode = mode;
+    scene.dataset.mode = mode;
+    modeBox.dataset.mode = mode;
+    document.querySelectorAll(".modo").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    });
+    if (mode === "heat") {
+      setPlaying(false);
+      setFollow(false);
+      if (popup) popup.remove();
+      overview(OVERVIEW_MS);
+    }
+    applyMode();
+    highlightLane(hotLane);
+    renderFrame();
+  }
+
+  document.querySelectorAll(".modo").forEach(function (button) {
+    button.addEventListener("click", function () {
+      setMode(button.dataset.mode);
+    });
+  });
+
+  // ------------------------------------------------------------ Cada cuadro
+
+  var lastSlow = 0;
+
+  function setAttr(node, name, value) {
+    // Escribir el mismo valor también invalida estilos: solo si cambió.
+    if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+  }
+
+  function renderFrame() {
+    var t = playback.t;
+    var duration = timeline.duration;
+    var share = duration ? t / duration : 0;
+    // Lo caro (estela al worker, textos del HUD) va a lo más cada
+    // PLAY_REFRESH_MS mientras se reproduce; parado, siempre.
+    var now = performance.now();
+    var slow = !playback.playing || now - lastSlow >= PLAY_REFRESH_MS || t >= duration;
+    if (slow) lastSlow = now;
+    setAttr(slider, "max", String(duration || 1));
+    slider.value = String(t);
+    bar.style.setProperty("--avance", share.toFixed(4));
+    var index = stopIndexAt(t);
+    var clock = clockAt(t);
+    if (slow) {
+      setAttr(
+        slider,
+        "aria-valuetext",
+        clock == null ? "Sin consultas" : dateFormat.format(new Date(clock)) + " " + clockFormat.format(new Date(clock)),
+      );
+    }
+    var frames = timeline.lanes.map(function (lane) {
+      return laneFrame(lane, t);
+    });
+    // El HUD y la cámara van con el primer número que ya tenga dónde estar.
+    var leadIndex = frames.findIndex(function (frame) {
+      return frame.position;
+    });
+    var lead = leadIndex >= 0 ? timeline.lanes[leadIndex] : timeline.lanes[0];
+    var leadFrame = leadIndex >= 0 ? frames[leadIndex] : frames[0];
+    var moving = frames.some(function (frame) {
+      return frame.moving;
+    });
+    setAttr(scene, "data-moving", String(moving && state.mode === "route"));
+    if (slow) renderHud(lead, leadFrame, clock);
+
+    var key = index + "|" + frames.map(function (frame) {
+      return frame.arrived ? frame.arrived.slot : -1;
+    }).join(",") + "|" + timeline.stops.length;
+    var changed = key !== lastIndexKey;
+    if (changed) {
+      lastIndexKey = key;
+      renderStopChips(index, moving);
+      tickOf.forEach(function (tick, stop) {
+        tick.classList.toggle("llego", stop.slot <= index);
+      });
+      barOf.forEach(function (node, stop) {
+        node.classList.toggle("ahora", stop === timeline.stops[index]);
+      });
+    }
+    if (!map) return;
+    if (changed) {
+      pinOf.forEach(function (entry, stop) {
+        var shown = visible(stop) && state.mode === "route";
+        entry.button.classList.toggle("oculto", !shown);
+        entry.button.classList.toggle("pendiente", shown && stop.slot > index);
+        entry.button.classList.toggle("actual", shown && frames.some(function (frame) {
+          return frame.arrived === stop;
+        }));
+        entry.button.classList.toggle("elegido", stop === state.selected);
+      });
+      if (map.getSource("rings")) {
+        var rings = located(timeline.stops)
+          .filter(function (stop) {
+            return stop.radiusM;
+          })
+          .map(function (stop) {
+            var isCurrent = frames.some(function (frame) {
+              return frame.arrived === stop;
+            });
+            return ringFeature(stop, isCurrent ? "current" : stop.slot <= index ? "past" : "pending");
+          });
+        setData("rings", collection(rings));
+      }
+    }
+    // La estela solo va al worker cuando cambia algo que se vea: cada
+    // PLAY_REFRESH_MS al reproducir, o al saltar de parada.
+    if ((slow || changed) && map.getSource("route")) {
+      timeline.lanes.forEach(function (lane, i) {
+        var frame = frames[i];
+        setData(
+          "trail-" + lane.number.index,
+          collection(frame.trail.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: frame.trail } }] : []),
+        );
+      });
+    }
+    timeline.lanes.forEach(function (lane, i) {
+      placeMarker(lane, frames[i]);
+    });
+    markers.forEach(function (entry, numberIndex) {
+      if (!state.numbers.has(numberIndex) && entry.shown) {
+        entry.marker.remove();
+        entry.shown = false;
+      }
+    });
+    if (state.follow && state.mode === "route" && leadFrame && leadFrame.position) chase(lead, leadFrame);
   }
 
   // ------------------------------------------------------------ Selección
 
-  function select(stop, fly) {
+  function select(stop, options) {
+    options = options || {};
     state.selected = stop;
     renderDetail(stop);
     rowOf.forEach(function (row, item) {
-      row.classList.toggle("selected", item === stop);
+      row.classList.toggle("elegida", item === stop);
     });
-    var row = rowOf.get(stop);
-    if (row && !fly) row.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
-    updateMarkers();
+    pinOf.forEach(function (entry, item) {
+      entry.button.classList.toggle("elegido", item === stop);
+    });
+    if (options.seek && stop.slot != null && timeline.stops[stop.slot] === stop) {
+      setPlaying(false);
+      seek(stop.slot * STEP_MS + (stop.located ? DWELL_MS / 2 : 0));
+    }
     if (!map || !stop.located) return;
-    if (popup) popup.remove();
-    popup = new maplibregl.Popup({ offset: 16, maxWidth: "280px" })
-      .setLngLat([stop.lng, stop.lat])
-      .setDOMContent(popupContent(stop))
-      .addTo(map);
-    if (fly) {
-      var options = { center: [stop.lng, stop.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM - 1) };
-      if (reduceMotion) map.jumpTo(options);
-      else map.flyTo(Object.assign({ duration: 1200 }, options));
-      document.getElementById("map").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (options.popup) {
+      if (popup) popup.remove();
+      popup = new lib.Popup({ offset: 18, maxWidth: "280px", closeButton: true })
+        .setLngLat([stop.lng, stop.lat])
+        .setDOMContent(popupContent(stop))
+        .addTo(map);
+    }
+    if (options.fly && !state.follow) {
+      if (state.mode !== "route") setMode("route");
+      var target = { center: [stop.lng, stop.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM - 1) };
+      if (reduceMotion) map.jumpTo(target);
+      else map.flyTo(Object.assign({ duration: FLY_MS }, target));
+      scene.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
     }
   }
-
-  // ------------------------------------------------------------ Reproductor
-
-  var slider = document.getElementById("slider");
-  slider.max = String(SLIDER_STEPS);
-  var playButton = document.getElementById("play");
-  var playIcon = document.getElementById("play-icon");
-  var lastFrame = null;
-
-  function timeFromSlider() {
-    var r = range();
-    if (!r) return null;
-    return r.start + ((r.end - r.start) * Number(slider.value)) / SLIDER_STEPS;
-  }
-
-  function sliderFromTime(ms) {
-    var r = range();
-    if (!r || r.end === r.start) return SLIDER_STEPS;
-    return Math.round(((ms - r.start) / (r.end - r.start)) * SLIDER_STEPS);
-  }
-
-  function renderTicks() {
-    var box = document.getElementById("ticks");
-    box.replaceChildren();
-    var r = range();
-    document.getElementById("time-start").textContent = r ? dateTimeText(r.start) : "";
-    document.getElementById("time-end").textContent = r ? dateTimeText(r.end) : "";
-    if (!r) return;
-    visibleStops().forEach(function (stop) {
-      var tick = el("i", stop.located ? "" : "hollow");
-      var share = r.end === r.start ? 1 : (stop.ms - r.start) / (r.end - r.start);
-      tick.style.left = share * 100 + "%";
-      tick.style.setProperty("--c", stop.number.color);
-      tick.title = stop.tag + " · " + stop.atText;
-      box.append(tick);
-    });
-  }
-
-  function renderReadout() {
-    var box = document.getElementById("readout");
-    box.replaceChildren();
-    if (state.time == null) {
-      document.getElementById("time-now").textContent = range() ? "Todo el periodo" : "";
-      return;
-    }
-    document.getElementById("time-now").textContent = dateTimeText(state.time);
-    runners.forEach(function (runner, number) {
-      if (!runner.position) return;
-      var row = el("div", "row");
-      var tag = el("span", "tag", number.letter || "•");
-      tag.style.setProperty("--c", number.color);
-      var leg = runner.position.leg;
-      row.append(tag, el("span", null, leg ? "→ " + leg.tag + " · " + speedText(leg.legKmh) : "Detenido"));
-      box.append(row);
-    });
-  }
-
-  function setTime(ms) {
-    var r = range();
-    state.time = r && ms != null && ms < r.end ? ms : null;
-    slider.value = String(state.time == null ? SLIDER_STEPS : sliderFromTime(state.time));
-    updateOverlay();
-    updateMarkers();
-    renderReadout();
-    followCamera();
-  }
-
-  function followCamera() {
-    if (!map || !state.playing || !document.getElementById("follow-cam").checked) return;
-    var shown = [];
-    runners.forEach(function (runner) {
-      if (runner.position) shown.push(runner.position);
-    });
-    if (shown.length === 1) map.jumpTo({ center: [shown[0].lng, shown[0].lat] });
-  }
-
-  function setPlaying(playing) {
-    state.playing = playing;
-    playButton.setAttribute("aria-label", playing ? "Pausar" : "Reproducir");
-    playIcon.setAttribute("d", playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5v14l11-7z");
-    if (playing) {
-      var r = range();
-      if (!r) return setPlaying(false);
-      if (state.time == null) setTime(r.start);
-      lastFrame = null;
-      requestAnimationFrame(step);
-    }
-  }
-
-  function step(now) {
-    if (!state.playing) return;
-    var r = range();
-    if (!r) return setPlaying(false);
-    if (lastFrame != null) {
-      var span = Math.max(r.end - r.start, 1);
-      var advance = ((now - lastFrame) / PLAY_DURATION_MS) * span * state.speed;
-      var next = state.time + advance;
-      if (next >= r.end) {
-        setTime(null);
-        setPlaying(false);
-        fitAll(true);
-        return;
-      }
-      setTime(next);
-    }
-    lastFrame = now;
-    requestAnimationFrame(step);
-  }
-
-  playButton.addEventListener("click", function () {
-    setPlaying(!state.playing);
-  });
-  slider.addEventListener("input", function () {
-    setTime(timeFromSlider());
-  });
-  document.querySelectorAll(".speed").forEach(function (button) {
-    button.addEventListener("click", function () {
-      state.speed = Number(button.dataset.speed);
-      document.querySelectorAll(".speed").forEach(function (other) {
-        other.classList.toggle("active", other === button);
-      });
-    });
-  });
-
-  function stepStop(direction) {
-    var list = visibleStops();
-    if (!list.length) return;
-    var index = state.selected ? list.indexOf(state.selected) : -1;
-    var next = list[Math.min(list.length - 1, Math.max(0, index + direction))];
-    if (index === -1) next = direction > 0 ? list[0] : list[list.length - 1];
-    select(next, true);
-    setTime(next.ms);
-  }
-
-  document.addEventListener("keydown", function (event) {
-    var target = event.target;
-    if (target && /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY|A)$/.test(target.tagName)) return;
-    if (event.key === " ") {
-      event.preventDefault();
-      setPlaying(!state.playing);
-    } else if (event.key === "ArrowRight") {
-      stepStop(1);
-    } else if (event.key === "ArrowLeft") {
-      stepStop(-1);
-    }
-  });
-
-  // ------------------------------------------------------------ Herramientas del mapa
-
-  function toggle(id, key, apply) {
-    var button = document.getElementById(id);
-    button.addEventListener("click", function () {
-      state[key] = !state[key];
-      button.setAttribute("aria-pressed", String(state[key]));
-      apply(state[key]);
-    });
-  }
-
-  function layerVisibility(ids, shown) {
-    if (!map) return;
-    ids.forEach(function (id) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", shown ? "visible" : "none");
-    });
-  }
-
-  document.getElementById("tool-fit").addEventListener("click", function () {
-    fitAll(true);
-  });
-  document.getElementById("tool-style").addEventListener("click", function () {
-    if (map) setStyle(!state.streets);
-  });
-  toggle("tool-heat", "heat", function (on) {
-    layerVisibility(["heat"], on);
-  });
-  toggle("tool-rings", "rings", function (on) {
-    layerVisibility(["rings-fill", "rings-line"], on);
-  });
-  toggle("tool-3d", "pitched", function (on) {
-    if (map) map.easeTo({ pitch: on ? PITCH_3D : 0, duration: reduceMotion ? 0 : 700 });
-  });
-  document.getElementById("tool-full").addEventListener("click", function () {
-    var wrap = document.querySelector(".map-wrap");
-    if (document.fullscreenElement) document.exitFullscreen();
-    else if (wrap.requestFullscreen) wrap.requestFullscreen();
-  });
-  document.addEventListener("fullscreenchange", function () {
-    if (map) map.resize();
-  });
 
   // ------------------------------------------------------------ Arranque
 
   function refresh(refit) {
+    setPlaying(false);
     if (state.selected && !visible(state.selected)) {
       state.selected = null;
       renderDetail(null);
       if (popup) popup.remove();
     }
+    buildTimeline();
     renderKpis();
     renderTable();
     renderChart();
+    renderPlaces();
     renderTicks();
-    setTime(state.time);
-    if (refit) fitAll(true);
+    renderPlacePins();
+    lastIndexKey = null;
+    updateStatic();
+    applyMode();
+    highlightLane(null);
+    // Al abrir, todo el periodo ya recorrido: Play empieza desde el inicio.
+    seek(timeline.duration);
+    if (refit) overview(OVERVIEW_MS);
   }
 
+  renderDetail(null);
   renderDevices();
   renderFollows();
   renderNotes();
+  buildTimeline();
   initMap();
   refresh(false);
 })();

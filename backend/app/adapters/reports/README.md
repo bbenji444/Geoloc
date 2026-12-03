@@ -7,14 +7,22 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `render.py` | `ReportRenderer`: llena las plantillas y devuelve el PDF (WeasyPrint, solo lee `file:` y `data:`) o el HTML interactivo. |
 | `view.py` | El color, la letra y la etiqueta de cada consulta («A3»), y el subtítulo. |
 | `labels.py` | Textos y fechas en español: compañía, estado, distancia, velocidad, lapso, coordenadas y número con espacios. |
-| `track_map.py` | El mapa del trayecto del PDF en SVG, dibujado en Python (sin PostGIS): cuadrícula en metros, escala, norte, radios, rutas y puntos. |
+| `track_map.py` | El mapa del trayecto del PDF en SVG, dibujado en Python (sin PostGIS): cuadrícula en metros, escala, norte, radios, rutas y puntos; y el mapa de calor del PDF (`heat_svg`). |
+| `dwell.py` | «¿Dónde pasó más tiempo?»: el peso de cada consulta (tiempo hasta la siguiente, con tope y piso), los sitios y la fórmula del calor (`heat_weight`, `HEAT_RAMP`, intensidad y radio por zoom) que comparten el PDF, el HTML y «Casos» (ADR-0005, punto 9). |
 | `cover.py` | La red de nodos de la portada (como la del monitor, con nodos esmeralda). |
 | `interactive.py` | Los datos del HTML en JSON escapado, MapLibre como script normal y las fuentes en `data:`. |
 | `templates/report.css` | Del monitor, sin cambios: A4, portada, encabezado y pie con número de página. |
 | `templates/case-report.css`, `case_report.html.j2` | Lo propio del PDF del caso: mapa, tabla de consultas, fichas del equipo y búsquedas automáticas. |
-| `templates/interactive.*` | La página interactiva: mapa de seguimiento, reproductor, filtros, detalle, gráfica de velocidad, tabla y equipos. Todo el texto entra con `textContent`. |
+| `templates/interactive.*` | La página interactiva con el estilo y los mandos del trayecto de «Casos»: chips por número, escena con HUD, cámara que sigue, línea de tiempo por número, modo «Mapa de calor», detalle, lugares, gráfica de velocidad, tabla y equipos. Todo el texto entra con `textContent`. |
 | `vendor/` | MapLibre GL 6.14.0 (BSD-3) sin cambios, con su manifiesto. |
-| `fonts/` | Del monitor, sin cambios: Noto Sans, Barlow y Orbitron (OFL) con su manifiesto. |
+| `fonts/` | Del monitor, sin cambios: Noto Sans, Barlow y Orbitron (OFL) con su manifiesto. Más `roboto-400.woff2` y `roboto-500.woff2`, copiadas de `frontend/src/assets/fonts/` (las mismas de la interfaz) para el HTML. |
+
+Fuentes Roboto del HTML (no son del monitor; por eso no van en el manifiesto de `fonts/`):
+
+| Archivo | SHA-256 | Licencia |
+| --- | --- | --- |
+| `roboto-400.woff2` | `425c0713a8176f92273d378599c7eac57de7fafabd4bd0ed457b70eb8f80d371` | VERIFICAR: la misma copia de la interfaz (OSINT Oráculo, 26/10/2026); Roboto se publica con Apache 2.0 u OFL según la versión. |
+| `roboto-500.woff2` | `5bcc3aa180e7f26f643cd5b2621cd7c2de193d0661d913a94afd3d4881a7a34b` | VERIFICAR: igual que la anterior. |
 
 El HTML solo sale a internet por las calles del mapa (OpenFreeMap, sin llave); sin conexión queda el fondo oscuro con los puntos y la ruta.
 

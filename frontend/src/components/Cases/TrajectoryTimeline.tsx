@@ -94,7 +94,8 @@ interface LaneTracksProps {
 }
 
 /** Los nombres y las pistas de los números (sin la barra que se arrastra). */
-function LaneTracks({ lanes, reached, onSeekStop }: LaneTracksProps) {
+// Memorizadas: solo se repintan al cambiar de parada, no en cada cuadro.
+const LaneTracks = memo(function LaneTracks({ lanes, reached, onSeekStop }: LaneTracksProps) {
   return (
     <>
       <div className="trayecto-pistas-nombres" aria-hidden="true">
@@ -127,7 +128,7 @@ function LaneTracks({ lanes, reached, onSeekStop }: LaneTracksProps) {
       </div>
     </>
   );
-}
+});
 
 interface TrajectoryTimelineProps {
   /** La línea común (lleva el reloj y la duración). */

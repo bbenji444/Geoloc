@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   dwellHours,
+  formatDwell,
   HEAT_FULL_HOURS,
   heatPoints,
+  heatSites,
   heatWeight,
   MAX_DWELL_HOURS,
   MIN_DWELL_HOURS,
+  siteKey,
 } from './trajectoryHeat';
 
 const HOUR = 3_600_000;
@@ -86,5 +89,67 @@ describe('heatPoints', () => {
     ]);
     expect(points).toHaveLength(2);
     expect(points[0]?.hours).toBe(0.5);
+  });
+});
+
+describe('heatSites: lo que dice una zona de calor al tocarla', () => {
+  // Dos números de prueba; el segundo pasa por el mismo sitio A.
+  const T0 = Date.parse('2026-12-02T15:00:00Z');
+  const one = {
+    query: '5550000001',
+    name: 'Sospechoso',
+    color: '#00d2ff',
+    stops: [
+      { at: T0, position: A, cellId: '2001' },
+      { at: T0 + HOUR, position: A, cellId: '2001' },
+      { at: T0 + 2 * HOUR + 15 * MINUTE, position: B, cellId: null },
+    ],
+  };
+  const two = {
+    query: '5550006666',
+    name: 'Testigo',
+    color: '#ff5ccd',
+    stops: [
+      { at: T0 + 30 * MINUTE, position: [A[0] + 0.00001, A[1]] as [number, number], cellId: null },
+      { at: T0 + 75 * MINUTE, position: null, cellId: null },
+    ],
+  };
+
+  it('junta los números que estuvieron en el mismo sitio, con su tiempo y sus visitas', () => {
+    const sites = heatSites([one, two]);
+    expect(sites).toHaveLength(2);
+    const [shared] = sites;
+    if (!shared) throw new Error('falta el sitio');
+    // A: 1 h + 1 h 15 min del primero, 45 min del segundo.
+    expect(shared.hours).toBe(3);
+    expect(shared.visits).toBe(3);
+    expect(shared.first).toBe(T0);
+    expect(shared.last).toBe(T0 + HOUR);
+    expect(shared.cellIds).toEqual(['2001']);
+    expect(shared.lanes.map((lane) => [lane.name, lane.hours, lane.visits])).toEqual([
+      ['Sospechoso', 2.25, 2],
+      ['Testigo', 0.75, 1],
+    ]);
+    expect(shared.key).toBe(siteKey(A));
+  });
+
+  it('ordena los sitios del de más tiempo al de menos', () => {
+    const sites = heatSites([one, two]);
+    expect(sites.map((site) => site.hours)).toEqual([3, 5 / 60]);
+  });
+
+  it('pesa igual que el mapa de calor (las horas de un número son las de heatPoints)', () => {
+    const [shared] = heatSites([one]);
+    expect(shared?.hours).toBe(heatPoints(one.stops)[0]?.hours);
+  });
+});
+
+describe('formatDwell', () => {
+  it('dice horas y minutos como en el reporte', () => {
+    expect(formatDwell(2.25)).toBe('2 h 15 min');
+    expect(formatDwell(0.75)).toBe('45 min');
+    expect(formatDwell(3)).toBe('3 h');
+    expect(formatDwell(5 / 60)).toBe('5 min');
+    expect(formatDwell(0)).toBe('0 min');
   });
 });

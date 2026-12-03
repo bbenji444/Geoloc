@@ -354,6 +354,70 @@ export function heatLayer(): HeatmapLayerSpecification {
   };
 }
 
+/** Los sitios del mapa de calor que se tocan (uno por sitio, de todos los números). */
+export const HEAT_SITES_SOURCE = 'trayecto-calor-sitios';
+/** La zona que se toca: invisible, encima de cada sitio (la capa `heatmap` no se consulta). */
+export const HEAT_SITE_LAYER = 'trayecto-calor-zona';
+/** El anillo de la zona elegida (su detalle está abierto). */
+export const HEAT_PICKED_LAYER = 'trayecto-calor-elegida';
+// Radio de la zona que se toca, por zoom: más o menos la mitad del radio del
+// calor (HEAT_RADIUS_BY_ZOOM), y nunca menos de 14 px para el dedo.
+const HEAT_HIT_RADIUS_BY_ZOOM = [9, 14, 11, 18, 13, 32, 15, 60, 18, 150] as const;
+const PICKED_RING_RADIUS = 11;
+const PICKED_RING_COLOR = '#f8fafc';
+
+/** Los sitios que se tocan: su posición y su clave (`ui/trajectoryHeat.ts`, `siteKey`). */
+export function heatSiteFeatures(
+  sites: readonly { key: string; position: Position }[],
+): TrajectoryCollection {
+  return collection(
+    sites.map((site) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: site.position },
+      properties: { key: site.key },
+    })),
+  );
+}
+
+/** El filtro del anillo: solo la zona con esa clave (ninguna con `null`). */
+export function pickedFilter(key: string | null): ExpressionSpecification {
+  return ['==', ['get', 'key'], key ?? ''];
+}
+
+/**
+ * Las capas para tocar las zonas de calor: la zona invisible y el anillo de
+ * la elegida. Nacen escondidas, como la capa del calor, y se prenden con ella.
+ */
+export function heatSiteLayers(): CircleLayerSpecification[] {
+  return [
+    {
+      id: HEAT_SITE_LAYER,
+      type: 'circle',
+      source: HEAT_SITES_SOURCE,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], ...HEAT_HIT_RADIUS_BY_ZOOM],
+        // Invisible: solo dice dónde se toca (MapLibre la consulta igual).
+        'circle-opacity': 0,
+        'circle-stroke-width': 0,
+      },
+    },
+    {
+      id: HEAT_PICKED_LAYER,
+      type: 'circle',
+      source: HEAT_SITES_SOURCE,
+      filter: pickedFilter(null),
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': PICKED_RING_RADIUS,
+        'circle-opacity': 0,
+        'circle-stroke-color': PICKED_RING_COLOR,
+        'circle-stroke-width': 2,
+      },
+    },
+  ];
+}
+
 /** Las capas del trayecto, en orden (la primera queda abajo). */
 export function trajectoryLayers(): (
   | LineLayerSpecification

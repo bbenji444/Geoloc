@@ -10,7 +10,10 @@ import {
   flashFeatures,
   heatFeatures,
   heatLayer,
+  heatSiteFeatures,
+  heatSiteLayers,
   PENDING_COLOR,
+  pickedFilter,
   ROUTE_MODE_LAYERS,
   routeFeatures,
   stopFeatures,
@@ -154,6 +157,17 @@ describe('mapa de calor del trayecto', () => {
     expect(stops).toBeLessThanOrEqual(7);
     expect(JSON.stringify(layer.paint?.['heatmap-radius'])).toContain('zoom');
     expect(JSON.stringify(layer.paint?.['heatmap-intensity'])).toContain('zoom');
+  });
+
+  it('cada zona que se toca lleva la clave de su sitio; sus capas nacen escondidas', () => {
+    const data = heatSiteFeatures([{ key: '-99.1332,19.4326', position: ZOCALO }]);
+    expect(data.features[0]?.properties).toEqual({ key: '-99.1332,19.4326' });
+    const layers = heatSiteLayers();
+    expect(layers.map((layer) => layer.layout?.visibility)).toEqual(['none', 'none']);
+    // La zona es invisible (solo se toca); el anillo, solo el de la elegida.
+    expect(layers[0]?.paint?.['circle-opacity']).toBe(0);
+    expect(layers[1]?.filter).toEqual(pickedFilter(null));
+    expect(pickedFilter('a')).toEqual(['==', ['get', 'key'], 'a']);
   });
 
   it('el modo calor esconde todas las capas del recorrido', () => {

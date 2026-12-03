@@ -1825,6 +1825,144 @@ main[data-seccion='casos'] {
   color: var(--hud-ink);
   font-size: 10px;
 }
+.trayecto-calor-leyenda-toque {
+  color: var(--hud-muted);
+  font-size: 10px;
+}
+
+/* El detalle de una zona de calor (`HeatSiteCard`): un `Popup` de MapLibre
+   vestido como los paneles del HUD, sin el blanco de fábrica. */
+.trayecto-calor-popup {
+  z-index: 3;
+}
+.trayecto-calor-popup .maplibregl-popup-content {
+  padding: 0;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 10px;
+  background: rgb(2 12 20 / 0.96);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  color: var(--hud-ink);
+}
+/* La punta del globo de diálogo, del mismo fondo que la ficha. */
+.trayecto-calor-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: rgb(2 12 20 / 0.96);
+}
+.trayecto-calor-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.trayecto-calor-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: rgb(2 12 20 / 0.96);
+}
+.trayecto-calor-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: rgb(2 12 20 / 0.96);
+}
+.trayecto-calor-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: rgb(2 12 20 / 0.96);
+}
+.calor-ficha {
+  display: grid;
+  gap: 8px;
+  width: min(264px, calc(100vw - 48px));
+  padding: 10px 12px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.calor-ficha-cabeza {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.calor-ficha-icono {
+  flex: none;
+  margin-top: 1px;
+  color: var(--hud-cyan);
+  font-size: 16px;
+}
+.calor-ficha-lugar {
+  flex: 1;
+  min-width: 0;
+  color: var(--hud-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.calor-ficha-cerrar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px 0 0;
+  border-radius: 6px;
+  color: var(--hud-muted);
+  font-size: 16px;
+}
+.calor-ficha-cerrar:hover {
+  background: var(--hud-cyan-soft);
+  color: var(--hud-ink);
+}
+.calor-ficha-cerrar:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 1px;
+}
+.calor-ficha-antena {
+  margin-top: -4px;
+  color: var(--hud-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.calor-ficha-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  padding: 8px 0;
+  border-block: 1px solid var(--hud-cyan-line);
+}
+.calor-ficha-datos dt {
+  color: var(--hud-muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.calor-ficha-datos dd {
+  color: var(--hud-ink);
+  font-variant-numeric: tabular-nums;
+}
+.calor-ficha-datos .calor-ficha-total {
+  color: var(--hud-cyan);
+  font: 600 14px/1.2 var(--font-display);
+}
+.calor-ficha-numeros {
+  display: grid;
+  gap: 4px;
+}
+.calor-ficha-numeros li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+.calor-ficha-nombre {
+  overflow: hidden;
+  color: var(--hud-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calor-ficha-cifra {
+  color: var(--hud-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Con dedo, la equis mide 44 px (especificación 9.6) sin agrandar la ficha. */
+@media (pointer: coarse) {
+  .calor-ficha-cerrar {
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -10px 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .trayecto-calor-leyenda {
     backdrop-filter: none;

@@ -147,6 +147,7 @@ const HeatLegend = memo(function HeatLegend() {
           <span key={label}>{label}</span>
         ))}
       </span>
+      <span className="trayecto-calor-leyenda-toque">{CASE_TEXTS.heatLegendTap}</span>
     </div>
   );
 });
@@ -463,6 +464,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     () =>
       lanes.map((lane) => ({
         query: lane.query,
+        name: laneName(lane),
         color: lane.color,
         tinted: lane.tinted === true || colorByNumber,
         timeline: lane.timeline,

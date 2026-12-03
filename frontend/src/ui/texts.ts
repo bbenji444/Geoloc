@@ -426,6 +426,19 @@ export const CASE_TEXTS = {
   viewModeRoute: 'Recorrido',
   viewModeHeat: 'Mapa de calor',
   heatLegendTitle: 'Tiempo en la antena',
+  heatLegendTap: 'Toca una zona para ver su detalle',
+  // El detalle de una zona de calor (Benji, 02/12/2026: «si les hago clic a
+  // las zonas de calor, me tiene que dar datos… cuánto tiempo estuvo»).
+  heatSiteLabel: 'Detalle de la zona',
+  heatSiteClose: 'Cerrar el detalle',
+  heatSiteTime: 'Tiempo aprox.',
+  heatSiteVisits: 'Consultas',
+  heatSiteFirst: 'Primera',
+  heatSiteLast: 'Última',
+  heatSiteAntenna: (ids: string) => `Antena ${ids}`,
+  heatSiteLane: (time: string, visits: number) =>
+    `${time} · ${visits === 1 ? '1 consulta' : `${String(visits)} consultas`}`,
+  heatSiteNote: 'Tiempo estimado hasta la siguiente consulta (de 5 min a 3 h cada una).',
   heatLegendHint:
     'Cada antena calienta según el tiempo que el número se quedó ahí, hasta su siguiente consulta (de 5 min a 3 h por consulta; 3 h o más es lo más cálido). Con varios números se suman.',
   hudTime: 'Hora',

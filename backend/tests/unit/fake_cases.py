@@ -4,7 +4,14 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.application.audit import AuditEntry
-from app.application.ports.cases import CaseDetail, CaseFollow, CaseNumber, CaseSummary
+from app.application.ports.cases import (
+    CaseDetail,
+    CaseFollow,
+    CaseNumber,
+    CaseSummary,
+    HistoryNumber,
+    LookupLinks,
+)
 from app.domain.cases import CaseDraft, TrackPoint
 
 NOW = datetime(2026, 12, 1, 16, 0, tzinfo=UTC)
@@ -25,6 +32,10 @@ class FakeCaseStore:
         self.audits: list[AuditEntry] = []
         self.points: dict[str, list[TrackPoint]] = {}
         self.deleted: set[int] = set()
+        # El historial propio: las consultas de cada número (``in_case`` lo
+        # calcula el falso con las ligadas).
+        self.history: dict[str, list[TrackPoint]] = {}
+        self.last_links: LookupLinks | None = None
 
     def seed_foreign(self, name: str = "Ajena") -> int:
         """Una carpeta de otra persona que quien pide puede ver (superusuario)."""
@@ -80,18 +91,19 @@ class FakeCaseStore:
         return True
 
     async def add_number(
-        self, case_id: int, query: str, label: str, lookup_id: int | None, audit: AuditEntry
+        self, case_id: int, query: str, label: str, links: LookupLinks, audit: AuditEntry
     ) -> bool:
         stored = self._own(case_id)
         if stored is None:
             return False
+        self.last_links = links
         current = stored.numbers.get(query)
         if current is None:
             stored.numbers[query] = CaseNumber(query, label, NOW, 0, None, None)
         elif label:
             stored.numbers[query] = replace(current, label=label)
-        if lookup_id is not None:
-            stored.links.add(lookup_id)
+        mine = {point.lookup_id for point in self.history.get(query, [])}
+        stored.links.update(mine if links.every else links.ids)
         stored.summary = replace(stored.summary, numbers=tuple(stored.numbers))
         self.audits.append(audit)
         return True
@@ -123,3 +135,30 @@ class FakeCaseStore:
             return None
         points = self.points.get(query, [])
         return points if include_all else [point for point in points if point.in_case]
+
+    async def history_numbers(self, case_id: int, prefix: str, limit: int) -> list[HistoryNumber]:
+        stored = self._visible(case_id)
+        found = [
+            HistoryNumber(
+                query=query,
+                lookups=len(points),
+                located=sum(1 for point in points if point.located),
+                last_at=max(point.at for point in points),
+                in_case=stored is not None and query in stored.numbers,
+            )
+            for query, points in self.history.items()
+            if query.startswith(prefix) and points
+        ]
+        return sorted(found, key=lambda item: item.last_at, reverse=True)[:limit]
+
+    async def history_lookups(
+        self, case_id: int, query: str, before: int | None, limit: int
+    ) -> list[TrackPoint]:
+        stored = self._visible(case_id)
+        links = stored.links if stored else set()
+        points = sorted(self.history.get(query, []), key=lambda p: p.lookup_id, reverse=True)
+        return [
+            replace(point, in_case=point.lookup_id in links)
+            for point in points
+            if before is None or point.lookup_id < before
+        ][:limit]

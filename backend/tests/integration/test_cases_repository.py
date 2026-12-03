@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.adapters.persistence.access_scope import as_user, create_api_engine
 from app.adapters.persistence.cases_repository import PostgresCases
 from app.application.audit import Actor, AuditEntry
+from app.application.ports.cases import LookupLinks
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.cases import CaseDraft, CaseStatus
@@ -156,12 +157,12 @@ async def test_cada_quien_ve_y_cambia_solo_las_suyas_y_el_jefe_solo_lee(
         pepe_sees = [item.case_id for item in await store.list_cases()]
         pepe_gets_anas = await store.get_case(anas)
         pepe_changes = await store.update_case(anas, CaseDraft("Mía", ""), _audit(pepe))
-        pepe_adds = await store.add_number(anas, NUMBER, "", None, _audit(pepe))
+        pepe_adds = await store.add_number(anas, NUMBER, "", LookupLinks(), _audit(pepe))
         pepe_deletes = await store.delete_case(anas, _audit(pepe))
     with as_user(jefe):
         jefe_sees = {item.case_id: item for item in await store.list_cases()}
         jefe_changes = await store.update_case(anas, CaseDraft("Del jefe", ""), _audit(jefe))
-        jefe_adds = await store.add_number(anas, NUMBER, "", None, _audit(jefe))
+        jefe_adds = await store.add_number(anas, NUMBER, "", LookupLinks(), _audit(jefe))
 
     assert pepe_sees == [pepes]
     assert pepe_gets_anas is None
@@ -219,8 +220,8 @@ async def test_numeros_consultas_ligadas_y_trayecto(
     with as_user(ana):
         case_id = await store.create_case(DRAFT, _audit(ana))
         # La consulta de hace 3 días se liga a mano; la de Pepe no se puede.
-        await store.add_number(case_id, NUMBER, "Sospechoso", old, _audit(ana))
-        await store.add_number(case_id, NUMBER, "", peps, _audit(ana))
+        await store.add_number(case_id, NUMBER, "Sospechoso", LookupLinks((old,)), _audit(ana))
+        await store.add_number(case_id, NUMBER, "", LookupLinks((peps,)), _audit(ana))
     # Después de agregarlo: cuentan solas (también sin coordenadas y con error).
     later = datetime.now(UTC) + timedelta(seconds=1)
     _lookup(sync_engine, ana, NUMBER, later, lat=None, status="found_without_coordinates")
@@ -262,13 +263,70 @@ async def test_numeros_consultas_ligadas_y_trayecto(
     assert pepe_track is None
 
 
+async def test_el_historial_propio_para_agregar_numero_y_ligar_varias(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser, pepe: AuthUser, jefe: AuthUser
+) -> None:
+    store = PostgresCases(api_engine)
+    now = datetime.now(UTC)
+    first = _lookup(sync_engine, ana, "+52 55 5000 0001", now - timedelta(days=3), lat=19.430)
+    second = _lookup(
+        sync_engine, ana, NUMBER, now - timedelta(days=2), lat=None, status="not_found"
+    )
+    third = _lookup(sync_engine, ana, NUMBER, now - timedelta(days=1), lat=19.432)
+    _lookup(sync_engine, ana, NUMBER, now - timedelta(hours=1), lat=None, status="cancelled")
+    _lookup(sync_engine, ana, OTHER, now - timedelta(hours=2), lat=19.433)
+    # De Pepe: nunca sale en el historial de Ana ni se liga a su carpeta.
+    _lookup(sync_engine, pepe, "5550000009", now - timedelta(hours=3), lat=19.434)
+    peps_same = _lookup(sync_engine, pepe, NUMBER, now - timedelta(hours=4), lat=19.435)
+
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        suggested = await store.history_numbers(case_id, "5550", 8)
+        narrowed = await store.history_numbers(case_id, "555000000", 8)
+        page = await store.history_lookups(case_id, NUMBER, None, 2)
+        rest = await store.history_lookups(case_id, NUMBER, page[-1].lookup_id, 2)
+        # Liga dos de antes (y una de Pepe que se ignora) sin «todas».
+        chosen = LookupLinks((first, third, peps_same))
+        await store.add_number(case_id, NUMBER, "Víctima", chosen, _audit(ana))
+        after = await store.history_lookups(case_id, NUMBER, None, 10)
+        in_case = await store.history_numbers(case_id, "55500000", 8)
+        detail = await store.get_case(case_id)
+        await store.add_number(case_id, NUMBER, "", LookupLinks(every=True), _audit(ana))
+        everything = await store.get_case(case_id)
+    with as_user(jefe):
+        jefe_sees = await store.history_numbers(case_id, "55", 8)
+
+    # Por el último uso, con cuántas tiene y cuántas con coordenadas (sin la cancelada).
+    assert [(item.query, item.lookups, item.located) for item in suggested] == [
+        (OTHER, 1, 1),
+        (NUMBER, 3, 2),
+    ]
+    assert [item.query for item in narrowed] == [OTHER, NUMBER]
+    assert all(item.in_case is False for item in suggested)
+    assert [point.lookup_id for point in page] == [third, second]
+    assert [point.lookup_id for point in rest] == [first]
+    assert page[1].lat is None
+    assert {point.lookup_id: point.in_case for point in after} == {
+        third: True,
+        second: False,
+        first: True,
+    }
+    assert [item.in_case for item in in_case if item.query == NUMBER] == [True]
+    assert detail is not None
+    assert detail.numbers[0].linked == 2
+    assert everything is not None
+    assert everything.numbers[0].linked == 3
+    # El superusuario no ve aquí los números de otras personas.
+    assert jefe_sees == []
+
+
 async def test_el_trayecto_va_en_orden_de_hora_aunque_los_ids_no(
     api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
 ) -> None:
     store = PostgresCases(api_engine)
     with as_user(ana):
         case_id = await store.create_case(DRAFT, _audit(ana))
-        await store.add_number(case_id, NUMBER, "", None, _audit(ana))
+        await store.add_number(case_id, NUMBER, "", LookupLinks(), _audit(ana))
     later = datetime.now(UTC) + timedelta(seconds=1)
     # Se guarda primero la más nueva (por ejemplo, una carga de consultas viejas).
     newest = _lookup(sync_engine, ana, NUMBER, later + timedelta(hours=2), lat=19.436)
@@ -295,7 +353,7 @@ async def test_quitar_un_numero_y_su_seguimiento(
         ).scalar_one()
     with as_user(ana):
         case_id = await store.create_case(DRAFT, _audit(ana))
-        await store.add_number(case_id, NUMBER, "", None, _audit(ana))
+        await store.add_number(case_id, NUMBER, "", LookupLinks(), _audit(ana))
         followed = await store.set_follow(case_id, NUMBER, automatic_id, _audit(ana))
         not_there = await store.set_follow(case_id, OTHER, automatic_id, _audit(ana))
         detail = await store.get_case(case_id)

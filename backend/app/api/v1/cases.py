@@ -7,8 +7,13 @@
   la última y su seguimiento automático).
 - ``PUT /{id}``: cambia nombre, notas o estado (cerrar o volver a abrir).
 - ``DELETE /{id}``: la borra (204); las consultas no se tocan.
-- ``POST /{id}/numbers``: agrega un número (o liga una consulta del
-  historial con ``lookupId``): es la acción «Agregar a caso».
+- ``POST /{id}/numbers``: agrega un número y liga consultas de antes: una
+  (``lookupId``, la acción «Agregar a caso»), las elegidas en el
+  desplegable (``lookupIds``) o todas (``linkAll``).
+- ``POST /{id}/history/numbers``: los números del historial propio que
+  empiezan con lo escrito (el desplegable de «Agregar número»).
+- ``POST /{id}/history/lookups``: las consultas propias de un número, por
+  páginas (``before``), con su fecha, compañía y si traen coordenadas.
 - ``POST /{id}/numbers/remove``: quita un número.
 - ``POST /{id}/track``: el trayecto de un número (los puntos para la
   reproducción), del caso o con todo su historial (``includeAll``).
@@ -35,10 +40,17 @@ from pydantic.alias_generators import to_camel
 from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
 from app.api.v1.automatic_lookups import AutomaticLookupOut
-from app.application.ports.cases import CaseDetail, CaseNumber, CaseSummary
-from app.application.use_cases.cases import CaseForm, CaseTrack, FollowForm, ManageCases
+from app.application.ports.cases import CaseDetail, CaseNumber, CaseSummary, HistoryNumber
+from app.application.use_cases.cases import (
+    CaseForm,
+    CaseTrack,
+    FollowForm,
+    HistoryPage,
+    ManageCases,
+)
 from app.domain.cases import (
     MAX_LABEL_CHARS,
+    MAX_LINK_LOOKUPS,
     MAX_NAME_CHARS,
     MAX_NOTES_CHARS,
     CaseStatus,
@@ -95,6 +107,31 @@ class NumberIn(_CamelModel):
     )
     lookup_id: int | None = Field(
         default=None, ge=1, description="Una consulta propia de ese número que se liga al caso."
+    )
+    # El tope fino lo da el dominio (``MAX_LINK_LOOKUPS``, con mensaje claro);
+    # aquí solo se corta lo que no tiene sentido recibir.
+    lookup_ids: list[Annotated[int, Field(ge=1)]] = Field(
+        default_factory=list,
+        max_length=MAX_LINK_LOOKUPS * 2,
+        description="Consultas propias de ese número que se ligan al caso (del historial).",
+    )
+    link_all: bool = Field(
+        default=False, description="true: liga todas sus consultas propias (casilla «Todas»)."
+    )
+
+
+class HistoryNumbersIn(_CamelModel):
+    """Lo que va escrito en «Agregar número» (en el cuerpo, nunca en la URL)."""
+
+    prefix: str = Field(max_length=_MAX_QUERY_CHARS, description="Los primeros dígitos.")
+
+
+class HistoryLookupsIn(_CamelModel):
+    """Las consultas de un número del historial, por páginas."""
+
+    query: str = Field(max_length=_MAX_QUERY_CHARS, description="El número (10 dígitos).")
+    before: int | None = Field(
+        default=None, ge=1, description="Cursor: el id de la última de la página anterior."
     )
 
 
@@ -293,6 +330,50 @@ class TrackOut(_CamelModel):
         )
 
 
+class HistoryNumberOut(_CamelModel):
+    """Un número del historial propio para el desplegable de «Agregar número»."""
+
+    query: str
+    lookups: int = Field(description="Cuántas consultas suyas hay (sin las canceladas).")
+    located: int = Field(description="Cuántas traen coordenadas.")
+    last_at: datetime = Field(description="La más reciente (UTC).")
+    in_case: bool = Field(description="Si ya está en la carpeta.")
+
+    @classmethod
+    def of(cls, number: HistoryNumber) -> "HistoryNumberOut":
+        """Desde el caso de uso."""
+        return cls(
+            query=number.query,
+            lookups=number.lookups,
+            located=number.located,
+            last_at=number.last_at,
+            in_case=number.in_case,
+        )
+
+
+class HistoryNumbersOut(_CamelModel):
+    """Los números que empiezan con lo escrito, del consultado más reciente."""
+
+    items: list[HistoryNumberOut]
+
+
+class HistoryLookupsOut(_CamelModel):
+    """Una página de las consultas de un número (de la más nueva a la más vieja)."""
+
+    query: str
+    items: list[TrackPointOut]
+    next_before: int | None = Field(description="Cursor de la siguiente página; null si no hay.")
+
+    @classmethod
+    def of(cls, page: HistoryPage) -> "HistoryLookupsOut":
+        """Desde el caso de uso."""
+        return cls(
+            query=page.query,
+            items=[TrackPointOut.of(point) for point in page.items],
+            next_before=page.next_before,
+        )
+
+
 class FollowResultOut(_CamelModel):
     """La carpeta y la búsqueda automática que se creó."""
 
@@ -364,11 +445,45 @@ async def delete_case(
 async def add_number(
     case_id: CaseId, body: NumberIn, request: Request, user: CurrentUser, cases: Cases
 ) -> CaseOut:
-    """Agrega el número (o liga una consulta suya con ``lookupId``)."""
+    """Agrega el número y liga sus consultas (``lookupId``, ``lookupIds`` o ``linkAll``)."""
     detail = await cases.add_number(
-        user, client_ip(request), case_id, body.query, label=body.label, lookup_id=body.lookup_id
+        user,
+        client_ip(request),
+        case_id,
+        body.query,
+        label=body.label,
+        lookup_id=body.lookup_id,
+        lookup_ids=body.lookup_ids,
+        link_all=body.link_all,
     )
     return CaseOut.of_detail(detail)
+
+
+@router.post(
+    "/{case_id}/history/numbers",
+    response_model=HistoryNumbersOut,
+    summary="Números de mi historial que empiezan así",
+    responses=_ERRORS,
+)
+async def history_numbers(
+    case_id: CaseId, body: HistoryNumbersIn, _user: CurrentUser, cases: Cases
+) -> HistoryNumbersOut:
+    """El desplegable de «Agregar número». Solo lee las consultas propias."""
+    items = await cases.history_numbers(case_id, body.prefix)
+    return HistoryNumbersOut(items=[HistoryNumberOut.of(item) for item in items])
+
+
+@router.post(
+    "/{case_id}/history/lookups",
+    response_model=HistoryLookupsOut,
+    summary="Las consultas de un número de mi historial",
+    responses=_ERRORS,
+)
+async def history_lookups(
+    case_id: CaseId, body: HistoryLookupsIn, _user: CurrentUser, cases: Cases
+) -> HistoryLookupsOut:
+    """Por páginas (``before``), para elegir cuáles ligar. No cambia nada."""
+    return HistoryLookupsOut.of(await cases.history_lookups(case_id, body.query, body.before))
 
 
 @router.post(

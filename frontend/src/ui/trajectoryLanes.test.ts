@@ -1,0 +1,151 @@
+/**
+ * Varios números en una sola reproducción: la línea de tiempo común (cada
+ * marcador llega a su antena a la hora de su consulta), los colores y las
+ * coincidencias cerca en lugar y hora.
+ */
+import { describe, expect, it } from 'vitest';
+
+import type { TrackPoint } from '../services/cases';
+import { buildTimeline, DWELL_MS, frameAt, STEP_MS } from './trajectory';
+import {
+  buildLanes,
+  buildLanesFor,
+  coincidencesAt,
+  LANE_COLORS,
+  laneColor,
+  laneName,
+} from './trajectoryLanes';
+
+// Puntos ficticios alrededor del Zócalo (no son datos de nadie).
+const ZOCALO: [number, number] = [-99.1332, 19.4326];
+const BELLAS_ARTES: [number, number] = [-99.1412, 19.4352];
+// A unos 110 m del Zócalo: «cerca».
+const CATEDRAL: [number, number] = [-99.1332, 19.4336];
+const T0 = Date.parse('2026-12-01T16:00:00Z');
+const MINUTE = 60_000;
+
+function point(minutes: number, at: [number, number] | null, lookupId: number): TrackPoint {
+  return {
+    lookupId,
+    at: new Date(T0 + minutes * MINUTE).toISOString(),
+    source: 'fuente_a',
+    status: at ? 'found' : 'found_without_coordinates',
+    lng: at ? at[0] : null,
+    lat: at ? at[1] : null,
+    radiusM: 900,
+    cellId: '2001',
+    inCase: true,
+    automatic: false,
+  };
+}
+
+const A = [point(0, ZOCALO, 1), point(20, BELLAS_ARTES, 2)];
+const B = [point(10, BELLAS_ARTES, 3), point(30, ZOCALO, 4)];
+
+function lanes(...points: TrackPoint[][]) {
+  return buildLanes(
+    points.map((items, index) => ({
+      query: `555000000${String(index + 1)}`,
+      label: '',
+      color: laneColor(index),
+      points: items,
+    })),
+  );
+}
+
+describe('buildLanes', () => {
+  it('con un solo número es la línea de tiempo de siempre', () => {
+    const single = lanes(A);
+    expect(single.master).toEqual(buildTimeline(A));
+    expect(single.lanes[0]?.timeline).toBe(single.master);
+    expect(single.stopLane).toEqual([0, 0]);
+  });
+
+  it('todas las consultas en orden de hora son los turnos de la línea común', () => {
+    const set = lanes(A, B);
+    expect(set.master.stops.map((stop) => stop.point.lookupId)).toEqual([1, 3, 2, 4]);
+    expect(set.stopLane).toEqual([0, 1, 0, 1]);
+    // Todos duran lo mismo: la línea común.
+    expect(set.master.durationMs).toBe(3 * STEP_MS + DWELL_MS);
+    expect(set.lanes.map((lane) => lane.timeline.durationMs)).toEqual([
+      set.master.durationMs,
+      set.master.durationMs,
+    ]);
+    expect(set.lanes[0]?.timeline.stops.map((stop) => stop.slot)).toEqual([0, 2]);
+    expect(set.lanes[1]?.timeline.stops.map((stop) => stop.slot)).toEqual([1, 3]);
+    // La línea común no dibuja tramos entre números distintos.
+    expect(set.master.legs).toEqual([]);
+    expect(set.master.totalDistanceM).toBeCloseTo(
+      (set.lanes[0]?.timeline.totalDistanceM ?? 0) + (set.lanes[1]?.timeline.totalDistanceM ?? 0),
+    );
+  });
+
+  it('cada marcador llega a su antena a la hora de su consulta', () => {
+    const set = lanes(A, B);
+    const [a, b] = set.lanes;
+    if (!a || !b) throw new Error('faltan los números');
+    // En el turno 1 (la primera de B): A sigue de camino, B apenas llega.
+    const t1 = STEP_MS;
+    expect(frameAt(b.timeline, t1).position).toEqual(BELLAS_ARTES);
+    expect(frameAt(a.timeline, 0).position).toEqual(ZOCALO);
+    expect(frameAt(b.timeline, 0).position).toBeNull();
+    // En el turno 2, A llega a Bellas Artes.
+    expect(frameAt(a.timeline, 2 * STEP_MS).position).toEqual(BELLAS_ARTES);
+    // El reloj común pasa por la hora de cada consulta.
+    expect(frameAt(set.master, t1).clock).toBe(T0 + 10 * MINUTE);
+  });
+});
+
+describe('buildLanesFor', () => {
+  it('usa el color y la etiqueta de su lugar en la carpeta y descarta un trayecto ajeno', () => {
+    const entries = [
+      { query: '5550000001', label: 'Sospechoso' },
+      { query: '5550000002', label: '' },
+    ];
+    const set = buildLanesFor(
+      entries,
+      ['5550000002', '5550000001'],
+      // El segundo todavía trae el trayecto de otro número (la caché).
+      [
+        { query: '5550000002', points: B },
+        { query: '5550000009', points: A },
+      ],
+    );
+    expect(set.lanes.map((lane) => lane.color)).toEqual([LANE_COLORS[1], LANE_COLORS[0]]);
+    expect(set.lanes[1]?.label).toBe('Sospechoso');
+    expect(set.lanes[1]?.timeline.stops).toEqual([]);
+    expect(laneName(set.lanes[0])).toBe('55 5000 0002');
+    expect(laneName(set.lanes[1])).toBe('Sospechoso');
+  });
+
+  it('los colores se repiten al acabarse', () => {
+    expect(laneColor(LANE_COLORS.length)).toBe(LANE_COLORS[0]);
+  });
+});
+
+describe('coincidencesAt', () => {
+  it('cerca en el lugar y en la hora: coinciden', () => {
+    const set = lanes([point(0, ZOCALO, 1)], [point(10, CATEDRAL, 2)]);
+    const end = set.master.durationMs;
+    const frames = set.lanes.map((lane) => frameAt(lane.timeline, end));
+    const found = coincidencesAt(set.lanes, frames);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ a: 0, b: 1, minutes: 10 });
+    expect(found[0]?.meters).toBeLessThan(200);
+  });
+
+  it('lejos, o cerca pero con horas de diferencia: no', () => {
+    const far = lanes([point(0, ZOCALO, 1)], [point(10, BELLAS_ARTES, 2)]);
+    const late = lanes([point(0, ZOCALO, 1)], [point(90, CATEDRAL, 2)]);
+    for (const set of [far, late]) {
+      const frames = set.lanes.map((lane) => frameAt(lane.timeline, set.master.durationMs));
+      expect(coincidencesAt(set.lanes, frames)).toEqual([]);
+    }
+  });
+
+  it('antes de su primera antena un número no coincide con nadie', () => {
+    const set = lanes([point(0, ZOCALO, 1)], [point(10, CATEDRAL, 2)]);
+    const frames = set.lanes.map((lane) => frameAt(lane.timeline, 0));
+    expect(coincidencesAt(set.lanes, frames)).toEqual([]);
+  });
+});

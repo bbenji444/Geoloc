@@ -6,6 +6,7 @@ import pytest
 
 from app.domain.cases import (
     MAX_LABEL_CHARS,
+    MAX_LINK_LOOKUPS,
     MAX_NAME_CHARS,
     MAX_NOTES_CHARS,
     CaseDraft,
@@ -15,6 +16,8 @@ from app.domain.cases import (
     case_phone,
     distance_m,
     follow_times,
+    history_prefix,
+    link_ids,
     summarize,
 )
 from app.domain.errors import CaseValidationError
@@ -134,3 +137,25 @@ def test_seguimiento_con_reglas_del_horario() -> None:
     assert _campo(bad_start) == "start"
     assert _campo(wraps) == "count"
     assert "caben 6" in wraps.value.message
+
+
+def test_el_principio_de_un_numero_para_buscar_en_el_historial() -> None:
+    assert history_prefix("55") == "55"
+    assert history_prefix(" +52 (55) 50-00 ") == "555000"
+    assert history_prefix("5550000001") == "5550000001"
+    with pytest.raises(CaseValidationError) as short:
+        history_prefix("+52 5")
+    with pytest.raises(CaseValidationError) as long:
+        history_prefix("55500000011")
+
+    assert _campo(short) == "prefix"
+    assert _campo(long) == "prefix"
+
+
+def test_las_consultas_a_ligar_sin_repetir_y_con_tope() -> None:
+    assert link_ids([9, 4, 9, 1]) == (9, 4, 1)
+    assert link_ids(range(1, MAX_LINK_LOOKUPS + 1))[-1] == MAX_LINK_LOOKUPS
+    with pytest.raises(CaseValidationError) as too_many:
+        link_ids(range(MAX_LINK_LOOKUPS + 1))
+
+    assert _campo(too_many) == "lookupIds"

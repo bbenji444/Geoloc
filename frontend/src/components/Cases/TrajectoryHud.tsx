@@ -6,11 +6,13 @@
  * Las cuatro cifras van abajo, sobre el globo, en recuadros con esquinas de
  * mira (`styles/casos.css`). Arriba, la parada («Parada 3 de 12») con su
  * compañía y lo que la distingue: sin coordenadas, de antes del caso o hecha
- * por una búsqueda automática.
+ * por una búsqueda automática. Con varios números, también de cuál es la
+ * parada (su nombre con su color); el reloj es el común y las cifras de
+ * abajo son las del número principal.
  *
  * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
  */
-import type { Ref } from 'react';
+import type { CSSProperties, Ref } from 'react';
 
 import { sourceName } from '../../services/lookups';
 import { formatCoordinates } from '../../ui/coordinates';
@@ -53,7 +55,14 @@ interface TrajectoryHudProps {
 }
 
 /** Arriba: la parada en la que va y lo que la distingue. */
-export function TrajectoryStopChips({ timeline, frame }: Omit<TrajectoryHudProps, 'place'>) {
+export function TrajectoryStopChips({
+  timeline,
+  frame,
+  lane,
+}: Omit<TrajectoryHudProps, 'place'> & {
+  /** Con varios números: de cuál es la parada (su nombre y su color). */
+  lane?: { name: string; color: string };
+}) {
   const stop = timeline.stops[frame.index];
   if (!stop) return null;
   return (
@@ -61,6 +70,16 @@ export function TrajectoryStopChips({ timeline, frame }: Omit<TrajectoryHudProps
       <HudChip tone="cyan" dot live={frame.moving}>
         {CASE_TEXTS.hudStop(frame.index + 1, timeline.stops.length)}
       </HudChip>
+      {lane && (
+        <HudChip tone="slate">
+          <span
+            className="trayecto-carril-punto"
+            style={{ '--carril-color': lane.color } as CSSProperties}
+            aria-hidden="true"
+          />
+          {lane.name}
+        </HudChip>
+      )}
       <HudChip tone={stop.point.source === 'fuente_b' ? 'amber' : 'cyan'}>
         {sourceName(stop.point.source)}
       </HudChip>

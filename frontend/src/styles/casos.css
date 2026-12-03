@@ -33,6 +33,12 @@
 .caso-pagina[data-folder='true'] {
   max-width: 120rem;
 }
+/* «Casos» usa casi todo el alto: el margen de abajo de las secciones (64 px,
+   `pb-16` en App) cortaba la línea de tiempo del trayecto (Benji,
+   02/12/2026). Con 12 px queda aire sin perder espacio. */
+main[data-seccion='casos'] {
+  padding-bottom: 12px;
+}
 
 /* ── Lista de carpetas ─────────────────────────────────────────────────── */
 .caso-rejilla {
@@ -461,7 +467,9 @@
 }
 @container carpeta (min-width: 1000px) {
   .trayecto {
-    --trayecto-reserva: 400px;
+    /* +24 px por la barra de mandos de cámara (fuera del mapa) menos el
+       pie que se quitó; medido a 1920×960 el 02/12/2026. */
+    --trayecto-reserva: 424px;
     --trayecto-alto-min: 320px;
     --trayecto-alto-max: 820px;
   }
@@ -1710,6 +1718,42 @@
    de casi transparente a cian, verde, ámbar y rosa (tokens de hud.css). */
 .trayecto-calor .trayecto-marcador {
   display: none;
+}
+
+/* --- Mandos de cámara fuera del mapa (02/12/2026) ---------------------------
+   Una barra compacta entre los chips de los números y el globo: encima del
+   mapa tapaban mucho. Compacta = solo íconos (su nombre en el title); con
+   etiquetas = ícono y texto corto. En el celular se acomoda en renglones
+   sin desbordarse. */
+.trayecto-mandos-camara {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.trayecto--pantalla .trayecto-mandos-camara {
+  margin-bottom: 0;
+}
+.trayecto-mandos-camara .trayecto-camara {
+  min-height: 30px;
+  padding: 4px 10px;
+  backdrop-filter: none;
+}
+.trayecto-mandos-camara[data-compact='true'] .trayecto-camara {
+  justify-content: center;
+  min-width: 30px;
+  padding: 4px;
+}
+.trayecto-camara-texto {
+  white-space: nowrap;
+}
+.trayecto-camara--tamano {
+  margin-left: auto;
+}
+.trayecto-mandos-camara .trayecto-camara-quien {
+  max-width: 100%;
+  min-width: 0;
 }
 .trayecto-calor-leyenda {
   position: absolute;

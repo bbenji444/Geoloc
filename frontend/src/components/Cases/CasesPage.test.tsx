@@ -465,9 +465,10 @@ describe('varios números en el trayecto', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    // Con uno solo, la barra de siempre (sin pistas).
+    // En una carpeta de varios números, aunque se vea uno solo, su pista
+    // lleva su nombre y su color (al ocultar uno, el otro no cambia de color).
     expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
-    expect(screen.queryAllByTestId('pista-del-numero')).toHaveLength(0);
+    expect(screen.queryAllByTestId('pista-del-numero')).toHaveLength(1);
 
     const group = screen.getByRole('group', { name: 'Números en el trayecto' });
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
@@ -504,10 +505,11 @@ describe('varios números en el trayecto', () => {
     expect(screen.getByRole('combobox', { name: 'A quién sigue la cámara' }).textContent).toContain(
       'Testigo',
     );
-    // El que se sigue no se puede ocultar; el otro sí.
+    // Con dos a la vista, cualquiera se puede ocultar (también el que se
+    // sigue; Benji, 02/12/2026: «ver solo el rosa sin el azul»).
     const hideOther = within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' });
     const hideLead = within(group).getByRole('button', { name: 'Ver en el mapa: Sospechoso' });
-    expect((hideOther as HTMLButtonElement).disabled).toBe(true);
+    expect((hideOther as HTMLButtonElement).disabled).toBe(false);
     expect((hideLead as HTMLButtonElement).disabled).toBe(false);
 
     // Avanza dos paradas y vuelve a seguir al primero: sigue en la misma.
@@ -519,6 +521,17 @@ describe('varios números en el trayecto', () => {
     expect(screen.getByText('Siguiendo a Sospechoso')).toBeTruthy();
     expect(screen.getByText('Parada 3 de 4')).toBeTruthy();
     expect(screen.getByRole('region', { name: /55 5000 0001/ })).toBeTruthy();
+
+    // Ocultar al que sigue la cámara: se quita de todo y la cámara pasa al otro.
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Sospechoso' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
+    });
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
+    expect(useCasesStore.getState().watching).toBe(OTHER);
+    // El último a la vista no se oculta.
+    const lastEye = within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' });
+    expect((lastEye as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('tocar el marcador de un número en el globo también lo sigue', async () => {

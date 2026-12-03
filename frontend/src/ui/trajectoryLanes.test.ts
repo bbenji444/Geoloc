@@ -19,6 +19,7 @@ import {
   laneName,
   laneShortName,
   tintLanes,
+  toggleShown,
 } from './trajectoryLanes';
 
 // Puntos ficticios alrededor del Zócalo (no son datos de nadie).
@@ -189,5 +190,27 @@ describe('coincidencesAt', () => {
     const set = lanes([point(0, ZOCALO, 1)], [point(10, CATEDRAL, 2)]);
     const frames = set.lanes.map((lane) => frameAt(lane.timeline, 0));
     expect(coincidencesAt(set.lanes, frames)).toEqual([]);
+  });
+});
+
+describe('toggleShown', () => {
+  const order = ['a', 'b', 'c'];
+
+  it('oculta al que sigue la cámara y la pasa al siguiente que se ve', () => {
+    expect(toggleShown(order, ['a', 'b'], 'a', 'a')).toEqual({ shown: ['b'], lead: 'b' });
+    // Da la vuelta: después de «c» sigue «a».
+    expect(toggleShown(order, ['a', 'c'], 'c', 'c')).toEqual({ shown: ['a'], lead: 'a' });
+  });
+
+  it('oculta a otro sin mover la cámara', () => {
+    expect(toggleShown(order, ['a', 'b', 'c'], 'b', 'a')).toEqual({ shown: ['a', 'c'], lead: 'a' });
+  });
+
+  it('el último a la vista no se oculta', () => {
+    expect(toggleShown(order, ['b'], 'b', 'b')).toEqual({ shown: ['b'], lead: 'b' });
+  });
+
+  it('vuelve a mostrar uno oculto, en el orden de la carpeta', () => {
+    expect(toggleShown(order, ['c'], 'a', 'c')).toEqual({ shown: ['a', 'c'], lead: 'c' });
   });
 });

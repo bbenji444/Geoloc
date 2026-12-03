@@ -213,6 +213,8 @@ function Localizador({ me }: { me: Me }) {
       {/* «Localizar» empieza arriba de todo (el globo sigue detrás del
           encabezado); «Accesos», debajo del encabezado y a la derecha del menú. */}
       <main
+        // Cada sección puede ajustar su margen de abajo (casos.css lo quita en «Casos»).
+        data-seccion={tab}
         className={`absolute inset-x-0 bottom-0 overflow-auto ${
           outsideLocate ? 'top-[var(--header-h)] pb-16 pl-[var(--dock-w)]' : 'top-0'
         }`}

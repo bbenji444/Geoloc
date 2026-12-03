@@ -81,7 +81,7 @@ function OraculoBrand() {
     </>
   );
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="marca-encabezado flex min-w-0 items-center gap-3">
       {url ? (
         <a
           href={url}

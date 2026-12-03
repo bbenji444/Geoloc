@@ -19,6 +19,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 - **Torre celular en cada zona (F7):** en el centro de una zona encontrada ya no hay una columna de luz, sino una torre de celosía con tres paneles, plato de microondas, punta dorada que parpadea y ondas de señal que salen hacia la zona.
 - Con «Menos movimiento» del sistema, la torre y los satélites quedan quietos y no piden cuadros de más.
+- **HTML del reporte con el diseño del sistema:** botones, segmentados, cifras y paneles como los de la interfaz (tinte cian, 4 px, Orbitron y Roboto, también en los créditos y las ventanas del mapa); menos color: el de cada número en su trayecto y la rampa del calor solo en el mapa. Al tocar una zona del mapa de calor sale su tiempo total, cuántas consultas y la primera y la última vez.
 
 ### Corregido
 

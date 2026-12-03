@@ -94,8 +94,8 @@ function OraculoBrand() {
       ) : (
         <span className="oraculo-logo">{logo}</span>
       )}
-      {/* Nombre provisional del módulo (especificación, sección 15). */}
-      <h1 className="hud-chip">Localizador</h1>
+      {/* Nombre visible del módulo que eligió Benji (especificación, sección 15). */}
+      <h1 className="hud-chip">Geolocalización</h1>
     </div>
   );
 }

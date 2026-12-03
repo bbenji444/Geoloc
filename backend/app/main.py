@@ -51,6 +51,7 @@ from app.adapters.persistence.lookup_history_repository import PostgresLookupHis
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
 from app.adapters.persistence.reports_repository import PostgresReports
 from app.adapters.persistence.team_lookups_repository import PostgresTeamLookups
+from app.adapters.reports.automatic_report import GeneratedAutomaticReport
 from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
@@ -65,6 +66,7 @@ from app.application.use_cases.audit_trail import ReadAuditTrail
 from app.application.use_cases.automatic_clock import ClockLoop, RunAutomaticLookups
 from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
 from app.application.use_cases.automatic_notices import SendAutomaticNotices
+from app.application.use_cases.automatic_reports import SendAutomaticReports
 from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.login import PasswordLogin
@@ -167,19 +169,14 @@ def _wire_lookups(
     app.state.run_lookup = run_lookup
 
 
-def _automatic_loop(settings: Settings, engine: AsyncEngine, run_lookup: RunLookup) -> ClockLoop:
-    """El reloj de las búsquedas automáticas y, si hay correo, su bandeja."""
+def _automatic_loop(
+    settings: Settings, engine: AsyncEngine, run_lookup: RunLookup, reports: GenerateReports
+) -> ClockLoop:
+    """El reloj de las búsquedas automáticas y, si hay correo, su bandeja y sus reportes."""
     runs = PostgresAutomaticRuns(engine)
     scope = ScopeSwitch()
-    clock = RunAutomaticLookups(
-        runs,
-        run_lookup,
-        scope,
-        _mexico_city_now,
-        settings.localizador_url,
-        send_notices=settings.mail_enabled,
-    )
     notices = None
+    automatic_reports = None
     # _mail_complete ya exige estas tres con MAIL_ENABLED.
     if settings.mail_enabled and settings.composio_api_key:
         sender = ComposioMailSender(
@@ -189,6 +186,19 @@ def _automatic_loop(settings: Settings, engine: AsyncEngine, run_lookup: RunLook
             api_key=settings.composio_api_key.get_secret_value(),
         )
         notices = SendAutomaticNotices(runs, sender, scope, _mexico_city_now)
+        # El PDF del correo es el mismo de «Generar reporte» (ADR-0005).
+        automatic_reports = SendAutomaticReports(
+            runs, GeneratedAutomaticReport(reports), sender, scope
+        )
+    clock = RunAutomaticLookups(
+        runs,
+        run_lookup,
+        scope,
+        _mexico_city_now,
+        settings.localizador_url,
+        send_notices=settings.mail_enabled,
+        reports=automatic_reports,
+    )
     return ClockLoop(clock, notices, wall=time.time, sleep=asyncio.sleep)
 
 
@@ -250,7 +260,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         automatic: asyncio.Task[None] | None = None
         if settings.automatic_lookups_enabled:
-            loop = _automatic_loop(settings, engine, app.state.run_lookup)
+            loop = _automatic_loop(settings, engine, app.state.run_lookup, app.state.reports)
             automatic = asyncio.create_task(loop.run(), name="busquedas-automaticas")
         try:
             yield

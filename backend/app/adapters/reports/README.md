@@ -4,6 +4,7 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 
 | Archivo | Qué hace |
 | --- | --- |
+| `automatic_report.py` | `GeneratedAutomaticReport`: el PDF que se adjunta al correo de cada corrida automática («Enviar reporte a»), con este mismo `GenerateReports`: el de la carpeta si la búsqueda es seguimiento de una, si no el de la consulta. |
 | `render.py` | `ReportRenderer`: llena las plantillas y devuelve el PDF (WeasyPrint, solo lee `file:` y `data:`) o el HTML interactivo. |
 | `view.py` | El color, la letra y la etiqueta de cada consulta («A3»), y el subtítulo. |
 | `labels.py` | Textos y fechas en español: compañía, estado, distancia, velocidad, lapso, coordenadas y número con espacios. |

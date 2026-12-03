@@ -8,7 +8,8 @@ ni a las compañías. Solo el número de prueba 5550000001.
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
-from datetime import date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -23,8 +24,13 @@ from app.adapters.persistence.automatic_lookups_repository import (
     PostgresAutomaticRuns,
     ScopeSwitch,
 )
+from app.adapters.persistence.cases_repository import PostgresCases
+from app.adapters.persistence.device_repository import PostgresDeviceCache, PostgresTacDirectory
 from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
+from app.adapters.persistence.reports_repository import PostgresReports
+from app.adapters.reports.automatic_report import GeneratedAutomaticReport
+from app.adapters.reports.render import ReportRenderer
 from app.adapters.sources import build_lookup_source
 from app.application.clock import MEXICO_CITY
 from app.application.use_cases.automatic_clock import RunAutomaticLookups
@@ -32,13 +38,16 @@ from app.application.use_cases.automatic_lookups import (
     AutomaticLookupForm,
     ManageAutomaticLookups,
 )
+from app.application.use_cases.automatic_reports import SendAutomaticReports
 from app.application.use_cases.lookup import RunLookup
+from app.application.use_cases.reports import GenerateReports
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.automatic_lookups import RunStatus
 from app.domain.lookup import LookupSource
 from app.domain.lookup_history import HistoryQuery
 from tests.unit.fake_lookup import FakeClock, FakeLimiter
+from tests.unit.fake_mail import FakeMailSender
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
@@ -160,3 +169,61 @@ async def test_se_crea_corre_a_su_hora_y_deja_historial_y_aviso(
     assert status == "pending"
     assert TEST_NUMBER not in subject + html_body
     assert str(history[0].result.lat) not in html_body
+
+
+async def test_la_corrida_manda_el_reporte_pdf_a_sus_correos(
+    settings: Settings, api_engine: AsyncEngine, owner: AuthUser, sync_engine: Engine
+) -> None:
+    # El PDF es el de «Generar reporte» (WeasyPrint de verdad); el buzón es
+    # falso: ningún correo sale.
+    offline = settings.model_copy(update={"source_mode": "fixture"})
+    lookup = RunLookup(
+        build_lookup_source(offline), PostgresLookupLog(api_engine), FakeLimiter(), FakeClock()
+    )
+    manage = ManageAutomaticLookups(PostgresAutomaticLookups(api_engine), lambda: CREATED_AT)
+    form = replace(FORM, notify_email=False, report_emails=("equipo@ejemplo.test",))
+    with as_user(owner):
+        created = await manage.create(owner, None, form)
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE automatic_lookups SET active_since = :since WHERE id = :id"),
+            {"since": CREATED_AT, "id": created.stored.lookup_id},
+        )
+    reports = GenerateReports(
+        cases=PostgresCases(api_engine),
+        store=PostgresReports(api_engine),
+        device_cache=PostgresDeviceCache(api_engine),
+        tac_directory=PostgresTacDirectory(api_engine),
+        documents=ReportRenderer(),
+        clock=lambda: datetime.now(UTC),
+    )
+    runs = PostgresAutomaticRuns(api_engine)
+    sender = FakeMailSender()
+    scope = ScopeSwitch()
+    at_three = datetime(2026, 12, 1, 15, 1, tzinfo=MEXICO_CITY)
+    clock = RunAutomaticLookups(
+        runs,
+        lookup,
+        scope,
+        lambda: at_three,
+        None,
+        reports=SendAutomaticReports(runs, GeneratedAutomaticReport(reports), sender, scope),
+    )
+
+    await asyncio.gather(*await clock.tick())
+
+    [mail] = sender.sent
+    assert mail.to == "equipo@ejemplo.test"
+    assert mail.subject == "Reporte 55 •••• 0001 · corrida 01/12/2026, 15:00 (CDMX)"
+    assert mail.attachment is not None
+    assert mail.attachment.content.startswith(b"%PDF")
+    assert mail.attachment.filename.endswith(".pdf")
+    assert TEST_NUMBER not in mail.attachment.filename + mail.subject + mail.html_body
+    with sync_engine.connect() as conn:
+        actions = list(
+            conn.execute(
+                text("SELECT action FROM audit_log WHERE user_id = :u ORDER BY id"),
+                {"u": USERNAME},
+            ).scalars()
+        )
+    assert "report.lookup_generated" in actions

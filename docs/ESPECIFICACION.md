@@ -610,12 +610,14 @@ Benji (02/12/2026): «que me pueda dar tanto un PDF como un HTML dinámico… pa
 - **Qué lleva una carpeta:** nombre, estado, notas y quién la creó; por número, su etiqueta y su seguimiento automático; cada consulta con hora, compañía, estado, coordenadas, radio, antena (LAC/CI, MCC/MNC), IMEI y modelo; el tramo desde la anterior (distancia y velocidad estimada); y totales: distancia, velocidad media y horas. Si el equipo ya tiene ficha guardada (ADR-0004), su foto y características.
 - **Qué lleva una consulta:** lo mismo para un solo punto.
 - **PDF:** portada Oráculo, resumen, mapa fijo del trayecto (SVG: puntos numerados, ruta, radios, escala y norte), tabla de consultas por número, fichas del equipo, búsquedas automáticas ligadas y nota de método. En cada hoja: expediente, «USO INTERNO · CONFIDENCIAL», fecha de generación, usuario y número de página.
-- **HTML interactivo:** un solo archivo que se abre sin servidor:
+- **Mapa de calor «¿Dónde pasó más tiempo?»** (en el PDF y en el HTML): cada consulta con ubicación pesa el tiempo hasta la siguiente del mismo número (tope 3 h, piso 5 min); las del mismo sitio se suman, y el color es absoluto en horas (de casi transparente con minutos a rojo con 3 h o más). En el PDF, una figura sobre las mismas calles y la tabla de los 5 lugares. Números exactos en el ADR-0005, punto 9 (los mismos que debe usar «Casos»).
+- **HTML interactivo:** un solo archivo que se abre sin servidor, con la apariencia y los mandos del trayecto de «Casos»:
   - mapa con calles (OpenFreeMap) o fondo oscuro sin internet;
-  - puntos numerados y ruta por número;
-  - reproducción con Play, 1×/2×/4×/8× y línea de tiempo que se arrastra;
+  - chips por número, puntos numerados, ruta, radios tenues y estela;
+  - reproducción con Play, parada anterior y siguiente, 1×/2×/4×/8×, línea de tiempo con una pista por número, cámara que sigue y vista general;
+  - modo «Recorrido / Mapa de calor» con leyenda en horas;
   - filtros por número, compañía y fechas;
-  - tarjeta al hacer clic, tabla que lleva al punto, fichas del equipo;
+  - mapa, tabla, línea de tiempo y gráfica enlazados al pasar el mouse; tarjeta al hacer clic; fichas del equipo;
   - totales que se recalculan con los filtros;
   - botón de imprimir.
 - **Seguridad:** solo lo que la persona puede ver; cada reporte queda en la bitácora; el número va en el cuerpo de la petición, nunca en la URL ni en el nombre del archivo.
@@ -885,3 +887,4 @@ Si alguna se aparta, se escribe un ADR aquí.
 | 0.5 | 01/12/2026 | F6, búsquedas automáticas (ADR-0002): secciones 4, 5.1, 5.4, 6, 8, 9.7 y 13. |
 | 0.6 | 01/12/2026 | F7, carpetas de casos y trayecto (ADR-0003): secciones 4, 6, 8, 9.8 y 13. |
 | 0.7 | 02/12/2026 | Reportes de casos y consultas en PDF y HTML interactivo (ADR-0005): secciones 4, 5.4, 8, 9.9 y 11. |
+| 0.8 | 02/12/2026 | Reportes: mapa de calor por tiempo de permanencia en PDF y HTML, y HTML con el estilo y los mandos del trayecto de «Casos» (ADR-0005, puntos 8 y 9): sección 9.9. |

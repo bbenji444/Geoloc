@@ -13,6 +13,12 @@ tiene PostGIS ni puede pedir teselas desde WeasyPrint. Así que el mapa es un
 - abajo de todo, las calles (``basemap.py``) si hay de dónde bajarlas
   (Benji, 02/12/2026: «no se les ve el mapa»); sin internet, el plano solo.
 
+También dibuja el **mapa de calor** del PDF (``heat_svg``, «¿Dónde pasó más
+tiempo?»): sobre las mismas calles y con el mismo encuadre, una mancha por
+sitio (``dwell.py``) que se calienta hacia el centro con la rampa
+``HEAT_RAMP`` (la misma del HTML), más grande y más caliente mientras más
+tiempo pasó ahí.
+
 La proyección es equirectangular local (metros alrededor del centro): en las
 distancias de un caso (calles, una ciudad, un estado) la deformación no se
 nota. Todo el texto que entra al SVG son etiquetas y cifras armadas aquí.
@@ -27,6 +33,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.adapters.reports.basemap import Canvas, TileFetcher, basemap_images
+from app.adapters.reports.dwell import HEAT_LEGEND, HEAT_RAMP, TOP_PLACES, Place, heat_weight
 from app.adapters.reports.labels import distance_text
 from app.adapters.reports.view import NumberView
 
@@ -69,15 +76,43 @@ ARROW_SIZE = 7
 # Un radio de cobertura más grande que esto veces el tamaño del trayecto no
 # se usa para encuadrar: una antena rural de 20 km encogería todo el caso.
 MAX_RADIUS_FOR_FIT = 1.5
-# Colores del plano (los del HUD del proyecto).
-BACKGROUND = "#06121c"
-GRID = "#0f2a3a"
-GRID_LABEL = "#4b7184"
-FRAME = "#e3c779"
+# Colores del plano: los del trayecto de «Casos» (frontend/src/styles/
+# casos.css y hud.css). Fondo de la escena (#02070b), la línea cian del HUD
+# (--hud-cyan-line, cian al 14 % sobre el fondo), el gris de los rótulos
+# (--hud-muted) y el cian de Oráculo en el marco, la escala y el norte (antes
+# dorado; Benji, 02/12/2026: «el dorado no me gusta»).
+BACKGROUND = "#02070b"
+GRID = "#02232d"
+GRID_LABEL = "#809699"
+FRAME = "#00d2ff"
 # Sobre las calles, la cuadrícula se atenúa (si no, se confunde con ellas).
 GRID_OVER_STREETS_OPACITY = 0.35
 # El crédito de las calles: lo pide la licencia de OpenStreetMap (ODbL).
 STREETS_CREDIT = "© OpenStreetMap"
+
+# El mapa de calor: la rampa y el peso son los de ``dwell.py`` (los mismos
+# del HTML y de «Casos»). El radio de una mancha en el lienzo va del sitio
+# de peso casi 0 al de peso 1 (3 h o más). Crece con la raíz del peso (el
+# área es la que crece en proporción).
+HEAT_MIN_RADIUS = 26
+HEAT_MAX_RADIUS = 92
+# Velo oscuro sobre las calles claras de OSM: sin él, el cian y el ámbar de
+# las manchas se pierden en el fondo blanco de la tesela.
+HEAT_VEIL_OPACITY = 0.55
+# La mancha son aros concéntricos translúcidos, del borde (frío) al centro
+# (del color de su tiempo). WeasyPrint no pinta ``radialGradient`` (probado
+# el 02/12/2026 con su versión del uv.lock: el círculo sale vacío), y los
+# aros se ven igual en cualquier visor. Con 14 aros al 13 % el centro queda
+# al ~85 % y el paso entre aros no se nota a la escala del PDF.
+HEAT_RINGS = 14
+HEAT_RING_OPACITY = 0.13
+# La leyenda «menos — más tiempo» con sus horas, abajo a la derecha, en
+# tantos tramos.
+LEGEND_WIDTH = 220
+LEGEND_HEIGHT = 8
+LEGEND_STEPS = 44
+_HEX_BASE = 16
+_RGB_MAX = 255
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +269,50 @@ def _streets(projection: _Projection, tiles: TileFetcher | None) -> list[str]:
     return basemap_images(canvas, tiles)
 
 
+@dataclass(frozen=True, slots=True)
+class _Base:
+    """Lo que comparten el mapa del trayecto y el de calor."""
+
+    # Fondo y calles (abajo de todo).
+    under: list[str]
+    # Cuadrícula, escala y crédito de las calles.
+    grid: list[str]
+    # Coordenadas de las esquinas, norte y marco (arriba de todo).
+    over: list[str]
+    has_streets: bool
+
+
+def _base(projection: _Projection, tiles: TileFetcher | None) -> _Base:
+    streets = _streets(projection, tiles)
+    grid = _grid(projection)
+    if streets:
+        grid = [f'<g opacity="{GRID_OVER_STREETS_OPACITY}">', *grid[:-1], "</g>", grid[-1]]
+        grid.append(
+            f'<text x="{SVG_WIDTH - 10}" y="{SVG_HEIGHT - 24}" text-anchor="end" '
+            f'font-size="10" fill="{GRID_LABEL}">{STREETS_CREDIT}</text>'
+        )
+    return _Base(
+        under=[f'<rect width="{SVG_WIDTH}" height="{SVG_HEIGHT}" fill="{BACKGROUND}"/>', *streets],
+        grid=grid,
+        over=[
+            *_corners(projection),
+            _north(),
+            f'<rect x="1" y="1" width="{SVG_WIDTH - 2}" height="{SVG_HEIGHT - 2}" fill="none" '
+            f'stroke="{FRAME}" stroke-opacity="0.55" stroke-width="2"/>',
+        ],
+        has_streets=bool(streets),
+    )
+
+
+def _svg(body: list[str], css_class: str) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SVG_WIDTH} {SVG_HEIGHT}" '
+        f'width="{SVG_WIDTH}" height="{SVG_HEIGHT}" class="{css_class}" '
+        'font-family="Barlow Reporte, Noto Sans Reporte, sans-serif">'
+        f"{''.join(body)}</svg>"
+    )
+
+
 def track_svg(views: Sequence[NumberView], tiles: TileFetcher | None = None) -> str | None:
     """El mapa del trayecto de todos los números.
 
@@ -289,31 +368,162 @@ def track_svg(views: Sequence[NumberView], tiles: TileFetcher | None = None) -> 
             routes.extend(
                 _arrow(a.x, a.y, b.x, b.y, view.color) for a, b in itertools.pairwise(placed)
             )
-    streets = _streets(projection, tiles)
-    grid = _grid(projection)
-    if streets:
-        grid = [f'<g opacity="{GRID_OVER_STREETS_OPACITY}">', *grid[:-1], "</g>", grid[-1]]
-        grid.append(
-            f'<text x="{SVG_WIDTH - 10}" y="{SVG_HEIGHT - 24}" text-anchor="end" '
-            f'font-size="10" fill="{GRID_LABEL}">{STREETS_CREDIT}</text>'
-        )
-    body = "".join(
-        [
-            f'<rect width="{SVG_WIDTH}" height="{SVG_HEIGHT}" fill="{BACKGROUND}"/>',
-            *streets,
-            *grid,
-            *rings,
-            *routes,
-            *dots,
-            *_corners(projection),
-            _north(),
-            f'<rect x="1" y="1" width="{SVG_WIDTH - 2}" height="{SVG_HEIGHT - 2}" fill="none" '
-            f'stroke="{FRAME}" stroke-opacity="0.55" stroke-width="2"/>',
-        ]
+    base = _base(projection, tiles)
+    return _svg([*base.under, *base.grid, *rings, *routes, *dots, *base.over], "track-map")
+
+
+def _hex_rgb(color: str) -> tuple[int, int, int]:
+    value = color.lstrip("#")
+    return (
+        int(value[0:2], _HEX_BASE),
+        int(value[2:4], _HEX_BASE),
+        int(value[4:6], _HEX_BASE),
+    )
+
+
+def _ramp_at(weight: float) -> tuple[str, float]:
+    value = min(max(weight, 0.0), 1.0)
+    for (low, low_color, low_alpha), (high, high_color, high_alpha) in itertools.pairwise(
+        HEAT_RAMP
+    ):
+        if value <= high:
+            mix = 0.0 if high == low else (value - low) / (high - low)
+            a, b = _hex_rgb(low_color), _hex_rgb(high_color)
+            rgb = (round(x + (y - x) * mix) for x, y in zip(a, b, strict=True))
+            color = "#" + "".join(f"{min(max(c, 0), _RGB_MAX):02x}" for c in rgb)
+            return color, low_alpha + (high_alpha - low_alpha) * mix
+    return HEAT_RAMP[-1][1], HEAT_RAMP[-1][2]
+
+
+def heat_color(weight: float) -> str:
+    """El color de la rampa ``dwell.HEAT_RAMP`` para un peso.
+
+    Args:
+        weight: El peso del sitio (``dwell.heat_weight``): de 0 a 1 (3 h o
+            más); fuera de ese rango se recorta.
+
+    Returns:
+        El color en ``#rrggbb``, mezclado entre los dos pasos de la rampa
+        que lo rodean.
+
+    Example:
+        >>> heat_color(1.0)
+        '#ff3333'
+    """
+    return _ramp_at(weight)[0]
+
+
+def heat_opacity(weight: float) -> float:
+    """La opacidad de la rampa para un peso: casi nada con minutos, casi toda con horas.
+
+    Args:
+        weight: El peso del sitio, de 0 a 1.
+
+    Returns:
+        La opacidad mezclada entre los dos pasos que lo rodean.
+    """
+    return _ramp_at(weight)[1]
+
+
+def _legend() -> str:
+    x = SVG_WIDTH - LEGEND_WIDTH - 24
+    y = SVG_HEIGHT - 58
+    step = LEGEND_WIDTH / LEGEND_STEPS
+    # Tramos de color sólido (sin linearGradient, que WeasyPrint no pinta),
+    # con la opacidad de la rampa: el principio casi no se ve, como en el mapa.
+    bar = "".join(
+        f'<rect x="{x + i * step:.2f}" y="{y}" width="{step + 0.4:.2f}" '
+        f'height="{LEGEND_HEIGHT}" fill="{heat_color(i / (LEGEND_STEPS - 1))}" '
+        f'fill-opacity="{heat_opacity(i / (LEGEND_STEPS - 1)):.2f}"/>'
+        for i in range(LEGEND_STEPS)
+    )
+    ticks = "".join(
+        f'<text x="{x + weight * LEGEND_WIDTH:.1f}" y="{y + LEGEND_HEIGHT + 13}" '
+        f'text-anchor="{"end" if weight >= 1 else "middle"}" font-size="10" '
+        f'fill="{GRID_LABEL}">{label}</text>'
+        for weight, label in HEAT_LEGEND
     )
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {SVG_WIDTH} {SVG_HEIGHT}" '
-        f'width="{SVG_WIDTH}" height="{SVG_HEIGHT}" class="track-map" '
-        'font-family="Barlow Reporte, Noto Sans Reporte, sans-serif">'
-        f"{body}</svg>"
+        f'<rect x="{x - 12}" y="{y - 22}" width="{LEGEND_WIDTH + 24}" height="56" rx="4" '
+        f'fill="{BACKGROUND}" fill-opacity="0.82" stroke="{FRAME}" stroke-opacity="0.3"/>'
+        f"{bar}{ticks}"
+        f'<text x="{x}" y="{y - 7}" font-size="11" fill="{GRID_LABEL}">Menos tiempo</text>'
+        f'<text x="{x + LEGEND_WIDTH}" y="{y - 7}" text-anchor="end" font-size="11" '
+        f'fill="{GRID_LABEL}">Más tiempo</text>'
     )
+
+
+def heat_svg(
+    views: Sequence[NumberView],
+    ranked: Sequence[Place],
+    tiles: TileFetcher | None = None,
+) -> str | None:
+    """El mapa de calor: dónde pasó más tiempo cada número (``dwell.py``).
+
+    Mismo encuadre y mismas calles que ``track_svg``. Cada sitio es una
+    mancha de aros que se calientan hacia el centro: su tamaño, su color y
+    su opacidad dicen cuánto tiempo pasó ahí, en horas de verdad
+    (``dwell.heat_weight``: 15 min tenue, 3 h o más rojo), no comparado con
+    otro sitio. Donde se enciman dos manchas, se suman. Los primeros
+    ``TOP_PLACES`` llevan su lugar (1, 2, 3…) en el color de su número,
+    igual que en la tabla de abajo de la figura.
+
+    Args:
+        views: Los números (para el encuadre).
+        ranked: Los sitios, del de más tiempo al de menos (``dwell.places``).
+        tiles: De dónde bajar las calles; sin él, el plano táctico.
+
+    Returns:
+        Un ``<svg>`` completo, o ``None`` si no hay sitios con coordenadas.
+    """
+    projection = _fit(views)
+    if projection is None or not ranked:
+        return None
+    blobs: list[str] = []
+    # De la de menos tiempo a la de más: la más caliente queda encima.
+    for place in sorted(ranked, key=lambda item: item.hours):
+        weight = heat_weight(place.hours)
+        x, y = projection.point(place.lat, place.lng)
+        radius = HEAT_MIN_RADIUS + (HEAT_MAX_RADIUS - HEAT_MIN_RADIUS) * math.sqrt(weight)
+        parts = []
+        for ring in range(HEAT_RINGS):
+            # Raíz: los aros de adentro son chicos y el marcador del lugar
+            # tapa el centro; así el color cálido alcanza a verse alrededor.
+            ring_weight = weight * math.sqrt((ring + 1) / HEAT_RINGS)
+            # Cada aro lleva la opacidad de la rampa (relativa a la final):
+            # un sitio de minutos queda tenue, uno de horas encendido.
+            alpha = HEAT_RING_OPACITY * heat_opacity(ring_weight) / HEAT_RAMP[-1][2]
+            parts.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" '
+                f'r="{radius * (1 - ring / HEAT_RINGS):.1f}" '
+                f'fill="{heat_color(ring_weight)}" fill-opacity="{alpha:.3f}"/>'
+            )
+        blobs.append(f"<g>{''.join(parts)}</g>")
+    marks: list[str] = []
+    for rank, place in enumerate(ranked[:TOP_PLACES], start=1):
+        x, y = projection.point(place.lat, place.lng)
+        marks.append(
+            f'<g><circle cx="{x:.1f}" cy="{y:.1f}" r="{POINT_RADIUS}" fill="{BACKGROUND}" '
+            f'stroke="{place.color}" stroke-width="2.2"/>'
+            f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" font-size="11" '
+            f'font-weight="700" fill="{place.color}">{rank}</text></g>'
+        )
+    base = _base(projection, tiles)
+    veil = (
+        [
+            f'<rect width="{SVG_WIDTH}" height="{SVG_HEIGHT}" fill="{BACKGROUND}" '
+            f'fill-opacity="{HEAT_VEIL_OPACITY}"/>'
+        ]
+        if base.has_streets
+        else []
+    )
+    body = [
+        *base.under,
+        *veil,
+        *base.grid,
+        *blobs,
+        *marks,
+        _legend(),
+        *base.over,
+    ]
+    return _svg(body, "track-map heat-map")

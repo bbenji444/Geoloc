@@ -21,6 +21,20 @@ import re
 from pathlib import Path
 from typing import Any
 
+from app.adapters.reports.dwell import (
+    HEAT_FULL_HOURS,
+    HEAT_INTENSITY_BY_ZOOM,
+    HEAT_LEGEND,
+    HEAT_RADIUS_BY_ZOOM,
+    HEAT_RAMP,
+    HEAT_UNIT_INTENSITY,
+    MAX_DWELL_HOURS,
+    Place,
+    dwell_hours,
+    heat_weight,
+    places,
+    site_key,
+)
 from app.adapters.reports.labels import (
     coords_text,
     distance_text,
@@ -191,8 +205,9 @@ def _device(device: ReportDevice) -> dict[str, Any]:
     }
 
 
-def _number(view: NumberView) -> dict[str, Any]:
+def _number(index: int, view: NumberView) -> dict[str, Any]:
     number = view.number
+    weights = dwell_hours(view)
     follow = number.follow
     return {
         "letter": view.letter,
@@ -238,9 +253,31 @@ def _number(view: NumberView) -> dict[str, Any]:
                 "legM": stop.leg.distance_m if stop.leg else None,
                 "legSeconds": stop.leg.seconds if stop.leg else None,
                 "legKmh": stop.leg.kmh if stop.leg else None,
+                # El peso de la consulta en el mapa de calor (dwell.py) y su sitio.
+                "dwellH": weights.get(stop.order),
+                "site": (
+                    site_key(index, stop.point.lat, stop.point.lng)
+                    if stop.point.lat is not None and stop.point.lng is not None
+                    else None
+                ),
             }
             for stop in view.stops
         ],
+    }
+
+
+def _place(place: Place) -> dict[str, Any]:
+    return {
+        "site": place.key,
+        "number": place.number_index,
+        "lat": place.lat,
+        "lng": place.lng,
+        "coords": coords_text(place.lat, place.lng),
+        "hours": place.hours,
+        "hoursText": hours_text(place.hours),
+        "weight": heat_weight(place.hours),
+        "tags": list(place.tags),
+        "antenna": place.antenna,
     }
 
 
@@ -254,6 +291,7 @@ def payload(data: ReportData) -> dict[str, Any]:
         Un diccionario que se puede pasar a ``payload_json``.
     """
     totals = data.totals
+    views = number_views(data)
     case = data.case
     return {
         "kind": data.kind.value,
@@ -276,7 +314,20 @@ def payload(data: ReportData) -> dict[str, Any]:
             if case
             else None
         ),
-        "numbers": [_number(view) for view in number_views(data)],
+        "numbers": [_number(index, view) for index, view in enumerate(views)],
+        "places": [_place(place) for place in places(views)],
+        # La fórmula del calor (dwell.py): el script arma con esto la capa
+        # heatmap de MapLibre; nada de estos números vive en el JavaScript.
+        "heat": {
+            "fullHours": HEAT_FULL_HOURS,
+            "ramp": [[weight, color, opacity] for weight, color, opacity in HEAT_RAMP],
+            "legend": [[weight, text] for weight, text in HEAT_LEGEND],
+            "intensity": [
+                [zoom, HEAT_UNIT_INTENSITY * factor] for zoom, factor in HEAT_INTENSITY_BY_ZOOM
+            ],
+            "radius": [[zoom, pixels] for zoom, pixels in HEAT_RADIUS_BY_ZOOM],
+            "capText": hours_text(MAX_DWELL_HOURS),
+        },
         "devices": [_device(device) for device in data.devices],
         "totals": {
             "distance": distance_text(totals.distance_m),

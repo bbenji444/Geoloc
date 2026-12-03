@@ -9,8 +9,9 @@
   1. Portada: red de nodos, expediente, título, periodo, quién lo generó,
      cifras y banda de confidencialidad.
   2. Resumen: cifras, datos clave, notas y los números de la carpeta.
-  3. Trayecto: el mapa (SVG de track_map.py) y una tabla por número con cada
-     consulta y su tramo.
+  3. Trayecto: el mapa (SVG de track_map.py), el mapa de calor «¿Dónde pasó
+     más tiempo?» con sus 5 sitios principales (dwell.py) y una tabla por
+     número con cada consulta y su tramo.
   4. Fichas del equipo (si alguna consulta trajo IMEI y hay ficha o lista TAC).
   5. Búsquedas automáticas ligadas (si hay).
   6. Anexo: cómo leer el reporte y aviso de confidencialidad.
@@ -132,6 +133,34 @@
     </figure>
   {% else %}
     <p class="q-answer">Ninguna consulta trajo coordenadas: no hay trayecto que dibujar.</p>
+  {% endif %}
+
+  {% if heat_svg %}
+    <div class="heat-block">
+      <h2 class="q-title">{{ qnum() }}¿Dónde pasó más tiempo?</h2>
+      <p class="q-answer">Cada mancha es una antena. Pesa el tiempo que pasó hasta la siguiente consulta del mismo número (hasta {{ dwell_cap }} por consulta): mientras más grande y más cálida, más tiempo estuvo ahí. No cuenta cuántas veces se consultó.</p>
+      <figure class="track-figure heat-figure">
+        {{ heat_svg }}
+      </figure>
+      <table class="grid places">
+        <thead>
+          <tr><th class="num">#</th><th>Número</th><th>Lugar (antena)</th><th>Coordenadas</th><th class="num">Tiempo estimado</th><th>Consultas</th></tr>
+        </thead>
+        <tbody>
+          {% for place in top_places %}
+            {% set owner = views[place.number_index] %}
+            <tr>
+              <td class="num"><span class="rank" style="border-color: {{ place.color }}; color: {{ place.color }}">{{ loop.index }}</span></td>
+              <td class="phone"><span class="swatch" style="background: {{ place.color }}">{{ place.letter or "•" }}</span>{{ owner.number.query | phone }}</td>
+              <td>{{ place.antenna or "—" }}{% if place.radius_m %}<br><small>Radio {{ place.radius_m | distance }}</small>{% endif %}</td>
+              <td class="coords">{{ coords(place.lat, place.lng) }}</td>
+              <td class="num"><strong>{{ place.hours | hours }}</strong></td>
+              <td>{{ place.tags | join(" · ") }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% endif %}
 
   {% for view in views %}

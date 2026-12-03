@@ -5,15 +5,14 @@
  * Aquí van el mapa del trayecto, la etiqueta de cada consulta («A3»), la tabla
  * de consultas (más columnas que la del monitor, por eso más chica), las
  * fichas del equipo y la tabla de búsquedas automáticas. Los colores de cada
- * número los pone la plantilla (view.py); los acentos son el cian y el dorado
- * del HUD (#e3c779).
+ * número los pone la plantilla (view.py); el acento es el cian de Oráculo para
+ * impresión (--oraculo-a2 de report.css). Sin dorado (Benji, 02/12/2026).
  *
  * Ojo, como en report.css: WeasyPrint no toma string-set dentro de flex.
  */
 
 :root {
-  --gold: #b8963c;
-  --gold-soft: #fbf5e3;
+  --accent: var(--oraculo-a2);
 }
 
 /* La portada del caso dice el periodo en una sola línea. */
@@ -166,7 +165,7 @@ table.numbers-table td {
   margin: 0 0 10pt;
   padding: 8pt 10pt;
   border: 0.75pt solid var(--line);
-  border-left: 3pt solid var(--gold);
+  border-left: 3pt solid var(--accent);
   border-radius: 3pt;
   break-inside: avoid;
 }
@@ -184,7 +183,7 @@ table.numbers-table td {
   font: 700 6.5pt var(--tech);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--accent);
 }
 
 .device-title {
@@ -232,4 +231,48 @@ table.specs td:first-child {
 .follows {
   margin-top: 10pt;
   break-inside: avoid;
+}
+
+/* ----------------------------------------- ¿Dónde pasó más tiempo? (calor) */
+
+/* La pregunta, la figura y la tabla van juntas: si no caben, a la hoja
+   siguiente (una tabla sin su mapa no se entiende). */
+.heat-block {
+  break-inside: avoid;
+}
+
+.heat-figure {
+  margin-bottom: 6pt;
+}
+
+table.places {
+  font-size: 7.2pt;
+  line-height: 1.3;
+}
+
+table.places th,
+table.places td {
+  padding: 2.5pt 4pt;
+  vertical-align: middle;
+}
+
+table.places small {
+  font-size: 6pt;
+  color: var(--muted);
+}
+
+table.places td.coords {
+  font-variant-numeric: tabular-nums;
+}
+
+/* El lugar en la tabla, como en el mapa: aro del color del número. */
+.rank {
+  display: inline-block;
+  min-width: 12pt;
+  padding: 0.5pt 2pt;
+  border: 1.2pt solid var(--accent);
+  border-radius: 7pt;
+  background: #02070b;
+  font: 700 7pt var(--tech);
+  text-align: center;
 }

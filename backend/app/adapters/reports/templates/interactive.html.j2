@@ -5,9 +5,17 @@
   su worker y los datos van adentro. La página solo trae el esqueleto; el
   script (interactive.js) lo llena con textContent a partir del JSON.
 
+  Se ve y se maneja como el trayecto de «Casos» (TrajectoryPlayer y
+  styles/casos.css del frontend): chips por número, escena con HUD, cámara
+  que sigue al marcador, línea de tiempo con una pista por número, y un modo
+  «Mapa de calor» (dónde pasó más tiempo, dwell.py).
+
   Lo único que sale a internet son las calles del mapa (OpenFreeMap, sin
   llave). Sin conexión, el mapa queda en fondo oscuro con los puntos y la
   ruta (excepción anotada en el ADR-0005; solo para el archivo descargado).
+
+  Los íconos son SVG propios en línea (trazos simples): la letra de íconos de
+  la interfaz pesa 125 KB y no hace falta para una docena.
 #}
 <!doctype html>
 <html lang="es">
@@ -16,110 +24,160 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
 <title>{{ data.code }} · {{ data.title }}</title>
 <style>{{ maplibre_css }}</style>
 <style>{{ css }}</style>
 </head>
 <body>
-<div class="scan" aria-hidden="true"></div>
+<div class="fondo" aria-hidden="true"></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
 
-<header class="top">
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <div>
-      <p class="kicker">Oráculo · Localizador · Reporte {{ 'de caso' if data.kind.value == 'case' else 'de consulta' }}</p>
+<header class="top entra" style="--i: 0">
+  <div class="firma">
+    <span class="firma-sello" aria-hidden="true"><span></span></span>
+    <div class="firma-texto">
+      <p class="kicker">Oráculo <i aria-hidden="true">/</i> Localizador <i aria-hidden="true">/</i> Reporte {{ 'de caso' if data.kind.value == 'case' else 'de consulta' }}</p>
       <h1 id="title">{{ data.title }}</h1>
       <p class="sub" id="subtitle">{{ subtitle }}</p>
     </div>
   </div>
   <div class="top-meta">
-    <span class="code" id="code">{{ data.code }}</span>
-    <span class="muted" id="generated"></span>
-    <button type="button" class="hud-btn ghost" id="print-btn" title="Imprimir o guardar como PDF">Imprimir</button>
+    <span class="expediente" id="code" data-tip="Número de expediente del reporte">{{ data.code }}</span>
+    <span class="emitido" id="generated"></span>
+    <button type="button" class="icon-btn" id="print-btn" aria-label="Imprimir o guardar como PDF" data-tip="Imprimir o guardar como PDF">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v7H7z"/></svg>
+    </button>
   </div>
 </header>
 
 <section class="kpis" id="kpis" aria-label="Resumen"></section>
 
 <main class="layout">
-  <section class="map-panel" aria-label="Mapa del trayecto">
-    <div class="map-wrap">
-      <div id="map" role="region" aria-label="Mapa interactivo"></div>
-      <div class="map-tools" role="toolbar" aria-label="Herramientas del mapa">
-        <button type="button" class="tool" id="tool-fit" title="Ver todo">Ver todo</button>
-        <button type="button" class="tool" id="tool-style" title="Cambiar el fondo del mapa">Oscuro</button>
-        <button type="button" class="tool" id="tool-heat" aria-pressed="false" title="Mapa de calor">Calor</button>
-        <button type="button" class="tool" id="tool-rings" aria-pressed="true" title="Radio de cada antena">Radios</button>
-        <button type="button" class="tool" id="tool-3d" aria-pressed="false" title="Inclinar el mapa">3D</button>
-        <button type="button" class="tool" id="tool-full" title="Pantalla completa">Ampliar</button>
+  <section class="trayecto entra" id="trayecto" style="--i: 2" aria-label="Trayecto" tabindex="-1">
+    <header class="trayecto-cabeza">
+      <p class="hud-kicker">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3"/><circle cx="8" cy="11" r="1.2"/><circle cx="12" cy="14" r="1.2"/><circle cx="18" cy="6" r="1.2"/></svg>
+        Trayecto
+      </p>
+      <div class="modos" role="group" aria-label="Qué se ve en el mapa">
+        <button type="button" class="modo" data-mode="route" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c3-6 11-2 14-12"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="7" r="2"/></svg>
+          Recorrido
+        </button>
+        <button type="button" class="modo" data-mode="heat" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 2 1.3 3 2.5 3.5C11 9 11 6 12 3z"/></svg>
+          Mapa de calor
+        </button>
+        <span class="modo-luz" aria-hidden="true"></span>
       </div>
-      <div class="map-status" id="map-status" role="status"></div>
-      <div class="hud-readout" id="readout" aria-live="polite"></div>
-    </div>
+      <div class="carriles" id="lanes" role="group" aria-label="Números del reporte"></div>
+    </header>
 
-    <div class="player" aria-label="Reproducir el trayecto">
-      <button type="button" class="play" id="play" aria-label="Reproducir">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M8 5v14l11-7z"/></svg>
-      </button>
-      <div class="timeline">
-        <div class="ticks" id="ticks" aria-hidden="true"></div>
-        <input type="range" id="slider" min="0" max="1000" value="1000" step="1" aria-label="Momento del trayecto">
-        <div class="time-row">
-          <span id="time-start"></span>
-          <strong id="time-now"></strong>
-          <span id="time-end"></span>
+    <div class="escena" id="scene" data-mode="route">
+      <div id="map" role="region" aria-label="Mapa interactivo"></div>
+      <div class="vineta" aria-hidden="true"></div>
+      <div class="arriba" id="scene-top">
+        <div class="paradas" id="stop-chips" aria-live="polite"></div>
+        <div class="camaras">
+          <button type="button" class="camara" id="cam-follow" aria-pressed="false" aria-label="Cámara: seguir">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            <span class="largo">Cámara: seguir</span><span class="corto">Seguir</span>
+          </button>
+          <button type="button" class="camara" id="cam-overview" aria-label="Vista general">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M9 9l-4-4M15 9l4-4M9 15l-4 4M15 15l4 4"/></svg>
+            <span class="largo">Vista general</span><span class="corto">General</span>
+          </button>
+          <button type="button" class="camara solo-icono" id="cam-full" aria-label="Pantalla completa" data-tip="Pantalla completa">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="abre" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="cierra" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          </button>
         </div>
       </div>
-      <div class="speeds" role="group" aria-label="Velocidad">
-        <button type="button" class="speed" data-speed="1">1×</button>
-        <button type="button" class="speed active" data-speed="2">2×</button>
-        <button type="button" class="speed" data-speed="4">4×</button>
-        <button type="button" class="speed" data-speed="8">8×</button>
+      <div class="map-status" id="map-status" role="status"></div>
+      <div class="hud" id="hud"></div>
+      <div class="leyenda-calor" id="heat-legend" aria-label="Leyenda del mapa de calor">
+        <p class="leyenda-titulo">¿Dónde pasó más tiempo?</p>
+        <div class="leyenda-extremos"><span>Menos tiempo</span><span>Más tiempo</span></div>
+        <div class="leyenda-barra" id="heat-bar"></div>
+        <div class="leyenda-marcas" id="heat-ticks"></div>
+        <p class="leyenda-nota" id="heat-note"></p>
       </div>
-      <label class="follow-cam"><input type="checkbox" id="follow-cam" checked> Seguir</label>
+    </div>
+
+    <div class="linea" id="timeline">
+      <div class="mandos">
+        <button type="button" class="icon-btn control" id="prev" aria-label="Parada anterior" data-tip="Parada anterior (←)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12"/><path d="M18 6l-8 6 8 6z" class="lleno"/></svg>
+        </button>
+        <button type="button" class="play" id="play" aria-label="Reproducir" data-playing="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="i-play lleno" d="M8 5v14l11-7z"/>
+            <path class="i-pause lleno" d="M7 5h4v14H7zM13 5h4v14h-4z"/>
+            <path class="i-replay" d="M5 12a7 7 0 1 0 2.1-5"/><path class="i-replay lleno" d="M4 3v6h6z"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn control" id="next" aria-label="Parada siguiente" data-tip="Parada siguiente (→)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12"/><path d="M6 6l8 6-8 6z" class="lleno"/></svg>
+        </button>
+      </div>
+      <div class="barra" id="bar">
+        <div class="pista" aria-hidden="true"><div class="relleno" id="fill"></div></div>
+        <input type="range" class="rango" id="slider" min="0" max="1" step="any" value="1" aria-label="Momento del trayecto">
+        <div class="pistas" id="tracks" aria-hidden="true"></div>
+      </div>
+      <div class="fechas"><span id="time-start"></span><span id="time-end"></span></div>
+      <div class="velocidad">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z" class="lleno"/></svg>
+        <div class="seg" role="group" aria-label="Velocidad de la reproducción">
+          <button type="button" class="seg-btn" data-speed="1" aria-pressed="false">1×</button>
+          <button type="button" class="seg-btn" data-speed="2" aria-pressed="true">2×</button>
+          <button type="button" class="seg-btn" data-speed="4" aria-pressed="false">4×</button>
+          <button type="button" class="seg-btn" data-speed="8" aria-pressed="false">8×</button>
+        </div>
+      </div>
     </div>
   </section>
 
   <aside class="side">
-    <section class="panel" aria-label="Filtros">
-      <h2>Filtros</h2>
-      <div class="chips" id="number-chips"></div>
-      <div class="filter-row">
-        <label>Compañía
-          <select id="filter-source">
-            <option value="">Todas</option>
-          </select>
-        </label>
-        <label>Desde <input type="date" id="filter-from"></label>
-        <label>Hasta <input type="date" id="filter-to"></label>
+    <section class="panel entra" style="--i: 3" aria-label="Detalle">
+      <h2 class="panel-titulo">Detalle de la consulta</h2>
+      <div id="detail" class="detalle"></div>
+    </section>
+
+    <section class="panel entra" style="--i: 4" aria-label="¿Dónde pasó más tiempo?">
+      <div class="panel-cabeza">
+        <h2 class="panel-titulo">¿Dónde pasó más tiempo?</h2>
+        <button type="button" class="enlace" id="places-heat">Ver en el mapa</button>
       </div>
-      <button type="button" class="hud-btn ghost small" id="filter-reset">Quitar filtros</button>
+      <ol id="places" class="lugares"></ol>
     </section>
 
-    <section class="panel" aria-label="Detalle">
-      <h2>Detalle</h2>
-      <div id="detail" class="detail"><p class="muted">Toca un punto del mapa o una fila de la tabla.</p></div>
-    </section>
-
-    <section class="panel" aria-label="Velocidad por tramo">
-      <h2>Velocidad por tramo</h2>
-      <div id="speed-chart" class="speed-chart"></div>
+    <section class="panel entra" style="--i: 5" aria-label="Velocidad por tramo">
+      <h2 class="panel-titulo">Velocidad por tramo</h2>
+      <div id="speed-chart" class="grafica"></div>
     </section>
   </aside>
 </main>
 
-<section class="panel wide" aria-label="Consultas">
-  <div class="panel-head">
-    <h2>Consultas</h2>
-    <span class="muted" id="stops-count"></span>
+<section class="panel ancho entra" style="--i: 6" aria-label="Consultas">
+  <div class="panel-cabeza">
+    <h2 class="panel-titulo">Consultas <span class="cuenta" id="stops-count"></span></h2>
+    <div class="filtros">
+      <label class="campo">Compañía
+        <select id="filter-source"><option value="">Todas</option></select>
+      </label>
+      <label class="campo">Desde <input type="date" id="filter-from"></label>
+      <label class="campo">Hasta <input type="date" id="filter-to"></label>
+      <button type="button" class="enlace" id="filter-reset" hidden>Quitar filtros</button>
+    </div>
   </div>
-  <div class="table-wrap">
-    <table class="stops" id="stops">
+  <div class="tabla-marco">
+    <table class="consultas" id="stops">
       <thead>
         <tr>
           <th>#</th><th>Fecha y hora</th><th>Compañía</th><th>Estado</th>
-          <th>Coordenadas</th><th>Radio</th><th>Antena</th><th>Equipo</th>
-          <th>Tramo</th><th>Vel.</th>
+          <th>Coordenadas</th><th class="num">Radio</th><th>Antena</th><th>Equipo</th>
+          <th class="num">Tramo</th><th class="num">Vel.</th><th class="num">Tiempo ahí</th>
         </tr>
       </thead>
       <tbody></tbody>
@@ -127,24 +185,24 @@
   </div>
 </section>
 
-<section class="panel wide" id="devices-panel" aria-label="Equipos" hidden>
-  <h2>Equipos</h2>
-  <div class="devices" id="devices"></div>
+<section class="panel ancho entra" style="--i: 7" id="devices-panel" aria-label="Equipos" hidden>
+  <h2 class="panel-titulo">Equipos</h2>
+  <div class="equipos" id="devices"></div>
 </section>
 
-<section class="panel wide" id="follows-panel" aria-label="Búsquedas automáticas" hidden>
-  <h2>Búsquedas automáticas</h2>
-  <div id="follows"></div>
+<section class="panel ancho entra" style="--i: 8" id="follows-panel" aria-label="Búsquedas automáticas" hidden>
+  <h2 class="panel-titulo">Búsquedas automáticas</h2>
+  <div id="follows" class="seguimientos"></div>
 </section>
 
-<section class="panel wide" id="notes-panel" aria-label="Notas" hidden>
-  <h2>Notas de la carpeta</h2>
-  <div id="notes" class="notes"></div>
+<section class="panel ancho entra" style="--i: 9" id="notes-panel" aria-label="Notas" hidden>
+  <h2 class="panel-titulo">Notas de la carpeta</h2>
+  <div id="notes" class="notas"></div>
 </section>
 
-<footer class="foot">
+<footer class="pie">
   <p><strong>Confidencial.</strong> Uso exclusivo de la persona que lo generó y de su equipo. No lo reenvíes ni lo publiques. La generación de este reporte quedó en la bitácora de auditoría.</p>
-  <p class="muted">Las distancias son en línea recta entre consultas y la velocidad es estimada (distancia entre tiempo): una antena cubre un radio, no un punto exacto. Calles: © OpenFreeMap, © OpenMapTiles, datos © colaboradores de OpenStreetMap.</p>
+  <p>Las distancias son en línea recta entre consultas y la velocidad es estimada (distancia entre tiempo): una antena cubre un radio, no un punto exacto. El mapa de calor pesa cada antena por el tiempo hasta la siguiente consulta del mismo número, con tope. Calles: © OpenFreeMap, © OpenMapTiles, datos © colaboradores de OpenStreetMap.</p>
 </footer>
 
 <script type="application/json" id="report-data">{{ payload }}</script>

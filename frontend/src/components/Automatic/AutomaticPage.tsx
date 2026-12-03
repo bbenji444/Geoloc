@@ -62,9 +62,15 @@ interface Editing {
   confirming: boolean;
 }
 
-/** Las reglas de las demás búsquedas que sí corren (para el tope diario por fecha). */
+/**
+ * Las reglas de las demás búsquedas que sí corren (para el tope diario por
+ * fecha): prendidas y con alguna consulta por hacer (`totalRuns`, lo que
+ * falta según el servidor). Una que hoy ya hizo su última no suma.
+ */
 function othersOf(items: readonly AutomaticLookup[], exceptId: number | null): PlanRule[] {
-  return items.filter((item) => item.id !== exceptId && item.isActive && !item.expired);
+  return items.filter(
+    (item) => item.id !== exceptId && item.isActive && !item.expired && item.totalRuns > 0,
+  );
 }
 
 export function AutomaticPage() {

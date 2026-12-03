@@ -209,6 +209,9 @@ export const TEXTS = {
     `Del ${from} al ${to} no cae ninguno de los días elegidos: agrega días o cambia las fechas.`,
   automaticNoRunsLeft:
     'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
+  // Junto al botón de guardar, cuando lo apaga `automaticNoRunsLeft`.
+  automaticNoRunsBlocked:
+    'No se puede guardar: no le queda ninguna consulta por hacer (ve la vista previa).',
   // La regla en palabras: «Los jueves, cada 30 minutos de 14:00 a 16:30 (6
   // consultas), hasta el 31/12/2026.»
   automaticRuleEveryDay: 'todos los días',

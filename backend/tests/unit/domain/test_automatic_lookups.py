@@ -27,6 +27,8 @@ from app.domain.schedule import RunSchedule
 
 TODAY = date(2026, 12, 1)  # martes
 SEVEN_FIFTEEN_ELEVEN = (420, 900, 1380)
+# El tope se cuenta desde un momento (no un día): así no suma una que ya no correrá.
+START = datetime(2026, 12, 1, 0, 0, tzinfo=MEXICO_CITY)
 
 
 def cdmx(day: int, hour: int, minute: int = 0) -> datetime:
@@ -126,26 +128,26 @@ def test_el_tope_cuenta_el_dia_de_la_semana_con_mas_corridas() -> None:
         True,
     )
 
-    assert daily_runs([every_day, mondays, paused, ended], TODAY) == 4
+    assert daily_runs([every_day, mondays, paused, ended], START) == 4
 
 
 def test_un_usuario_no_pasa_de_12_al_dia_y_el_superusuario_de_48() -> None:
     eight = draft(times=tuple(range(0, 8 * 60, 60)))  # 8 al día
     four = draft(times=(600, 720, 840, 960))
 
-    check_daily_limit(four, [eight], Role.USER, TODAY)  # 12: justo el tope
+    check_daily_limit(four, [eight], Role.USER, START)  # 12: justo el tope
     with pytest.raises(ScheduleValidationError) as error:
-        check_daily_limit(draft(), [eight, four], Role.USER, TODAY)
+        check_daily_limit(draft(), [eight, four], Role.USER, START)
     assert "12" in str(error.value)
     assert "serían 15" in str(error.value)
 
-    check_daily_limit(draft(), [eight, four], Role.SUPERUSER, TODAY)
+    check_daily_limit(draft(), [eight, four], Role.SUPERUSER, START)
 
 
 def test_pausar_nunca_choca_con_el_tope() -> None:
     eight = draft(times=tuple(range(0, 8 * 60, 60)))
 
-    check_daily_limit(draft(is_active=False), [eight, eight], Role.USER, TODAY)
+    check_daily_limit(draft(is_active=False), [eight, eight], Role.USER, START)
 
 
 def test_cuantas_corridas_faltan_hasta_la_fecha_de_fin() -> None:
@@ -307,13 +309,13 @@ def test_el_tope_cuenta_la_fecha_con_mas_corridas() -> None:
         IntervalRequest(600, 60, count=2), (), date(2026, 12, 8), date(2026, 12, 8)
     )
 
-    assert daily_runs([first, second], TODAY) == 13
-    assert daily_runs([first, second, overlapping], TODAY) == 15
+    assert daily_runs([first, second], START) == 13
+    assert daily_runs([first, second, overlapping], START) == 15
     with pytest.raises(ScheduleValidationError) as error:
-        check_daily_limit(first, [], Role.USER, TODAY)
+        check_daily_limit(first, [], Role.USER, START)
     assert problem_field(error) == "intervalCount"
     assert "serían 13" in str(error.value)
-    check_daily_limit(first, [second], Role.SUPERUSER, TODAY)
+    check_daily_limit(first, [second], Role.SUPERUSER, START)
 
 
 def test_una_serie_que_cruza_la_medianoche_suma_en_cada_fecha() -> None:
@@ -321,8 +323,8 @@ def test_una_serie_que_cruza_la_medianoche_suma_en_cada_fecha() -> None:
     early_friday = interval_draft(IntervalRequest(60, 60, count=10), days=(5,))
 
     # Jueves: 23:00 y 23:30. Viernes: 00:00 y 00:30, más las 10 del viernes.
-    assert daily_runs([late], TODAY) == 2
-    assert daily_runs([late, early_friday], TODAY) == 12
+    assert daily_runs([late], START) == 2
+    assert daily_runs([late, early_friday], START) == 12
 
 
 def test_prendida_tiene_que_quedarle_alguna_corrida() -> None:
@@ -335,6 +337,21 @@ def test_prendida_tiene_que_quedarle_alguna_corrida() -> None:
 
     paused = replace(today_only, is_active=False)
     check_runs_left(paused, cdmx(1, 22))
+
+
+def test_una_sin_corridas_por_hacer_no_suma_al_tope() -> None:
+    # Hoy es su último día y sus 6 (14:00 a 16:30) ya pasaron: no correrá más.
+    done = interval_draft(SIX_THURSDAYS, (), date(2026, 12, 1), date(2026, 12, 1))
+    every_day = draft()  # 3 al día
+
+    assert daily_runs([done], cdmx(1, 16, 29)) == 6
+    assert daily_runs([done], cdmx(1, 16, 30)) == 0
+    assert daily_runs([done, every_day], cdmx(1, 22)) == 3
+    # Tampoco cuenta para el tope de otra que se guarda.
+    twelve = interval_draft(IntervalRequest(0, 60, count=12), days=())
+    check_daily_limit(twelve, [done], Role.USER, cdmx(1, 22))
+    with pytest.raises(ScheduleValidationError, match="serían 18"):
+        check_daily_limit(twelve, [done], Role.USER, cdmx(1, 16, 29))
 
 
 def test_misma_regla_no_cuenta_la_fecha_de_fin() -> None:

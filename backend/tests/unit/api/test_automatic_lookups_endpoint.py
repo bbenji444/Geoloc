@@ -76,6 +76,31 @@ async def test_las_reglas_regresan_422_con_el_campo(client: httpx2.AsyncClient) 
     assert bad_time.json()["error"]["details"]["problemas"][0]["campo"] == "times"
 
 
+async def test_sin_consultas_por_hacer_regresa_422_al_crear_y_al_editar(
+    client: httpx2.AsyncClient, store: FakeAutomaticStore
+) -> None:
+    today_only = {**BODY, "endsOn": "2026-12-01"}
+    lookup_id = (await client.post(URL, json=today_only)).json()["id"]
+    # A las 23:30 ya pasaron las tres de hoy y no hay más.
+    store.now = datetime(2026, 12, 1, 23, 30, tzinfo=MEXICO_CITY)
+
+    created = await client.post(URL, json=today_only)
+    edited = await client.put(f"{URL}/{lookup_id}", json={**today_only, "note": "Otra nota"})
+    listed = await client.get(URL)
+
+    for response in (created, edited):
+        assert response.status_code == 422
+        error = response.json()["error"]
+        assert error["code"] == "invalid_schedule"
+        [problem] = error["details"]["problemas"]
+        assert problem["campo"] == "endsOn"
+        assert "ya no queda ninguna consulta por hacer" in problem["mensaje"]
+    # La guardada sigue igual y ya no suma al tope del día.
+    body = listed.json()
+    assert [row["note"] for row in body["items"]] == ["Caso 123"]
+    assert body["dailyRuns"] == 0
+
+
 async def test_guarda_y_regresa_los_correos_del_reporte(
     client: httpx2.AsyncClient, store: FakeAutomaticStore
 ) -> None:

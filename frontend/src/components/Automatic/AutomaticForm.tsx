@@ -140,11 +140,16 @@ export function AutomaticForm({
   const complete =
     endsOn !== undefined && !startsMissing && offsetsOf(rule).length > 0 && timesProblem === null;
   const total = complete ? remainingRuns(rule) : 0;
+  // Prendida y sin ninguna consulta por delante no se guarda (Benji,
+  // 03/12/2026; el servidor responde 422 con el mismo mensaje). Pausada sí:
+  // así se pausa una que ya terminó.
   const noneLeft = complete && datesProblem === null && initial.isActive && total === 0;
-  // La que se edita cuenta si va a correr; pausada no suma al tope.
-  const counted = initial.isActive && endsOn !== undefined ? [rule] : [];
+  // La que se edita cuenta si va a correr; pausada o sin consultas por hacer
+  // no suma al tope.
+  const counted = initial.isActive && endsOn !== undefined && !noneLeft ? [rule] : [];
   const dailyRuns = dailyRunsByDate([...others, ...counted], today);
-  const ready = query !== null && complete && ruleProblem === null && datesProblem === null;
+  const ready =
+    query !== null && complete && ruleProblem === null && datesProblem === null && !noneLeft;
   const firstStart = initial.startsOn && initial.startsOn < today ? initial.startsOn : today;
 
   return (
@@ -293,12 +298,23 @@ export function AutomaticForm({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <HudButton type="submit" variant="solid" size="sm" disabled={pending || !ready}>
+        <HudButton
+          type="submit"
+          variant="solid"
+          size="sm"
+          disabled={pending || !ready}
+          aria-describedby={noneLeft ? `${id}-blocked` : undefined}
+        >
           {pending ? TEXTS.automaticSaving : submitLabel}
         </HudButton>
         <HudButton size="sm" variant="ghost" onClick={onCancel}>
           {TEXTS.cancel}
         </HudButton>
+        {noneLeft && (
+          <p id={`${id}-blocked`} className="text-xs text-amber-200">
+            {TEXTS.automaticNoRunsBlocked}
+          </p>
+        )}
       </div>
     </form>
   );

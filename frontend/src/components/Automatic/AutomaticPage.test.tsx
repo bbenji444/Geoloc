@@ -463,6 +463,81 @@ describe('el formulario', () => {
     expect(screen.queryByText(message)).toBeNull();
   });
 
+  it('no deja programar una sin consultas por hacer y dice por qué', async () => {
+    const calls = fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+    fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550000004' } });
+    // Son las 12:00: las 07:00 de hoy ya pasaron y hoy es el último día.
+    addTime('07:00');
+    pickDate('¿Hasta qué día?', '1 de diciembre de 2026');
+
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Programar' });
+    expect(save.disabled).toBe(true);
+    expect(
+      within(preview(dialog)).getByText(/ya no queda ninguna consulta por hacer/),
+    ).toBeTruthy();
+    expect(within(preview(dialog)).getByText('0 consultas en total')).toBeTruthy();
+    const reason = within(dialog).getByText(/No se puede guardar: no le queda ninguna consulta/);
+    expect(save.getAttribute('aria-describedby')).toBe(reason.id);
+    // No suma al tope: solo la otra (3).
+    expect(within(dialog).getByText(/3 de 12 consultas al día/)).toBeTruthy();
+    fireEvent.click(save);
+    expect(screen.queryByRole('dialog', { name: 'Confirmar búsqueda automática' })).toBeNull();
+
+    // Con un día más ya tiene una (mañana a las 07:00).
+    pickDate('¿Hasta qué día?', '2 de diciembre de 2026');
+    expect(save.disabled).toBe(false);
+    expect(within(dialog).queryByText(/No se puede guardar/)).toBeNull();
+    expect(save.getAttribute('aria-describedby')).toBeNull();
+    expect(saves(calls)).toHaveLength(0);
+  });
+
+  it('una que ya terminó solo se guarda si se alarga', async () => {
+    // Hoy era su último día y ya corrió a las 07:00 y a las 11:00.
+    const done = {
+      ...ACTIVE,
+      times: ['07:00', '11:00'],
+      endsOn: '2026-12-01',
+      runsPerDay: 2,
+      totalRuns: 0,
+      upcoming: [],
+    };
+    fakeApi({ items: [done] });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar búsqueda automática' });
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Guardar cambios',
+    });
+    fireEvent.change(within(dialog).getByLabelText('Nota (opcional)'), {
+      target: { value: 'Otra nota' },
+    });
+    expect(save.disabled).toBe(true);
+    expect(within(dialog).getByText(/No se puede guardar/)).toBeTruthy();
+
+    pickDate('¿Hasta qué día?', '3 de diciembre de 2026');
+    expect(save.disabled).toBe(false);
+  });
+
+  it('las que ya no tienen consultas por hacer no suman al tope del formulario', async () => {
+    const done = {
+      ...ACTIVE,
+      times: ['07:00', '11:00'],
+      endsOn: '2026-12-01',
+      runsPerDay: 2,
+      totalRuns: 0,
+      upcoming: [],
+    };
+    fakeApi({ items: [done] });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+
+    expect(within(dialog).getByText(/0 de 12 consultas al día/)).toBeTruthy();
+  });
+
   it('«Editar» abre la búsqueda y guarda con PUT', async () => {
     const calls = fakeApi();
     show();

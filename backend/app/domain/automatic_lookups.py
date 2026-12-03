@@ -276,9 +276,13 @@ class AutomaticLookupDraft:
             other.starts_on,
         )
 
-    def counts_on(self, today: date) -> bool:
-        """Si suma al tope diario: prendida y sin terminar."""
-        return self.is_active and self.ends_on >= today
+    def counts_on(self, now: datetime) -> bool:
+        """Si suma al tope diario: prendida y con alguna corrida por hacer.
+
+        Una que termina hoy y cuyas horas ya pasaron no correrá más: no
+        suma (Benji, 03/12/2026).
+        """
+        return self.is_active and self.plan().next_after(now) is not None
 
     def runs_per_day(self) -> int:
         """Corridas en un día en que corre (todas las de su serie)."""
@@ -289,21 +293,24 @@ class AutomaticLookupDraft:
         return "times" if self.interval is None else "intervalCount"
 
 
-def daily_runs(drafts: Iterable[AutomaticLookupDraft], today: date) -> int:
+def daily_runs(drafts: Iterable[AutomaticLookupDraft], now: datetime) -> int:
     """Corridas de la fecha con más, de hoy a 30 días, sumando las que cuentan.
 
     Cuenta cada corrida en su fecha (una serie que pasa de la medianoche
     suma en dos días) y solo dentro del rango de fechas de cada búsqueda.
+    Solo suman las prendidas a las que todavía les queda alguna corrida
+    después de ``now`` (``counts_on``).
 
     Example:
         >>> from app.domain.schedule import RunSchedule
         >>> a = AutomaticLookupDraft(
         ...     "5550000001", LookupSource.A, "", RunSchedule((420, 900)),
         ...     date(2026, 12, 5), True, True)
-        >>> daily_runs([a, a], date(2026, 12, 1))
+        >>> daily_runs([a, a], datetime(2026, 12, 1, 8, 0))
         4
     """
-    plans = [draft.plan() for draft in drafts if draft.counts_on(today)]
+    today = now.date()
+    plans = [draft.plan() for draft in drafts if draft.counts_on(now)]
     if not plans:
         return 0
     # Las prendidas terminan a 30 días o menos (se revisa al guardar); el
@@ -321,7 +328,7 @@ def check_daily_limit(
     draft: AutomaticLookupDraft,
     others: Iterable[AutomaticLookupDraft],
     role: Role,
-    today: date,
+    now: datetime,
 ) -> None:
     """Revisa que la persona no pase de su tope de corridas al día.
 
@@ -329,14 +336,14 @@ def check_daily_limit(
         draft: La búsqueda que se guarda.
         others: Las demás búsquedas de la misma persona.
         role: Su rol (cada uno tiene su tope, ``DAILY_LIMITS``).
-        today: Hoy en la Ciudad de México.
+        now: Este momento en la Ciudad de México.
 
     Raises:
         ScheduleValidationError: Si con esta pasaría de su tope.
     """
     limit = DAILY_LIMITS[role]
-    total = daily_runs([draft, *others], today)
-    if draft.counts_on(today) and total > limit:
+    total = daily_runs([draft, *others], now)
+    if draft.counts_on(now) and total > limit:
         raise _invalid(
             draft.limit_field(),
             f"Puedes tener hasta {limit} consultas automáticas al día sumando todas tus "

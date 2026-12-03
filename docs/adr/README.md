@@ -19,3 +19,4 @@ Sirven para que alguien nuevo entienda _por qué_ el proyecto es como es, no sol
 | [0002](0002-busquedas-automaticas.md) | Búsquedas automáticas con un reloj dentro de la API | Aceptado |
 | [0003](0003-carpetas-de-casos.md) | Carpetas de casos y trayecto armado con las consultas guardadas | Aceptado |
 | [0004](0004-ficha-del-equipo-por-imei.md) | Ficha del equipo por IMEI con fuentes públicas y gratuitas | Propuesto |
+| [0005](0005-reportes-de-casos.md) | Reportes de casos y consultas en PDF y HTML interactivo | Aceptado |

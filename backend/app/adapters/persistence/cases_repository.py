@@ -320,6 +320,11 @@ def track_point(row: RowMapping | Mapping[str, Any]) -> TrackPoint:
         cell_id=found.cell_id if found else None,
         in_case=bool(row["in_case"]),
         automatic=record.automatic,
+        lac=found.lac if found else None,
+        mcc=found.mcc if found else None,
+        mnc=found.mnc if found else None,
+        imei=found.imei if found else None,
+        device_model=found.device_model if found else None,
     )
 
 

@@ -7,6 +7,8 @@
  *   y se reproduce, pero no se agregan ni se siguen números.
  * - El superusuario ve las de todos; las ajenas, solo para leer (lo dice un
  *   aviso arriba).
+ * - Quien la ve (dueño o superusuario) baja su reporte en PDF o HTML
+ *   interactivo con «Generar reporte» (ADR-0005).
  * - Cuando la carpeta mide 1000 px o más, las notas y los números van en una
  *   columna de 340 a 400 px a la izquierda y el reproductor ocupa el resto;
  *   más angosta (celular, tableta), uno debajo del otro (`styles/casos.css`).
@@ -20,6 +22,7 @@ import { useCasesStore } from '../../store/cases';
 import { formatWhen } from '../../ui/history';
 import { CASE_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
+import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { CaseFormModal } from './CaseFormModal';
@@ -95,40 +98,43 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
             </span>
           </div>
         </div>
-        {data.own && (
-          <div className="flex flex-wrap items-center gap-2">
-            <HudButton
-              size="sm"
-              onClick={() => {
-                setEditing(true);
-              }}
-            >
-              {CASE_TEXTS.edit}
-            </HudButton>
-            <HudButton
-              size="sm"
-              variant="ghost"
-              disabled={save.isPending}
-              onClick={() => {
-                save.mutate({
-                  id: data.id,
-                  input: { name: data.name, notes: data.notes, status: open ? 'closed' : 'open' },
-                });
-              }}
-            >
-              {open ? CASE_TEXTS.close : CASE_TEXTS.reopen}
-            </HudButton>
-            <ConfirmDelete
-              what={CASE_TEXTS.deleteWhat(data.name)}
-              label={CASE_TEXTS.delete}
-              verb="borrar"
-              busy={remove.isPending}
-              onConfirm={() => {
-                remove.mutate(data.id, { onSuccess: back });
-              }}
-            />
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />
+          {data.own && (
+            <>
+              <HudButton
+                size="sm"
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                {CASE_TEXTS.edit}
+              </HudButton>
+              <HudButton
+                size="sm"
+                variant="ghost"
+                disabled={save.isPending}
+                onClick={() => {
+                  save.mutate({
+                    id: data.id,
+                    input: { name: data.name, notes: data.notes, status: open ? 'closed' : 'open' },
+                  });
+                }}
+              >
+                {open ? CASE_TEXTS.close : CASE_TEXTS.reopen}
+              </HudButton>
+              <ConfirmDelete
+                what={CASE_TEXTS.deleteWhat(data.name)}
+                label={CASE_TEXTS.delete}
+                verb="borrar"
+                busy={remove.isPending}
+                onConfirm={() => {
+                  remove.mutate(data.id, { onSuccess: back });
+                }}
+              />
+            </>
+          )}
+        </div>
       </header>
 
       {!data.own && (

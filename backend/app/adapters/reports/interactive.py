@@ -1,0 +1,286 @@
+"""Los datos y los recursos del reporte HTML interactivo (ADR-0005).
+
+El HTML es **un solo archivo** que se abre sin servidor. Lleva adentro:
+
+- los datos del reporte en un bloque JSON (``payload``), escapado para que
+  ningún texto (notas, etiquetas, nombres) pueda cerrar el ``<script>``;
+- MapLibre GL convertido en script normal (``classic_script``) y su worker
+  como texto, porque el módulo ESM no se puede importar desde ``file://``;
+- las fuentes en ``data:`` (``embed_fonts``).
+
+El script de la página (``templates/interactive.js``) lee el JSON y arma
+todo con ``textContent``: nunca mete texto de los datos como HTML.
+
+No hace: no decide qué va en el reporte (``GenerateReports``) ni dibuja el
+PDF (``render.py``).
+"""
+
+import base64
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from app.adapters.reports.labels import (
+    coords_text,
+    distance_text,
+    hours_text,
+    mexico_datetime,
+    mexico_seconds,
+    phone_text,
+    source_name,
+    speed_text,
+    status_name,
+)
+from app.adapters.reports.view import NumberView, device_title, number_views, subtitle
+from app.application.ports.reports import ReportData, ReportDevice
+from app.domain.cases import CaseStatus
+from app.domain.devices import DeviceImage
+from app.domain.schedule import format_time
+
+FONTS_DIR = Path(__file__).parent / "fonts"
+# Una fuente del CSS: url("archivo.woff2").
+_WOFF2_URL = re.compile(r'url\("([\w.-]+\.woff2)"\)')
+# El único ``export {…}`` de un módulo ESM ya empaquetado (al final).
+_EXPORT = re.compile(r"export\s*\{([^}]*)\}\s*;?")
+_SOURCE_MAP = re.compile(r"^//# sourceMappingURL=.*$", re.MULTILINE)
+# «a as B» en un export: tres palabras (el nombre local, «as» y el público).
+_ALIAS_WORDS = 3
+# Lo que cerraría el <script> que lleva el código o los datos.
+_SCRIPT_END = re.compile(r"</script", re.IGNORECASE)
+# Caracteres que se escapan en el JSON: ``<`` y ``>`` (no se puede cerrar el
+# script ni abrir un comentario), ``&`` y los separadores de línea de Unicode
+# (rompen JavaScript viejo).
+_JSON_ESCAPES = {
+    "<": "\\u003c",
+    ">": "\\u003e",
+    "&": "\\u0026",
+    " ": "\\u2028",
+    " ": "\\u2029",
+}
+
+
+def embed_fonts(css: str) -> str:
+    """Pasa las fuentes WOFF2 de ``fonts/`` a ``data:`` (adaptado de ``web_css`` del monitor).
+
+    Args:
+        css: CSS con ``url("archivo.woff2")``.
+
+    Returns:
+        El CSS con cada fuente incrustada.
+    """
+
+    def embed(match: re.Match[str]) -> str:
+        encoded = base64.b64encode((FONTS_DIR / match.group(1)).read_bytes()).decode("ascii")
+        return f'url("data:font/woff2;base64,{encoded}")'
+
+    return _WOFF2_URL.sub(embed, css)
+
+
+def inline_safe(code: str) -> str:
+    """Revisa que un código se pueda meter en un ``<script>`` tal cual.
+
+    Raises:
+        ValueError: Si trae ``</script``.
+    """
+    if _SCRIPT_END.search(code):
+        msg = "El código trae «</script»: no se puede incrustar en la página."
+        raise ValueError(msg)
+    return code
+
+
+def classic_script(module: str, global_name: str) -> str:
+    """Convierte un módulo ESM empaquetado (MapLibre 6) en un script normal.
+
+    - El ``export {a as B, …}`` del final pasa a ``globalThis.<global_name> =
+      {B: a, …}``.
+    - ``import.meta.url`` pasa a ``document.baseURI`` (en un script normal
+      ``import.meta`` es un error de sintaxis).
+    - Todo va dentro de una función, para que las variables del paquete no
+      queden sueltas en la página.
+
+    Args:
+        module: El código del módulo.
+        global_name: El nombre con el que queda en la página (``maplibregl``).
+
+    Returns:
+        El script.
+
+    Raises:
+        ValueError: Si no trae exactamente un ``export {…}``, si queda algún
+            ``import.meta`` o si trae ``</script``.
+    """
+    body = _SOURCE_MAP.sub("", module)
+    exports = list(_EXPORT.finditer(body))
+    if len(exports) != 1:
+        msg = f"Se esperaba un solo «export {{…}}» y hay {len(exports)}."
+        raise ValueError(msg)
+    found = exports[0]
+    pairs = []
+    for item in found.group(1).split(","):
+        words = item.split()
+        if not words:
+            continue
+        local, exported = (
+            (words[0], words[-1]) if len(words) == _ALIAS_WORDS else (words[0], words[0])
+        )
+        pairs.append(f"{exported}:{local}")
+    assignment = f"globalThis.{global_name}={{{','.join(pairs)}}};"
+    body = body[: found.start()] + assignment + body[found.end() :]
+    body = body.replace("import.meta.url", "document.baseURI")
+    if "import.meta" in body:
+        msg = "Quedó un «import.meta» que un script normal no entiende."
+        raise ValueError(msg)
+    return inline_safe(f'(function(){{"use strict";\n{body}\n}})();')
+
+
+def module_text(module: str) -> str:
+    """El worker de MapLibre listo para ir como texto en la página (sin su mapa de fuentes)."""
+    return inline_safe(_SOURCE_MAP.sub("", module))
+
+
+def payload_json(payload: dict[str, Any]) -> str:
+    """Los datos como JSON que se puede meter en un ``<script type="application/json">``.
+
+    ``<``, ``>`` y ``&`` salen como escapes de Unicode: un texto como
+    ``</script>`` en las notas no puede cerrar el bloque.
+    """
+    text = json.dumps(payload, ensure_ascii=False)
+    for raw, escaped in _JSON_ESCAPES.items():
+        text = text.replace(raw, escaped)
+    return text
+
+
+def _data_uri(image: DeviceImage | None) -> str | None:
+    if image is None:
+        return None
+    encoded = base64.b64encode(image.content).decode("ascii")
+    return f"data:{image.media_type};base64,{encoded}"
+
+
+def _https(url: str | None) -> str | None:
+    # Solo links https a las fuentes de la ficha (como la ficha de la pantalla).
+    return url if url and url.startswith("https://") else None
+
+
+def _device(device: ReportDevice) -> dict[str, Any]:
+    profile = device.profile
+    credit = profile.image_credit
+    return {
+        "tac": profile.tac,
+        "title": device_title(device),
+        "brand": profile.brand,
+        "modelCode": profile.model_code,
+        "year": profile.year,
+        "variant": profile.variant,
+        "found": profile.found,
+        "sections": [
+            {
+                "title": section.title,
+                "items": [{"label": item.label, "value": item.value} for item in section.items],
+            }
+            for section in profile.sections
+        ],
+        "sources": [{"name": item.name, "url": _https(item.url)} for item in profile.sources],
+        "image": _data_uri(device.image),
+        "credit": (
+            {"author": credit.author, "license": credit.license, "url": _https(credit.url)}
+            if credit and device.image
+            else None
+        ),
+    }
+
+
+def _number(view: NumberView) -> dict[str, Any]:
+    number = view.number
+    follow = number.follow
+    return {
+        "letter": view.letter,
+        "color": view.color,
+        "query": number.query,
+        "phone": phone_text(number.query),
+        "label": number.label,
+        "addedAt": mexico_datetime(number.added_at) if number.added_at else None,
+        "follow": (
+            {
+                "id": follow.automatic_lookup_id,
+                "times": [format_time(minutes) for minutes in follow.times],
+                "endsOn": follow.ends_on_iso,
+                "active": follow.is_active,
+            }
+            if follow
+            else None
+        ),
+        "stops": [
+            {
+                "tag": stop.tag,
+                "order": stop.order,
+                "lookupId": stop.point.lookup_id,
+                "at": stop.point.at.isoformat(),
+                "atText": mexico_seconds(stop.point.at),
+                "source": stop.point.source.value,
+                "sourceName": source_name(stop.point.source),
+                "status": stop.point.status.value,
+                "statusName": status_name(stop.point.status),
+                "lat": stop.point.lat,
+                "lng": stop.point.lng,
+                "coords": coords_text(stop.point.lat, stop.point.lng),
+                "radiusM": stop.point.radius_m,
+                "cellId": stop.point.cell_id,
+                "lac": stop.point.lac,
+                "mcc": stop.point.mcc,
+                "mnc": stop.point.mnc,
+                "imei": stop.point.imei,
+                "deviceModel": stop.point.device_model,
+                "tac": stop.tac,
+                "inCase": stop.point.in_case,
+                "automatic": stop.point.automatic,
+                "legM": stop.leg.distance_m if stop.leg else None,
+                "legSeconds": stop.leg.seconds if stop.leg else None,
+                "legKmh": stop.leg.kmh if stop.leg else None,
+            }
+            for stop in view.stops
+        ],
+    }
+
+
+def payload(data: ReportData) -> dict[str, Any]:
+    """Todo lo que necesita el script del HTML, con los textos ya en español.
+
+    Args:
+        data: El reporte.
+
+    Returns:
+        Un diccionario que se puede pasar a ``payload_json``.
+    """
+    totals = data.totals
+    case = data.case
+    return {
+        "kind": data.kind.value,
+        "code": data.code,
+        "title": data.title,
+        "subtitle": subtitle(data),
+        "includeAll": data.include_all,
+        "generatedAt": mexico_datetime(data.generated_at),
+        "generatedBy": data.generated_by,
+        "username": data.generated_by_username,
+        "case": (
+            {
+                "id": case.case_id,
+                "name": case.draft.name,
+                "notes": case.draft.notes,
+                "open": case.status is CaseStatus.OPEN,
+                "owner": case.owner_name if not case.own else None,
+                "createdAt": mexico_datetime(case.created_at),
+            }
+            if case
+            else None
+        ),
+        "numbers": [_number(view) for view in number_views(data)],
+        "devices": [_device(device) for device in data.devices],
+        "totals": {
+            "distance": distance_text(totals.distance_m),
+            "speed": speed_text(totals.average_kmh),
+            "hours": hours_text(totals.hours),
+        },
+    }

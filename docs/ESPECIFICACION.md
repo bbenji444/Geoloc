@@ -100,7 +100,7 @@ El superusuario abre «Accesos» (la misma pestaña del monitor) y ve en la bit�
 
 - Consultas en lote (varios identificadores de una vez).
 - ~~Historial persistente entre sesiones para el analista.~~ Entró el 29/11/2026 (Benji: «permitas ver el historial de todas mis búsquedas»): cada quien ve sus consultas guardadas (sección 9.4); la bitácora completa la sigue viendo solo el superusuario.
-- Reportes PDF o exportación.
+- ~~Reportes PDF o exportación.~~ Entró el 02/12/2026 (ADR-0005; Benji: «que me pueda dar tanto un PDF como un HTML dinámico»): reporte de una carpeta de caso o de una consulta del historial, en PDF o en HTML interactivo (sección 9.9). Sigue fuera la exportación de datos (CSV, GeoJSON).
 - Capas geográficas de INEGI (estados, municipios). Si hace falta mostrar en qué municipio cae el punto, se decide después con un ADR.
 - ~~Consultar el servicio de forma automática o programada.~~ Entró el 01/12/2026 (F6, ADR-0002; Benji: «automatizar mis búsquedas… cada cierto tiempo que yo ponga»): búsquedas automáticas a horas fijas, con fecha de fin y tope diario (sección 9.7).
 - Cualquier cambio al Monitor de Noticias.
@@ -219,8 +219,9 @@ Es el mismo stack del monitor, **menos** lo que este módulo no usa. Cualquier c
 | Estado UI | Zustand + TanStack Query | Igual que el monitor. |
 | Estilos | Tailwind CSS + `hud.css` y `mando.css` copiados | Homologación visual. |
 | Correo (F6) | Composio (`composio>=0.31,<0.32`) | El mismo del monitor (su ADR-0039) y la misma cuenta conectada: los avisos de las búsquedas automáticas sin otra credencial (ADR-0002). |
+| Reportes (F7) | Jinja2 + WeasyPrint (Pango del sistema); pypdf solo en pruebas | Igual que el monitor (su ADR-0018), aprobado por Benji el 02/12/2026 (ADR-0005). El HTML interactivo lleva MapLibre dentro y, solo en el archivo descargado, el mapa base de OpenFreeMap (excepción a «sin servidores de mapas externos», ADR-0005). |
 
-**No se incluye:** Celery, PostGIS, trafilatura, LLM, Jinja2 y WeasyPrint.
+**No se incluye:** Celery, PostGIS, trafilatura y LLM. Jinja2 y WeasyPrint entraron el 02/12/2026 para los reportes (ADR-0005).
 
 **Versiones:** se copian exactas de `../monitor-noticias/frontend/package.json` y `backend/pyproject.toml` en la F0. No se actualiza nada por separado: si el monitor sube una versión, se evalúa aquí con su propio commit.
 
@@ -380,6 +381,8 @@ Lo que sigue sin confirmarse:
 | `POST /cases/{id}/history/lookups` | Las consultas propias de un número (`{query, before}`), de la más nueva a la más vieja, de 50 en 50, por cursor (`before` = `nextBefore`). Cada una con la forma de un punto del trayecto (`lookupId`, `at`, `source`, `status`, `lat`, `lng`… e `inCase`, si ya cuenta para la carpeta). Sin las canceladas. No cambia nada. |
 | `POST /cases/{id}/track` | El trayecto de un número de la carpeta: `{query, includeAll}`. Responde los puntos de la más vieja a la más nueva (`lookupId`, `at`, `source`, `status`, `lat`, `lng`, `radiusM`, `cellId`, `inCase`, `automatic`), cuántos traen punto, la distancia entre antenas, el inicio, el fin y la velocidad media estimada. No cambia nada. |
 | `POST /cases/{id}/follow` | «Seguir cada X minutos» (201): `{query, source, start, everyMinutes, count, endsOn, notifyEmail}`. Crea la búsqueda automática (F6) y la anota en la carpeta; responde `{case, automatic}`. Mismas reglas y tope que la F6: 422 `invalid_schedule`. |
+| `POST /reports/case` | Reporte de una carpeta (ADR-0005): `{caseId, format, includeAll}`, con `format` `pdf` o `html`. Responde el archivo (`Content-Disposition: attachment`, `no-store`). Solo las carpetas que la persona ve (las suyas; el superusuario, todas): si no, 404 `case_not_found`. Deja `report.case_generated` en `audit_log`. |
+| `POST /reports/lookup` | Reporte de una consulta propia del historial: `{lookupId, format}`. Ajena o inexistente: 404 `lookup_not_found`. Deja `report.lookup_generated` en `audit_log`. |
 | `/access/*` | Usuarios y llaves (copiado del monitor). |
 
 **¿Por qué `POST` y no `GET` hacia nuestra API?** El identificador puede ser sensible. Si viaja en la URL, queda en los logs de nginx, en los del gateway de Oráculo y en el historial del navegador. En el cuerpo solo llega a la bitácora, que es donde debe quedar. En la URL solo viaja el turno: 32 caracteres al azar que no dicen nada del número. **Hacia el servicio interno sí es GET**, porque ese contrato ya existe y no lo controlamos.
@@ -590,6 +593,24 @@ Benji (01/12/2026): «lo que queremos es tener el rastreo de todo», «súper pr
   - **Una parada sin coordenadas** sale en la línea de tiempo, pero el marcador sigue de largo hacia la siguiente con punto.
   - **Con «Reducir movimiento»**, va de parada en parada, sin vuelos ni suavizado.
 
+### 9.9 Reportes (F7, ADR-0005)
+
+Benji (02/12/2026): «que me pueda dar tanto un PDF como un HTML dinámico… para cualquier carpeta o búsqueda individual».
+
+- **Dónde:** «Generar reporte» en el encabezado de cada carpeta, en la ficha de un resultado y en cada fila del historial (ícono de documento). Una ventana deja elegir **PDF** o **HTML interactivo**; en una carpeta, también «Incluir todo el historial de cada número».
+- **Qué lleva una carpeta:** nombre, estado, notas y quién la creó; por número, su etiqueta y su seguimiento automático; cada consulta con hora, compañía, estado, coordenadas, radio, antena (LAC/CI, MCC/MNC), IMEI y modelo; el tramo desde la anterior (distancia y velocidad estimada); y totales: distancia, velocidad media y horas. Si el equipo ya tiene ficha guardada (ADR-0004), su foto y características.
+- **Qué lleva una consulta:** lo mismo para un solo punto.
+- **PDF:** portada Oráculo, resumen, mapa fijo del trayecto (SVG: puntos numerados, ruta, radios, escala y norte), tabla de consultas por número, fichas del equipo, búsquedas automáticas ligadas y nota de método. En cada hoja: expediente, «USO INTERNO · CONFIDENCIAL», fecha de generación, usuario y número de página.
+- **HTML interactivo:** un solo archivo que se abre sin servidor:
+  - mapa con calles (OpenFreeMap) o fondo oscuro sin internet;
+  - puntos numerados y ruta por número;
+  - reproducción con Play, 1×/2×/4×/8× y línea de tiempo que se arrastra;
+  - filtros por número, compañía y fechas;
+  - tarjeta al hacer clic, tabla que lleva al punto, fichas del equipo;
+  - totales que se recalculan con los filtros;
+  - botón de imprimir.
+- **Seguridad:** solo lo que la persona puede ver; cada reporte queda en la bitácora; el número va en el cuerpo de la petición, nunca en la URL ni en el nombre del archivo.
+
 ## 10. Integración con Oráculo
 
 Igual que el monitor (`../monitor-noticias/docs/gateway-oraculo.md`):
@@ -612,6 +633,7 @@ Igual que el monitor (`../monitor-noticias/docs/gateway-oraculo.md`):
 - **Freno de consultas:** límite por persona, por ejemplo 30 por minuto, para que un error del frontend o un uso indebido no sature el servicio interno. **VERIFICAR** el número con el límite real del servicio.
 - **Enlace externo:** solo `https://`, abierto en otra pestaña con `noopener noreferrer`.
 - **CSP:** se copia la del monitor (`nginx/encabezados-seguridad.conf`). Como Google Maps se abre en otra pestaña, no hace falta agregarle excepciones.
+- **Reportes (ADR-0005):** cada reporte generado queda en `audit_log` (`report.case_generated` o `report.lookup_generated`: persona, IP, carpeta o consulta, formato), sin el número completo. El archivo no se guarda en el servidor.
 
 ---
 
@@ -851,3 +873,4 @@ Si alguna se aparta, se escribe un ADR aquí.
 | 0.4 | 26/11/2026 | Sección 9.5: el punto de conexión del globo (`target` en `store/globe.ts`, `map/targetLayer.ts`). |
 | 0.5 | 01/12/2026 | F6, búsquedas automáticas (ADR-0002): secciones 4, 5.1, 5.4, 6, 8, 9.7 y 13. |
 | 0.6 | 01/12/2026 | F7, carpetas de casos y trayecto (ADR-0003): secciones 4, 6, 8, 9.8 y 13. |
+| 0.7 | 02/12/2026 | Reportes de casos y consultas en PDF y HTML interactivo (ADR-0005): secciones 4, 5.4, 8, 9.9 y 11. |

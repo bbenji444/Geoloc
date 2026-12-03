@@ -15,25 +15,28 @@ repos:
       # Las respuestas grabadas de los proveedores (evidencia de cómo responde
       # cada API) y la licencia de las fuentes de los reportes (su SHA-256
       # está en el manifiesto) se guardan byte por byte como llegaron: estos
-      # hooks no deben reescribirlas.
+      # hooks no deben reescribirlas. Tampoco MapLibre (vendor/ de los reportes).
       - id: trailing-whitespace
         # En Markdown dos espacios al final son un salto de línea.
         args: [--markdown-linebreak-ext=md]
-        exclude: ^(backend/tests/fixtures/(providers|ingest)/|backend/app/adapters/reports/fonts/OFL\.txt$)
+        exclude: ^(backend/tests/fixtures/(providers|ingest)/|backend/app/adapters/reports/fonts/OFL\.txt$|backend/app/adapters/reports/vendor/)
       - id: end-of-file-fixer
-        exclude: ^(backend/tests/fixtures/(providers|ingest)/|backend/app/adapters/reports/fonts/OFL\.txt$)
+        exclude: ^(backend/tests/fixtures/(providers|ingest)/|backend/app/adapters/reports/fonts/OFL\.txt$|backend/app/adapters/reports/vendor/)
       - id: mixed-line-ending
         # Refuerza .gitattributes: LF en todo salvo scripts de Windows.
         args: [--fix=lf]
-        exclude: (\.(ps1|bat|cmd)$|^(backend/tests/fixtures/(providers|ingest)/|backend/app/adapters/reports/fonts/OFL\.txt$))
+        exclude: (\.(ps1|bat|cmd)$|^(backend/tests/fixtures/(providers|ingest)/|backend/app/adapters/reports/fonts/OFL\.txt$|backend/app/adapters/reports/vendor/))
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict
       - id: check-case-conflict
       - id: check-added-large-files
         # Los geodatos pesados nunca van al repositorio (geodata/raw y
-        # geodata/output están en .gitignore).
+        # geodata/output están en .gitignore). MapLibre (vendor/ de los
+        # reportes, ADR-0005) pesa algo más de 1 MB y va sin cambios: su
+        # SHA-256 está en su manifiesto.
         args: [--maxkb=1024]
+        exclude: ^backend/app/adapters/reports/vendor/
       - id: detect-private-key
 
   - repo: https://github.com/astral-sh/ruff-pre-commit

@@ -9,6 +9,11 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 ### Agregado
 
 - **Satélites durante la búsqueda (F7):** mientras se busca, cinco satélites orbitan sobre el globo y mandan haces de señal a antenas de tierra en distintas ciudades del mundo. Giran con el globo y se apagan junto con la esfera del radar al terminar.
+- **Reportes de carpetas y consultas (F7, ADR-0005)**
+  - «Generar reporte» en cada carpeta (también las ajenas que ve el superusuario), en la ficha de un resultado y en cada renglón del historial.
+  - PDF como el del monitor: portada, resumen, números, mapa del trayecto, tabla de consultas con antena e IMEI, fichas del equipo, búsquedas automáticas y anexo.
+  - HTML interactivo de un solo archivo: mapa con calles (OpenFreeMap) o fondo oscuro sin internet, reproducción del trayecto 1× a 8×, filtros por número, compañía y fecha, detalle de cada consulta, gráfica de velocidad y fichas del equipo.
+  - Cada reporte queda en la bitácora (quién, de qué y en qué formato), sin el número completo.
 
 ### Cambiado
 

@@ -485,3 +485,29 @@ export const CASE_TEXTS = {
   coincidenceHint: (meters: number, minutes: number) =>
     `Los dos marcadores están a menos de ${String(meters)} m y sus consultas se hicieron con menos de ${String(minutes)} minutos de diferencia.`,
 } as const;
+
+/**
+ * «Generar reporte» de una carpeta o de una consulta (F7, ADR-0005). «Generando…»
+ * es la frase del monitor para el mismo momento.
+ */
+export const REPORT_TEXTS = {
+  generate: 'Generar reporte',
+  generateHint: 'Descargar el reporte en PDF o en HTML interactivo con mapa',
+  caseTitle: 'Reporte de la carpeta',
+  lookupTitle: 'Reporte de la consulta',
+  caseIntro: (name: string) =>
+    `Trae los números de «${name}», cada consulta con su hora, compañía, coordenadas, antena e IMEI, la ficha del equipo, el trayecto con distancia y velocidad estimada, y las búsquedas automáticas.`,
+  lookupIntro:
+    'Trae la consulta con su hora, compañía, coordenadas, antena e IMEI, y la ficha del equipo.',
+  pdf: 'PDF',
+  pdfHint: 'Para imprimir o mandar: portada, resumen, tabla de consultas y mapa del trayecto.',
+  html: 'HTML interactivo',
+  htmlHint:
+    'Un solo archivo que se abre en el navegador: mapa con calles, reproducción del trayecto, filtros y fichas.',
+  includeAll: 'Todo el historial de cada número',
+  includeAllHint: 'Si no, solo las consultas que cuentan para el caso.',
+  generating: 'Generando…',
+  done: 'Listo: revisa tus descargas.',
+  audit: 'Cada reporte queda en la bitácora: quién, de qué y en qué formato.',
+  confidential: 'Es confidencial: no lo reenvíes fuera del área.',
+} as const;

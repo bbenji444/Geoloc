@@ -75,6 +75,7 @@ import { resultsTable } from '../../ui/lookupFields';
 import { formatPhone, PHONE_DIGITS } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { AddToCaseButton } from '../Cases/AddToCase';
+import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudSwitch } from '../ui/HudSwitch';
 import { Icon } from '../ui/Icon';
@@ -223,6 +224,12 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           variant="icon"
           query={entry.query}
           lookupId={lookupId}
+          className={touch ? 'size-11' : 'size-7'}
+        />
+        {/* «Generar reporte» de esta consulta (F7, ADR-0005). */}
+        <ReportButton
+          variant="icon"
+          subject={{ kind: 'lookup', lookupId }}
           className={touch ? 'size-11' : 'size-7'}
         />
         <button

@@ -219,6 +219,12 @@ class TrackPoint:
         in_case: Si la consulta está ligada a la carpeta (y no solo en el
             historial del número).
         automatic: Si la hizo una búsqueda automática.
+        lac: Código de área de la antena, si lo envió (reportes, ADR-0005).
+        mcc: Código de país de la red.
+        mnc: Código de la red.
+        imei: El IMEI del equipo, si lo envió (solo para la ficha del
+            reporte; nunca a un log).
+        device_model: El modelo que dijo la compañía, si lo envió.
     """
 
     lookup_id: int
@@ -231,6 +237,11 @@ class TrackPoint:
     cell_id: str | None
     in_case: bool
     automatic: bool
+    lac: str | None = None
+    mcc: str | None = None
+    mnc: str | None = None
+    imei: str | None = None
+    device_model: str | None = None
 
     @property
     def located(self) -> bool:

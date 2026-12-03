@@ -86,7 +86,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/adapters/reports/fonts/barlow-semi-condensed-latin-700-normal.woff2` | `fb958c8c20a0` | `fb958c8c20a0` | idéntico | |
 | `backend/app/adapters/reports/fonts/orbitron-400.woff2` | `9320ca80be2f` | `9320ca80be2f` | idéntico | |
 | `backend/app/adapters/reports/fonts/orbitron-700.woff2` | `ee6acc5ad534` | `ee6acc5ad534` | idéntico | |
-| `backend/app/adapters/reports/labels.py` | `1463ad0061b5` | `2881e2ae36d5` | adaptado | F7 (ADR-0005): `mexico_datetime` y `mexico_time` iguales; en vez de nivel, precisión y proveedor de noticias, compañía, estado de la consulta, segundos, distancia, velocidad, lapso, coordenadas y número con espacios |
+| `backend/app/adapters/reports/labels.py` | `1463ad0061b5` | `2881e2ae36d5` | adaptado | F7 (ADR-0005): `mexico_datetime` y `mexico_time` iguales; en vez de nivel, precisión y proveedor de noticias, compañía, estado de la consulta, segundos, distancia, velocidad, lapso, coordenadas y número con espacios. 03/12/2026 (QA): la velocidad lleva un decimal debajo de 100 km/h, como la pantalla (`formatSpeed`) |
 | `backend/app/adapters/reports/oraculo.py` | `663ed03883f6` | `a28bba14b5f4` | adaptado | F7 (ADR-0005): en `backend/app/adapters/reports/cover.py`, solo `network_svg` (la red de la portada), con uno de cada cinco nodos en esmeralda. Lo demás (dona, categorías, hechos) es de noticias |
 | `backend/app/adapters/reports/render.py` | `214976ad5850` | `f35963f5b54d` | adaptado | F7 (ADR-0005): el mismo Jinja con autoescape, las mismas fuentes locales y WeasyPrint sin internet (ahora `file:` y `data:`, por la foto del equipo). La plantilla es `case_report.html.j2` con `case-report.css`; la vista en pantalla del monitor pasa a un HTML interactivo de un solo archivo (`interactive.py`, que trae el `web_css` del monitor como `embed_fonts`). Sin CSV, GeoJSON ni mapa con PostGIS |
 | `backend/app/adapters/reports/templates/report.css` | `bff833b9e7c0` | `bff833b9e7c0` | idéntico | |
@@ -198,7 +198,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Auth/UserCapsule.tsx` | `3c9937ed53e0` | `3c9937ed53e0` | idéntico | |
 | `frontend/src/components/ConfirmDelete.test.tsx` | `49a0b6b93af4` | `49a0b6b93af4` | idéntico | |
 | `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | |
-| `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | |
+| `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | F7 (QA, 03/12/2026): el foco entra a la ventana solo al abrir y si ningún campo de adentro lo tomó con `autoFocus`; el `onClose` más reciente va en una referencia, así que volver a dibujarla no mueve el foco. Esc no la cierra si un control de adentro (selector de hora, calendario, lista) ya la usó para cerrarse él (`preventDefault`) |
 | `frontend/src/components/Deliveries/schedule.ts` | `302cdf67bbc8` | `302cdf67bbc8` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |
 | `frontend/src/components/Explore/PhoneSheet.tsx` | `59e4af9e167a` | `59e4af9e167a` | idéntico | F4: de hoja que se abre y se cierra a hoja fija con tres alturas (baja, media y alta), como en las aplicaciones de mapas; sube con el teclado, avisa cuánto tapa para centrar el globo y se arrastra también desde el contenido. Estilos propios en `styles/localizador.css` (`.hoja-localizar`) |

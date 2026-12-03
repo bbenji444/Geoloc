@@ -596,13 +596,15 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     }
   };
 
-  // Pantalla completa: Esc sale; la página de atrás no se desplaza.
+  // Pantalla completa: Esc sale; la página de atrás no se desplaza. Un Esc
+  // que ya usó un control de adentro para cerrarse (la lista «Cámara:»
+  // abierta lo marca con `preventDefault`) no saca del globo.
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!globe) return undefined;
     sectionRef.current?.focus();
     const onEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') setGlobe(false);
+      if (event.key === 'Escape' && !event.defaultPrevented) setGlobe(false);
     };
     document.addEventListener('keydown', onEscape);
     const overflow = document.body.style.overflow;

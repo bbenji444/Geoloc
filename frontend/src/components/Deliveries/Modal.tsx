@@ -1,7 +1,7 @@
 /**
  * Ventana al centro de la pantalla para la sección «Envíos» (mismo estilo que
- * el filtro del expediente). Se cierra con Esc, con «×» o con un clic en el
- * fondo oscuro.
+ * el filtro del expediente). Se cierra con Esc (si ningún control de adentro
+ * la usó antes), con «×» o con un clic en el fondo oscuro.
  *
  * No hace: no decide su contenido.
  */
@@ -20,17 +20,34 @@ interface ModalProps {
 export function Modal({ title, onClose, children }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-
+  // Quien abre la ventana suele pasar un `onClose` nuevo en cada dibujo (al
+  // refrescar la lista de fondo, por ejemplo). Se guarda el último para que
+  // eso no vuelva a correr el efecto que mueve el foco.
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
-    panelRef.current?.focus();
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  // Solo al abrir: el foco entra a la ventana, salvo que un campo de adentro
+  // ya lo haya tomado con `autoFocus` (la de «Nueva carpeta» se abre para
+  // escribir el nombre).
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus();
+  }, []);
+
+  // Esc cierra, salvo que un control de adentro ya la usó para cerrarse él
+  // (un selector de hora, un calendario o una lista abiertos marcan la tecla
+  // con `preventDefault`): si no, se perdía todo el formulario.
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !event.defaultPrevented) onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose]);
+  }, []);
 
   return createPortal(
     <div

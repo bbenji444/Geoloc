@@ -91,6 +91,9 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
               !item.isActive && <HudChip tone="amber">{TEXTS.automaticPaused}</HudChip>
             )}
             {item.notifyEmail && <HudChip>{TEXTS.automaticWithEmail}</HudChip>}
+            {item.reportEmails.length > 0 && (
+              <HudChip>{TEXTS.automaticReportChip(item.reportEmails.length)}</HudChip>
+            )}
           </p>
           {item.note && <p className="text-sm text-slate-200">{item.note}</p>}
           <p className="font-mono text-xs text-cyan-200">

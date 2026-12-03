@@ -1,6 +1,7 @@
 /**
  * Formulario de una búsqueda automática (F6, especificación 9.7): número,
- * compañía, nota opcional, horas, días, fecha de fin y aviso por correo.
+ * compañía, nota opcional, horas, días, fecha de fin, aviso por correo y los
+ * correos a los que va el reporte PDF de cada corrida (`ReportEmailsField`).
  *
  * Sigue la forma de `ScheduleForm` del monitor (envíos programados), con sus
  * reglas (`Deliveries/schedule.ts`): hasta 8 horas al día con al menos 60
@@ -26,6 +27,7 @@ import { HudSegmented } from '../ui/HudSegmented';
 import { HudSwitch } from '../ui/HudSwitch';
 import { HudTimePicker } from '../ui/HudTimePicker';
 import { Icon } from '../ui/Icon';
+import { ReportEmailsField } from './ReportEmailsField';
 
 /** Horas y días de otra búsqueda prendida (para el tope diario). */
 export interface OtherSchedule {
@@ -68,6 +70,7 @@ export function AutomaticForm({
   const [days, setDays] = useState(initial.days);
   const [endsOn, setEndsOn] = useState<string | undefined>(initial.endsOn || undefined);
   const [notifyEmail, setNotifyEmail] = useState(initial.notifyEmail);
+  const [reportEmails, setReportEmails] = useState(initial.reportEmails);
   const fields = automaticFieldErrors(error);
   const today = todayInMexico();
   const query = normalizePhone(phone);
@@ -99,6 +102,7 @@ export function AutomaticForm({
           endsOn,
           notifyEmail,
           isActive: initial.isActive,
+          reportEmails,
         });
       }}
     >
@@ -262,6 +266,12 @@ export function AutomaticForm({
         {notifyEmail && <p className="mt-1 text-xs text-slate-400">{TEXTS.automaticEmailHint}</p>}
         {errorText('notifyEmail')}
       </div>
+
+      <ReportEmailsField
+        value={reportEmails}
+        onChange={setReportEmails}
+        errors={fields.reportEmails}
+      />
 
       {error && Object.keys(fields).length === 0 && (
         <p role="alert" className="text-xs text-rose-300">

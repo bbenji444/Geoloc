@@ -84,6 +84,8 @@ class FakeRuns:
     queued: list[QueuedNotice] = field(default_factory=list)
     sent: dict[int, str] = field(default_factory=dict)
     failed: dict[int, tuple[str, datetime | None]] = field(default_factory=dict)
+    # De qué carpeta es seguimiento cada búsqueda automática.
+    cases: dict[int, int] = field(default_factory=dict)
 
     async def active(self, today: date) -> list[ScheduledLookup]:
         return [item for item in self.scheduled if item.ends_on >= today]
@@ -108,6 +110,9 @@ class FakeRuns:
 
     async def owner(self, user_id: int) -> tuple[AuthUser, str | None] | None:
         return self.owners.get(user_id)
+
+    async def case_of(self, automatic_lookup_id: int) -> int | None:
+        return self.cases.get(automatic_lookup_id)
 
     async def enqueue_notice(
         self, run_id: int, user_id: int, destination: str, content: NoticeContent

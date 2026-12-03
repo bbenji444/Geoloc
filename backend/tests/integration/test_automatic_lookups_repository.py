@@ -6,6 +6,7 @@ bandeja de avisos con sus reintentos. Solo números de prueba.
 """
 
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.adapters.persistence.access_scope import as_system, as_user, create_api_engine
@@ -20,13 +22,17 @@ from app.adapters.persistence.automatic_lookups_repository import (
     PostgresAutomaticLookups,
     PostgresAutomaticRuns,
 )
+from app.adapters.persistence.cases_repository import PostgresCases
 from app.application.audit import Actor, AuditEntry
 from app.application.clock import MEXICO_CITY
+from app.application.ports.cases import LookupLinks
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.automatic_lookups import AutomaticLookupDraft, RunStatus
 from app.domain.automatic_notices import NoticeContent
+from app.domain.cases import CaseDraft
 from app.domain.lookup import LookupSource
+from app.domain.report_emails import MAX_REPORT_EMAILS
 from app.domain.schedule import RunSchedule
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
@@ -47,7 +53,13 @@ DRAFT = AutomaticLookupDraft(
 
 
 # Lo que se limpia de cada tabla: las filas de las dos personas de prueba.
+# Primero las carpetas: sus números apuntan a las búsquedas automáticas.
 _CLEANUP = {
+    "case_lookups": "DELETE FROM case_lookups WHERE "
+    "user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
+    "case_numbers": "DELETE FROM case_numbers WHERE "
+    "user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
+    "cases": "DELETE FROM cases WHERE user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
     "automatic_notices": "DELETE FROM automatic_notices WHERE "
     "user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
     "automatic_lookup_runs": "DELETE FROM automatic_lookup_runs WHERE "
@@ -140,6 +152,63 @@ async def test_cada_quien_guarda_y_lee_solo_las_suyas(
     assert [tuple(row) for row in actions] == [
         ("automatic_lookup.created", str(lookup_id), "55 •••• 0001")
     ]
+
+
+async def test_guarda_los_correos_del_reporte_y_el_reloj_los_ve(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    store = PostgresAutomaticLookups(api_engine)
+    runs = PostgresAutomaticRuns(api_engine)
+    emails = ("equipo@ejemplo.test", "jefa@ejemplo.test")
+    with as_user(ana):
+        lookup_id = await store.create(replace(DRAFT, report_emails=emails), _audit(ana))
+        [created] = await store.mine()
+        assert await store.update(lookup_id, DRAFT, _audit(ana), restart=False)
+        [cleared] = await store.mine()
+        assert await store.update(
+            lookup_id, replace(DRAFT, report_emails=emails[:1]), _audit(ana), restart=False
+        )
+    with as_system():
+        [scheduled] = [
+            item for item in await runs.active(date(2026, 12, 1)) if item.lookup_id == lookup_id
+        ]
+
+    assert created.draft.report_emails == emails
+    assert cleared.draft.report_emails == ()
+    assert scheduled.report_emails == emails[:1]
+    # La base tiene su propio tope (migración 0008).
+    too_many = [f"p{i}@ejemplo.test" for i in range(MAX_REPORT_EMAILS + 1)]
+    with pytest.raises(IntegrityError), sync_engine.begin() as conn:
+        conn.execute(text("ALTER TABLE automatic_lookups NO FORCE ROW LEVEL SECURITY"))
+        conn.execute(
+            text("UPDATE automatic_lookups SET report_emails = :e WHERE id = :id"),
+            {"e": too_many, "id": lookup_id},
+        )
+
+
+async def test_el_reloj_sabe_de_que_carpeta_es_seguimiento(
+    api_engine: AsyncEngine, ana: AuthUser
+) -> None:
+    store = PostgresAutomaticLookups(api_engine)
+    runs = PostgresAutomaticRuns(api_engine)
+    cases = PostgresCases(api_engine)
+    with as_user(ana):
+        followed = await store.create(DRAFT, _audit(ana))
+        loose = await store.create(DRAFT, _audit(ana))
+        case_id = await cases.create_case(CaseDraft("Robo", ""), _audit(ana, "case.created"))
+        assert await cases.add_number(
+            case_id, DRAFT.query, "", LookupLinks(), _audit(ana, "case.add")
+        )
+        assert await cases.set_follow(case_id, DRAFT.query, followed, _audit(ana, "case.follow"))
+    with as_system():
+        of_followed = await runs.case_of(followed)
+        of_loose = await runs.case_of(loose)
+    with as_user(ana):
+        assert await cases.delete_case(case_id, _audit(ana, "case.deleted"))
+    with as_system():
+        after_delete = await runs.case_of(followed)
+
+    assert (of_followed, of_loose, after_delete) == (case_id, None, None)
 
 
 async def test_cambiar_reinicia_el_horario_solo_si_se_pide(

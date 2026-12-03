@@ -256,7 +256,7 @@ No hay tabla de ubicaciones: el módulo **no** guarda un catálogo propio. La fu
 
 **Búsquedas automáticas (F6, migración `0005`, ADR-0002)** — cada quien ve y cambia solo las suyas (seguridad por filas con `app_user_id()`); el superusuario y el sistema, todas:
 
-- `automatic_lookups`: `user_id`, `query`, `source`, `note` (nota libre, hasta 80 caracteres), `times smallint[]` (minutos del día, 07:00 = 420), `days smallint[]` (días ISO; vacío = todos), `ends_on date`, `notify_email`, `is_active`, `active_since` (desde cuándo vale su horario: al crearla, cambiarla o prenderla), `created_at`, `updated_at`, `deleted_at` (borrar no quita la historia).
+- `automatic_lookups`: `user_id`, `query`, `source`, `note` (nota libre, hasta 80 caracteres), `times smallint[]` (minutos del día, 07:00 = 420), `days smallint[]` (días ISO; vacío = todos), `ends_on date`, `notify_email`, `is_active`, `report_emails text[]` (a qué correos va el reporte PDF, hasta 5; migración `0008`), `active_since` (desde cuándo vale su horario: al crearla, cambiarla o prenderla), `created_at`, `updated_at`, `deleted_at` (borrar no quita la historia).
 - `automatic_lookup_runs`: una fila por corrida programada: `run_key` única (búsqueda y hora), `slot`, `status` (`running`, el estado de la consulta, `failed`, `missed` o `cancelled`), `lookup_id`, `error`, `started_at`, `finished_at`. Es el candado contra corridas dobles y el historial de la búsqueda.
 - `automatic_notices`: los correos por mandar (`pending`, `sending`, `sent`, `failed`), con `idempotency_key` única, `attempts`, `next_attempt_at` y `last_error`. Solo los lee el sistema.
 - `lookups.automatic_lookup_id`: de qué búsqueda automática salió la consulta (`null` = a mano).
@@ -547,7 +547,8 @@ Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo qu
   - las horas, en hora de la Ciudad de México: hasta 8 al día, con al menos 60 minutos entre ellas, como en el monitor;
   - los días (L M X J V S D; ninguno = todos);
   - la fecha de fin: obligatoria, a 30 días o menos de hoy;
-  - avisar por correo (sí/no).
+  - avisar por correo (sí/no);
+  - «Enviar reporte a»: uno o varios correos (hasta 5), como chips; ver abajo.
 
   Dice en vivo cuánto suma al tope diario («9 de 12 consultas al día»).
 - **Antes de guardar se confirma** con el gasto a la vista: «Se consultará 55 •••• 5088 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total».
@@ -566,6 +567,12 @@ Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo qu
   - asunto «Búsqueda automática: 55 •••• 5088 · Exitoso», más la hora y la nota;
   - nunca lleva la ubicación, la antena ni el IMEI;
   - sin correo en la cuenta, el formulario lo avisa.
+- **Reporte PDF por correo** (Benji, 02/12/2026: «al igual que el monitor de noticias, simplemente nosotros pongamos el correo o los correos a los que queremos que nos llegue el reporte»):
+  - en «Enviar reporte a» se escriben los correos (Enter, coma o «Agregar»); cada uno queda como chip con su «×». Se revisa la forma (la misma del monitor) y el tope de 5, en la pantalla y en la API (422 con `campo=reportEmails`);
+  - tras cada corrida que consultó, a cada correo le llega el reporte PDF adjunto: el de la carpeta si la búsqueda es el seguimiento de un número de una carpeta, si no el de la consulta de esa corrida. Es el mismo PDF de «Generar reporte» (ADR-0005), generado a nombre de la dueña de la búsqueda;
+  - asunto «Reporte 55 •••• 5088 · corrida 02/12/2026, 15:00 (CDMX)» y un cuerpo corto con la compañía, el resultado y la nota (la forma del correo de envíos del monitor). El número va tapado en el asunto y el cuerpo; el PDF sí lleva la ubicación, porque es el reporte;
+  - sin bandeja ni reintentos: si el PDF falla, el correo sale sin adjunto y lo dice; si un correo no sale, queda en el log (sin el número ni la dirección) y la corrida no se toca;
+  - en la bitácora queda cuántos correos tiene la búsqueda, nunca cuáles.
 
 ### 9.8 Casos y trayecto (F7)
 
@@ -784,12 +791,14 @@ Benji, 30/11/2026, aprobada el 01/12/2026 (ADR-0002).
 - Migración `0005`: `automatic_lookups`, `automatic_lookup_runs`, `automatic_notices` y `lookups.automatic_lookup_id`, con seguridad por filas.
 - El reloj dentro de la API (`AUTOMATIC_LOOKUPS_ENABLED`) y `/automatic-lookups`.
 - Avisos por correo con Composio (`MAIL_ENABLED`).
+- Reporte PDF por correo (02/12/2026): migración `0008` (`automatic_lookups.report_emails` y el índice de `case_numbers.automatic_lookup_id`), «Enviar reporte a» en el formulario y `SendAutomaticReports` en el reloj. Sale con `MAIL_ENABLED` y la misma cuenta de Composio; no pide variables nuevas.
 - Sección «Automáticas», «Automatizar» en la ficha y «Automática» en el historial.
 
 **Configuración** (`.env.example`): `AUTOMATIC_LOOKUPS_ENABLED` (el reloj; apagado de fábrica porque prendido hace consultas reales), `MAIL_ENABLED` (apagado; con `true` exige `COMPOSIO_API_KEY`, `COMPOSIO_USER_ID` y `MAIL_ACCOUNT_ID`), `MAIL_PROVIDER` (`outlook` o `gmail`) y `LOCALIZADOR_URL` (el enlace del correo). Con el correo apagado no se juntan avisos. El correo va al de la cuenta de cada persona (`users.email`, en «Accesos»).
 
 **Criterios de aceptación**
 - Con un número de prueba programado a la hora siguiente, la corrida aparece sola en el historial y en el globo, y su correo llega sin ubicación.
+- Con correos en «Enviar reporte a», tras la corrida llega a cada uno el reporte PDF adjunto; si Composio o el PDF fallan, la corrida queda anotada igual.
 - Nunca se lanza dos veces la misma corrida, aunque haya dos procesos de la API.
 - El tope diario, las 8 horas y la fecha de fin se respetan en la API, no solo en la pantalla.
 

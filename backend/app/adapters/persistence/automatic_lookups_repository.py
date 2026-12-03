@@ -49,7 +49,7 @@ ENTITY = "automatic_lookup"
 _MINE = text(
     """
     SELECT a.id, a.source, a.query, a.note, a.times, a.days, a.ends_on, a.notify_email,
-           a.is_active, a.active_since,
+           a.is_active, a.active_since, a.report_emails,
            r.id AS run_id, r.slot, r.status, r.lookup_id
     FROM automatic_lookups a
     LEFT JOIN LATERAL (
@@ -63,9 +63,9 @@ _MINE = text(
 _CREATE = text(
     """
     INSERT INTO automatic_lookups (user_id, source, query, note, times, days, ends_on,
-                                   notify_email, is_active)
+                                   notify_email, is_active, report_emails)
     VALUES (app_user_id(), :source, :query, :note, :times, :days, :ends_on,
-            :notify_email, :is_active)
+            :notify_email, :is_active, :report_emails)
     RETURNING id
     """
 )
@@ -74,6 +74,7 @@ _UPDATE = text(
     UPDATE automatic_lookups
     SET source = :source, query = :query, note = :note, times = :times, days = :days,
         ends_on = :ends_on, notify_email = :notify_email, is_active = :is_active,
+        report_emails = :report_emails,
         active_since = CASE WHEN :restart THEN now() ELSE active_since END,
         updated_at = now()
     WHERE id = :id AND user_id = app_user_id() AND deleted_at IS NULL
@@ -104,11 +105,19 @@ _AUDIT = text(
 _ACTIVE = text(
     """
     SELECT a.id, a.source, a.query, a.note, a.times, a.days, a.ends_on, a.notify_email,
-           a.is_active, a.active_since,
+           a.is_active, a.active_since, a.report_emails,
            a.user_id
     FROM automatic_lookups a
     WHERE a.is_active AND a.deleted_at IS NULL AND a.ends_on >= :today
     ORDER BY a.id
+    """
+)
+# El índice case_numbers_automatic_lookup_id (migración 0008) la cubre.
+_CASE_OF = text(
+    """
+    SELECT n.case_id FROM case_numbers n JOIN cases c ON c.id = n.case_id
+    WHERE n.automatic_lookup_id = :id AND c.deleted_at IS NULL
+    ORDER BY n.case_id DESC LIMIT 1
     """
 )
 _CLAIM = text(
@@ -191,6 +200,7 @@ def _draft(row: RowMapping) -> AutomaticLookupDraft:
         ends_on=row["ends_on"],
         notify_email=row["notify_email"],
         is_active=row["is_active"],
+        report_emails=tuple(row["report_emails"]),
     )
 
 
@@ -213,6 +223,7 @@ def _values(draft: AutomaticLookupDraft) -> dict[str, object]:
         "ends_on": draft.ends_on,
         "notify_email": draft.notify_email,
         "is_active": draft.is_active,
+        "report_emails": list(draft.report_emails),
     }
 
 
@@ -321,9 +332,18 @@ class PostgresAutomaticRuns:
                 ends_on=row["ends_on"],
                 notify_email=row["notify_email"],
                 active_since=_local(row["active_since"]),
+                report_emails=tuple(row["report_emails"]),
             )
             for row in rows
         ]
+
+    async def case_of(self, automatic_lookup_id: int) -> int | None:
+        """Ver ``AutomaticRunsPort.case_of``."""
+        async with self._engine.connect() as conn:
+            case_id = (
+                await conn.execute(_CASE_OF, {"id": automatic_lookup_id})
+            ).scalar_one_or_none()
+        return None if case_id is None else int(case_id)
 
     async def claim(
         self, scheduled: ScheduledLookup, slot: datetime, status: RunStatus

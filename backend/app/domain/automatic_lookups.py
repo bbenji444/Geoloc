@@ -28,6 +28,7 @@ from enum import StrEnum
 from app.domain.access import Role
 from app.domain.errors import ScheduleValidationError
 from app.domain.lookup import LookupSource, LookupStatus
+from app.domain.report_emails import clean_report_emails
 from app.domain.schedule import DAYS_PER_WEEK, FIRST_DAY, MINUTES_PER_HOUR, RunSchedule
 
 # Benji, 01/12/2026: «Con fecha de fin», máximo 30 días; evita que una
@@ -122,6 +123,8 @@ class AutomaticLookupDraft:
         ends_on: Último día en que corre (incluido).
         notify_email: Si cada corrida avisa por correo.
         is_active: Si está prendida (``False`` = pausada).
+        report_emails: A qué correos va el reporte PDF de cada corrida
+            (``domain/report_emails.py``); vacío = a ninguno.
     """
 
     query: str
@@ -131,6 +134,7 @@ class AutomaticLookupDraft:
     ends_on: date
     notify_email: bool
     is_active: bool
+    report_emails: tuple[str, ...] = ()
 
     @classmethod
     def validated(  # noqa: PLR0913 — son los campos del formulario, uno por argumento.
@@ -145,6 +149,7 @@ class AutomaticLookupDraft:
         notify_email: bool,
         is_active: bool,
         today: date,
+        report_emails: tuple[str, ...] = (),
     ) -> "AutomaticLookupDraft":
         """Revisa lo que mandó la pantalla.
 
@@ -161,6 +166,7 @@ class AutomaticLookupDraft:
             notify_email: Si avisa por correo.
             is_active: Si queda prendida.
             today: Hoy en la Ciudad de México.
+            report_emails: A qué correos va el reporte (``clean_report_emails``).
 
         Returns:
             La búsqueda lista para guardar.
@@ -182,7 +188,10 @@ class AutomaticLookupDraft:
             )
         if is_active and ends_on < today:
             raise _invalid("endsOn", "La fecha de fin ya pasó: elige hoy o un día después.")
-        return cls(clean_query, source, clean_note, schedule, ends_on, notify_email, is_active)
+        emails = clean_report_emails(report_emails)
+        return cls(
+            clean_query, source, clean_note, schedule, ends_on, notify_email, is_active, emails
+        )
 
     def counts_on(self, today: date) -> bool:
         """Si suma al tope diario: prendida y sin terminar."""
@@ -284,6 +293,7 @@ class ScheduledLookup:
         notify_email: Si avisa por correo.
         active_since: Desde cuándo vale su horario (al crearla, cambiarla o
             volver a prenderla): las horas de antes no se corren.
+        report_emails: A qué correos va el reporte PDF de cada corrida.
     """
 
     lookup_id: int
@@ -295,6 +305,7 @@ class ScheduledLookup:
     ends_on: date
     notify_email: bool
     active_since: datetime
+    report_emails: tuple[str, ...] = ()
 
     def _counts(self, slot: datetime) -> bool:
         return slot.date() <= self.ends_on and slot >= self.active_since

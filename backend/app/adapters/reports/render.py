@@ -6,7 +6,9 @@ locales y el PDF con WeasyPrint sin acceso a internet. Lo que cambia:
 
 - **PDF:** ``templates/case_report.html.j2`` con ``report.css`` del monitor
   (sin cambios) más ``case-report.css``. El mapa es el SVG de
-  ``track_map.py`` y la portada lleva la red de ``cover.py``.
+  ``track_map.py`` y la portada lleva la red de ``cover.py``. «¿Dónde pasó
+  más tiempo?» es el mapa de calor de ``track_map.heat_svg`` con los sitios
+  de ``dwell.py``.
 - **HTML interactivo** (el monitor no tiene uno así): ``interactive.html.j2``
   con su CSS y su script, MapLibre adentro (``vendor/``) y los datos en
   JSON (``interactive.py``). Un solo archivo que se abre sin servidor.
@@ -33,6 +35,7 @@ from weasyprint.urls import URLFetcher
 
 from app.adapters.reports.basemap import TileFetcher
 from app.adapters.reports.cover import network_svg
+from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
 from app.adapters.reports.interactive import (
     classic_script,
     embed_fonts,
@@ -54,7 +57,7 @@ from app.adapters.reports.labels import (
     speed_text,
     status_name,
 )
-from app.adapters.reports.track_map import track_svg
+from app.adapters.reports.track_map import heat_svg, track_svg
 from app.adapters.reports.view import device_title, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.cases import TrackSummary
@@ -199,9 +202,13 @@ class ReportRenderer:
         """
         views = number_views(data)
         map_svg = track_svg(views, self._tiles)
+        ranked = places(views)
+        heat = heat_svg(views, ranked, self._tiles)
         html = self._env.get_template(PDF_TEMPLATE).render(
             data=data,
             views=views,
+            top_places=ranked[:TOP_PLACES],
+            dwell_cap=hours_text(MAX_DWELL_HOURS),
             subtitle=subtitle(data),
             headline=headline(data),
             companies=companies(data),
@@ -209,6 +216,7 @@ class ReportRenderer:
             max_device_sections=MAX_DEVICE_SECTIONS,
             # SVG armados aquí solo con cifras y etiquetas propias.
             map_svg=Markup(map_svg) if map_svg else None,  # noqa: S704 — SVG propio, sin texto externo
+            heat_svg=Markup(heat) if heat else None,  # noqa: S704 — SVG propio, sin texto externo
             network_svg=Markup(network_svg(data.code)),  # noqa: S704 — SVG propio, sin texto externo
         )
         fonts = FontConfiguration()

@@ -5,8 +5,9 @@ cada consulta una **etiqueta** («A3»: la tercera consulta del número A). Así
 el mapa, la tabla y la línea de tiempo hablan de lo mismo, en el PDF y en el
 HTML.
 
-Los colores son los del HUD del proyecto (cian, esmeralda, dorado…), en el
-orden en que se distinguen mejor sobre el fondo oscuro del mapa.
+Los colores son los mismos de los números en el trayecto de «Casos»
+(``LANE_COLORS`` de ``frontend/src/ui/trajectoryLanes.ts``): el mismo número
+se ve del mismo color en la pantalla, en el PDF y en el HTML.
 
 No hace: no lee nada ni dibuja (``render.py``, ``track_map.py``,
 ``interactive.py``).
@@ -20,17 +21,17 @@ from app.domain.cases import CaseStatus, TrackPoint
 from app.domain.devices import InvalidImeiError, tac_of
 from app.domain.reports import Leg, ReportKind
 
-# Cian y esmeralda del HUD primero, luego el dorado de los bordes (#e3c779) y
-# tonos que no se confunden con ellos. Con más números se repiten.
+# Copia de LANE_COLORS (frontend/src/ui/trajectoryLanes.ts): el cian de
+# Oráculo primero y luego los que se distinguen de él y del ámbar de Altán
+# sobre el mapa oscuro. Si cambian allá, se cambian aquí. Con más números se
+# repiten. Sin dorado (Benji, 02/12/2026: «el dorado no me gusta»).
 PALETTE = (
-    "#22d3ee",
-    "#34d399",
-    "#e3c779",
+    "#00d2ff",
+    "#ff5ccd",
+    "#b4f05a",
     "#a78bfa",
-    "#f472b6",
-    "#fb923c",
-    "#60a5fa",
-    "#f87171",
+    "#ff7a6b",
+    "#e2e8f0",
 )
 # Con un solo número la etiqueta es solo el orden («3»), sin letra.
 _LETTERS = string.ascii_uppercase

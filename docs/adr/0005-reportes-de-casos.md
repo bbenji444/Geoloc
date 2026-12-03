@@ -55,8 +55,37 @@ Cómo queda:
    - trae reproducción con Play, velocidades, línea de tiempo, filtros, tarjetas, ficha del equipo y totales que se recalculan.
 7. **El HTML se abre como página** (Benji, 02/12/2026: «me refería a la página dinámica»): el botón abre una pestaña nueva y le muestra el reporte (un `blob:` del mismo origen); si el navegador bloquea la pestaña, se descarga. Abierto como archivo (`file://`), el navegador no siempre carga las calles. *Pendiente de la F5:* detrás de nginx, la pestaña hereda la CSP de la página (sin scripts en línea ni conexiones externas); habrá que servir la vista del reporte con su propia CSP.
 7. **Mapa base del HTML:** el estilo `dark` de **OpenFreeMap** (`https://tiles.openfreemap.org/styles/dark`). Es libre, no pide llave ni registro y sus datos son de OpenStreetMap. Lleva su atribución: «OpenFreeMap © OpenMapTiles · Datos de © OpenStreetMap».
-   - Si no hay internet, o el estilo no responde en unos segundos, el mapa usa un **fondo oscuro propio**, sin calles, con los mismos puntos, ruta y radios.
-   - Hay un botón para cambiar entre «Calles» y «Oscuro».
+   - Si no hay internet, o el estilo no responde en unos segundos, el mapa usa un **fondo oscuro propio**, sin calles, con los mismos puntos, ruta, radios y calor.
+8. **El HTML se ve y se maneja como el trayecto de «Casos»** (Benji, 02/12/2026: «se ve muy genérico… quita esos botones horribles»). Ya no hay botones «Oscuro», «Calor», «Radios», «3D» ni «Ampliar». `interactive.js` reescribe sin React `TrajectoryPlayer`, `TrajectoryHud`, `TrajectoryTimeline`, `TrajectoryMap` y `ui/trajectory.ts`:
+   - chips por número (prenden y apagan el número en mapa, calor, tabla y gráfica);
+   - Play/Pausa, parada anterior y siguiente, 1×/2×/4×/8×, y espacio y flechas del teclado;
+   - «Cámara: seguir» (inclinada detrás del marcador) y «Vista general»; pantalla completa como ícono;
+   - HUD con hora, lugar, recorrido y velocidad; marcador con núcleo, anillo, rumbo y onda; estela tipo cometa;
+   - línea de tiempo con una marca por consulta y una pista por número;
+   - los radios de cobertura siempre tenues;
+   - pasar el mouse por un punto del mapa enciende su fila, su marca y su barra de velocidad, y al revés.
+   - **Colores y letras del proyecto:** Orbitron y Roboto (las mismas del frontend), los tokens del HUD, `SOURCE_COLORS` con un número y `LANE_COLORS` con varios. **Sin dorado** (#e3c779 se quitó del HTML y del PDF; el acento del PDF es `--oraculo-a2`).
+   - **Rendimiento** (Benji: «se traba mucho»): nada de `backdrop-filter` sobre el mapa; las animaciones sin fin solo en el marcador y en lo señalado; la estela y el HUD se refrescan a lo más cada 33 ms al reproducir (el marcador y la cámara sí van en cada cuadro); las capas se crean una vez y cambiar de modo solo cambia su visibilidad.
+   - Con «Reducir movimiento» del sistema no hay animaciones y la reproducción salta de parada en parada.
+9. **Mapa de calor: «¿Dónde pasó más tiempo?»** (Benji: «me interesa muchísimo»; segunda vuelta: «mide el calor equivalente al tiempo que estuvo ahí… desde algo tenue hasta algo más cálido… sin exagerar»). Va en el HTML (modo «Recorrido / Mapa de calor», capa `heatmap` de MapLibre) y en el PDF (figura sobre las mismas calles más la tabla de los 5 lugares). La fórmula vive en `backend/app/adapters/reports/dwell.py`, con pruebas, y **«Casos» del sistema debe copiar exactamente estos números**:
+   - **Peso de una consulta:** horas hasta la siguiente consulta del mismo número (cualquiera, con o sin coordenadas), con **tope de 3 h** (`MAX_DWELL_HOURS`) y **piso de 5 min** (`MIN_DWELL_HOURS`; la última consulta lleva el piso). Una consulta sin coordenadas no pesa en ningún lugar.
+   - **Sitio:** número + coordenadas redondeadas a 4 decimales. Las horas de las consultas del mismo sitio se suman.
+   - **Normalización absoluta:** `peso = min(horas_del_sitio / 3, 1)` (`heat_weight`, `HEAT_FULL_HOURS = 3`). No se compara con el sitio de más tiempo: 45 min pintan igual en cualquier reporte.
+   - **Rampa** (`HEAT_RAMP`; peso → color, opacidad), con los colores del proyecto:
+
+     | Peso | Tiempo | Color | Opacidad |
+     |---|---|---|---|
+     | 0 | 0 | `#005f7f` | 0 |
+     | 0.0833 | 15 min | `#005f7f` | 0.35 |
+     | 0.1667 | 30 min | `#0090b8` | 0.55 |
+     | 0.3333 | 1 h | `#00d2ff` | 0.70 |
+     | 0.6667 | 2 h | `#ffb020` | 0.85 |
+     | 1 | 3 h o más | `#ff3333` | 0.92 |
+
+   - **Leyenda:** «Menos tiempo … Más tiempo» con marcas «15 min · 1 h · 2 h · 3 h o más».
+   - **MapLibre:** `heatmap-weight = peso`; `heatmap-color` interpola la rampa sobre `heatmap-density`. El centro del núcleo gaussiano de MapLibre vale `peso × intensidad / √(2π)`, así que con **intensidad √(2π) ≈ 2.5066** la densidad en el centro de un sitio es su peso y el color cae en sus horas. Para no saturar cuando los sitios se enciman de lejos, la intensidad es `√(2π) ×` 0.5 en zoom 9, 0.75 en zoom 11 y 1 desde zoom 13. **Radio** (px): 18 en zoom 9, 34 en 11, 64 en 13, 120 en 15, 300 en 18 (interpolación lineal).
+   - **PDF:** cada sitio es una mancha de 14 aros (WeasyPrint no pinta `radialGradient`) con el color y la opacidad de la rampa; su radio crece con la raíz del peso.
+   - El JSON del HTML trae todos estos números (`heat.ramp`, `heat.intensity`, `heat.radius`, `heat.legend`, `heat.fullHours`): el script no inventa ninguno.
 
 ### Excepción a «sin servidores de mapas externos»
 

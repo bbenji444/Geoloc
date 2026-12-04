@@ -100,5 +100,5 @@ db-shell: ## Abre una consola SQL (psql) en la base de desarrollo
 db-dump: ## Respalda la base de desarrollo en backups/
 	bash scripts/dev/base_datos.sh dump
 
-demo-final: ## Crea o rehace la carpeta «Demo final» (3 números de prueba, 8 consultas cada uno) en la base de desarrollo
+demo-final: ## Crea o rehace la carpeta «Demo final» (4 números de prueba, 8 consultas cada uno) en la base de desarrollo
 	$(UV_RUN) python -m scripts.demo_final

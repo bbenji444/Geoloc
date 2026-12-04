@@ -1,18 +1,20 @@
-"""La carpeta «Demo final» de la presentación, con sus 24 consultas (solo desarrollo).
+"""La carpeta «Demo final» de la presentación, con sus 32 consultas (solo desarrollo).
 
 Benji, 03/12/2026: «Genera un nuevo ejemplo con 3 números en una sola carpeta
 de Casos que se llame Demo final, con 3 recorridos falsos de 8 puntos cada
-uno». Este comando la arma en la base de **desarrollo** sin consultar a
+uno»; el mismo día pidió cambiar «YO» por un cuarto número, de Altán
+(5550009999). Este comando la arma en la base de **desarrollo** sin consultar a
 nadie:
 
-- **las 24 consultas** (8 por número) son lo que contesta la respuesta
+- **las 32 consultas** (8 por número) son lo que contesta la respuesta
   grabada de cada número (``FixtureLookupSource``, que recorre sus 8 puntos en
-  orden; ``backend/tests/fixtures/sources/fuente_a.json``), normalizado por el
+  orden; ``fuente_a.json`` para Telcel y ``fuente_b.json`` para Altán, en
+  ``backend/tests/fixtures/sources``), normalizado por el
   dominio y guardado en la bitácora (``lookups``) como lo guarda una consulta
   de un número de prueba, pero con la hora de su parada (``DEMO_NUMBERS``) y a
   nombre de la persona del modo dev (``DEV_USER``);
 - **la carpeta** se crea o se reemplaza con ``ManageCases`` (cada cambio con su
-  auditoría): sus tres números con su etiqueta y sus 8 consultas ligadas a
+  auditoría): sus cuatro números con su etiqueta y sus 8 consultas ligadas a
   mano;
 - **la ficha de cada equipo** (ADR-0004) se arma y se guarda en la caché con
   ``LookUpDevice``, como al tocar el IMEI en la app: el reporte de la carpeta
@@ -23,20 +25,22 @@ nadie:
 
 Es idempotente: una consulta que ya existe (mismo número, compañía, hora y
 resultado) se reusa, y si la persona ya tiene una carpeta «Demo final», se
-le quitan **sus tres números de la demo** y se le vuelven a poner (mismo
+le quitan **sus números de la demo** y se le vuelven a poner (mismo
 id); los números que la persona agregó a mano a la carpeta se quedan. No
 toca otras carpetas ni otras consultas.
 
 **Equipos con ficha completa.** Cada IMEI usa un TAC real de la lista TAC
 descargada cuyo modelo tiene artículo en Wikipedia con foto: Galaxy S23
 (``35718943``), iPhone 15 (``35285287``) y Moto G54 5G (``35336126``). El
+de Altán (Redmi Note 13) no trae IMEI, como las respuestas reales de Altán:
+no tiene ficha. El
 5550008888 era un Moto G84, pero el Moto G84 no tiene artículo en Wikipedia
 ni elemento en Wikidata (03/12/2026): su ficha salía solo con el título.
 
 **Por qué el martes 01/12/2026.** La carpeta «Demo presentación» sigue al
 5550006666 desde el 02/12/2026 08:50: toda consulta suya desde entonces
 cuenta para ella (``case_numbers.added_at``). Con las 8 de aquí un día antes,
-su trayecto no cambia. Las tres rutas son del mismo día, ya pasado, para que
+su trayecto no cambia. Las cuatro rutas son del mismo día, ya pasado, para que
 la reproducción no tenga horas futuras.
 
 Uso (WSL, en la carpeta del proyecto): ``make demo-final``.
@@ -82,17 +86,16 @@ logger = logging.getLogger(__name__)
 
 DEMO_CASE_NAME = "Demo final"
 DEMO_CASE_NOTES = (
-    "Ejemplo para la presentación (Benji, 03/12/2026): tres teléfonos simulados "
-    "con recorridos inventados del martes 01/12/2026, de 09:00 a 13:40, por el "
-    "Centro, la Doctores, Reforma y la Roma. Ningún dato es real. Se rehace con "
+    "Ejemplo para la presentación (Benji, 03/12/2026): cuatro teléfonos simulados "
+    "(tres de Telcel y uno de Altán) con recorridos inventados del martes "
+    "01/12/2026, de 09:00 a 13:50, por el "
+    "Centro, la Doctores, Reforma, la Roma y la Del Valle. Ningún dato es real. Se rehace con "
     "«make demo-final»."
 )
-# El día de los tres recorridos (ver el docstring del módulo).
+# El día de los cuatro recorridos (ver el docstring del módulo).
 DEMO_DAY = date(2026, 12, 1)
 # Las horas se escriben como se ven en pantalla (CLAUDE.md §6.3).
 DEMO_TZ = ZoneInfo("America/Mexico_City")
-# Los tres números están grabados para Telcel (fuente_a.json).
-DEMO_SOURCE = LookupSource.A
 _MS_PER_SECOND = 1000
 
 
@@ -107,11 +110,14 @@ class DemoNumber:
     Attributes:
         query: Sus 10 dígitos (un número de prueba).
         label: Su etiqueta en la carpeta.
+        source: La compañía con la que está grabado (``fuente_a.json`` o
+            ``fuente_b.json``).
         stops: La hora de cada consulta, en el orden de su recorrido grabado.
     """
 
     query: str
     label: str
+    source: LookupSource
     stops: tuple[time, ...]
 
     def stop_times(self) -> tuple[datetime, ...]:
@@ -120,10 +126,10 @@ class DemoNumber:
 
 
 # En el orden en que se ven en la carpeta (y en el de sus colores de fábrica:
-# cian, rosa y verde lima, ``frontend/src/ui/trajectoryLanes.ts``). Inicios
-# escalonados 20 minutos (09:00, 09:20, 09:40) para que los tres recorridos se
+# cian, rosa, verde lima y violeta, ``frontend/src/ui/trajectoryLanes.ts``).
+# Inicios escalonados 20 minutos (09:00, 09:20, 09:40, 10:00) para que los recorridos se
 # traslapen en la reproducción; paradas de 20 a 40 minutos y una larga por
-# número (100, 80 y 65 minutos) para «¿Dónde pasó más tiempo?» y el mapa de
+# número (100, 80, 65 y 75 minutos) para «¿Dónde pasó más tiempo?» y el mapa de
 # calor. Dos coincidencias a propósito (menos de 500 m y de 30 minutos, las de
 # ``COINCIDENCE_M`` y ``COINCIDENCE_MS`` de la pantalla), cerca pero nunca en
 # el mismo punto: 6666 en La Ciudadela a las 10:00 con 7777 en Metro Balderas
@@ -133,6 +139,7 @@ DEMO_NUMBERS = (
     DemoNumber(
         "5550006666",
         "Demo — Galaxy S23",
+        LookupSource.A,
         # Garibaldi, Torre Latinoamericana, La Ciudadela, Monumento a la
         # Revolución (la larga), Plaza Río de Janeiro, Mercado Medellín,
         # Metro Chilpancingo y Metro Patriotismo.
@@ -150,6 +157,7 @@ DEMO_NUMBERS = (
     DemoNumber(
         "5550007777",
         "Demo — iPhone 15",
+        LookupSource.A,
         # Plaza Tlaxcoaque, Metro Balderas, Arena México, Centro Médico
         # Nacional Siglo XXI (la larga), Hospital General, Metro Obrera,
         # Metro San Antonio Abad y Metro Pino Suárez (cerca de donde empezó).
@@ -167,6 +175,7 @@ DEMO_NUMBERS = (
     DemoNumber(
         "5550008888",
         "Demo — Moto G54 5G",
+        LookupSource.A,
         # Metro San Cosme, Insurgentes y Sullivan, Ángel de la Independencia,
         # Torre Mayor (la larga), Metro Sevilla, Colima y Salamanca, Glorieta
         # de Insurgentes y Génova y Hamburgo.
@@ -179,6 +188,25 @@ DEMO_NUMBERS = (
             time(12, 20),
             time(12, 50),
             time(13, 20),
+        ),
+    ),
+    DemoNumber(
+        "5550009999",
+        "Demo — Redmi Note 13",
+        LookupSource.B,
+        # Altán, en la Narvarte y la Del Valle (al sur de los otros tres):
+        # Metro Etiopía, Metro Eugenia, Parque de los Venados, Metro Zapata,
+        # Parque Hundido (la larga), WTC, Metro San Antonio y Metro San Pedro
+        # de los Pinos.
+        (
+            time(10, 0),
+            time(10, 25),
+            time(10, 50),
+            time(11, 15),
+            time(11, 45),
+            time(13, 0),
+            time(13, 25),
+            time(13, 50),
         ),
     ),
 )
@@ -225,8 +253,8 @@ async def recorded_route(recorded: LookupSourcePort, number: DemoNumber) -> list
     """
     route: list[Location] = []
     for _ in range(len(number.stops) + 1):
-        record = await recorded.fetch(DEMO_SOURCE, number.query)
-        location = normalize(number.query, DEMO_SOURCE, record) if record else None
+        record = await recorded.fetch(number.source, number.query)
+        location = normalize(number.query, number.source, record) if record else None
         if location is None or not location.has_coordinates:
             msg = f"La respuesta grabada de {number.label} no trae coordenadas."
             raise DemoRefusedError(msg)
@@ -248,7 +276,7 @@ async def _save_lookups(
         for at, location in zip(number.stop_times(), route, strict=True):
             values = {
                 "query": number.query,
-                "source": DEMO_SOURCE.value,
+                "source": number.source.value,
                 "at": at,
                 "result": json.dumps(asdict(location), ensure_ascii=False),
             }
@@ -293,7 +321,7 @@ async def _empty_case(cases: ManageCases, user: AuthUser) -> int:
 async def build_demo_case(
     engine: AsyncEngine, user: AuthUser, fixture_dir: Path, *, duration_ms: int
 ) -> int:
-    """Guarda las 24 consultas y deja la carpeta «Demo final» con sus 3 números.
+    """Guarda las 32 consultas y deja la carpeta «Demo final» con sus 4 números.
 
     Args:
         engine: Engine con el contexto de la petición (``create_api_engine``).

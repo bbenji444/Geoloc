@@ -1,6 +1,7 @@
 """Los recorridos y horarios de la carpeta «Demo final» (``scripts/demo_final.py``).
 
-Benji, 03/12/2026: tres recorridos falsos de 8 puntos, «que no regresen al
+Benji, 03/12/2026: tres recorridos falsos de 8 puntos (luego cuatro, uno de
+Altán), «que no regresen al
 mismo punto (quizá uno sí), relativamente cerca entre sí, sin encontrarse ni
 cruzarse del todo». Aquí se revisa con las respuestas grabadas reales del
 repositorio (las mismas que usa el comando), sin base de datos.
@@ -15,7 +16,7 @@ import pytest
 
 from app.adapters.sources.fixture_source import FixtureLookupSource
 from app.domain.cases import distance_m
-from app.domain.lookup import Location
+from app.domain.lookup import Location, LookupSource
 from scripts.demo_final import DEMO_DAY, DEMO_NUMBERS, DemoRefusedError, recorded_route
 
 pytestmark = pytest.mark.anyio
@@ -34,6 +35,8 @@ CLOSE_LOOP_M = 600
 # Las de la pantalla (frontend/src/ui/trajectoryLanes.ts).
 COINCIDENCE_M = 500
 COINCIDENCE = timedelta(minutes=30)
+# La red de cada compañía (MCC, MNC), como la graban sus respuestas.
+NETWORK = {LookupSource.A: ("334", "20"), LookupSource.B: ("334", "140")}
 MIN_GAP, MAX_GAP = timedelta(minutes=20), timedelta(minutes=40)
 LONG_STOP = timedelta(minutes=60)
 
@@ -64,13 +67,14 @@ async def test_cada_recorrido_tiene_ocho_puntos_distintos_y_razonables() -> None
     routes = await _routes()
 
     closed = []
-    for query, route in routes.items():
+    for number in DEMO_NUMBERS:
+        query, route = number.query, routes[number.query]
         assert len(route) == STOPS
         for a, b in pairwise(route):
             assert MIN_HOP_M <= _meters(a, b) <= MAX_HOP_M, query
         for a, b in combinations(route, 2):
             assert _meters(a, b) >= MIN_REVISIT_M, query
-        assert {(point.mcc, point.mnc) for point in route} == {("334", "20")}
+        assert {(point.mcc, point.mnc) for point in route} == {NETWORK[number.source]}
         assert len({point.cell_id for point in route}) == STOPS
         if _meters(route[0], route[-1]) < CLOSE_LOOP_M:
             closed.append(query)
@@ -94,8 +98,14 @@ async def test_cada_equipo_es_distinto_y_su_imei_es_valido() -> None:
     routes = await _routes()
 
     imeis = set()
-    for route in routes.values():
+    telcel = [number for number in DEMO_NUMBERS if number.source is LookupSource.A]
+    for number in DEMO_NUMBERS:
+        route = routes[number.query]
         (imei,) = {point.imei for point in route}
+        if number.source is LookupSource.B:
+            # Altán no manda IMEI (fixtures/sources/README.md).
+            assert imei is None
+            continue
         assert imei is not None and len(imei) == 15 and imei.isdigit()
         # Dígito verificador de Luhn (3GPP TS 23.003, anexo B).
         digits = [int(c) for c in imei]
@@ -104,7 +114,7 @@ async def test_cada_equipo_es_distinto_y_su_imei_es_valido() -> None:
         )
         assert total % 10 == 0, imei
         imeis.add(imei)
-    assert len(imeis) == len(DEMO_NUMBERS)
+    assert len(imeis) == len(telcel)
 
 
 def test_los_horarios_se_traslapan_con_inicios_escalonados_y_una_parada_larga() -> None:

@@ -20,5 +20,95 @@
     "NUMERO_OBJETIVO": "5560000002",
     "MODELO": "Android (Android 15)",
     "GOOGLE_MAPS": null
-  }
+  },
+  "5550009999": [
+    {
+      "CELLID": "20009991",
+      "LAC": "999",
+      "LATITUD": "19.395800",
+      "LONGITUD": "-99.155700",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.395800,-99.155700"
+    },
+    {
+      "CELLID": "20009992",
+      "LAC": "999",
+      "LATITUD": "19.385100",
+      "LONGITUD": "-99.157400",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.385100,-99.157400"
+    },
+    {
+      "CELLID": "20009993",
+      "LAC": "999",
+      "LATITUD": "19.371300",
+      "LONGITUD": "-99.159500",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.371300,-99.159500"
+    },
+    {
+      "CELLID": "20009994",
+      "LAC": "999",
+      "LATITUD": "19.370600",
+      "LONGITUD": "-99.165000",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.370600,-99.165000"
+    },
+    {
+      "CELLID": "20009995",
+      "LAC": "999",
+      "LATITUD": "19.378500",
+      "LONGITUD": "-99.178400",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.378500,-99.178400"
+    },
+    {
+      "CELLID": "20009996",
+      "LAC": "999",
+      "LATITUD": "19.393700",
+      "LONGITUD": "-99.174500",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.393700,-99.174500"
+    },
+    {
+      "CELLID": "20009997",
+      "LAC": "999",
+      "LATITUD": "19.384900",
+      "LONGITUD": "-99.186500",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.384900,-99.186500"
+    },
+    {
+      "CELLID": "20009998",
+      "LAC": "999",
+      "LATITUD": "19.391300",
+      "LONGITUD": "-99.186600",
+      "MCC": "334",
+      "MNC": "140",
+      "NUMERO_OBJETIVO": "5550009999",
+      "MODELO": "Redmi Note 13 (Android 14)",
+      "GOOGLE_MAPS": "https://www.google.com/maps?q=19.391300,-99.186600"
+    }
+  ]
 }

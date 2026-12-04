@@ -264,4 +264,5 @@ make geo-copiar      # copia del monitor el mapa base, texturas y estrellas (sol
 make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-monitor.md)
 make db-shell        # consola SQL (psql) en la base de desarrollo
 make db-dump         # respaldo de la base en backups/
+make demo-final      # crea o rehace la carpeta «Demo final» (3 números de prueba con 8 consultas cada uno, 01/12/2026) en la base de desarrollo; no consulta a nadie
 ```

@@ -1,9 +1,10 @@
 /**
  * Los mensajes debajo de un campo del formulario de una búsqueda automática:
- * los del servidor (422 `invalid_schedule`, en rojo), el problema que la
- * pantalla calcula antes de guardar y los avisos que no impiden guardar («Las
- * 09:00 de hoy ya pasaron…»), estos dos en el tono de aviso de la consola
- * (violeta, styles/automaticas.css), sin repetir el mismo texto.
+ * los del servidor (422 `invalid_schedule`) y el problema que la pantalla
+ * calcula antes de guardar, los dos en el rojo de los errores de la consola,
+ * y los avisos que no impiden guardar («Las 09:00 de hoy ya pasaron…»), en
+ * la tinta normal con una raya cian (styles/automaticas.css; Benji,
+ * 04/12/2026: nada de violeta), sin repetir el mismo texto.
  *
  * Los avisos no se anuncian aquí: los repite la tarjeta de resumen, que sí es
  * región viva (`PlanSummary`); así el lector de pantalla no los oye dos veces.

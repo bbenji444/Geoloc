@@ -15,10 +15,13 @@ import {
   friendlyDate,
   hoursSentence,
   intervalTally,
+  isBlockingProblem,
   missingOf,
   passedNotice,
   planSentence,
   shortSlot,
+  splitMissing,
+  stepsDone,
 } from './automaticSummary';
 
 // Viernes 04/12/2026.
@@ -181,5 +184,41 @@ describe('qué falta para guardar', () => {
 
   it('si no queda ninguna porque las de hoy ya pasaron, lo dice así', () => {
     expect(missingOf({ ...READY, noneLeft: true, allPassed: true })).toBe('allPassed');
+  });
+});
+
+describe('los pasos listos y lo que falta en la tarjeta (Benji, 04/12/2026)', () => {
+  it('cada paso se revisa por su cuenta: el 2 no espera al número', () => {
+    expect(stepsDone(READY, true, false)).toEqual({ who: true, when: true, notices: false });
+    expect(stepsDone({ ...READY, hasQuery: false }, true, true)).toEqual({
+      who: false,
+      when: true,
+      notices: true,
+    });
+  });
+
+  it('el paso 2 no está listo si falta o falla algo del horario o las fechas', () => {
+    expect(stepsDone(READY, false, false).when).toBe(false);
+    expect(stepsDone({ ...READY, hasTimes: false }, true, false).when).toBe(false);
+    expect(stepsDone({ ...READY, datesProblem: true }, true, false).when).toBe(false);
+    expect(stepsDone({ ...READY, noneLeft: true }, true, false).when).toBe(false);
+  });
+
+  it('solo lo que está mal (no lo vacío) sale en rojo', () => {
+    expect(isBlockingProblem('dates')).toBe(true);
+    expect(isBlockingProblem('rules')).toBe(true);
+    expect(isBlockingProblem('allPassed')).toBe(true);
+    expect(isBlockingProblem('noneLeft')).toBe(true);
+    expect(isBlockingProblem('phone')).toBe(false);
+    expect(isBlockingProblem('times')).toBe(false);
+    expect(isBlockingProblem(null)).toBe(false);
+  });
+
+  it('parte lo que falta en su clave y su explicación', () => {
+    expect(splitMissing('Falta el número: escribe sus 10 dígitos.')).toEqual([
+      'Falta el número',
+      ': escribe sus 10 dígitos.',
+    ]);
+    expect(splitMissing('Falta el último día.')).toEqual(['Falta el último día.', '']);
   });
 });

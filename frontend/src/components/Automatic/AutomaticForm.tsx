@@ -6,14 +6,20 @@
  * 1. «¿A quién?»: número, compañía y una nota opcional.
  * 2. «¿Cuándo?»: una frase que se arma renglón por renglón (`SentenceRow`):
  *    «Días» (todos o algunos, `DaysField`), «Horario» (a horas fijas,
- *    `FixedTimesField`, o cada X minutos, `IntervalFields`) y «Fechas»
- *    (desde hoy o entre dos fechas, `DateRangeFields`).
+ *    `FixedTimesField`, o cada X minutos, `IntervalFields`) y las fechas
+ *    «del [primer día] al [último día]» (`DateRangeFields`; Benji,
+ *    04/12/2026: sin «Desde hoy»; los dos días empiezan en hoy).
  * 3. «Avisos»: el correo de aviso y los correos del reporte PDF
  *    (`ReportEmailsField`), plegados en un renglón que dice cómo van.
  *
  * Abajo, la tarjeta de resumen (`PlanSummary`) dice en palabras qué se va a
  * consultar, cuántas consultas son y cuántas lleva al día; si falta algo, dice
  * qué, y el botón apagado también («Escribe el número para programar»).
+ *
+ * El número de cada paso se prende y cambia a una palomita cuando el paso ya
+ * está listo (`data-completo`, `stepsDone` de `ui/automaticSummary.ts`): el 1
+ * con un número válido, el 2 con un horario y unas fechas sin nada que
+ * corregir y el 3 (opcional) cuando ya lleva algún aviso.
  *
  * Avisos (Benji, 04/12/2026: «claros, lógicos, cortos»), junto a su campo y
  * repetidos en la tarjeta:
@@ -62,10 +68,13 @@ import {
 } from '../../ui/automaticPlan';
 import {
   countSentence,
+  type FormState,
   intervalTally,
+  isBlockingProblem,
   missingOf,
   passedNotice,
   planSentence,
+  stepsDone,
 } from '../../ui/automaticSummary';
 import { todayInMexico } from '../../ui/calendar';
 import { formatPhone, normalizePhone } from '../../ui/phone';
@@ -75,7 +84,8 @@ import { CarrierPicker } from '../ui/CarrierPicker';
 import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSwitch } from '../ui/HudSwitch';
-import { DateRangeFields, type DatesMode } from './DateRangeFields';
+import { CheckMark } from './CheckMark';
+import { DateRangeFields } from './DateRangeFields';
 import { DaysField, type DaysMode } from './DaysField';
 import { FieldMessages } from './FieldMessages';
 import { FixedTimesField } from './FixedTimesField';
@@ -96,6 +106,8 @@ const STEP_NOTICES = 3;
 // Turno de entrada (--i, styles/automaticas.css) de lo que va tras los pasos.
 const REVEAL_SUMMARY = 3;
 const REVEAL_ACTIONS = 4;
+// Desde dónde corre la cuenta del resumen: con 1 la frase cambia de forma.
+const MIN_TWEEN_TOTAL = 2;
 
 /** Una regla que aún no se puede contar: sin consultas. */
 const NO_RUNS: RunSpan = { total: 0, first: null, last: null };
@@ -107,13 +119,15 @@ function reveal(turn: number): CSSProperties {
 
 /**
  * El título de un paso: su número en un círculo y la pregunta. El lector de
- * pantalla oye «Paso 1: ¿A quién?».
+ * pantalla oye «Paso 1: ¿A quién?». Con el paso listo, el número cede su
+ * lugar a una palomita (los cambia el CSS según `data-completo` del paso).
  */
 function StepTitle({ step, title }: { step: number; title: string }) {
   return (
     <>
       <span className="automatica-paso-num" aria-hidden="true">
-        {step}
+        <span className="automatica-paso-cifra">{step}</span>
+        <CheckMark className="automatica-paso-palomita" />
       </span>
       {/* La frase entera en un solo texto: partida en dos, el nombre
           accesible perdía el espacio («Paso 1:¿A quién?»). */}
@@ -162,8 +176,11 @@ export function AutomaticForm({
   const [draft, setDraft] = useState(() => intervalDraftOf(initial.interval));
   const [daysMode, setDaysMode] = useState<DaysMode>(initial.days.length > 0 ? 'some' : 'all');
   const [days, setDays] = useState(initial.days);
-  const [datesMode, setDatesMode] = useState<DatesMode>(initial.startsOn ? 'range' : 'today');
-  const [startsOn, setStartsOn] = useState<string | undefined>(initial.startsOn ?? undefined);
+  // Siempre un rango: una guardada «desde hoy» (sin primer día) se abre con
+  // hoy como primer día.
+  const [startsOn, setStartsOn] = useState<string | undefined>(
+    () => initial.startsOn ?? todayInMexico(),
+  );
   const [endsOn, setEndsOn] = useState<string | undefined>(initial.endsOn || undefined);
   const [notifyEmail, setNotifyEmail] = useState(initial.notifyEmail);
   const [reportEmails, setReportEmails] = useState(initial.reportEmails);
@@ -179,7 +196,6 @@ export function AutomaticForm({
     draft,
     daysMode,
     days,
-    datesMode,
     startsOn ?? null,
     endsOn ?? null,
     notifyEmail,
@@ -192,7 +208,6 @@ export function AutomaticForm({
   const query = normalizePhone(phone);
 
   const interval = mode === 'interval' ? intervalFromDraft(draft) : null;
-  const ranged = datesMode === 'range';
   // Con «Todos los días» se manda la lista vacía (como el monitor); los días
   // marcados se guardan aparte por si se vuelve a «Algunos días».
   const ruleDays = daysMode === 'some' ? days : [];
@@ -201,16 +216,19 @@ export function AutomaticForm({
     times,
     interval,
     days: ruleDays,
-    startsOn: ranged ? (startsOn ?? null) : null,
+    // Un rango que empieza hoy se manda sin primer día, como siempre se ha
+    // guardado «desde hoy»: corre igual y la tarjeta no muestra «Empieza».
+    startsOn: startsOn === undefined || startsOn === today ? null : startsOn,
     endsOn: endsOn ?? '',
   };
   const timesProblem =
     mode === 'times' && times.length > 0 ? scheduleProblem(times, SCHEDULE_LIMITS) : null;
   // Mientras falte algo por llenar no se regaña: el resumen dice qué falta.
   const ruleProblem = interval && !draftIncomplete(draft) ? intervalProblem(interval) : null;
-  const startsMissing = ranged && startsOn === undefined;
-  // Con «Desde hoy» también se revisa que algún día marcado caiga de hoy al
-  // último día (Benji, 04/12/2026: «Ningún día marcado cae entre esas fechas»).
+  const startsMissing = startsOn === undefined;
+  // Un rango que empieza hoy también se revisa: que algún día marcado caiga
+  // de hoy al último día (Benji, 04/12/2026: «Ningún día marcado cae entre
+  // esas fechas»).
   const datesProblem =
     endsOn === undefined ? null : (rangeProblem(rule, today) ?? endsProblem(endsOn, today));
   const complete =
@@ -251,27 +269,39 @@ export function AutomaticForm({
   const passedWarning = allPassed ? TEXTS.automaticAllPassed : null;
   // Si nada de lo de la lista falla pero la regla aún no da ninguna hora, se
   // trata como un horario por corregir: nunca se guarda una regla vacía.
-  const missing =
-    missingOf({
-      hasQuery: query !== null,
-      noDaysPicked,
-      mode,
-      hasTimes: times.length > 0,
-      intervalReady: interval !== null && !draftIncomplete(draft),
-      rulesProblem: timesProblem !== null || ruleProblem !== null,
-      startsMissing,
-      hasEndsOn: endsOn !== undefined,
-      datesProblem: datesProblem !== null,
-      noneLeft,
-      allPassed,
-    }) ?? (complete ? null : 'rules');
+  const formState: FormState = {
+    hasQuery: query !== null,
+    noDaysPicked,
+    mode,
+    hasTimes: times.length > 0,
+    intervalReady: interval !== null && !draftIncomplete(draft),
+    rulesProblem: timesProblem !== null || ruleProblem !== null,
+    startsMissing,
+    hasEndsOn: endsOn !== undefined,
+    datesProblem: datesProblem !== null,
+    noneLeft,
+    allPassed,
+  };
+  const missing = missingOf(formState) ?? (complete ? null : 'rules');
   const ready = missing === null;
+  const done = stepsDone(formState, complete, notifyEmail || reportEmails.length > 0);
   const company = sourceName(source);
   const plan =
     endsOn !== undefined && !startsMissing && !noDaysPicked
       ? planSentence(query === null ? null : formatPhone(query), company, rule, today)
       : null;
-  const count = complete ? countSentence(span, today) : null;
+  // La cuenta corre hasta su total (`CountUp` en `PlanSummary`); mientras
+  // corre no baja de 2 si el total es mayor, para que la frase no cambie de
+  // forma («1 consulta en total») a medio camino.
+  const floor = Math.min(MIN_TWEEN_TOTAL, total);
+  const count =
+    complete && countSentence(span, today) !== null
+      ? {
+          total,
+          text: (shown: number) =>
+            countSentence({ ...span, total: Math.max(floor, Math.round(shown)) }, today) ?? '',
+        }
+      : null;
   // En la tarjeta, lo que falla en el horario o las fechas se dice tal cual
   // (el mismo texto que junto al campo), no «lee el aviso».
   let missingText: string | null = null;
@@ -318,7 +348,7 @@ export function AutomaticForm({
         });
       }}
     >
-      <fieldset className="automatica-paso" style={reveal(0)}>
+      <fieldset className="automatica-paso" data-completo={done.who || undefined} style={reveal(0)}>
         <legend className="automatica-paso-titulo">
           <StepTitle step={STEP_WHO} title={TEXTS.automaticStepWho} />
         </legend>
@@ -330,18 +360,23 @@ export function AutomaticForm({
             {/* Una nueva empieza por el número: el cursor ya está ahí. Al
                 editar (o desde «Automatizar») el número ya viene y el foco
                 queda en la ventana (`Modal`). */}
-            <input
-              id={`${id}-phone`}
-              value={phone}
-              inputMode="tel"
-              autoComplete="off"
-              autoFocus={initial.query === ''}
-              placeholder={TEXTS.queryPlaceholder}
-              onChange={(event) => {
-                setPhone(event.target.value);
-              }}
-              className="hud-input automatica-numero"
-            />
+            {/* Con sus 10 dígitos, una palomita se dibuja dentro del campo
+                (solo a la vista: el paso 1 ya lo dice con la suya). */}
+            <div className="automatica-campo" data-valido={query !== null || undefined}>
+              <input
+                id={`${id}-phone`}
+                value={phone}
+                inputMode="tel"
+                autoComplete="off"
+                autoFocus={initial.query === ''}
+                placeholder={TEXTS.queryPlaceholder}
+                onChange={(event) => {
+                  setPhone(event.target.value);
+                }}
+                className="hud-input automatica-numero"
+              />
+              {query !== null && <CheckMark className="automatica-campo-ok" />}
+            </div>
             {phone.trim() !== '' && query === null && (
               <p className="automatica-aviso">{TEXTS.invalidPhone}</p>
             )}
@@ -373,6 +408,7 @@ export function AutomaticForm({
 
       <fieldset
         className="automatica-paso"
+        data-completo={done.when || undefined}
         aria-describedby={`${id}-cdmx`}
         style={reveal(STEP_WHO)}
       >
@@ -419,8 +455,6 @@ export function AutomaticForm({
             />
           )}
           <DateRangeFields
-            mode={datesMode}
-            onMode={setDatesMode}
             startsOn={startsOn}
             onStartsOn={setStartsOn}
             endsOn={endsOn}
@@ -438,6 +472,7 @@ export function AutomaticForm({
           solo si ya traen algo o el servidor dijo algo de ellos. */}
       <details
         className="automatica-paso automatica-avisos"
+        data-completo={done.notices || undefined}
         open={mailOpen}
         style={reveal(STEP_WHEN)}
       >
@@ -475,6 +510,7 @@ export function AutomaticForm({
           plan={plan}
           count={count}
           missing={missingText}
+          blocking={isBlockingProblem(missing)}
           notices={notices}
           dailyRuns={dailyRuns}
         />
@@ -492,6 +528,8 @@ export function AutomaticForm({
           variant="solid"
           disabled={pending || !ready}
           aria-describedby={missing === null ? summaryId : missingId}
+          aria-busy={pending || undefined}
+          data-cargando={pending || undefined}
           className="automatica-programar"
         >
           {buttonText}

@@ -143,7 +143,7 @@ export const TEXTS = {
   // El formulario en tres pasos numerados y en palabras (Benji, 04/12/2026:
   // «mucho más pro, más entendible, algo que hasta un anciano podría
   // entender»). Cada renglón de «¿Cuándo?» empieza con la palabra que lo une
-  // a la frase («a las», «cada», «hasta el»).
+  // a la frase («a las», «cada», «del», «al»).
   automaticStep: (step: number) => `Paso ${String(step)}:`,
   automaticStepWho: '¿A quién?',
   automaticStepWhen: '¿Cuándo?',
@@ -159,7 +159,6 @@ export const TEXTS = {
   automaticWordFrom: 'desde las',
   automaticWordEnds: 'y termina',
   automaticWordDates: 'Fechas',
-  automaticWordUntil: 'hasta el',
   automaticWordRangeFrom: 'del',
   automaticWordRangeTo: 'al',
   automaticFirstDay: 'Primer día',
@@ -206,9 +205,6 @@ export const TEXTS = {
   // la vista); si se pasa, lo dice el aviso del horario.
   automaticIntervalHint: (min: number, max: number) =>
     `De ${String(min)} a ${String(max)} minutos entre consultas. Una hora de fin antes que la de inicio es del día siguiente.`,
-  automaticDatesLabel: 'Fechas',
-  automaticDatesFromToday: 'Desde hoy',
-  automaticDatesRange: 'Entre dos fechas',
   automaticRangeHint: (maxDays: number) =>
     `Fuera de esas fechas no corre. Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
   // La tarjeta de resumen, arriba de «Programar búsqueda»: dos frases que se

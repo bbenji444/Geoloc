@@ -11,9 +11,9 @@
  *   interactivo con «Generar reporte» (ADR-0005).
  * - Encabezado compacto (rediseño del 02/12/2026): el nombre, su estado y
  *   las acciones en un renglón; las notas, debajo, en pocos renglones.
- * - Arriba, las migas: «← Carpetas» es un botón HUD con borde y corchete
- *   (Benji, 03/12/2026: «hazlo un poco más visible»), seguido de
- *   «› Carpeta 3». El título es solo el nombre guardado de la carpeta: una
+ * - Arriba, las migas: «← Volver a carpetas» es un botón HUD destacado, con
+ *   borde, tinte y corchete (Benji, 03/12/2026: «necesito que la gente
+ *   encuentre cómo volver»), seguido de «› Carpeta 3». El título es solo el nombre guardado de la carpeta: una
  *   carpeta junta varios números y ninguno es «el principal» del caso.
  * - Editar nombre y notas (Benji, 03/12/2026: «no la veo en ningún lado»):
  *   el lápiz junto al título y «Editar carpeta» en la barra de acciones
@@ -62,13 +62,7 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const data = detail.data;
 
   const backButton = (
-    <HudButton
-      size="sm"
-      className="caso-volver"
-      aria-label={CASE_TEXTS.backLabel}
-      title={CASE_TEXTS.backLabel}
-      onClick={back}
-    >
+    <HudButton size="sm" className="caso-volver" onClick={back}>
       <CaseIcon name="arrow_back" />
       {CASE_TEXTS.back}
     </HudButton>

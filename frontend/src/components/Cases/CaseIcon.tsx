@@ -15,8 +15,9 @@
  * `chevron_right`, `history` y `update` (volver, abrir una carpeta, las
  * consultas del historial y el seguimiento de un número). `view_column`
  * («Vista dividida» del trayecto) se revisó el 03/12/2026, igual que
- * `track_changes` (el seguimiento de un número, para no confundirlo con el
- * reloj del historial), y `edit` y `lock_open` (editar la carpeta y
+ * `calendar_today` (seguir un número: el ícono de «Automáticas» del riel,
+ * ya revisado en `App.tsx`; así no se confunde con el reloj del
+ * historial), y `edit` y `lock_open` (editar la carpeta y
  * reabrirla).
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
@@ -24,6 +25,7 @@
 
 export type CaseIconName =
   | 'add'
+  | 'calendar_today'
   | 'arrow_back'
   | 'chevron_right'
   | 'close'
@@ -51,7 +53,6 @@ export type CaseIconName =
   | 'speed'
   | 'straighten'
   | 'timeline'
-  | 'track_changes'
   | 'unfold_less'
   | 'unfold_more'
   | 'update'

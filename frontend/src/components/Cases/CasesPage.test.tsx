@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Section } from '../../services/auth';
 import { CASES_HASH, useCasesStore } from '../../store/cases';
+import { laneHex, laneStart, laneSwatchRows } from '../../ui/laneColorPalette';
 import { AddToCaseButton } from './AddToCase';
 import { CasesPage } from './CasesPage';
 
@@ -283,7 +284,7 @@ describe('una carpeta abierta', () => {
     const title = await screen.findByRole('heading', { name: 'Robo en Centro' });
     expect(title.textContent).toBe('Robo en Centro');
     const crumbs = screen.getByRole('navigation', { name: 'Ubicación en Casos' });
-    const back = within(crumbs).getByRole('button', { name: 'Volver a Carpetas' });
+    const back = within(crumbs).getByRole('button', { name: 'Volver a carpetas' });
     expect(back.classList.contains('hud-btn')).toBe(true);
     expect(within(crumbs).getByText('Carpeta 3').getAttribute('aria-current')).toBe('page');
 
@@ -774,19 +775,36 @@ describe('varios números en el trayecto', () => {
 
     fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
     const palette = within(group).getByRole('group', { name: 'Color de Testigo' });
-    const options = within(palette).getAllByRole('button');
-    expect(options.length).toBeGreaterThanOrEqual(8);
-    expect(options.length).toBeLessThanOrEqual(10);
-    fireEvent.click(within(palette).getByRole('button', { name: 'Color naranja' }));
+    // La rejilla: once familias con cinco tonos (Benji, 03/12/2026: «necesito
+    // muchos más»), más el libre con sus dos barras.
+    const swatches = within(palette).getAllByRole('button', { name: /^Color / });
+    expect(swatches.length).toBeGreaterThanOrEqual(50);
+    expect(within(palette).getAllByRole('slider')).toHaveLength(2);
+    const orange = laneSwatchRows().find((row) => row.family === 'naranja')?.swatches[2];
+    expect(orange?.name).toBe('naranja 3');
+    fireEvent.click(within(palette).getByRole('button', { name: 'Color naranja 3' }));
 
     // Se cierra y el número se pinta de naranja en el globo y en su pista,
     // sin volver a empezar.
     expect(within(group).queryByRole('group', { name: 'Color de Testigo' })).toBeNull();
-    expect(screen.getByTestId('globo-del-trayecto').dataset.colors?.split(',')[1]).toBe('#fb923c');
+    expect(screen.getByTestId('globo-del-trayecto').dataset.colors?.split(',')[1]).toBe(
+      orange?.color,
+    );
     const track = screen.getAllByTestId('pista-del-numero')[1];
-    expect(track?.style.getPropertyValue('--carril-color')).toBe('#fb923c');
+    expect(track?.style.getPropertyValue('--carril-color')).toBe(orange?.color);
     expect(sliderValue()).toBe(at);
-    expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: '#fb923c' });
+    expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: orange?.color });
+
+    // El libre: otro tono con la barra y «Usar este color».
+    fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
+    const again = within(group).getByRole('group', { name: 'Color de Testigo' });
+    fireEvent.change(within(again).getByRole('slider', { name: 'Tono' }), {
+      target: { value: '240' },
+    });
+    const chosen = within(again).getByLabelText('Color elegido').textContent;
+    expect(chosen).toBe(laneHex(240, laneStart(orange?.color ?? '').light));
+    fireEvent.click(within(again).getByRole('button', { name: 'Usar este color' }));
+    expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: chosen });
     // Nada del número en el navegador.
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i) ?? '';

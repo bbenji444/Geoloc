@@ -435,9 +435,8 @@ export const CASE_TEXTS = {
   editNameHint: 'Editar nombre y notas',
   delete: 'Borrar',
   deleteWhat: (name: string) => `la carpeta «${name}»`,
-  back: 'Carpetas',
-  // El nombre del botón para el lector de pantalla: incluye lo que se lee.
-  backLabel: 'Volver a Carpetas',
+  // Benji, 03/12/2026: «necesito que la gente encuentre cómo volver».
+  back: 'Volver a carpetas',
   breadcrumbs: 'Ubicación en Casos',
   caseNumber: (id: number) => `Carpeta ${String(id)}`,
   numbersCount: (count: number) => (count === 1 ? '1 número' : `${String(count)} números`),
@@ -620,6 +619,12 @@ export const CASE_TEXTS = {
   // «Que el usuario pueda personalizar los colores… según el número».
   laneColorButton: (name: string) => `Color de ${name}`,
   laneColorOption: (color: string) => `Color ${color}`,
+  laneColorGrid: 'Paleta',
+  laneColorFree: 'A tu gusto',
+  laneColorHue: 'Tono',
+  laneColorLight: 'Luz',
+  laneColorPreview: 'Color elegido',
+  laneColorUse: 'Usar este color',
   hudFollowing: (name: string) => `Siguiendo a ${name}`,
   // El número seguido aún no tiene consulta a esta hora: su marcador espera
   // en su primera antena (Benji, 03/12/2026).

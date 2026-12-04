@@ -15,7 +15,8 @@
  * `title` y el `aria-label` (Benji, 03/12/2026: un número tenía dos relojes
  * y el otro solo uno, y no se entendía por qué):
  *
- * - Seguimiento (diana, `track_changes`): sin seguimiento o en pausa, abre
+ * - Seguimiento (calendario, `calendar_today`, el mismo ícono de
+ *   «Automáticas» en el riel: seguir es crear una búsqueda automática): sin seguimiento o en pausa, abre
  *   «Seguir cada cierto tiempo» (`FollowModal`). Con uno activo se queda,
  *   encendido en verde y desactivado (`aria-disabled`), y su `title` dice
  *   la frecuencia y que se cambia o pausa en «Automáticas».
@@ -147,7 +148,7 @@ function NumberRow({
             }
             onClick={followActive ? undefined : onFollow}
           >
-            <CaseIcon name="track_changes" />
+            <CaseIcon name="calendar_today" />
           </button>
           <button
             type="button"

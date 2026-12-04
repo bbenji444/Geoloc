@@ -21,10 +21,17 @@
  *   barra lleva un ícono por acción: reporte, lápiz, candado (cerrar o
  *   reabrir) y bote (borrar, puesto por casos.css porque `ConfirmDelete`
  *   es copia del monitor y no se edita).
- * - Cuando la carpeta mide 1000 px o más, los números van en una columna de
- *   320 a 380 px a la izquierda y el reproductor ocupa el resto; más angosta
- *   (celular, tableta), el reproductor primero y los números debajo
- *   (`styles/casos.css`).
+ * - **Todo a la vista al abrir** (Benji, 04/12/2026: «que de manera inicial
+ *   yo pueda ver todo… la parte de play queda más abajo»): las migas y el
+ *   encabezado van en un renglón, las notas en uno solo (tocarlas las abre)
+ *   y, en pantallas de 640 px o más de ancho y alto suficiente, la carpeta
+ *   llena el alto de la ventana: el mapa se lleva el alto que sobra y Play,
+ *   la línea de tiempo y las coincidencias quedan a la vista sin bajar
+ *   (`styles/casos.css`, «Todo a la vista»).
+ * - Cuando la carpeta mide 720 px o más, los números van en una columna a
+ *   la izquierda (más angosta en la tableta) con su propia barra, y el
+ *   reproductor ocupa el resto; más angosta (celular), el reproductor
+ *   primero y los números debajo (`styles/casos.css`).
  *
  * Lo usa `CasesPage`. No hace: no lleva la reproducción (`TrajectoryPlayer`).
  */
@@ -59,6 +66,7 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
     setEditing(true);
   };
   const [following, setFollowing] = useState<string | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
   const data = detail.data;
 
   const backButton = (
@@ -91,84 +99,106 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
 
   return (
     <div className="caso-carpeta">
-      <nav className="caso-migas" aria-label={CASE_TEXTS.breadcrumbs}>
-        {backButton}
-        <CaseIcon name="chevron_right" className="caso-migas-separador" />
-        <span className="caso-migas-actual" aria-current="page">
-          <CaseIcon name="folder_open" />
-          {CASE_TEXTS.caseNumber(data.id)}
-          {data.ownerName && !data.own && ` · ${CASE_TEXTS.createdBy(data.ownerName)}`}
-        </span>
-      </nav>
-      <header className="caso-encabezado hud-reveal">
-        <div className="caso-encabezado-texto">
-          <div className="caso-titulo-fila">
-            <h2 className="hud-title caso-titulo">{data.name}</h2>
-            {/* El lápiz junto al nombre: abre la misma ventana que «Editar
+      {/* Migas y encabezado comparten renglón en pantalla ancha (casos.css):
+          así el reproductor arranca más arriba y se ve entero. */}
+      <div className="caso-arriba">
+        <nav className="caso-migas" aria-label={CASE_TEXTS.breadcrumbs}>
+          {backButton}
+          <CaseIcon name="chevron_right" className="caso-migas-separador" />
+          <span className="caso-migas-actual" aria-current="page">
+            <CaseIcon name="folder_open" />
+            {CASE_TEXTS.caseNumber(data.id)}
+            {data.ownerName && !data.own && ` · ${CASE_TEXTS.createdBy(data.ownerName)}`}
+          </span>
+        </nav>
+        <header className="caso-encabezado hud-reveal">
+          <div className="caso-encabezado-texto">
+            <div className="caso-titulo-fila">
+              <h2 className="hud-title caso-titulo">{data.name}</h2>
+              {/* El lápiz junto al nombre: abre la misma ventana que «Editar
                 carpeta» (Benji no encontraba dónde cambiarle el nombre). */}
+              {data.own && (
+                <button
+                  type="button"
+                  className="hud-icon-btn caso-titulo-editar"
+                  aria-label={CASE_TEXTS.editNameHint}
+                  title={CASE_TEXTS.editNameHint}
+                  onClick={startEditing}
+                >
+                  <CaseIcon name="edit" />
+                </button>
+              )}
+            </div>
+            <p className="caso-encabezado-meta">
+              <span className="caso-estado" data-status={data.status}>
+                {open ? CASE_TEXTS.open : CASE_TEXTS.closed}
+              </span>
+              {!data.own && (
+                <span className="caso-solo-lectura">
+                  <CaseIcon name="lock" />
+                  {CASE_TEXTS.readOnly}
+                </span>
+              )}
+              <span>{CASE_TEXTS.updated(formatWhen(data.updatedAt))}</span>
+            </p>
+          </div>
+          <div className="caso-acciones">
+            <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />
             {data.own && (
-              <button
-                type="button"
-                className="hud-icon-btn caso-titulo-editar"
-                aria-label={CASE_TEXTS.editNameHint}
-                title={CASE_TEXTS.editNameHint}
-                onClick={startEditing}
-              >
-                <CaseIcon name="edit" />
-              </button>
+              <>
+                <HudButton size="sm" title={CASE_TEXTS.editNameHint} onClick={startEditing}>
+                  <CaseIcon name="edit" />
+                  {CASE_TEXTS.edit}
+                </HudButton>
+                <HudButton
+                  size="sm"
+                  variant="ghost"
+                  disabled={save.isPending}
+                  onClick={() => {
+                    save.mutate({
+                      id: data.id,
+                      input: {
+                        name: data.name,
+                        notes: data.notes,
+                        status: open ? 'closed' : 'open',
+                      },
+                    });
+                  }}
+                >
+                  <CaseIcon name={open ? 'lock' : 'lock_open'} />
+                  {open ? CASE_TEXTS.close : CASE_TEXTS.reopen}
+                </HudButton>
+                <ConfirmDelete
+                  what={CASE_TEXTS.deleteWhat(data.name)}
+                  label={CASE_TEXTS.delete}
+                  verb="borrar"
+                  busy={remove.isPending}
+                  onConfirm={() => {
+                    remove.mutate(data.id, { onSuccess: back });
+                  }}
+                />
+              </>
             )}
           </div>
-          <p className="caso-encabezado-meta">
-            <span className="caso-estado" data-status={data.status}>
-              {open ? CASE_TEXTS.open : CASE_TEXTS.closed}
-            </span>
-            {!data.own && (
-              <span className="caso-solo-lectura">
-                <CaseIcon name="lock" />
-                {CASE_TEXTS.readOnly}
-              </span>
-            )}
-            <span>{CASE_TEXTS.updated(formatWhen(data.updatedAt))}</span>
-          </p>
-        </div>
-        <div className="caso-acciones">
-          <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />
-          {data.own && (
-            <>
-              <HudButton size="sm" title={CASE_TEXTS.editNameHint} onClick={startEditing}>
-                <CaseIcon name="edit" />
-                {CASE_TEXTS.edit}
-              </HudButton>
-              <HudButton
-                size="sm"
-                variant="ghost"
-                disabled={save.isPending}
-                onClick={() => {
-                  save.mutate({
-                    id: data.id,
-                    input: { name: data.name, notes: data.notes, status: open ? 'closed' : 'open' },
-                  });
-                }}
-              >
-                <CaseIcon name={open ? 'lock' : 'lock_open'} />
-                {open ? CASE_TEXTS.close : CASE_TEXTS.reopen}
-              </HudButton>
-              <ConfirmDelete
-                what={CASE_TEXTS.deleteWhat(data.name)}
-                label={CASE_TEXTS.delete}
-                verb="borrar"
-                busy={remove.isPending}
-                onConfirm={() => {
-                  remove.mutate(data.id, { onSuccess: back });
-                }}
-              />
-            </>
+          {/* Las notas, bajo el título y a lo ancho, en un solo renglón con
+            «…» para no empujar el reproductor (Benji, 04/12/2026: «que de
+            manera inicial yo pueda ver todo»). Tocarlas las abre enteras
+            (con su barra si son largas) y tocarlas otra vez las recoge. */}
+          {data.notes && (
+            <button
+              type="button"
+              className="caso-notas"
+              aria-expanded={notesOpen}
+              title={notesOpen ? CASE_TEXTS.notesCollapse : CASE_TEXTS.notesExpand}
+              onClick={() => {
+                setNotesOpen((current) => !current);
+              }}
+            >
+              {data.notes}
+            </button>
           )}
-        </div>
-        {/* Las notas, bajo el título y a lo ancho: contexto del caso sin
-            empujar el reproductor (casos.css las limita a unos renglones). */}
-        {data.notes && <p className="caso-notas">{data.notes}</p>}
-      </header>
+        </header>
+      </div>
 
       {!data.own && (
         <p className="caso-aviso">

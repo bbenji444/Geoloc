@@ -9,9 +9,14 @@
      (--coinc-futura); la que acaba de ocurrir entra con un destello suave
      (solo sin «Reducir movimiento»).
    - En «Vista en globo» (pantalla completa) el tope es menor para dejarle
-     el espacio al mapa. */
+     el espacio al mapa.
+   - La cabeza lleva una flecha que pliega la lista (Benji, 04/12/2026: que
+     todo se vea al abrir la carpeta). Con el reproductor muy ancho, el
+     panel va en una columna a la derecha del mapa (casos.css, «Todo a la
+     vista»): se mide a sí mismo y, angosto, apila los dos números. */
 
 .trayecto-coinc {
+  container: coinc / inline-size;
   /* Unos tres renglones a la vista; más, con su barra. */
   --coinc-alto-max: 9.5rem;
   --coinc-alto-max-globo: 6.5rem;
@@ -33,9 +38,30 @@
 
 .trayecto-coinc-cabeza {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   margin: 0 0 4px;
+}
+
+.trayecto-coinc[data-folded='true'] > .trayecto-coinc-cabeza {
+  margin-bottom: 0;
+}
+
+/* La flecha que pliega la lista, al final de la cabeza. */
+.trayecto-coinc-plegar.hud-icon-btn {
+  --coinc-plegar-lado: 22px;
+  width: var(--coinc-plegar-lado);
+  height: var(--coinc-plegar-lado);
+  margin-left: auto;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+  font-size: 16px;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-coinc-plegar.hud-icon-btn {
+    --coinc-plegar-lado: 44px;
+  }
 }
 
 .trayecto-coinc-titulo {
@@ -193,8 +219,9 @@ li[data-nueva='true'] > .trayecto-coinc-fila::before {
   white-space: nowrap;
 }
 
-/* Angosto (celular): los dos números uno debajo del otro. */
-@container trayecto (max-width: 560px) {
+/* Angosto (celular, o el panel en su columna junto al mapa): los dos
+   números uno debajo del otro. */
+@container coinc (max-width: 560px) {
   .trayecto-coinc-fila {
     grid-template-columns: minmax(0, 1fr) auto;
   }

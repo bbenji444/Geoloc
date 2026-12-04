@@ -52,6 +52,8 @@ const LANES = buildLanes([
   },
 ]).lanes;
 const LOG = coincidenceLog(LANES);
+// Los renglones (no la flecha que pliega la lista): su nombre empieza así.
+const ROW_NAME = /^Ir a la coincidencia/;
 
 afterEach(cleanup);
 
@@ -69,7 +71,7 @@ describe('TrajectoryCoincidences', () => {
 
     expect(screen.getByText(CASE_TEXTS.coincidenceLogTitle)).toBeTruthy();
     expect(screen.getByText(CASE_TEXTS.coincidenceLogCount(2, 2))).toBeTruthy();
-    const rows = screen.getAllByRole('button');
+    const rows = screen.getAllByRole('button', { name: ROW_NAME });
     expect(rows).toHaveLength(2);
     const first = rows[0];
     expect(first?.textContent).toContain('Objetivo');
@@ -127,11 +129,31 @@ describe('TrajectoryCoincidences', () => {
       />,
     );
 
-    const second = screen.getAllByRole('button')[1];
+    const second = screen.getAllByRole('button', { name: ROW_NAME })[1];
     if (!second) throw new Error('falta el segundo renglón');
     fireEvent.click(second);
 
     expect(onJump).toHaveBeenCalledWith(LOG[1]);
+  });
+
+  it('la flecha pliega la lista y la vuelve a abrir', () => {
+    const { container } = render(
+      <TrajectoryCoincidences
+        lanes={LANES}
+        log={LOG}
+        reached={1}
+        playing={false}
+        onJump={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: CASE_TEXTS.coincidenceLogHide }));
+    expect(container.querySelector('ol')?.hidden).toBe(true);
+    // La cabeza sigue diciendo cuántas van.
+    expect(screen.getByText(CASE_TEXTS.coincidenceLogCount(1, 2))).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: CASE_TEXTS.coincidenceLogShow }));
+    expect(container.querySelector('ol')?.hidden).toBe(false);
   });
 
   it('sin coincidencias lo dice', () => {

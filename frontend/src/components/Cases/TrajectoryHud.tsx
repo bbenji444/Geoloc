@@ -18,6 +18,9 @@
  * hora todavía no tiene ninguna, dice «Empieza el 02/12 09:00» y su marcador
  * espera en su primera ubicación (Benji, 03/12/2026).
  *
+ * Con varios números, «Siguiendo a …» es la cabeza del panel, a lo ancho
+ * sobre las celdas, con el cuadrito de color del número.
+ *
  * En la «Vista dividida» cada panel lleva su HUD compacto (`compact`): solo
  * el lugar y lo recorrido; la hora es común y se dice una sola vez arriba.
  *
@@ -177,42 +180,46 @@ export function TrajectoryHud({
           {CASE_TEXTS.hudFollowing(lane.name)}
         </p>
       )}
-      {!compact && (
+      {/* Las celdas en su propio renglón: «Siguiendo a …» va encima, a lo
+          ancho, como la cabeza del panel. */}
+      <div className="trayecto-hud-celdas">
+        {!compact && (
+          <Gauge
+            icon="schedule"
+            label={CASE_TEXTS.hudTime}
+            value={clock.time}
+            detail={clock.date}
+            live
+          />
+        )}
         <Gauge
-          icon="schedule"
-          label={CASE_TEXTS.hudTime}
-          value={clock.time}
-          detail={clock.date}
+          icon="place"
+          label={CASE_TEXTS.hudPlace}
+          value={where}
+          detail={
+            radius === null || radius === undefined
+              ? undefined
+              : CASE_TEXTS.radius(formatDistance(radius))
+          }
+        />
+        <Gauge
+          icon="straighten"
+          label={CASE_TEXTS.hudDistance}
+          value={formatDistance(frame.traveledM)}
+          detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
           live
         />
-      )}
-      <Gauge
-        icon="place"
-        label={CASE_TEXTS.hudPlace}
-        value={where}
-        detail={
-          radius === null || radius === undefined
-            ? undefined
-            : CASE_TEXTS.radius(formatDistance(radius))
-        }
-      />
-      <Gauge
-        icon="straighten"
-        label={CASE_TEXTS.hudDistance}
-        value={formatDistance(frame.traveledM)}
-        detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
-        live
-      />
-      {!compact && (
-        <Gauge
-          icon="speed"
-          label={CASE_TEXTS.hudSpeed}
-          value={formatSpeed(frame.speedKmh)}
-          detail={CASE_TEXTS.hudSpeedEstimated}
-          title={CASE_TEXTS.hudSpeedHint}
-          live
-        />
-      )}
+        {!compact && (
+          <Gauge
+            icon="speed"
+            label={CASE_TEXTS.hudSpeed}
+            value={formatSpeed(frame.speedKmh)}
+            detail={CASE_TEXTS.hudSpeedEstimated}
+            title={CASE_TEXTS.hudSpeedHint}
+            live
+          />
+        )}
+      </div>
     </div>
   );
 }

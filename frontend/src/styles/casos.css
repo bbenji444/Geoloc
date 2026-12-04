@@ -1022,8 +1022,7 @@ main[data-seccion='casos'] {
   left: 8px;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
+  flex-direction: column;
   max-width: calc(100% - 16px);
   border-radius: var(--trayecto-hud-radio);
   background: var(--trayecto-hud-fondo);
@@ -1045,6 +1044,11 @@ main[data-seccion='casos'] {
     linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom right / 2px
       var(--trayecto-hud-corchete);
   background-repeat: no-repeat;
+}
+.trayecto-hud-celdas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
 }
 /* Rótulo arriba; cifra y detalle debajo, en un renglón. */
 .trayecto-medidor {
@@ -1087,7 +1091,6 @@ main[data-seccion='casos'] {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.6px;
   text-overflow: ellipsis;
-  text-shadow: 0 0 8px rgb(0 210 255 / 0.3);
   white-space: nowrap;
 }
 .trayecto-medidor-detalle {
@@ -1975,31 +1978,29 @@ main[data-seccion='casos'] {
   }
 }
 
-/* «Siguiendo a …» en el HUD: de quién son las cifras. Una celda más, con
-   una raya del color del número a la izquierda. */
+/* «Siguiendo a …»: la cabeza del panel del HUD, a lo ancho sobre las
+   celdas (antes, una celda más de la tira). Rótulo de consola en gris y el
+   nombre del número con su cuadrito de color; sin brillo (Benji,
+   03/12/2026: sobrio, del sistema). */
 .trayecto-hud-quien {
-  display: inline-flex;
+  display: flex;
+  flex: 1 1 100%;
   align-items: center;
   gap: 6px;
   margin: 0;
-  padding: 4px 12px;
-  border-right: 1px solid var(--trayecto-hud-separador);
-  box-shadow: inset 3px 0 0 var(--carril-color, var(--hud-cyan));
-  color: #e2e8f0;
-  font: 400 10px/1.3 var(--font-display);
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--trayecto-hud-separador);
+  background: rgb(0 210 255 / 0.05);
+  color: var(--hud-ink);
+  font: 400 9.5px/1.4 var(--font-display);
   letter-spacing: 0.5px;
   white-space: nowrap;
 }
 .trayecto-hud-quien .trayecto-carril-punto {
-  width: 7px;
-  height: 7px;
-}
-@container trayecto (max-width: 639px) {
-  .trayecto-hud-quien {
-    flex: 1 1 100%;
-    border-right: 0;
-    border-bottom: 1px solid var(--trayecto-hud-separador);
-  }
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  box-shadow: none;
 }
 
 /* ── Una pista por número en la línea de tiempo ──────────────────────── */

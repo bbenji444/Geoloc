@@ -25,6 +25,7 @@ import { useAutomaticDraftStore } from '../../store/automaticDraft';
 import { DEFAULT_DAYS_AHEAD } from '../../ui/automatic';
 import type { PlanRule } from '../../ui/automaticPlan';
 import { addDays, todayInMexico } from '../../ui/calendar';
+import { nextFullHour } from '../../ui/cases';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
@@ -36,14 +37,18 @@ import { ConfirmAutomatic } from './ConfirmAutomatic';
 // Las entradas escalonadas se cortan aquí, como en «Accesos».
 const MAX_STAGGER = 12;
 
-/** Una búsqueda nueva: lo que trae la ficha, o vacía. */
+/**
+ * Una búsqueda nueva: lo que trae la ficha, o vacía. Ya trae una hora (la
+ * próxima hora en punto, como «Seguir» en Casos) y su último día: con solo
+ * escribir el número se puede programar (Benji, 04/12/2026).
+ */
 function blankInput(draft: Partial<Pick<AutomaticInput, 'query' | 'source'>> = {}): AutomaticInput {
   return {
     query: draft.query ?? '',
     source: draft.source ?? 'fuente_a',
     note: '',
     mode: 'times',
-    times: [],
+    times: [nextFullHour()],
     interval: null,
     days: [],
     startsOn: null,

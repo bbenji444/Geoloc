@@ -90,6 +90,8 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
           value={draft}
           disabled={full}
           placeholder={TEXTS.automaticReportPlaceholder}
+          // La explicación larga, al pasar el mouse (menos texto, 04/12/2026).
+          title={TEXTS.automaticReportHint(MAX_REPORT_EMAILS)}
           onChange={(event) => {
             setDraft(event.target.value);
             setProblem(null);
@@ -112,11 +114,7 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
           {problem}
         </p>
       )}
-      <p className="mt-1 text-xs text-slate-400">
-        {full
-          ? TEXTS.automaticReportFull(MAX_REPORT_EMAILS)
-          : TEXTS.automaticReportHint(MAX_REPORT_EMAILS)}
-      </p>
+      {full && <p className="automatica-nota">{TEXTS.automaticReportFull(MAX_REPORT_EMAILS)}</p>}
       {errors.map((message) => (
         <p key={message} className="mt-1 text-xs text-rose-300">
           {message}

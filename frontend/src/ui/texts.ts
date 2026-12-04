@@ -136,9 +136,12 @@ export const TEXTS = {
   automaticPhone: 'Número',
   automaticNote: 'Nota (opcional)',
   automaticNotePlaceholder: 'Por ejemplo: Caso 123',
-  automaticTimes: '¿A qué horas? (hora de la Ciudad de México)',
-  automaticNewTime: 'Hora nueva',
-  automaticAddTime: '+ Agregar hora',
+  automaticTimes: '¿A qué horas? (hora de CDMX)',
+  // El selector ya agrega la hora al elegirla (Benji, 04/12/2026).
+  automaticAddTime: 'Agregar hora',
+  automaticAddTimeShort: '+ Hora',
+  automaticAddTimeDone: 'Agregar',
+  automaticTimesEmpty: 'Elige al menos una hora.',
   // El selector de hora de la consola (`HudTimePicker`, F7).
   timePickerDialog: (label: string) => `Elegir hora: ${label}`,
   timePickerHours: 'Horas',
@@ -148,11 +151,10 @@ export const TEXTS = {
   automaticRemoveTime: (time: string) => `Quitar las ${time}`,
   automaticMaxTimes: (max: number) => `Máximo ${String(max)} horas al día.`,
   automaticDays: '¿Qué días?',
-  automaticAllDays: 'Todos los días.',
-  automaticSomeDays: 'Solo los días marcados.',
+  automaticAllDays: 'Ninguno marcado = todos los días.',
   automaticEndsOn: '¿Hasta qué día?',
   automaticEndsOnHint: (maxDays: number) =>
-    `A ${String(maxDays)} días o menos de hoy. Al pasar ese día, se apaga sola.`,
+    `Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
   // «Cada X minutos» y el rango de fechas (ADR-0006; Benji, 02/12/2026: «quiero
   // también opciones como intervalo de cada 20 minutos, cada 30, etcétera, y
   // que pongamos un intervalo de fechas»).
@@ -184,10 +186,9 @@ export const TEXTS = {
   automaticStartsOn: 'Desde',
   automaticEndsOnShort: 'Hasta',
   automaticRangeHint: (maxDays: number) =>
-    `Fuera de estas fechas no corre ninguna. El último día, a ${String(maxDays)} días o menos de hoy; al pasarlo, se apaga sola.`,
+    `Fuera del rango no corre. Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
   automaticPreview: 'Vista previa',
-  automaticPreviewNext: 'Próximas consultas',
-  automaticPreviewMore: (count: number) => `y ${String(count)} más`,
+  automaticPreviewNext: 'Próximas',
   automaticPreviewTotal: (total: number) =>
     total === 1 ? '1 consulta en total' : `${String(total)} consultas en total`,
   automaticPreviewIncomplete: 'Completa la regla para ver las próximas consultas.',
@@ -215,6 +216,16 @@ export const TEXTS = {
   // Junto al botón de guardar, cuando lo apaga `automaticNoRunsLeft`.
   automaticNoRunsBlocked:
     'No se puede guardar: no le queda ninguna consulta por hacer (ve la vista previa).',
+  // Junto al botón de guardar, cuando falta algo (Benji, 04/12/2026: el botón
+  // salía apagado, con el cursor de bloqueado, sin decir por qué).
+  automaticBlocked: (reason: string) => `No se puede guardar: ${reason}.`,
+  automaticBlockedPhone: 'falta el número (10 dígitos)',
+  automaticBlockedTimes: 'elige al menos una hora',
+  automaticBlockedInterval: 'completa «Cada X minutos»',
+  automaticBlockedTimesProblem: 'revisa el aviso de las horas',
+  automaticBlockedEndsOn: 'elige hasta qué día',
+  automaticBlockedStartsOn: 'elige el primer día del rango',
+  automaticBlockedDates: 'revisa el aviso de las fechas',
   // La regla en palabras: «Los jueves, cada 30 minutos de 14:00 a 16:30 (6
   // consultas), hasta el 31/12/2026.»
   automaticRuleEveryDay: 'todos los días',
@@ -232,6 +243,14 @@ export const TEXTS = {
     `cada ${String(every)} minutos de ${from} a ${to}${nextDay ? ' del día siguiente' : ''} (${String(runs)} consultas)`,
   automaticRuleRange: (from: string, to: string) => `del ${from} al ${to}`,
   automaticEmail: 'Avisarme por correo',
+  // El renglón plegado de correo y reporte (Benji, 04/12/2026: menos a la vista).
+  automaticMail: 'Correo',
+  automaticMailSummary: (notify: boolean, reports: number) => {
+    let report = `reporte a ${String(reports)} correos`;
+    if (reports === 0) report = 'sin reporte';
+    else if (reports === 1) report = 'reporte a 1 correo';
+    return `${notify ? 'con aviso' : 'sin aviso'} · ${report}`;
+  },
   automaticEmailHint:
     'Llega al correo de tu cuenta en «Accesos», sin la ubicación: el número tapado, si salió bien y la hora. Si tu cuenta no tiene correo, no llega.',
   // «Enviar reporte a» (Benji, 02/12/2026): el reporte PDF de cada corrida.
@@ -246,7 +265,7 @@ export const TEXTS = {
   automaticReportChip: (count: number) =>
     count === 1 ? 'Reporte a 1 correo' : `Reporte a ${String(count)} correos`,
   automaticDaily: (runs: number, limit: number) =>
-    `Sumando todas tus búsquedas: ${String(runs)} de ${String(limit)} consultas al día.`,
+    `Tope: ${String(runs)} de ${String(limit)} consultas al día (todas tus búsquedas).`,
   automaticOverLimit: 'Pasa de tu tope diario: quita horas o pausa otra búsqueda.',
   automaticSave: 'Programar',
   automaticSaveChanges: 'Guardar cambios',

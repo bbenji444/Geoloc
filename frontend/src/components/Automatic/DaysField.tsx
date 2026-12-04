@@ -46,9 +46,7 @@ export function DaysField({ days, onChange, warning, errors }: DaysFieldProps) {
           );
         })}
       </div>
-      <p className="mt-1 text-xs text-slate-400">
-        {days.length === 0 ? TEXTS.automaticAllDays : TEXTS.automaticSomeDays}
-      </p>
+      {days.length === 0 && <p className="automatica-nota">{TEXTS.automaticAllDays}</p>}
       <FieldMessages messages={errors} warning={warning} />
     </fieldset>
   );

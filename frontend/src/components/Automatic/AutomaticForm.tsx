@@ -3,18 +3,20 @@
  * número, compañía, nota opcional, cuándo corre, aviso por correo y los
  * correos a los que va el reporte PDF de cada corrida (`ReportEmailsField`).
  *
- * «Cuándo corre» tiene cuatro piezas:
+ * «Cuándo corre» va en un panel, en este orden (Benji, 04/12/2026):
  * - «Horas fijas» (`FixedTimesField`, las reglas del monitor: hasta 8 al día
  *   con al menos 60 minutos entre ellas) o «Cada X minutos»
  *   (`IntervalFields`), con un control segmentado;
- * - los días (`DaysField`);
  * - las fechas: «Desde hoy» o un rango (`DateRangeFields`);
+ * - los días (`DaysField`);
  * - la vista previa (`PlanPreview`): la regla en palabras, las próximas
  *   consultas, el total y cuánto suma al tope diario.
  *
  * Revisar aquí solo sirve para avisar (`ui/automaticPlan.ts`, el espejo del
  * servidor): quien decide es el servidor, y sus mensajes (422
  * `invalid_schedule`) salen junto a cada campo hasta que se cambia algo.
+ * Mientras «Programar» esté apagado, junto a él se dice por qué
+ * (`saveBlocker`).
  *
  * Lo usa `AutomaticPage`, dentro de la ventana de «Nueva» o «Editar». No
  * hace: no guarda ni confirma el gasto (avisa con `onSubmit`).
@@ -61,6 +63,50 @@ const MODE_OPTIONS = [
   { value: 'times', label: TEXTS.automaticModeTimes },
   { value: 'interval', label: TEXTS.automaticModeInterval },
 ] as const;
+
+/** Lo que el formulario sabe de sí para decir por qué no se puede guardar. */
+interface BlockerState {
+  hasQuery: boolean;
+  mode: ScheduleMode;
+  hasTimes: boolean;
+  /** «Cada X minutos» lleno y válido como borrador. */
+  intervalReady: boolean;
+  /** Hay un aviso en las horas o en el intervalo. */
+  rulesProblem: boolean;
+  hasEndsOn: boolean;
+  startsMissing: boolean;
+  /** Hay un aviso en las fechas o los días. */
+  datesProblem: boolean;
+  noneLeft: boolean;
+}
+
+/**
+ * Por qué «Programar» está apagado, en una frase que va junto al botón
+ * (Benji, 04/12/2026: salía el cursor de bloqueado sin decir por qué).
+ *
+ * Sigue el orden del formulario: lo primero que falta es lo que se dice.
+ *
+ * Args:
+ *   state: Qué tiene y qué le falta al formulario.
+ *
+ * Returns:
+ *   La frase «No se puede guardar: …».
+ *
+ * Example:
+ *   saveBlocker({ ...state, hasTimes: false }) // «No se puede guardar: elige al menos una hora.»
+ */
+function saveBlocker(state: BlockerState): string {
+  if (state.noneLeft) return TEXTS.automaticNoRunsBlocked;
+  let reason: string = TEXTS.automaticBlockedDates;
+  if (!state.hasQuery) reason = TEXTS.automaticBlockedPhone;
+  else if (state.mode === 'times' && !state.hasTimes) reason = TEXTS.automaticBlockedTimes;
+  else if (state.mode === 'interval' && !state.intervalReady)
+    reason = TEXTS.automaticBlockedInterval;
+  else if (state.rulesProblem) reason = TEXTS.automaticBlockedTimesProblem;
+  else if (!state.hasEndsOn) reason = TEXTS.automaticBlockedEndsOn;
+  else if (state.startsMissing) reason = TEXTS.automaticBlockedStartsOn;
+  return TEXTS.automaticBlocked(reason);
+}
 
 interface AutomaticFormProps {
   initial: AutomaticInput;
@@ -151,11 +197,29 @@ export function AutomaticForm({
   const dailyRuns = dailyRunsByDate([...others, ...counted], today);
   const ready =
     query !== null && complete && ruleProblem === null && datesProblem === null && !noneLeft;
+  const blocked = ready
+    ? null
+    : saveBlocker({
+        hasQuery: query !== null,
+        mode,
+        hasTimes: times.length > 0,
+        intervalReady: interval !== null && !draftIncomplete(draft),
+        rulesProblem: timesProblem !== null || ruleProblem !== null,
+        hasEndsOn: endsOn !== undefined,
+        startsMissing,
+        datesProblem: datesProblem !== null,
+        noneLeft,
+      });
+  const mailOpen =
+    initial.notifyEmail ||
+    initial.reportEmails.length > 0 ||
+    fields.notifyEmail !== undefined ||
+    fields.reportEmails !== undefined;
   const firstStart = initial.startsOn && initial.startsOn < today ? initial.startsOn : today;
 
   return (
     <form
-      className="space-y-4"
+      className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready) return;
@@ -208,7 +272,9 @@ export function AutomaticForm({
       </div>
 
       <div>
-        <label htmlFor={`${id}-note`} className="hud-label">
+        {/* La etiqueta queda para el lector de pantalla; a la vista basta el
+            texto de ejemplo (menos texto, Benji 04/12/2026). */}
+        <label htmlFor={`${id}-note`} className="sr-only">
           {TEXTS.automaticNote}
         </label>
         <input
@@ -216,6 +282,7 @@ export function AutomaticForm({
           value={note}
           maxLength={NOTE_MAX_CHARS}
           placeholder={TEXTS.automaticNotePlaceholder}
+          title={TEXTS.automaticNote}
           onChange={(event) => {
             setNote(event.target.value);
           }}
@@ -224,45 +291,54 @@ export function AutomaticForm({
         <FieldMessages messages={fields.note} />
       </div>
 
-      <fieldset className="space-y-3">
-        <legend className="hud-label">{TEXTS.automaticTimes}</legend>
-        <HudSegmented
-          label={TEXTS.automaticModeLabel}
-          options={MODE_OPTIONS}
-          value={mode}
-          onChange={setMode}
-        />
-        {mode === 'times' ? (
-          <FixedTimesField
-            times={times}
-            onChange={setTimes}
-            problem={timesProblem}
-            errors={fields.times}
+      {/* Cuándo corre: horas, fechas y al final los días (Benji, 04/12/2026),
+          juntos en un panel. */}
+      <div className="automatica-cuando">
+        <fieldset className="space-y-2">
+          <legend className="hud-label">{TEXTS.automaticTimes}</legend>
+          <HudSegmented
+            label={TEXTS.automaticModeLabel}
+            options={MODE_OPTIONS}
+            value={mode}
+            onChange={setMode}
           />
-        ) : (
-          <IntervalFields value={draft} onChange={setDraft} problem={ruleProblem} errors={fields} />
-        )}
-      </fieldset>
+          {mode === 'times' ? (
+            <FixedTimesField
+              times={times}
+              onChange={setTimes}
+              problem={timesProblem}
+              errors={fields.times}
+            />
+          ) : (
+            <IntervalFields
+              value={draft}
+              onChange={setDraft}
+              problem={ruleProblem}
+              errors={fields}
+            />
+          )}
+        </fieldset>
 
-      <DaysField
-        days={days}
-        onChange={setDays}
-        warning={datesProblem?.field === 'days' ? datesProblem.message : null}
-        errors={fields.days}
-      />
+        <DateRangeFields
+          mode={datesMode}
+          onMode={setDatesMode}
+          startsOn={startsOn}
+          onStartsOn={setStartsOn}
+          endsOn={endsOn}
+          onEndsOn={setEndsOn}
+          today={today}
+          firstStart={firstStart}
+          startsWarning={startsWarning}
+          errors={fields}
+        />
 
-      <DateRangeFields
-        mode={datesMode}
-        onMode={setDatesMode}
-        startsOn={startsOn}
-        onStartsOn={setStartsOn}
-        endsOn={endsOn}
-        onEndsOn={setEndsOn}
-        today={today}
-        firstStart={firstStart}
-        startsWarning={startsWarning}
-        errors={fields}
-      />
+        <DaysField
+          days={days}
+          onChange={setDays}
+          warning={datesProblem?.field === 'days' ? datesProblem.message : null}
+          errors={fields.days}
+        />
+      </div>
 
       <PlanPreview
         summary={complete ? ruleSummary(rule) : null}
@@ -273,20 +349,32 @@ export function AutomaticForm({
         warning={noneLeft ? TEXTS.automaticNoRunsLeft : null}
       />
 
-      <div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm text-slate-200">{TEXTS.automaticEmail}</span>
-          <HudSwitch checked={notifyEmail} onChange={setNotifyEmail} label={TEXTS.automaticEmail} />
+      {/* Correo y reporte, plegados en un renglón que dice cómo van; se abre
+          solo si ya traen algo o el servidor dijo algo de ellos. */}
+      <details className="automatica-plegable" open={mailOpen}>
+        <summary>
+          <span className="hud-label">{TEXTS.automaticMail}</span>
+          <span className="automatica-nota">
+            {TEXTS.automaticMailSummary(notifyEmail, reportEmails.length)}
+          </span>
+        </summary>
+        <div className="mt-2 space-y-3">
+          <div className="flex items-center justify-between gap-3" title={TEXTS.automaticEmailHint}>
+            <span className="text-sm text-slate-200">{TEXTS.automaticEmail}</span>
+            <HudSwitch
+              checked={notifyEmail}
+              onChange={setNotifyEmail}
+              label={TEXTS.automaticEmail}
+            />
+          </div>
+          <FieldMessages messages={fields.notifyEmail} />
+          <ReportEmailsField
+            value={reportEmails}
+            onChange={setReportEmails}
+            errors={fields.reportEmails}
+          />
         </div>
-        {notifyEmail && <p className="mt-1 text-xs text-slate-400">{TEXTS.automaticEmailHint}</p>}
-        <FieldMessages messages={fields.notifyEmail} />
-      </div>
-
-      <ReportEmailsField
-        value={reportEmails}
-        onChange={setReportEmails}
-        errors={fields.reportEmails}
-      />
+      </details>
 
       {serverError && Object.keys(fields).length === 0 && (
         <p role="alert" className="text-xs text-rose-300">
@@ -299,16 +387,16 @@ export function AutomaticForm({
           variant="solid"
           size="sm"
           disabled={pending || !ready}
-          aria-describedby={noneLeft ? `${id}-blocked` : undefined}
+          aria-describedby={blocked ? `${id}-blocked` : undefined}
         >
           {pending ? TEXTS.automaticSaving : submitLabel}
         </HudButton>
         <HudButton size="sm" variant="ghost" onClick={onCancel}>
           {TEXTS.cancel}
         </HudButton>
-        {noneLeft && (
+        {blocked && (
           <p id={`${id}-blocked`} className="text-xs text-amber-200">
-            {TEXTS.automaticNoRunsBlocked}
+            {blocked}
           </p>
         )}
       </div>

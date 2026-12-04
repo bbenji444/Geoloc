@@ -2,7 +2,9 @@
  * Seguir un número del caso cada X minutos (F7, ADR-0003).
  *
  * Crea una búsqueda automática (F6) con la nota «Caso: …»: la primera hora,
- * cada cuánto y cuántas veces al día, hasta una fecha (30 días o menos).
+ * cada cuánto y cuántas veces al día, hasta una fecha (30 días o menos); el
+ * mismo orden que «Automáticas» (horas, luego fechas). Si «Seguir» está
+ * apagado, junto a él se dice por qué.
  * Antes de enviar muestra las horas que van a quedar y avisa si no caben
  * (mínimo 60 minutos entre consultas y 8 al día, las reglas del horario). Si
  * el servidor rechaza algo (422, por ejemplo el tope diario), el mensaje sale
@@ -61,6 +63,10 @@ export function FollowModal({ caseId, query, onClose }: FollowModalProps) {
   const fits = maxFollowCount(every);
   const times = followPreview(start, every, count);
   const ready = times.length > 0 && endsOn !== undefined && !follow.isPending;
+  // Junto al botón, por qué está apagado (Benji, 04/12/2026).
+  let blocked: string | null = null;
+  if (times.length === 0) blocked = TEXTS.automaticBlocked(TEXTS.automaticBlockedTimes);
+  else if (endsOn === undefined) blocked = TEXTS.automaticBlocked(TEXTS.automaticBlockedEndsOn);
   const countOptions = Array.from({ length: fits }, (_, i) => ({
     value: i + 1,
     label: String(i + 1),
@@ -182,12 +188,23 @@ export function FollowModal({ caseId, query, onClose }: FollowModalProps) {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <HudButton type="submit" variant="solid" size="sm" disabled={!ready}>
+          <HudButton
+            type="submit"
+            variant="solid"
+            size="sm"
+            disabled={!ready}
+            aria-describedby={blocked ? `${id}-blocked` : undefined}
+          >
             {follow.isPending ? TEXTS.automaticSaving : CASE_TEXTS.followSave}
           </HudButton>
           <HudButton size="sm" variant="ghost" onClick={onClose}>
             {TEXTS.cancel}
           </HudButton>
+          {blocked && (
+            <p id={`${id}-blocked`} className="text-xs text-amber-200">
+              {blocked}
+            </p>
+          )}
         </div>
       </form>
     </Modal>

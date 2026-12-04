@@ -165,11 +165,25 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(within(older).getByText('55 5000 0004')).toBeTruthy();
     expect(within(older).queryByText('55 5000 0001')).toBeNull();
     expect(shownNumbers()).toEqual(['55 5000 0001', '55 5000 0004']);
-    // Solo el led verde o rojo, sin la palabra (Benji, 02/12/2026); el porqué,
-    // al pasar el ratón.
-    expect(screen.queryByText(/Exitoso|Error/)).toBeNull();
-    expect(screen.getByRole('img', { name: 'Error' }).title).toBe('Fuera de alcance');
-    expect(screen.getByRole('img', { name: 'Exitoso' }).title).toBe('Exitoso');
+    // Sin led (04/12/2026): el número va en verde o en rojo; la palabra, solo
+    // para el lector de pantalla, y el porqué, al pasar el ratón.
+    expect(screen.queryByRole('img', { name: /Exitoso|Error/ })).toBeNull();
+    const ok = screen.getByText('55 5000 0001');
+    expect(ok.classList.contains('numero-estado--exito')).toBe(true);
+    expect(ok.classList.contains('numero-estado--fallo')).toBe(false);
+    expect(ok.title).toBe('Exitoso');
+    expect(ok.nextElementSibling?.className).toBe('sr-only');
+    expect(ok.nextElementSibling?.textContent).toBe('Exitoso');
+    const failed = screen.getByText('55 5000 0004');
+    expect(failed.classList.contains('numero-estado--fallo')).toBe(true);
+    expect(failed.classList.contains('numero-estado--exito')).toBe(false);
+    expect(failed.title).toBe('Fuera de alcance');
+    expect(failed.nextElementSibling?.className).toBe('sr-only');
+    expect(failed.nextElementSibling?.textContent).toBe('Error');
+    // La palabra no se ve: solo está en los textos para el lector de pantalla.
+    const words = screen.getAllByText(/^(Exitoso|Error)$/);
+    expect(words).toHaveLength(2);
+    for (const word of words) expect(word.className).toBe('sr-only');
     expect(urls).toHaveLength(1);
     // Benji, 29/11/2026: «no quiero que venga esta sesión y todas».
     expect(screen.queryByRole('button', { name: 'Esta sesión' })).toBeNull();

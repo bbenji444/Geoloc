@@ -250,13 +250,29 @@ async def test_el_seguimiento_respeta_el_tope_y_el_numero(
     with pytest.raises(CaseNotFoundError):
         await cases.follow(ANA, IP, case_id, _follow())
     await cases.add_number(ANA, IP, case_id, NUMBER)
-    # Una persona normal tiene 12 al día: 8 + 8 no caben.
+    # Una persona normal tiene 12 al día: 8 + 8 no caben (en dos números,
+    # porque el mismo no se puede seguir dos veces).
+    await cases.add_number(ANA, IP, case_id, OTHER)
     await cases.follow(ANA, IP, case_id, _follow(count=8, start=0))
     with pytest.raises(ScheduleValidationError):
-        await cases.follow(ANA, IP, case_id, _follow(count=8, start=0))
+        await cases.follow(ANA, IP, case_id, _follow(query=OTHER, count=8, start=0))
     with pytest.raises(CaseValidationError):
         await cases.follow(ANA, IP, case_id, _follow(every_minutes=15))
 
+    assert len(automatic.items) == 1
+
+
+async def test_no_se_sigue_dos_veces_un_numero_con_seguimiento_prendido(
+    cases: ManageCases, automatic: FakeAutomaticStore
+) -> None:
+    # Doble clic en «Seguir»: el segundo no debe crear otra búsqueda que
+    # siga consultando sin verse en la carpeta.
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    await cases.follow(ANA, IP, case_id, _follow())
+
+    with pytest.raises(CaseValidationError, match="ya tiene un seguimiento"):
+        await cases.follow(ANA, IP, case_id, _follow())
     assert len(automatic.items) == 1
 
 

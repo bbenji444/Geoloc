@@ -62,7 +62,12 @@ from app.domain.cases import (
     summarize,
 )
 from app.domain.changes import Change, ChangeKind
-from app.domain.errors import CaseClosedError, CaseForbiddenError, CaseNotFoundError
+from app.domain.errors import (
+    CaseClosedError,
+    CaseForbiddenError,
+    CaseNotFoundError,
+    CaseValidationError,
+)
 from app.domain.lookup import LookupSource
 
 ACTION_CREATED = "case.created"
@@ -79,6 +84,7 @@ _NOT_FOUND = "No existe esa carpeta."
 _NOT_IN_CASE = "Ese número no está en la carpeta."
 _READ_ONLY = "Solo quien creó la carpeta puede cambiarla; tú la ves para consultar."
 _CLOSED = "La carpeta está cerrada: ábrela de nuevo para cambiar sus números."
+_ALREADY_FOLLOWED = "Ese número ya tiene un seguimiento prendido: páusalo o bórralo antes."
 
 
 @dataclass(frozen=True, slots=True)
@@ -411,13 +417,23 @@ class ManageCases:
             CaseNotFoundError: Si no existe, no puede verla o el número no está.
             CaseForbiddenError: Si no es suya.
             CaseClosedError: Si está cerrada.
-            CaseValidationError: Si cada cuánto o cuántas no tienen sentido.
+            CaseValidationError: Si cada cuánto o cuántas no tienen sentido, o
+                si el número ya tiene un seguimiento prendido.
             ScheduleValidationError: Si no cumple el horario o el tope diario.
         """
         clean = case_phone(form.query)
         detail = await self._open(case_id)
         if clean not in detail.summary.numbers:
             raise CaseNotFoundError(_NOT_IN_CASE)
+        # Un doble clic o dos pestañas pedían dos seguimientos: el segundo
+        # tapaba al primero en la carpeta y el primero seguía haciendo
+        # consultas reales (pagadas) sin verse. La pantalla ya apaga el botón;
+        # aquí se impide también.
+        if any(
+            number.query == clean and number.follow is not None and number.follow.is_active
+            for number in detail.numbers
+        ):
+            raise CaseValidationError(_ALREADY_FOLLOWED)
         times = follow_times(form.start, form.every_minutes, form.count)
         automatic = await self._automatic.create(
             user,

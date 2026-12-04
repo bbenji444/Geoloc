@@ -51,6 +51,10 @@
   --automatica-raya: rgb(0 210 255 / 0.55);
   /* Lo que hay que corregir: el rojo de los errores (el del historial). */
   --automatica-error: var(--color-rose-300);
+  /* Todo en orden: el verde neón del «Exitoso» del historial (Benji,
+     04/12/2026: «si está bien lo quiero en verde»). */
+  --automatica-ok: var(--color-emerald-300);
+  --automatica-ok-tenue: rgb(61 255 154 / 0.35);
   /* Duraciones (Benji, 04/12/2026: que se noten, entre 180 y 350 ms). */
   --automatica-rapido: 0.2s;
   --automatica-medio: 0.32s;
@@ -718,6 +722,17 @@ legend.automatica-paso-titulo + * {
   border-left-color: var(--automatica-error);
 }
 
+/* Lista para programar: el filo y la cuenta en verde neón, con un halo. */
+.automatica-resumen[data-estado='listo'] {
+  border-color: var(--automatica-ok-tenue);
+  border-left-color: var(--automatica-ok);
+  box-shadow: 0 0 16px rgb(61 255 154 / 0.12);
+}
+
+.automatica-resumen[data-estado='listo'] .automatica-resumen-cuenta {
+  color: var(--automatica-ok);
+}
+
 .automatica-resumen-frases {
   display: grid;
   gap: 4px;
@@ -842,7 +857,13 @@ svg.automatica-resumen-icono {
     box-shadow var(--automatica-rapido);
 }
 
+/* Ya se puede programar: el botón pasa al verde neón. */
 .automatica-form .automatica-programar:enabled {
+  box-shadow:
+    inset 0 0 0 1px var(--automatica-ok),
+    0 0 14px rgb(61 255 154 / 0.18);
+  background-color: rgb(61 255 154 / 0.1);
+  color: var(--automatica-ok);
   animation: automatica-listo var(--automatica-pulso) var(--hud-ease);
 }
 
@@ -882,18 +903,27 @@ svg.automatica-resumen-icono {
 }
 
 .automatica-form .automatica-programar:hover:enabled {
-  background-color: rgb(0 210 255 / 0.26);
+  background-color: rgb(61 255 154 / 0.2);
   color: var(--hud-ink);
   box-shadow:
-    inset 0 0 0 1px rgb(0 210 255 / 0.8),
-    0 0 18px rgb(0 210 255 / 0.3);
+    inset 0 0 0 1px var(--automatica-ok),
+    0 0 20px rgb(61 255 154 / 0.35);
 }
 
 .automatica-form .automatica-programar:active:enabled {
-  background-color: rgb(0 210 255 / 0.36);
+  background-color: rgb(61 255 154 / 0.3);
   box-shadow:
-    inset 0 0 0 1px var(--hud-cyan),
-    inset 0 0 14px rgb(0 210 255 / 0.3);
+    inset 0 0 0 1px var(--automatica-ok),
+    inset 0 0 14px rgb(61 255 154 / 0.3);
+}
+
+/* Habilitado, los corchetes y la franja de luz también van en verde. */
+.automatica-form .automatica-programar:enabled::before {
+  --hud-cyan: var(--automatica-ok);
+}
+
+.automatica-form .automatica-programar:enabled::after {
+  background: linear-gradient(100deg, transparent 30%, rgb(61 255 154 / 0.25) 50%, transparent 70%);
 }
 
 /* Apagado se ve apagado, con los colores de la consola: tinte cian tenue,
@@ -1320,16 +1350,17 @@ svg.automatica-resumen-icono {
 }
 
 /* El botón que queda listo: un aro de luz que sube y se apaga. */
+/* El pulso al quedar listo, en el verde neón del botón habilitado. */
 @keyframes automatica-listo {
   0% {
     box-shadow:
-      inset 0 0 0 1px var(--hud-cyan),
-      0 0 0 0 rgb(0 210 255 / 0.6);
+      inset 0 0 0 1px var(--automatica-ok),
+      0 0 0 0 rgb(61 255 154 / 0.6);
   }
   100% {
     box-shadow:
-      inset 0 0 0 1px rgb(0 210 255 / 0.45),
-      0 0 0 10px rgb(0 210 255 / 0);
+      inset 0 0 0 1px var(--automatica-ok),
+      0 0 0 10px rgb(61 255 154 / 0);
   }
 }
 

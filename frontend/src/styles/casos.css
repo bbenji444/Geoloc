@@ -2725,8 +2725,10 @@ main[data-seccion='casos'] {
    - números en su columna, con su propia barra si son muchos;
    - mandos, mapa, línea de tiempo y coincidencias del trayecto en columna;
      el mapa es lo único que se estira (con un mínimo);
-   - con el reproductor muy ancho (1920 px), las coincidencias van en una
-     columna a la derecha del mapa y su lista usa todo el alto. */
+   - las coincidencias, debajo de Play a todo el ancho, en una tira de
+     tarjetas (Benji, 04/12/2026: antes, con el reproductor muy ancho, iban
+     en una columna angosta a la derecha del mapa y no se distinguía qué
+     era qué). */
 .caso-raiz[data-folder='true'] {
   /* Margen de la página con una carpeta abierta: 12 px arriba y abajo (antes
      32) para darle ese alto al mapa. */
@@ -2855,9 +2857,8 @@ main[data-seccion='casos'] {
   }
   .caso-columna-trayecto > .trayecto > .trayecto-coinc {
     grid-area: coinc;
-    /* Debajo de la línea de tiempo, unos dos renglones a la vista (con su
-       barra); la flecha la pliega para darle ese alto al mapa. */
-    --coinc-alto-max: 6.5rem;
+    /* Debajo de la línea de tiempo, a todo el ancho: una tira de tarjetas
+       (coincidencias.css); la flecha la pliega para darle ese alto al mapa. */
     margin-top: 6px;
   }
 
@@ -2888,37 +2889,6 @@ main[data-seccion='casos'] {
       gap: 16px;
       --caso-numeros-min: 300px;
       --caso-numeros-max: 360px;
-    }
-  }
-
-  /* Reproductor muy ancho: las coincidencias a la derecha del mapa y de la
-     línea de tiempo, con la lista a todo su alto. Plegadas, vuelven abajo
-     (solo su cabeza) y el mapa recupera ese ancho. */
-  @container columna-trayecto (min-width: 860px) {
-    .caso-columna-trayecto > .trayecto:has(> .trayecto-coinc[data-folded='false']) {
-      grid-template-areas:
-        'cabeza cabeza'
-        'mandos mandos'
-        'escena coinc'
-        'linea coinc';
-      grid-template-columns: minmax(0, 1fr) var(--coinc-columna);
-      grid-template-rows: auto auto minmax(var(--caso-mapa-min), 1fr) auto;
-      column-gap: 8px;
-      --coinc-columna: clamp(300px, 26%, 380px);
-    }
-    .caso-columna-trayecto > .trayecto > .trayecto-coinc[data-folded='false'] {
-      display: flex;
-      min-height: 0;
-      flex-direction: column;
-      margin-top: 0;
-    }
-    .caso-columna-trayecto
-      > .trayecto
-      > .trayecto-coinc[data-folded='false']
-      > .trayecto-coinc-lista {
-      max-height: none;
-      min-height: 0;
-      flex: 1 1 auto;
     }
   }
 }

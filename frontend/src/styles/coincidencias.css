@@ -1,29 +1,39 @@
 /* El registro de «Coincidencias» del trayecto (03/12/2026,
-   components/Cases/TrajectoryCoincidences.tsx): un panel compacto debajo de
-   la línea de tiempo, fuera del mapa, con el mismo vidrio y la misma letra
+   components/Cases/TrajectoryCoincidences.tsx): un panel debajo de la línea
+   de tiempo, fuera del mapa, con el mismo vidrio y la misma letra
    (Orbitron, la de toda la app) que la línea de tiempo.
 
-   - Su alto tiene tope (--coinc-alto-max) y la lista se desplaza dentro:
-     no empuja la página ni el globo.
-   - Las coincidencias que aún no ocurren a la hora del reloj van tenues
-     (--coinc-futura); la que acaba de ocurrir entra con un destello suave
-     (solo sin «Reducir movimiento»).
-   - En «Vista en globo» (pantalla completa) el tope es menor para dejarle
-     el espacio al mapa.
-   - La cabeza lleva una flecha que pliega la lista (Benji, 04/12/2026: que
-     todo se vea al abrir la carpeta). Con el reproductor muy ancho, el
-     panel va en una columna a la derecha del mapa (casos.css, «Todo a la
-     vista»): se mide a sí mismo y, angosto, apila los dos números. */
+   Tarjetas (Benji, 04/12/2026: «acomódamelo de otra forma… que se vea clara
+   la división de qué es qué cosa»): antes era una columna angosta a la
+   derecha del mapa, con renglones apretados y el nombre recortado («Dem…»).
+   Ahora va a todo el ancho del reproductor, debajo de Play, y cada
+   coincidencia es una tarjeta con su propio marco:
+   - arriba, «Coincidencia N» y las fichas de distancia y minutos;
+   - abajo, los dos números a cada lado de «↔», cada uno con una orilla de
+     su color, el nombre completo (baja de renglón si no cabe) y lo demás
+     en letra chica y tenue.
+   Las tarjetas van en fila y la tira se desplaza de lado si son muchas (con
+   imán al borde de cada tarjeta). Las que aún no ocurren van tenues
+   (--coinc-futura); la que acaba de ocurrir entra con un destello suave
+   (solo sin «Reducir movimiento»). La cabeza lleva la flecha que pliega la
+   tira para darle ese alto al mapa. */
 
 .trayecto-coinc {
   container: coinc / inline-size;
-  /* Unos tres renglones a la vista; más, con su barra. */
-  --coinc-alto-max: 9.5rem;
-  --coinc-alto-max-globo: 6.5rem;
   /* Qué tan tenues van las que aún no ocurren. */
   --coinc-futura: 0.42;
   /* El destello de la que acaba de ocurrir. */
   --coinc-destello: 0.9s;
+  /* Ancho de cada tarjeta: los dos números lado a lado sin apretarse. */
+  --coinc-tarjeta-ancho: 380px;
+  /* Separación entre tarjetas y entre sus piezas. */
+  --coinc-hueco: 8px;
+  /* Ancho de la orilla de color de cada número. */
+  --coinc-orilla: 3px;
+  /* Los marcos: el de la tarjeta y la línea que separa su cabeza. */
+  --coinc-marco: rgb(0 210 255 / 0.22);
+  --coinc-marco-suave: rgb(0 210 255 / 0.12);
+  --coinc-acento: #00d2ff;
   margin-top: 8px;
   padding: 6px 12px 8px;
   border: 1px solid rgb(0 210 255 / 0.16);
@@ -40,14 +50,14 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 4px;
+  margin: 0 0 6px;
 }
 
 .trayecto-coinc[data-folded='true'] > .trayecto-coinc-cabeza {
   margin-bottom: 0;
 }
 
-/* La flecha que pliega la lista, al final de la cabeza. */
+/* La flecha que pliega la tira, al final de la cabeza. */
 .trayecto-coinc-plegar.hud-icon-btn {
   --coinc-plegar-lado: 22px;
   width: var(--coinc-plegar-lado);
@@ -84,74 +94,137 @@
   font-size: 11px;
 }
 
+/* La tira: tarjetas en fila, alineadas a la izquierda, con su barra de lado
+   y su imán. */
 .trayecto-coinc-lista {
   position: relative;
-  max-height: var(--coinc-alto-max);
+  display: flex;
+  align-items: stretch;
+  gap: var(--coinc-hueco);
   margin: 0;
-  padding: 0;
-  overflow-y: auto;
+  padding: 0 0 4px;
+  overflow-x: auto;
   list-style: none;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
 }
 
-.trayecto--pantalla .trayecto-coinc-lista {
-  max-height: var(--coinc-alto-max-globo);
+.trayecto-coinc-lista[hidden] {
+  display: none;
 }
 
-.trayecto-coinc-lista > li + li {
-  border-top: 1px solid rgb(0 210 255 / 0.07);
+.trayecto-coinc-lista > li {
+  display: flex;
+  /* Nunca más ancha que el panel (celular): se ve entera y la siguiente
+     asoma a la derecha. */
+  flex: 0 0 min(var(--coinc-tarjeta-ancho), 100%);
+  scroll-snap-align: start;
 }
 
 .trayecto-coinc-lista > li[data-futura='true'] {
   opacity: var(--coinc-futura);
 }
 
-/* Un renglón: los dos números lado a lado y las cifras a la derecha. */
-.trayecto-coinc-fila {
+/* Una tarjeta: su marco, su cabeza y los dos números. */
+.trayecto-coinc-tarjeta {
   position: relative;
-  display: grid;
+  display: flex;
   width: 100%;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 2px 12px;
-  padding: 6px 6px 6px 8px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
+  flex-direction: column;
+  gap: var(--coinc-hueco);
+  padding: 8px 10px;
+  border: 1px solid var(--coinc-marco);
+  border-radius: 4px;
+  background: rgb(0 210 255 / 0.03);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.2s;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
 }
 
-.trayecto-coinc-fila::before {
+/* La rayita cian a la izquierda de la que se toca o acaba de ocurrir. */
+.trayecto-coinc-tarjeta::before {
   content: '';
   position: absolute;
   top: 18%;
   bottom: 18%;
-  left: 0;
+  left: -1px;
   width: 2px;
-  background: #00d2ff;
+  background: var(--coinc-acento);
   transform: scaleY(0);
   transition: transform 0.25s ease;
 }
 
-.trayecto-coinc-fila:hover,
-.trayecto-coinc-fila:focus-visible,
-li[data-nueva='true'] > .trayecto-coinc-fila {
-  background: rgb(0 210 255 / 0.07);
+.trayecto-coinc-tarjeta:hover,
+.trayecto-coinc-tarjeta:focus-visible,
+li[data-nueva='true'] > .trayecto-coinc-tarjeta {
+  border-color: rgb(0 210 255 / 0.5);
+  background: rgb(0 210 255 / 0.08);
 }
 
-.trayecto-coinc-fila:hover::before,
-.trayecto-coinc-fila:focus-visible::before,
-li[data-nueva='true'] > .trayecto-coinc-fila::before {
+.trayecto-coinc-tarjeta:hover::before,
+.trayecto-coinc-tarjeta:focus-visible::before,
+li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
   transform: scaleY(1);
 }
 
-.trayecto-coinc-fila:focus-visible {
+.trayecto-coinc-tarjeta:focus-visible {
   outline: 1px solid rgb(0 210 255 / 0.6);
-  outline-offset: -1px;
+  outline-offset: 1px;
+}
+
+/* Cabeza de la tarjeta: «Coincidencia N» y sus fichas, con una línea
+   debajo que la separa de los números. */
+.trayecto-coinc-tarjeta-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--coinc-hueco);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--coinc-marco-suave);
+}
+
+.trayecto-coinc-numero {
+  color: #a5f3fc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.trayecto-coinc-fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.trayecto-coinc-ficha {
+  padding: 1px 6px;
+  border: 1px solid rgb(255 92 205 / 0.4);
+  border-radius: 2px;
+  background: rgb(255 92 205 / 0.1);
+  color: var(--hud-ink);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Los dos números, uno a cada lado de «↔». */
+.trayecto-coinc-lados {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--coinc-hueco);
+}
+
+.trayecto-coinc-enlace {
+  align-self: center;
+  color: var(--coinc-acento);
+  font-size: 14px;
 }
 
 .trayecto-coinc-lado {
@@ -159,32 +232,44 @@ li[data-nueva='true'] > .trayecto-coinc-fila::before {
   min-width: 0;
   flex-direction: column;
   gap: 2px;
+  padding-left: 7px;
+  border-left: var(--coinc-orilla) solid var(--carril-color, var(--coinc-acento));
 }
 
 .trayecto-coinc-quien {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
 }
 
 .trayecto-coinc-punto {
-  width: 8px;
-  height: 8px;
+  /* Alineado con el primer renglón del nombre. */
+  --coinc-punto-lado: 8px;
+  width: var(--coinc-punto-lado);
+  height: var(--coinc-punto-lado);
   flex: none;
+  margin-top: 3px;
   border-radius: 50%;
-  background: var(--carril-color, #00d2ff);
-  box-shadow: 0 0 6px var(--carril-color, #00d2ff);
+  background: var(--carril-color, var(--coinc-acento));
+  box-shadow: 0 0 6px var(--carril-color, var(--coinc-acento));
 }
 
+/* El nombre completo: si no cabe, baja de renglón en vez de recortarse. */
 .trayecto-coinc-nombre {
   min-width: 0;
-  overflow: hidden;
   color: var(--hud-ink);
   font-size: 11px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.trayecto-coinc-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
 }
 
 .trayecto-coinc-cifra,
@@ -201,47 +286,34 @@ li[data-nueva='true'] > .trayecto-coinc-fila::before {
 }
 
 .trayecto-coinc-donde {
-  overflow: hidden;
   color: var(--hud-muted);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 9px;
+  overflow-wrap: anywhere;
 }
 
-.trayecto-coinc-cifras {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  color: var(--hud-ink);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* Angosto (celular, o el panel en su columna junto al mapa): los dos
-   números uno debajo del otro. */
-@container coinc (max-width: 560px) {
-  .trayecto-coinc-fila {
-    grid-template-columns: minmax(0, 1fr) auto;
+/* Tarjeta muy angosta (celular chico): los dos números uno debajo del
+   otro, con «↔» entre ellos. */
+@container coinc (max-width: 340px) {
+  .trayecto-coinc-lados {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .trayecto-coinc-lado + .trayecto-coinc-lado {
-    grid-column: 1;
-  }
-
-  .trayecto-coinc-cifras {
-    grid-column: 2;
-    grid-row: 1 / span 2;
+  .trayecto-coinc-enlace {
+    justify-self: center;
+    transform: rotate(90deg);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .trayecto-coinc-lista {
+    scroll-behavior: smooth;
+  }
+
   .trayecto-coinc-lista > li {
     transition: opacity 0.3s ease;
   }
 
-  li[data-nueva='true'] > .trayecto-coinc-fila {
+  li[data-nueva='true'] > .trayecto-coinc-tarjeta {
     animation: trayecto-coinc-entra var(--coinc-destello) ease-out;
   }
 }
@@ -249,10 +321,10 @@ li[data-nueva='true'] > .trayecto-coinc-fila::before {
 @keyframes trayecto-coinc-entra {
   from {
     background: rgb(255 92 205 / 0.28);
-    transform: translateX(-4px);
+    transform: translateY(-3px);
   }
   to {
-    background: rgb(0 210 255 / 0.07);
+    background: rgb(0 210 255 / 0.08);
     transform: none;
   }
 }

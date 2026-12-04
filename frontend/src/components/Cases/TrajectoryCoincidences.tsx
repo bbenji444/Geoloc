@@ -3,29 +3,34 @@
  * 03/12/2026: le gustó el aviso en el globo y quiere la lista, sin llenar
  * el mapa de cosas).
  *
- * Va debajo de la línea de tiempo, compacto y con su propia barra de
- * desplazamiento. Un renglón por coincidencia (`ui/trajectoryCoincidences.ts`):
+ * Va debajo de la línea de tiempo, a todo el ancho del reproductor, como una
+ * tira de tarjetas que se desplaza de lado (Benji, 04/12/2026: «acomódamelo
+ * de otra forma… que se vea clara la división de qué es qué cosa»; antes era
+ * una columna angosta a la derecha del mapa con renglones apretados). Una
+ * tarjeta por coincidencia (`ui/trajectoryCoincidences.ts`):
  *
- * - los dos números, cada uno con su punto de color, su nombre, el logo de
- *   su compañía (`CarrierLogo`), la fecha y hora de su consulta y el lugar
- *   (coordenadas de la antena y su celda);
- * - la distancia entre las antenas y los minutos entre las consultas.
+ * - arriba, «Coincidencia N» y dos fichas: la distancia entre las antenas y
+ *   los minutos de diferencia entre las consultas;
+ * - abajo, los dos números, uno a cada lado de «↔», cada uno con su orilla
+ *   y su punto de color, su nombre completo (sin recortar: si no cabe, baja
+ *   de renglón), su número, el logo de su compañía (`CarrierLogo`), la
+ *   fecha y hora de su consulta y, en letra tenue, el lugar (coordenadas de
+ *   la antena y su celda).
  *
  * Las que ya ocurrieron a la hora del reloj se ven normales; las que faltan,
  * tenues. Al reproducir, la que acaba de ocurrir se resalta con una entrada
  * suave (sin animación con «Reducir movimiento», `styles/coincidencias.css`)
- * y la lista se desplaza sola hasta ella, sin mover la página.
+ * y la tira se corre sola hasta ella, sin mover la página.
  *
- * Tocar un renglón llama a `onJump`: el reproductor lleva el reloj a ese
+ * Tocar una tarjeta llama a `onJump`: el reproductor lleva el reloj a ese
  * momento y la cámara a ese lugar (en el mapa normal, en la vista dividida y
  * en «Vista en globo»).
  *
  * La cabeza (título, «N de M» y la flecha) se ve siempre; la flecha pliega o
- * despliega la lista para darle más alto al mapa (Benji, 04/12/2026: «que
- * de manera inicial yo pueda ver todo»). Con la carpeta a lo ancho, el
- * registro va en una columna a la derecha del mapa (`styles/casos.css`); en
- * pantallas más angostas va debajo de la línea de tiempo y arranca plegado
- * (`FOLDED_AT_START_MEDIA`), para que Play y el mapa quepan sin bajar.
+ * despliega la tira para darle más alto al mapa (Benji, 04/12/2026: «que de
+ * manera inicial yo pueda ver todo»). En ventanas angostas o bajas arranca
+ * plegada (`FOLDED_AT_START_MEDIA`), para que Play y el mapa quepan sin
+ * bajar.
  *
  * Memorizado: solo se repinta cuando cambia cuántas ya ocurrieron, no en
  * cada cuadro. Lo usa `TrajectoryPlayer`. No hace: no calcula coincidencias
@@ -46,12 +51,12 @@ import { CaseIcon } from './CaseIcon';
 const MS_PER_MINUTE = 60_000;
 /**
  * Ventanas en las que el registro arranca plegado (solo su cabeza, con
- * «N de M»). Por debajo de 1360 px de ancho, la columna del reproductor mide
- * menos de 860 px y el registro no va a la derecha del mapa sino debajo
- * (casos.css, «Todo a la vista»); abierto, en la tableta (~900 px) empujaba
- * Play fuera de la pantalla.
+ * «N de M»). La tira abierta le quita al mapa el alto de una tarjeta: por
+ * debajo de 1360 px de ancho (la tableta, ~900 px, con sus chips en varios
+ * renglones) o de 900 px de alto, empujaba Play fuera de la pantalla o
+ * dejaba el mapa demasiado bajo.
  */
-const FOLDED_AT_START_MEDIA = '(max-width: 1359px)';
+const FOLDED_AT_START_MEDIA = '(max-width: 1359px), (max-height: 899px)';
 
 /** Si el registro arranca plegado; sin `matchMedia` (pruebas), abierto. */
 function foldedAtStart(): boolean {
@@ -76,7 +81,7 @@ interface TrajectoryCoincidencesProps {
   log: readonly CoincidenceEntry[];
   /** Cuántas ya ocurrieron a la hora del reloj (las primeras del registro). */
   reached: number;
-  /** Se está reproduciendo: la más reciente se resalta y la lista la sigue. */
+  /** Se está reproduciendo: la más reciente se resalta y la tira la sigue. */
   playing: boolean;
   onJump: (entry: CoincidenceEntry) => void;
 }
@@ -92,7 +97,7 @@ function placeText(stop: Stop): string {
   return cell ? `${coords} · ${CASE_TEXTS.coincidenceLogCell(cell)}` : coords;
 }
 
-/** Un lado del renglón: un número y su consulta. */
+/** Un lado de la tarjeta: un número y su consulta, con su color. */
 function Side({ lane, stop }: { lane: CoincidenceLane | undefined; stop: Stop }) {
   return (
     <span
@@ -102,6 +107,8 @@ function Side({ lane, stop }: { lane: CoincidenceLane | undefined; stop: Stop })
       <span className="trayecto-coinc-quien">
         <span className="trayecto-coinc-punto" aria-hidden="true" />
         <span className="trayecto-coinc-nombre">{laneName(lane)}</span>
+      </span>
+      <span className="trayecto-coinc-linea">
         {lane?.label && <span className="trayecto-coinc-cifra">{formatPhone(lane.query)}</span>}
         <CarrierLogo source={stop.point.source} textClassName="trayecto-coinc-compania" />
       </span>
@@ -123,15 +130,16 @@ export const TrajectoryCoincidences = memo(function TrajectoryCoincidences({
   // La más reciente, resaltada mientras se reproduce.
   const newest = playing && reached > 0 ? log[reached - 1]?.id : undefined;
 
-  // La lista sigue a la más reciente sin mover la página (no scrollIntoView).
+  // La tira sigue a la más reciente sin mover la página (no scrollIntoView):
+  // se corre de lado lo justo para que la tarjeta quede entera a la vista.
   useEffect(() => {
     const list = listRef.current;
     if (!list || newest === undefined) return;
     const item = list.querySelector<HTMLElement>('[data-nueva="true"]');
     if (!item) return;
-    const top = item.offsetTop - list.offsetTop;
-    if (top < list.scrollTop || top + item.offsetHeight > list.scrollTop + list.clientHeight) {
-      list.scrollTop = Math.max(0, top - list.clientHeight + item.offsetHeight);
+    const left = item.offsetLeft - list.offsetLeft;
+    if (left < list.scrollLeft || left + item.offsetWidth > list.scrollLeft + list.clientWidth) {
+      list.scrollLeft = Math.max(0, left - list.clientWidth + item.offsetWidth);
     }
   }, [newest]);
 
@@ -177,17 +185,29 @@ export const TrajectoryCoincidences = memo(function TrajectoryCoincidences({
               <li key={entry.id} data-futura={index >= reached} data-nueva={entry.id === newest}>
                 <button
                   type="button"
-                  className="trayecto-coinc-fila"
+                  className="trayecto-coinc-tarjeta"
                   aria-label={CASE_TEXTS.coincidenceLogJump(laneName(a), laneName(b), when)}
                   onClick={() => {
                     onJump(entry);
                   }}
                 >
-                  <Side lane={a} stop={entry.stopA} />
-                  <Side lane={b} stop={entry.stopB} />
-                  <span className="trayecto-coinc-cifras">
-                    <span>{formatDistance(entry.meters)}</span>
-                    <span>{CASE_TEXTS.coincidenceLogGap(entry.minutes)}</span>
+                  <span className="trayecto-coinc-tarjeta-cabeza">
+                    <span className="trayecto-coinc-numero">
+                      {CASE_TEXTS.coincidenceLogItem(index + 1)}
+                    </span>
+                    <span className="trayecto-coinc-fichas">
+                      <span className="trayecto-coinc-ficha">{formatDistance(entry.meters)}</span>
+                      <span className="trayecto-coinc-ficha">
+                        {CASE_TEXTS.coincidenceLogGap(entry.minutes)}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="trayecto-coinc-lados">
+                    <Side lane={a} stop={entry.stopA} />
+                    <span className="trayecto-coinc-enlace" aria-hidden="true">
+                      {CASE_TEXTS.coincidenceLogLink}
+                    </span>
+                    <Side lane={b} stop={entry.stopB} />
                   </span>
                 </button>
               </li>

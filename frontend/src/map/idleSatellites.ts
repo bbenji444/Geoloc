@@ -70,14 +70,17 @@ export interface IdleOrbit {
 }
 
 /**
- * Las doce órbitas (eran seis; Benji, 03/12/2026: «ponle un poco más»).
- * Inclinaciones de 12° a 118° y nodos repartidos para que se
+ * Las veinticuatro órbitas (eran seis; Benji, 03/12/2026: «ponle un poco
+ * más» y luego «agrega 24, quiero que se vean varios desde la perspectiva del
+ * zoom inicial»). Las doce últimas van más bajas (0.07 a 0.15 radios) para
+ * que, con el globo llenando la pantalla, pasen por encima del disco y no
+ * fuera de cuadro. Inclinaciones de 8° a 124° y nodos repartidos para que se
  * crucen en ángulos distintos y no parezcan un dibujo; alturas de 0.16 a 0.34
  * radios (más altas que las reales, ~0.06, para que asomen por el limbo y se
  * vean sobre las estrellas). Vueltas de 3 a 4.7 minutos: con el globo a la
  * escala de la pantalla inicial avanzan unas decenas de pixeles por segundo,
  * «de manera casual». Las fases están repartidas para que casi siempre haya
- * cuatro o cinco a la vista. Elegidas a ojo con capturas (03/12/2026).
+ * ocho o más a la vista. Elegidas a ojo con capturas (03/12/2026).
  */
 export const IDLE_ORBITS: readonly IdleOrbit[] = [
   { inclinationDeg: 52, nodeLngDeg: -60, altitude: 0.2, periodS: 200, phaseDeg: 40 },
@@ -92,6 +95,18 @@ export const IDLE_ORBITS: readonly IdleOrbit[] = [
   { inclinationDeg: 62, nodeLngDeg: -140, altitude: 0.32, periodS: 210, phaseDeg: 140 },
   { inclinationDeg: 118, nodeLngDeg: -80, altitude: 0.19, periodS: 245, phaseDeg: 290 },
   { inclinationDeg: 34, nodeLngDeg: -100, altitude: 0.29, periodS: 285, phaseDeg: 10 },
+  { inclinationDeg: 46, nodeLngDeg: -90, altitude: 0.07, periodS: 195, phaseDeg: 60 },
+  { inclinationDeg: 76, nodeLngDeg: -50, altitude: 0.08, periodS: 205, phaseDeg: 230 },
+  { inclinationDeg: 22, nodeLngDeg: -130, altitude: 0.09, periodS: 215, phaseDeg: 120 },
+  { inclinationDeg: 94, nodeLngDeg: -70, altitude: 0.1, periodS: 225, phaseDeg: 310 },
+  { inclinationDeg: 58, nodeLngDeg: 30, altitude: 0.11, periodS: 230, phaseDeg: 20 },
+  { inclinationDeg: 8, nodeLngDeg: -40, altitude: 0.12, periodS: 240, phaseDeg: 180 },
+  { inclinationDeg: 110, nodeLngDeg: -120, altitude: 0.13, periodS: 255, phaseDeg: 270 },
+  { inclinationDeg: 66, nodeLngDeg: 170, altitude: 0.14, periodS: 260, phaseDeg: 90 },
+  { inclinationDeg: 30, nodeLngDeg: 70, altitude: 0.15, periodS: 275, phaseDeg: 340 },
+  { inclinationDeg: 82, nodeLngDeg: 140, altitude: 0.075, periodS: 290, phaseDeg: 150 },
+  { inclinationDeg: 124, nodeLngDeg: -160, altitude: 0.095, periodS: 300, phaseDeg: 250 },
+  { inclinationDeg: 50, nodeLngDeg: 100, altitude: 0.125, periodS: 310, phaseDeg: 0 },
 ];
 
 /** Segundos que tardan en aparecer al llegar a la pantalla inicial. */

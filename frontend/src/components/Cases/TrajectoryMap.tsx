@@ -26,7 +26,11 @@
  * **Varios números a la vez** (`lanes`, el «mapa de relaciones»): cada uno
  * con su ruta, su estela, sus antenas y su marcador, del color de su número.
  * La vista general encuadra a todos; «Cámara: seguir» va detrás del número
- * que la persona eligió seguir (`primary`); cambiarlo no vuelve a encuadrar.
+ * que la persona eligió seguir (`primary`) y de nadie más: si su primera
+ * consulta aún no llega, la cámara se queda quieta en su primera antena, y
+ * tras la última, en la última (`cameraTarget`); cambiarlo no vuelve a
+ * encuadrar. En la «Vista dividida» hay un mapa como este por número, cada
+ * uno con un solo número.
  * Entre dos marcadores que coinciden se dibuja una línea tenue
  * (`relations`). Con un solo número todo se ve como siempre (colores de la
  * compañía y la estela cian con degradado), salvo que la persona le haya
@@ -108,6 +112,7 @@ import {
   type Timeline,
 } from '../../ui/trajectory';
 import { type HeatLaneInput, heatPoints, type HeatSite, heatSites } from '../../ui/trajectoryHeat';
+import { cameraTarget } from '../../ui/trajectoryLanes';
 import { HeatSiteCard } from './HeatSiteCard';
 
 // La entrada: el globo completo sobre México, antes de bajar al trayecto.
@@ -871,23 +876,23 @@ export function TrajectoryMap({
       if (entry) placeMarker(map, entry, lane, frame, tint);
     }
 
-    // La cámara va detrás del principal; si aún no llega a su primera antena,
-    // detrás del primero que ya tenga dónde estar.
-    const lead =
-      (frames[primary]?.position ? shown.find(({ lane }) => lane === lanes[primary]) : undefined) ??
-      shown.find(({ frame }) => frame.position !== null);
-    const position = lead?.frame.position;
-    if (!lead || !position) return;
-    const frame = lead.frame;
+    // La cámara va detrás del principal y de nadie más: si aún no llega a su
+    // primera antena, se queda quieta en ella (antes saltaba al primero que
+    // ya anduviera); tras la última, en la última (`cameraTarget`).
+    const target = cameraTarget(lanes, frames, primary);
+    const lead = target ? lanes[target.index] : undefined;
+    const frame = target ? frames[target.index] : undefined;
+    if (!target || !lead || !frame) return;
+    const { position } = target.spot;
 
     if (follow) {
       overviewRef.current = false;
       const now = performance.now();
       const cam = camera.current;
-      const leg = legAt(lead.lane.timeline, frame.t);
+      const leg = legAt(lead.timeline, frame.t);
       const layout = layoutRef.current;
       const targetZoom = chaseZoom(leg?.distanceM ?? 0, position[1], layout.width);
-      const targetBearing = frame.bearing ?? cam.bearing;
+      const targetBearing = frame.bearing ?? lead.timeline.legs[0]?.bearing ?? cam.bearing;
       // La primera vez (o con «Reducir movimiento»), directo; después, suave.
       const share =
         reduced || !cam.primed

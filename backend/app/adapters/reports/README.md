@@ -40,7 +40,7 @@ Logos de las compañías (Benji, 03/12/2026: los mismos de la interfaz también 
 | --- | --- | --- |
 | `logos/telcel.svg` | `4f41db97ed1c40dfd3dbf6034854465dda729c502e3e8a3d0d5784c471f3f6d6` | 1614 bytes (palabra en blanco) |
 | `logos/altan.svg` | `7f4a71f886d66ea44b3a0912867943abe601bc4b70a08a90220ce3d2196c9167` | 3131 bytes (rojo `#c01d25`) |
-| `logos/oraculo-icon.svg` | `2a412dba3c1f9e9ba326d356b5bec393cd999bce6a85e7783f7a74e8d5cd7f72` | 1655 bytes: el logo de Oráculo core, copia de `frontend/src/assets/brand/` (allí dice su origen). Va en el sello del encabezado del HTML, en su círculo como `.oraculo-icon-box` del sistema. |
+| `logos/oraculo-icon.svg` | `2a412dba3c1f9e9ba326d356b5bec393cd999bce6a85e7783f7a74e8d5cd7f72` | 1655 bytes: el logo de Oráculo core, copia de `frontend/src/assets/brand/` (allí dice su origen). Va en el sello del encabezado del HTML, en su círculo como `.oraculo-icon-box` del sistema, y desde el 03/12/2026 en la banda azul marino de cada hoja del PDF, a la izquierda del número (fondo de la caja `@top-left`, 14 pt, vectorial). |
 
 Van en la misma pastilla de `frontend/src/styles/operadores.css`: Telcel en blanco sobre azul `#0a4a9c`, Altán en rojo sobre `#f5f8fc`, anillo gris, 1.1 em de alto (no agranda el renglón).
 

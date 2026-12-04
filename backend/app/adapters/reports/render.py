@@ -247,6 +247,7 @@ class ReportRenderer:
             subtitle=subtitle(data),
             company_sources=company_sources(data),
             coords=coords_text,
+            oraculo_icon=oraculo_icon_uri(),
             map_svg=trusted_svg(map_svg) if map_svg else None,
             heat_svg=trusted_svg(heat) if heat else None,
         )

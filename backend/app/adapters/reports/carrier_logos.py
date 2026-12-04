@@ -18,8 +18,8 @@ El nombre no se pierde: en el PDF va como texto transparente encima del logo
 (se puede buscar, seleccionar y copiar) y en el HTML como texto oculto a la
 vista que sí lee el lector de pantalla, encuentra Ctrl+F y se copia.
 
-Aquí también está el logo de Oráculo del encabezado del HTML
-(``oraculo_icon_uri``), que se incrusta igual.
+Aquí también está el logo de Oráculo del encabezado del HTML y de la banda
+de cada hoja del PDF (``oraculo_icon_uri``), que se incrusta igual.
 
 No hace: no dibuja la pastilla (eso es CSS de cada reporte) ni decide qué
 compañía respondió.
@@ -74,12 +74,13 @@ def logo_uris() -> dict[str, str]:
 
 @cache
 def oraculo_icon_uri() -> str:
-    """El logo de Oráculo del encabezado del HTML, como ``data:`` (Benji, 03/12/2026).
+    """El logo de Oráculo del HTML y del PDF, como ``data:`` (Benji, 03/12/2026).
 
     Es ``logos/oraculo-icon.svg``, copia exacta de
     ``frontend/src/assets/brand/oraculo-icon.svg`` (el de Oráculo core que usa
-    el encabezado del sistema). Va en el mismo módulo que los de las
-    compañías porque se lee y se incrusta igual.
+    el encabezado del sistema). El HTML lo pone en su encabezado y el PDF en
+    la banda de cada hoja. Va en el mismo módulo que los de las compañías
+    porque se lee y se incrusta igual.
 
     Returns:
         ``data:image/svg+xml;base64,…``.

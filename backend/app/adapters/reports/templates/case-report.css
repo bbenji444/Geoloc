@@ -110,10 +110,13 @@
     border-bottom: 1.2pt solid #00d2ff;
   }
 
+  /* El logo de Oráculo va como fondo de esta caja, a la izquierda del
+     número (la imagen la pone la plantilla, que tiene el data:). */
   @top-left {
     content: string(band, first);
     width: 72%;
-    background: #18283e;
+    padding-left: 19pt;
+    background: #18283e no-repeat left center / 14pt 14pt;
     border-bottom: 1.2pt solid #00d2ff;
     vertical-align: middle;
     font: 500 10.5pt "Roboto Reporte", "Noto Sans Reporte", sans-serif;

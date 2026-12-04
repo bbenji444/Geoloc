@@ -21,6 +21,7 @@ import pytest
 from pypdf import PdfReader
 
 from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
+from app.adapters.reports.carrier_logos import oraculo_icon_uri
 from app.adapters.reports.coincidences import shared_sites
 from app.adapters.reports.render import ReportRenderer
 from app.adapters.reports.sheet import (
@@ -132,6 +133,15 @@ def _pages(content: bytes) -> list[str]:
     return [page.extract_text() for page in PdfReader(io.BytesIO(content)).pages]
 
 
+def _shows(page: str, label: str) -> bool:
+    """Si el texto del PDF trae ``label``, sin importar mayúsculas.
+
+    Los rótulos y títulos van en mayúsculas espaciadas por CSS
+    (``text-transform``) y el PDF guarda el texto ya en mayúsculas.
+    """
+    return label.casefold() in page.casefold()
+
+
 # ------------------------------------------------------------- Estructura
 
 
@@ -152,6 +162,8 @@ async def test_cada_numero_lleva_su_hoja_y_su_historico(renderer: ReportRenderer
     assert "¿Dónde pasó más tiempo?" in markup
     # Letras del sistema, nada de las del monitor.
     assert "Barlow" not in markup
+    # El logo de Oráculo va en la banda de cada hoja, el mismo de la interfaz.
+    assert f'@top-left {{ background-image: url("{oraculo_icon_uri()}"); }}' in markup
 
 
 async def test_el_pdf_tiene_las_secciones_en_su_orden(renderer: ReportRenderer) -> None:
@@ -160,14 +172,14 @@ async def test_el_pdf_tiene_las_secciones_en_su_orden(renderer: ReportRenderer) 
     pages = _pages(renderer.pdf(data))
 
     # Carpeta, hoja y histórico de A, hoja y histórico de B, cierre.
-    assert "Números del caso" in pages[0]
-    assert "Número 55 5000 6666" in pages[1]
-    assert "Trayecto del número" in pages[1]
-    assert "Fecha y hora" in pages[2]
-    assert "Tramo" in pages[2]
-    assert "Número 55 5000 1111" in pages[3]
-    assert "Tramo" in pages[4]
-    assert "¿Dónde pasó más tiempo?" in pages[5]
+    assert _shows(pages[0], "Números del caso")
+    assert _shows(pages[1], "Número 55 5000 6666")
+    assert _shows(pages[1], "Trayecto del número")
+    assert _shows(pages[2], "Fecha y hora")
+    assert _shows(pages[2], "Tramo")
+    assert _shows(pages[3], "Número 55 5000 1111")
+    assert _shows(pages[4], "Tramo")
+    assert _shows(pages[5], "¿Dónde pasó más tiempo?")
     assert all("Página" in page for page in pages)
     assert all("Uso interno · Confidencial" in page for page in pages)
 
@@ -189,7 +201,7 @@ async def test_la_hoja_del_numero_cabe_en_una_pagina_con_su_equipo(
         "MCC-MNC",
         "Abrir en Google Maps",
     ):
-        assert text in sheet_a
+        assert _shows(sheet_a, text)
     sheet_b = next(page for page in pages if "Número 55 5000 1111" in page)
     assert "Otra Marca Modelo Z" in sheet_b
 
@@ -262,8 +274,8 @@ async def test_sin_coordenadas_lleva_tache_y_ningun_punto(renderer: ReportRender
     assert history.count("mark-no") == 2
     assert "mark-yes" not in history
     text = "\n".join(_pages(renderer.pdf(data)))
-    assert "Fuera de alcance" in text
-    assert "Sin coordenadas" in text
+    assert _shows(text, "Fuera de alcance")
+    assert _shows(text, "Sin coordenadas")
 
 
 async def test_si_la_ultima_no_trajo_coordenadas_muestra_la_ultima_conocida() -> None:
@@ -319,7 +331,7 @@ async def test_dos_numeros_en_la_misma_antena_son_una_coincidencia(
     assert [visit.tags for visit in found[0].visits] == [("A1",), ("B1",)]
     assert found[0].antenna == "1201 · 330101"
     text = "\n".join(_pages(renderer.pdf(shared_data)))
-    assert "Coincidencias entre números" in text
+    assert _shows(text, "Coincidencias entre números")
     assert "20 min" in text
 
 
@@ -345,7 +357,7 @@ async def test_una_carpeta_sin_numeros_sale_en_una_hoja(renderer: ReportRenderer
     assert _HISTORY.search(markup) is None
     assert "¿Dónde pasó más tiempo?" not in markup
     assert len(pages) == 1
-    assert "Cómo leer este reporte" in pages[0]
+    assert _shows(pages[0], "Cómo leer este reporte")
 
 
 async def test_la_consulta_suelta_no_lleva_hoja_de_carpeta(renderer: ReportRenderer) -> None:
@@ -359,8 +371,8 @@ async def test_la_consulta_suelta_no_lleva_hoja_de_carpeta(renderer: ReportRende
     assert 'class="summary"' not in markup
     assert len(_SHEET.findall(markup)) == 1
     assert "¿Dónde pasó más tiempo?" not in markup
-    assert "Número 55 5000 6666" in pages[0]
-    assert "Datos del reporte" in pages[-1]
+    assert _shows(pages[0], "Número 55 5000 6666")
+    assert _shows(pages[-1], "Datos del reporte")
     assert data.code in pages[-1]
 
 
@@ -379,7 +391,7 @@ async def test_el_pdf_usa_los_rotulos_del_sistema_y_no_los_del_ejemplo(
     assert _COPIED_LABELS.search(text) is None
     # Los de la ficha de un resultado en la pantalla (ui/texts.ts).
     for label in ("Ubicación de la antena", "Coordenadas", "Radio", "Cell ID", "Fecha y hora"):
-        assert label in text
+        assert _shows(text, label)
 
 
 def test_la_red_se_escribe_como_en_la_pantalla() -> None:

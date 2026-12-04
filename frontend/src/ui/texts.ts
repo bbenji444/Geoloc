@@ -626,6 +626,28 @@ export const CASE_TEXTS = {
   laneColorPreview: 'Color elegido',
   laneColorUse: 'Usar este color',
   hudFollowing: (name: string) => `Siguiendo a ${name}`,
+  // Plegar el HUD a una línea (Benji, 04/12/2026).
+  hudCollapse: 'Plegar el panel de datos',
+  hudExpand: 'Desplegar el panel de datos',
+  // La ficha técnica de una parada o de un tramo (Benji, 04/12/2026: al
+  // tocar un punto o la línea, acercarse y ver sus datos).
+  pointCardLabel: 'Ficha técnica de la parada',
+  legCardLabel: 'Ficha técnica del tramo',
+  pointCardClose: 'Cerrar la ficha',
+  pointCardStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
+  pointCardLeg: (from: number, to: number) => `Tramo ${String(from)} → ${String(to)}`,
+  pointCardWhen: 'Fecha y hora',
+  pointCardAntenna: 'Antena',
+  pointCardFromPrevious: (index: number) => `Desde la ${String(index)}`,
+  pointCardFirst: 'Primera parada',
+  pointCardSpeed: 'Velocidad est.',
+  pointCardDwell: 'Tiempo ahí',
+  pointCardDwellHint: 'Hasta la siguiente consulta del número.',
+  pointCardLast: 'Última consulta',
+  pointCardDepart: 'Salida',
+  pointCardArrive: 'Llegada',
+  pointCardDistance: 'Distancia',
+  pointCardDuration: 'Tiempo',
   // El número seguido aún no tiene consulta a esta hora: su marcador espera
   // en su primera antena (Benji, 03/12/2026).
   hudStartsAt: (when: string) => `Empieza el ${when}`,

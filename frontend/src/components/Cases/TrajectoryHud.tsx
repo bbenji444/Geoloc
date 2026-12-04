@@ -24,13 +24,20 @@
  * En la «Vista dividida» cada panel lleva su HUD compacto (`compact`): solo
  * el lugar y lo recorrido; la hora es común y se dice una sola vez arriba.
  *
+ * Se pliega (Benji, 04/12/2026): el botón con el chevrón lo deja en una sola
+ * línea («Siguiendo a …» y la hora) para ver más mapa, y lo vuelve a
+ * desplegar. La elección es la misma para todos los HUD y dura la pestaña
+ * (`ui/hudCollapse.ts`); el cambio se anima (sin animación con «Reducir
+ * movimiento», `styles/casos.css`).
+ *
  * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
  */
-import { type CSSProperties, memo, type Ref } from 'react';
+import { type CSSProperties, memo, type Ref, useId, useSyncExternalStore } from 'react';
 
 import { CarrierLogo } from '../ui/CarrierLogo';
 import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
+import { isHudCollapsed, setHudCollapsed, subscribeHudCollapsed } from '../../ui/hudCollapse';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
 import {
   formatHudClock,
@@ -168,57 +175,87 @@ export function TrajectoryHud({
   const where = position ? (place ?? formatCoordinates(position[1], position[0]) ?? '—') : '—';
   const stop = timeline.stops[frame.arrivedIndex ?? -1];
   const radius = stop?.point.radiusM;
+  const collapsed = useSyncExternalStore(subscribeHudCollapsed, isHudCollapsed);
+  const bodyId = useId();
+  const toggleLabel = collapsed ? CASE_TEXTS.hudExpand : CASE_TEXTS.hudCollapse;
   return (
     <div
       ref={hudRef}
       className={`trayecto-hud${compact ? ' trayecto-hud--panel' : ''}`}
+      data-collapsed={collapsed}
       style={lane ? ({ '--carril-color': lane.color } as CSSProperties) : undefined}
     >
-      {lane && (
-        <p className="trayecto-hud-quien">
-          <span className="trayecto-carril-punto" aria-hidden="true" />
-          {CASE_TEXTS.hudFollowing(lane.name)}
-        </p>
-      )}
-      {/* Las celdas en su propio renglón: «Siguiendo a …» va encima, a lo
-          ancho, como la cabeza del panel. */}
-      <div className="trayecto-hud-celdas">
-        {!compact && (
+      {/* La cabeza: «Siguiendo a …» (con varios números), la hora cuando va
+          plegado y el botón para plegar o desplegar. */}
+      <div className="trayecto-hud-cabeza">
+        {lane && (
+          <p className="trayecto-hud-quien">
+            <span className="trayecto-carril-punto" aria-hidden="true" />
+            {CASE_TEXTS.hudFollowing(lane.name)}
+          </p>
+        )}
+        {collapsed && (
+          <p className="trayecto-hud-resumen" aria-live="off">
+            <CaseIcon name="schedule" />
+            <span>{clock.time}</span>
+            <span className="trayecto-hud-resumen-fecha">{clock.date}</span>
+          </p>
+        )}
+        <button
+          type="button"
+          className="trayecto-hud-plegar"
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => {
+            setHudCollapsed(!collapsed);
+          }}
+        >
+          <CaseIcon name={collapsed ? 'expand_less' : 'expand_more'} />
+        </button>
+      </div>
+      {/* Las celdas en su propio renglón, dentro de una caja que se cierra
+          con animación (`grid-template-rows` de 1fr a 0fr). */}
+      <div className="trayecto-hud-cuerpo" id={bodyId} aria-hidden={collapsed}>
+        <div className="trayecto-hud-celdas">
+          {!compact && (
+            <Gauge
+              icon="schedule"
+              label={CASE_TEXTS.hudTime}
+              value={clock.time}
+              detail={clock.date}
+              live
+            />
+          )}
           <Gauge
-            icon="schedule"
-            label={CASE_TEXTS.hudTime}
-            value={clock.time}
-            detail={clock.date}
+            icon="place"
+            label={CASE_TEXTS.hudPlace}
+            value={where}
+            detail={
+              radius === null || radius === undefined
+                ? undefined
+                : CASE_TEXTS.radius(formatDistance(radius))
+            }
+          />
+          <Gauge
+            icon="straighten"
+            label={CASE_TEXTS.hudDistance}
+            value={formatDistance(frame.traveledM)}
+            detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
             live
           />
-        )}
-        <Gauge
-          icon="place"
-          label={CASE_TEXTS.hudPlace}
-          value={where}
-          detail={
-            radius === null || radius === undefined
-              ? undefined
-              : CASE_TEXTS.radius(formatDistance(radius))
-          }
-        />
-        <Gauge
-          icon="straighten"
-          label={CASE_TEXTS.hudDistance}
-          value={formatDistance(frame.traveledM)}
-          detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
-          live
-        />
-        {!compact && (
-          <Gauge
-            icon="speed"
-            label={CASE_TEXTS.hudSpeed}
-            value={formatSpeed(frame.speedKmh)}
-            detail={CASE_TEXTS.hudSpeedEstimated}
-            title={CASE_TEXTS.hudSpeedHint}
-            live
-          />
-        )}
+          {!compact && (
+            <Gauge
+              icon="speed"
+              label={CASE_TEXTS.hudSpeed}
+              value={formatSpeed(frame.speedKmh)}
+              detail={CASE_TEXTS.hudSpeedEstimated}
+              title={CASE_TEXTS.hudSpeedHint}
+              live
+            />
+          )}
+        </div>
       </div>
     </div>
   );

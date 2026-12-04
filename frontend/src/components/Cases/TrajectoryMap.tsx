@@ -49,6 +49,17 @@
  * tamaño de la mancha (`heatSiteLayers`). Igual en cada panel de la «Vista
  * dividida» y en la «Vista en globo»: todos son este mismo mapa.
  *
+ * **Ficha técnica** (Benji, 04/12/2026): en el recorrido, tocar una parada
+ * numerada o la línea de un número acerca el mapa a esa zona a nivel calle
+ * (el mismo `heatSiteCamera`: nunca se aleja si ya estaba más cerca) y abre
+ * su ficha (`TrackPointCard`, `ui/trajectoryPoint.ts`) junto al punto, en
+ * un `Popup` como el del calor; en un mapa chico (paneles de la «Vista
+ * dividida») va abajo, a lo ancho. Cada tramo es una línea invisible y ancha
+ * (`LEG_HIT_LAYER`) para atinarle sin apuntar al pixel. Se cierra con su
+ * equis, con Esc o tocando fuera; tocar deja de seguir con la cámara (si no,
+ * el siguiente cuadro la regresaría al marcador). La manita del ratón sale
+ * sobre lo que se puede tocar.
+ *
  * Con «Reducir movimiento» no hay vuelos ni suavizado: la cámara salta.
  *
  * Lo usa `TrajectoryPlayer`. No hace: no lleva el reloj de la reproducción
@@ -90,6 +101,9 @@ import {
   heatSiteLayers,
   LANES_TRAIL_SOURCE,
   lanesTrailFeatures,
+  LEG_HIT_LAYER,
+  legFeatures,
+  LEGS_SOURCE,
   mergeCollections,
   pickedFilter,
   RELATIONS_SOURCE,
@@ -97,6 +111,7 @@ import {
   ROUTE_MODE_LAYERS,
   ROUTE_SOURCE,
   routeFeatures,
+  STOP_LAYER,
   STOPS_SOURCE,
   stopFeatures,
   TRAIL_SOURCE,
@@ -122,8 +137,16 @@ import {
   heatSites,
 } from '../../ui/trajectoryHeat';
 import { cameraTarget } from '../../ui/trajectoryLanes';
+import {
+  legDetail,
+  pickAnchor,
+  pointCardDock,
+  stopDetail,
+  type TrackPick,
+} from '../../ui/trajectoryPoint';
 import { fitPadding, splitChaseZoom } from '../../ui/trajectorySplit';
 import { HeatSiteCard } from './HeatSiteCard';
+import { type PointCardDetail, type PointCardLane, TrackPointCard } from './TrackPointCard';
 
 // La entrada: el globo completo sobre México, antes de bajar al trayecto.
 const SPACE_CENTER: [number, number] = [-99.13, 19.43];
@@ -151,8 +174,6 @@ const MAX_SMOOTH_DT_MS = 100;
 // Lo que tapa cada orilla cuenta, cuando mucho, 30 % del alto del mapa: con
 // más, en el celular no quedaría dónde encuadrar la ruta.
 const MAX_COVER_SHARE = 0.3;
-// La capa de las antenas (puntos) de `map/trajectoryLayer.ts`: tocarla elige número.
-const STOP_LAYER = 'trayecto-parada';
 // Aire entre lo que tapa y lo que se encuadra.
 const COVER_GAP_PX = 16;
 // Cambios de tamaño menores que esto (redondeos del navegador) no reencuadran.
@@ -359,6 +380,33 @@ function heatInputs(lanes: readonly MapLane[]): HeatLaneInput[] {
 }
 
 /**
+ * Lo que dice la ficha técnica de lo tocado y de quién es, con el color con
+ * que se pinta en el mapa (el del número o, solo y sin color elegido, el de
+ * la compañía).
+ *
+ * @returns `null` si lo tocado ya no existe (el trayecto cambió).
+ */
+function pointCardOf(
+  lane: MapLane,
+  multi: boolean,
+  track: { pick: TrackPick },
+): { lane: PointCardLane; detail: PointCardDetail } | null {
+  const { pick } = track;
+  let detail: PointCardDetail | null = null;
+  if (pick.kind === 'stop') {
+    const data = stopDetail(lane.timeline, pick.index);
+    if (data) detail = { kind: 'stop', data };
+  } else {
+    const data = legDetail(lane.timeline, pick.index);
+    if (data) detail = { kind: 'leg', data };
+  }
+  if (!detail) return null;
+  const stop = detail.kind === 'stop' ? detail.data.stop : detail.data.to;
+  const color = tintOf(lane, multi) ?? SOURCE_COLORS[stop.point.source];
+  return { lane: { name: lane.name, query: lane.query, color }, detail };
+}
+
+/**
  * La zona de calor más cercana al toque (las de al lado se enciman cuando
  * el mapa está lejos), o `null` si se tocó fuera de todas. Se mide contra
  * las coordenadas del sitio, no las de la tesela (vienen redondeadas).
@@ -380,13 +428,56 @@ function touchedSite(
   return best?.site ?? null;
 }
 
+/** Un número de una propiedad de figura (MapLibre la devuelve como `unknown`). */
+function numberProp(feature: MapGeoJSONFeature | undefined, name: string): number | null {
+  const value: unknown = feature?.properties[name];
+  return typeof value === 'number' ? value : null;
+}
+
+/**
+ * La parada o el tramo del recorrido bajo el toque, o `null` si no hay
+ * ninguno. Una parada gana a su tramo (se tocan juntos cerca de la antena).
+ */
+function touchedTrack(map: MapLibreMap, point: MapMouseEvent['point']): TrackPick | null {
+  if (map.getLayer(STOP_LAYER)) {
+    const [stop] = map.queryRenderedFeatures(point, { layers: [STOP_LAYER] });
+    const lane = numberProp(stop, 'lane');
+    const index = numberProp(stop, 'index');
+    if (lane !== null && index !== null) return { kind: 'stop', lane, index };
+  }
+  if (map.getLayer(LEG_HIT_LAYER)) {
+    const [leg] = map.queryRenderedFeatures(point, { layers: [LEG_HIT_LAYER] });
+    const lane = numberProp(leg, 'lane');
+    const index = numberProp(leg, 'leg');
+    if (lane !== null && index !== null) return { kind: 'leg', lane, index };
+  }
+  return null;
+}
+
+/** Las capas que se pueden tocar en el modo de ahora (para la manita del ratón). */
+function touchableLayers(map: MapLibreMap, heat: boolean): string[] {
+  const layers = heat ? [HEAT_SITE_LAYER] : [STOP_LAYER, LEG_HIT_LAYER];
+  return layers.filter((id) => map.getLayer(id));
+}
+
 /**
  * Cuánto hay que correr el mapa (en pixeles, para `panBy`) para que `card`
- * quede completa dentro de `frame`, con aire. `[0, 0]` si ya cabe.
+ * quede completa dentro de `frame`, con aire, sin meterse bajo lo que lo
+ * tapa arriba (las paradas) ni abajo (el HUD). `[0, 0]` si ya cabe.
  */
-function overflowOf(card: HTMLElement, frame: HTMLElement): [number, number] {
+function overflowOf(
+  card: HTMLElement,
+  frame: HTMLElement,
+  cover: { top: number; bottom: number },
+): [number, number] {
   const box = card.getBoundingClientRect();
-  const bounds = frame.getBoundingClientRect();
+  const frameBox = frame.getBoundingClientRect();
+  const bounds = {
+    left: frameBox.left,
+    right: frameBox.right,
+    top: frameBox.top + cover.top,
+    bottom: frameBox.bottom - cover.bottom,
+  };
   const axis = (start: number, end: number, min: number, max: number) => {
     if (start < min + HEAT_CARD_MARGIN_PX) return start - (min + HEAT_CARD_MARGIN_PX);
     if (end > max - HEAT_CARD_MARGIN_PX) return end - (max - HEAT_CARD_MARGIN_PX);
@@ -419,6 +510,69 @@ function flyToSite(map: MapLibreMap, position: Position, layout: Layout, reduced
   });
   if (duration === 0) map.jumpTo({ center, zoom, padding });
   else map.easeTo({ center, zoom, padding, duration, essential: true });
+}
+
+/**
+ * Abre (o mueve) una ficha en un `Popup` de MapLibre junto a `at` y, si no
+ * cabe en el mapa, lo corre lo justo para que se lea completa. Lo comparten
+ * el detalle de las zonas de calor y la ficha técnica de una parada o tramo.
+ *
+ * Args:
+ *   map: El mapa.
+ *   popupRef: Dónde se guarda el `Popup` (se crea la primera vez).
+ *   node: El nodo donde React pinta la ficha (un portal).
+ *   at: Junto a qué punto va.
+ *   cover: Lo que tapan arriba y abajo (`Layout`): la ficha no queda debajo.
+ *   reduced: «Reducir movimiento»: el mapa se corre sin animación.
+ *
+ * Returns:
+ *   Una función que deja de acomodarla (no cierra la ficha).
+ */
+function openCardPopup(
+  map: MapLibreMap,
+  popupRef: { current: Popup | null },
+  node: HTMLElement,
+  at: Position,
+  cover: { top: number; bottom: number },
+  reduced: boolean,
+): () => void {
+  popupRef.current ??= new Popup({
+    // La ficha trae su propio botón de cerrar; tocar fuera lo maneja el mapa.
+    closeButton: false,
+    closeOnClick: false,
+    focusAfterOpen: false,
+    maxWidth: HEAT_CARD_MAX_WIDTH,
+    offset: HEAT_CARD_OFFSET_PX,
+    className: 'trayecto-calor-popup',
+  }).setDOMContent(node);
+  const popup = popupRef.current.setLngLat(at).addTo(map);
+  // En el celular el mapa mide poco: si la ficha no cabe, el mapa se corre
+  // lo justo para que se lea completa (antes se cortaba abajo). Al correrse
+  // la ficha puede cambiar de lado: se mide otra vez, pocas veces.
+  let tries = 0;
+  const fit = () => {
+    if (tries >= HEAT_CARD_FIT_TRIES) return;
+    tries += 1;
+    const shift = overflowOf(popup.getElement(), map.getContainer(), cover);
+    if (shift[0] === 0 && shift[1] === 0) return;
+    map.once('moveend', fit);
+    map.panBy(shift, { duration: reduced ? 0 : HEAT_CARD_PAN_MS });
+  };
+  // Mientras vuela a la zona no se mide: correr el mapa cortaría el vuelo.
+  const start = () => {
+    if (map.isMoving()) map.once('moveend', fit);
+    else fit();
+  };
+  const frame = requestAnimationFrame(start);
+  return () => {
+    cancelAnimationFrame(frame);
+    map.off('moveend', fit);
+  };
+}
+
+/** La clave de lo tocado: volver a tocar lo mismo no repite el vuelo. */
+function pickKey(pick: TrackPick): string {
+  return `${pick.kind}:${String(pick.lane)}:${String(pick.index)}`;
 }
 
 function setData(map: MapLibreMap, source: string, data: TrajectoryCollection) {
@@ -542,10 +696,19 @@ export function TrajectoryMap({
   // Depende de las líneas de tiempo, no de los colores: cambiar un color no
   // vuelve a encuadrar ni cierra el detalle.
   const shapes = useSameTimelines(lanes);
+  // La parada o el tramo tocado (su ficha técnica), dónde se ancla y el
+  // lugar bajo él. Igual que la zona de calor, se cierra al cambiar de modo
+  // o de trayectos.
+  const [track, setTrack] = useState<{
+    pick: TrackPick;
+    at: Position;
+    place: string | null;
+  } | null>(null);
   const [pickedFor, setPickedFor] = useState({ shapes, heat });
   if (pickedFor.shapes !== shapes || pickedFor.heat !== heat) {
     setPickedFor({ shapes, heat });
     setPicked(null);
+    setTrack(null);
   }
   const heatRef = useRef(heat);
   useEffect(() => {
@@ -564,6 +727,12 @@ export function TrajectoryMap({
   // La zona a la que ya se voló: volver a correr el efecto (p. ej. al cambiar
   // «Reducir movimiento») no repite el vuelo; cerrar la ficha lo olvida.
   const flownTo = useRef<Position | null>(null);
+  // Lo mismo para la ficha técnica: su `Popup`, su nodo y lo último a lo que se voló.
+  const [pointNode] = useState(() => document.createElement('div'));
+  const pointPopupRef = useRef<Popup | null>(null);
+  const flownToPick = useRef<string | null>(null);
+  // Si la ficha flota junto al punto o va abajo (mapa chico); se decide al tocar.
+  const [pointDock, setPointDock] = useState<'popup' | 'below'>('popup');
 
   // --- Creación del mapa ---------------------------------------------------
   useEffect(() => {
@@ -613,6 +782,7 @@ export function TrajectoryMap({
         HEAT_SOURCE,
         HEAT_SITES_SOURCE,
         LANES_TRAIL_SOURCE,
+        LEGS_SOURCE,
         RELATIONS_SOURCE,
         STOPS_SOURCE,
         FLASH_SOURCE,
@@ -632,38 +802,67 @@ export function TrajectoryMap({
       const query = typeof lane === 'number' ? lanesRef.current[lane]?.query : undefined;
       if (query && lanesRef.current.length > 1) pickRef.current?.(query);
     };
-    const pointer = (cursor: string) => () => {
-      if (lanesRef.current.length > 1) map.getCanvas().style.cursor = cursor;
-    };
     map.on('click', STOP_LAYER, pickStop);
-    map.on('mouseenter', STOP_LAYER, pointer('pointer'));
-    map.on('mouseleave', STOP_LAYER, pointer(''));
+    // El lugar bajo un punto, de las teselas de INEGI a la vista.
+    const placeAt = (position: Position) => {
+      const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
+      return layers.length > 0
+        ? placeOf(map.queryRenderedFeatures(map.project(position), { layers }))
+        : null;
+    };
     // Mapa de calor: tocar una zona abre su detalle; tocar fuera, lo cierra.
     const pickSite = (event: MapMouseEvent) => {
-      if (!heatRef.current) return;
       const touched = touchedSite(map, event, sitesRef.current);
       if (!touched) {
         setPicked(null);
         return;
       }
-      const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
-      // El lugar bajo el centro de la zona, de las teselas de INEGI a la vista.
-      const point = map.project(touched.position);
-      const place =
-        layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null;
-      setPicked({ key: touched.key, position: touched.position, place });
+      setPicked({
+        key: touched.key,
+        position: touched.position,
+        place: placeAt(touched.position),
+      });
     };
-    map.on('click', pickSite);
-    map.on('mouseenter', HEAT_SITE_LAYER, () => {
-      map.getCanvas().style.cursor = 'pointer';
+    // Recorrido: tocar una parada o un tramo abre su ficha técnica; tocar
+    // fuera, la cierra.
+    const pickTrack = (event: MapMouseEvent) => {
+      const pick = touchedTrack(map, event.point);
+      const lane = pick ? lanesRef.current[pick.lane] : undefined;
+      const touched: Position = [event.lngLat.lng, event.lngLat.lat];
+      const at = pick && lane ? pickAnchor(lane.timeline, pick, touched) : null;
+      if (!pick || !at) {
+        setTrack(null);
+        return;
+      }
+      // La cámara deja de perseguir: si no, el siguiente cuadro la
+      // regresaría al marcador y el vuelo no llegaría.
+      userMoveRef.current();
+      const { width, height } = layoutRef.current;
+      setPointDock(pointCardDock(width, height));
+      setTrack({ pick, at, place: placeAt(at) });
+    };
+    map.on('click', (event: MapMouseEvent) => {
+      if (heatRef.current) pickSite(event);
+      else pickTrack(event);
     });
-    map.on('mouseleave', HEAT_SITE_LAYER, () => {
-      map.getCanvas().style.cursor = '';
+    // La manita sobre lo que se toca (zonas de calor, o paradas y tramos).
+    // Con `mousemove` y no con `mouseenter` por capa: entre una parada y su
+    // tramo, el `mouseleave` de una podía llegar después del `mouseenter` de
+    // la otra y quitar la manita.
+    map.on('mousemove', (event: MapMouseEvent) => {
+      const layers = touchableLayers(map, heatRef.current);
+      const over =
+        layers.length > 0 && map.queryRenderedFeatures(event.point, { layers }).length > 0;
+      const cursor = over ? 'pointer' : '';
+      const canvas = map.getCanvas();
+      if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
     });
     return () => {
       stopAttribution();
       popupRef.current?.remove();
       popupRef.current = null;
+      pointPopupRef.current?.remove();
+      pointPopupRef.current = null;
       for (const entry of markers.values()) entry.marker.remove();
       markers.clear();
       mapRef.current = null;
@@ -778,6 +977,17 @@ export function TrajectoryMap({
     setData(map, HEAT_SOURCE, heatFeatures(points));
   }, [shapes, ready]);
 
+  // --- Los tramos que se tocan: uno por figura, con su número -------------
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    setData(
+      map,
+      LEGS_SOURCE,
+      mergeCollections(lanesRef.current.map((lane, i) => legFeatures(lane.timeline, i))),
+    );
+  }, [shapes, ready]);
+
   // --- Las zonas que se tocan: una por sitio, con su clave ------------------
   useEffect(() => {
     const map = mapRef.current;
@@ -822,39 +1032,52 @@ export function TrajectoryMap({
       // regresa a toda la ruta.
       overviewRef.current = false;
     }
-    popupRef.current ??= new Popup({
-      // La ficha trae su propio botón de cerrar; tocar fuera lo maneja el mapa.
-      closeButton: false,
-      closeOnClick: false,
-      focusAfterOpen: false,
-      maxWidth: HEAT_CARD_MAX_WIDTH,
-      offset: HEAT_CARD_OFFSET_PX,
-      className: 'trayecto-calor-popup',
-    }).setDOMContent(cardNode);
-    const popup = popupRef.current.setLngLat(openAt).addTo(map);
-    // En el celular el mapa mide poco: si la ficha no cabe, el mapa se corre
-    // lo justo para que se lea completa (antes se cortaba abajo). Al correrse
-    // la ficha puede cambiar de lado: se mide otra vez, pocas veces.
-    let tries = 0;
-    const fit = () => {
-      if (tries >= HEAT_CARD_FIT_TRIES) return;
-      tries += 1;
-      const shift = overflowOf(popup.getElement(), map.getContainer());
-      if (shift[0] === 0 && shift[1] === 0) return;
-      map.once('moveend', fit);
-      map.panBy(shift, { duration: reduced ? 0 : HEAT_CARD_PAN_MS });
-    };
-    // Mientras vuela a la zona no se mide: correr el mapa cortaría el vuelo.
-    const start = () => {
-      if (map.isMoving()) map.once('moveend', fit);
-      else fit();
-    };
-    const frame = requestAnimationFrame(start);
-    return () => {
-      cancelAnimationFrame(frame);
-      map.off('moveend', fit);
-    };
+    return openCardPopup(map, popupRef, cardNode, openAt, layoutRef.current, reduced);
   }, [openKey, openAt, ready, cardNode, reduced]);
+
+  // --- La ficha técnica de la parada o el tramo tocado ----------------------
+  // Solo cambia al tocar otra cosa (cambiar un color repinta la ficha).
+  const trackKey = track ? pickKey(track.pick) : null;
+  const trackAt = track?.at;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return undefined;
+    if (!trackKey || !trackAt) {
+      flownToPick.current = null;
+      pointPopupRef.current?.remove();
+      return undefined;
+    }
+    if (flownToPick.current !== trackKey) {
+      flownToPick.current = trackKey;
+      flyToSite(map, trackAt, layoutRef.current, reduced);
+      overviewRef.current = false;
+    }
+    // En un mapa chico la ficha va abajo, fuera del `Popup`.
+    if (pointDock === 'below') {
+      pointPopupRef.current?.remove();
+      return undefined;
+    }
+    return openCardPopup(map, pointPopupRef, pointNode, trackAt, layoutRef.current, reduced);
+  }, [trackKey, trackAt, ready, pointNode, reduced, pointDock]);
+
+  // --- Esc cierra la ficha abierta (no la «Vista en globo») -----------------
+  const cardOpen = site !== undefined || track !== null;
+  useEffect(() => {
+    if (!cardOpen) return undefined;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      // En captura, antes que la «Vista en globo» (que escucha en burbuja e
+      // ignora las teclas ya atendidas).
+      event.preventDefault();
+      event.stopPropagation();
+      setPicked(null);
+      setTrack(null);
+    };
+    document.addEventListener('keydown', onEscape, true);
+    return () => {
+      document.removeEventListener('keydown', onEscape, true);
+    };
+  }, [cardOpen]);
 
   // --- Cada cuadro: estelas, antenas, destellos, marcadores y cámara -------
   useEffect(() => {
@@ -996,11 +1219,28 @@ export function TrajectoryMap({
     }
   }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace, close]);
 
+  // La ficha técnica: de quién es (con el color con que se pinta en el
+  // mapa) y lo que dice. Se arma en cada render: cambiar un color la repinta.
+  const trackLane = track ? lanes[track.pick.lane] : undefined;
+  const trackCard = track && trackLane ? pointCardOf(trackLane, lanes.length > 1, track) : null;
+  const pointCard = trackCard && (
+    <TrackPointCard
+      lane={trackCard.lane}
+      detail={trackCard.detail}
+      place={track?.place ?? null}
+      onClose={() => {
+        setTrack(null);
+      }}
+    />
+  );
+
   // MapLibre le pone `position: relative` a su contenedor: el que llena la
   // escena es el de afuera.
   return (
     <div className="absolute inset-0">
       <div ref={containerRef} className="trayecto-mapa h-full w-full" />
+      {pointCard && pointDock === 'popup' && createPortal(pointCard, pointNode)}
+      {pointCard && pointDock === 'below' && <div className="punto-ficha-abajo">{pointCard}</div>}
       {site &&
         createPortal(
           <HeatSiteCard

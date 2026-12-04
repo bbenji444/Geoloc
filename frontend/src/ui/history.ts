@@ -14,6 +14,7 @@
 import {
   hasCoordinates,
   type HistoryEntry,
+  type HistoryFilters,
   type HistoryStatus,
   type LookupResult,
 } from '../services/lookups';
@@ -193,6 +194,11 @@ export function historyStatusText(status: HistoryStatus): string {
     case 'cancelled':
       return TEXTS.cancelled;
   }
+}
+
+/** Cuántos filtros del menú «Filtrar» están puestos (para el globito del botón). */
+export function activeFilterCount(filters: HistoryFilters): number {
+  return Number(filters.source !== null) + Number(filters.outcome !== null);
 }
 
 /** Si la consulta guardada salió bien (verde) o no (rojo). */

@@ -16,7 +16,7 @@
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
-import { fetchHistory } from '../services/lookups';
+import { fetchHistory, type HistoryFilters } from '../services/lookups';
 
 /** Primera parte de la llave en la caché. */
 export const LOOKUP_HISTORY_KEY = 'lookup-history';
@@ -35,11 +35,12 @@ export function historyChanged(): void {
 }
 
 /**
- * @param located Solo las que trajeron un punto.
+ * @param filters Compañía y resultado (menú «Filtrar»); se filtran en el servidor.
  * @param digits Solo los números con estos dígitos; `null` = sin buscador.
  * @param enabled `false` para no pedir nada (un buscador imposible).
  */
-export function useLookupHistory(located: boolean, digits: string | null, enabled = true) {
+export function useLookupHistory(filters: HistoryFilters, digits: string | null, enabled = true) {
+  const { source, outcome } = filters;
   const client = useQueryClient();
   useEffect(() => {
     const refresh = () => {
@@ -52,9 +53,11 @@ export function useLookupHistory(located: boolean, digits: string | null, enable
   }, [client]);
 
   return useInfiniteQuery({
-    queryKey: [LOOKUP_HISTORY_KEY, located, digits],
+    // Cada combinación de filtros es su propia lista en la caché; los avisos
+    // (`historyChanged`, en vivo) las invalidan todas por la primera parte.
+    queryKey: [LOOKUP_HISTORY_KEY, source, outcome, digits],
     queryFn: ({ pageParam, signal }) =>
-      fetchHistory({ located, digits, before: pageParam }, signal),
+      fetchHistory({ source, outcome, digits, before: pageParam }, signal),
     initialPageParam: null as number | null,
     getNextPageParam: (last) => last.nextBefore,
     enabled,

@@ -337,10 +337,26 @@ export function parseHistoryEntry(body: unknown): HistoryEntry {
   };
 }
 
+/**
+ * Cómo salió una consulta, para el filtro «Resultado» del historial: exitosa
+ * es la que trajo un punto (`found`, el número en verde); las demás, «sin
+ * éxito» (en rojo). Lo mismo decide el servidor (`HistoryOutcome`).
+ */
+export type HistoryOutcome = 'success' | 'failure';
+
+/** Los filtros del menú «Filtrar» del historial; `null` = sin ese filtro. */
+export interface HistoryFilters {
+  /** Solo las de esta compañía. */
+  source: LookupSource | null;
+  /** Solo las exitosas o solo las que no. */
+  outcome: HistoryOutcome | null;
+}
+
+/** El historial sin filtros: todas las compañías y todos los resultados. */
+export const NO_HISTORY_FILTERS: HistoryFilters = { source: null, outcome: null };
+
 /** Qué parte del historial pedir (`fetchHistory`). */
-export interface HistoryRequest {
-  /** Solo las que trajeron un punto en el mapa. */
-  located: boolean;
+export interface HistoryRequest extends HistoryFilters {
   /** Solo los números que contienen estos dígitos; `null` = sin buscador. */
   digits: string | null;
   /** Cursor (`nextBefore` de la página anterior); `null` = la primera. */
@@ -352,14 +368,17 @@ export interface HistoryRequest {
  *
  * Va por POST: los dígitos del buscador son parte de un número y viajan en el
  * cuerpo, nunca en la URL (no quedan en los logs de nginx ni del gateway).
+ * La compañía y el resultado también se filtran en el servidor: con la
+ * paginación por cursor, filtrar en el navegador dejaría páginas a medias.
  */
 export async function fetchHistory(
   request: HistoryRequest,
   signal?: AbortSignal,
 ): Promise<HistoryPage> {
+  const { digits, before, source, outcome } = request;
   const body = await requestJson(apiUrl('lookups/history'), {
     method: 'POST',
-    body: { located: request.located, digits: request.digits, before: request.before },
+    body: { digits, before, source, outcome },
     signal,
   });
   if (typeof body !== 'object' || body === null) throw badFormat();

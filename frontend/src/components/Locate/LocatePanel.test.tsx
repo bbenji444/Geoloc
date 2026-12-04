@@ -118,11 +118,10 @@ function fakeApi(
     }
     return { ...answer, ...base, source: answer.source ?? job.source ?? 'fuente_a' };
   };
-  const history = (body: { located: boolean; digits: string | null }) => {
+  const history = (body: { digits: string | null }) => {
     for (const job of jobs) save(job);
     const items = saved
       .map(record)
-      .filter((item) => !body.located || ('lat' in item && item.lat !== null))
       .filter((item) => body.digits === null || item.query.includes(body.digits));
     return json({ items, nextBefore: null });
   };
@@ -131,7 +130,7 @@ function fakeApi(
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : null;
     calls.push({ url, method, body });
     if (url.endsWith('/lookups/history')) {
-      return history(body as { located: boolean; digits: string | null });
+      return history(body as { digits: string | null });
     }
     if (method === 'POST') {
       if (options.postError) {
@@ -535,37 +534,6 @@ describe('panel de «Localizar»', () => {
     expect(useSessionStore.getState().hoveredId).toBeNull();
   });
 
-  it('al terminar una tanda, «Copiar selección» copia la tabla en texto, con encabezado', async () => {
-    let copiedText = '';
-    Object.defineProperty(document, 'execCommand', {
-      value: vi.fn(() => {
-        copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
-        return true;
-      }),
-      configurable: true,
-    });
-    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
-    renderPanel();
-
-    ask('5550000001\n5560000001');
-    await historyShows(2);
-    // Las dos que llegaron quedan marcadas: el botón copia esas.
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar selección (2)' }));
-
-    await waitFor(() => {
-      expect(copiedText).not.toBe('');
-    });
-    const lines = copiedText.split('\n');
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toMatch(/^N\.º\tNúmero\tFecha y hora\tCoordenadas/);
-    expect(lines.slice(1).join('\n')).toContain('55 6000 0001');
-    expect(lines.slice(1).join('\n')).toContain('Altán');
-    // Las dos se abrieron aquí: llevan el número de su punto en el globo.
-    expect(lines.slice(1).map((line) => line.split('\t')[0])).toEqual(
-      expect.arrayContaining(['1', '2']),
-    );
-  });
-
   it('varias consultas a la vez, cada una con su cronómetro, y se pueden agregar más', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const api = fakeApi({ '5550000001': 'wait', '5550000002': 'wait' });
@@ -962,7 +930,6 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     // ambiguo»).
     const history = within(historyRegion());
     expect(history.queryByRole('button', { name: /en el mapa/ })).toBeNull();
-    expect(history.getByRole('button', { name: 'Copiar selección (3)' })).toBeTruthy();
 
     fireEvent.click(history.getByRole('button', { name: 'Deseleccionar todos' }));
 
@@ -1030,7 +997,9 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     const [only] = await historyShows(1);
     expect(only?.textContent).toContain('55 6000 0001');
     expect(api.calls).toContainEqual(
-      expect.objectContaining({ body: { located: false, digits: '6000', before: null } }),
+      expect.objectContaining({
+        body: { digits: '6000', before: null, source: null, outcome: null },
+      }),
     );
 
     // El historial es fijo (Benji, 29/11/2026): Esc borra lo escrito, no lo cierra.

@@ -3,10 +3,12 @@
  * marca el reloj, el lugar donde va el marcador, lo recorrido y la velocidad
  * estimada, más la parada en la que va.
  *
- * Las cuatro cifras van abajo, sobre el globo, en una sola tira delgada
- * (`styles/casos.css`): el ícono dice qué es cada una y el rótulo queda
- * para el lector de pantalla, para tapar lo menos posible del mapa. Arriba,
- * en una sola tira con separadores, la parada («Parada 3 de 12») con su
+ * Las cuatro cifras van abajo, sobre el globo, en un panel chico del
+ * sistema (rediseño del 03/12/2026, `styles/casos.css`): vidrio oscuro,
+ * corchetes cian y, en cada celda, el rótulo de consola arriba («HORA»,
+ * «LUGAR»…) y la cifra en Orbitron debajo. En el celular el rótulo se queda
+ * en su ícono (el texto, para el lector de pantalla) para tapar lo menos
+ * posible del mapa. Arriba, en una tira rectangular con separadores, la parada («Parada 3 de 12») con su
  * compañía y lo que la distingue: sin coordenadas o hecha por una búsqueda
  * automática. Con varios números, también de cuál es la
  * parada (su nombre con su color); el reloj es el común y las cifras de

@@ -481,10 +481,13 @@ describe('panel de «Localizar»', () => {
     expect(
       entries.some((entry) => within(entry).queryByRole('img', { name: 'Altán' }) !== null),
     ).toBe(true);
-    // La que llegó sin punto lleva el led de «Error» y, al pasar el ratón, por qué.
-    expect(within(historyRegion()).getByRole('img', { name: 'Error' }).title).toBe(
-      'Sin coordenadas',
-    );
+    // La que llegó sin punto lleva el número en rojo, «Error» para el lector
+    // de pantalla y, al pasar el ratón, por qué.
+    const failedWord = within(historyRegion()).getByText('Error');
+    expect(failedWord.className).toBe('sr-only');
+    const failedPhone = failedWord.previousElementSibling as HTMLElement;
+    expect(failedPhone.classList.contains('numero-estado--fallo')).toBe(true);
+    expect(failedPhone.title).toBe('Sin coordenadas');
     // Dos con punto: la cámara los encuadra a los dos.
     await waitFor(() => {
       expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
@@ -640,7 +643,12 @@ describe('panel de «Localizar»', () => {
       await vi.advanceTimersByTimeAsync(CANCEL_SAVED_MS);
     });
 
-    expect(await within(historyRegion()).findByRole('img', { name: 'Cancelada' })).toBeTruthy();
+    // Su número va en rojo (no salió bien) y el lector de pantalla oye «Cancelada».
+    const word = await within(historyRegion()).findByText('Cancelada');
+    expect(word.className).toBe('sr-only');
+    const phone = word.previousElementSibling as HTMLElement;
+    expect(phone.textContent).toBe('55 5000 0001');
+    expect(phone.classList.contains('numero-estado--fallo')).toBe(true);
   });
 
   it('si el servidor ya no conoce un turno (se reinició), lo avisa', async () => {

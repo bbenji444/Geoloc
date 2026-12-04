@@ -7,9 +7,10 @@
  * De la más nueva a la más vieja, agrupadas por día («Hoy», «Ayer», la
  * fecha), de 50 en 50 con «Cargar más». Lo que termina en esta pestaña entra
  * arriba en cuanto el servidor lo guarda (`historyChanged`) y se ilumina un
- * momento. Cada consulta dice la hora, el número, la compañía, cómo terminó
- * (en el globo, sin coordenadas, fuera de alcance, con error o cancelada) y
- * cuánto tardó, y lleva «Consultar de nuevo» (↻, a la misma compañía; con
+ * momento. Cada consulta dice la hora, el número (en verde si trajo ubicación
+ * y en rojo si no; la palabra y el porqué —sin coordenadas, fuera de alcance,
+ * con error o cancelada— para el lector de pantalla y al pasar el ratón), la
+ * compañía y cuánto tardó, y lleva «Consultar de nuevo» (↻, a la misma compañía; con
  * ratón aparece al pasarlo por el renglón). «Solo con ubicación» deja ver solo
  * las que trajeron punto, y el buscador del historial (`search`), solo los
  * números con esos dígitos; los dos filtran en el servidor, así que
@@ -87,11 +88,11 @@ const SEARCH_WAIT_MS = 300;
 /** Desde cuántas marcadas los botones actúan solo sobre ellas (Benji, 29/11/2026: «si yo tengo varios seleccionados»). */
 const MIN_CHOSEN = 2;
 
-// Solo verde y rojo (Benji, 29/11/2026): el led dice si salió bien (desde el
-// 02/12/2026 sin la palabra); la compañía se lee en su nombre. El brillo de
-// neón está en localizador.css (.led-estado).
-const SUCCESS_COLOR = { dot: 'bg-emerald-400' };
-const FAILURE_COLOR = { dot: 'bg-rose-400' };
+// Solo verde y rojo (Benji, 29/11/2026): el color del número dice si salió
+// bien (desde el 04/12/2026, en lugar del led junto a la compañía). Tonos
+// sobrios, sin neón: están en localizador.css (.numero-estado--*).
+const SUCCESS_TONE = 'numero-estado--exito';
+const FAILURE_TONE = 'numero-estado--fallo';
 
 /** La trae a la sesión (sin volver a consultar), con su número de orden. */
 function recallResult(result: LookupResult): LookupResult {
@@ -130,7 +131,8 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
     [lookupId],
   );
   const phone = formatPhone(entry.query);
-  const tone = historySucceeded(entry.status) ? SUCCESS_COLOR : FAILURE_COLOR;
+  const tone = historySucceeded(entry.status) ? SUCCESS_TONE : FAILURE_TONE;
+  const statusText = historyStatusText(entry.status);
   const clock = formatClock(entry.receivedAt);
   const content = (
     <>
@@ -138,11 +140,19 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           ~54 px al número, que se cortaba («55 3400 1…»), y «Exitoso» se
           metía debajo de los botones (Benji, 02/12/2026). */}
       {!touch && <span className="w-11 shrink-0 font-mono text-slate-300">{clock}</span>}
-      {/* Sin overflow-hidden: recortaba el halo del led (Benji, 02/12/2026).
-          No se sale nada: el número y la compañía se recortan solos. */}
+      {/* Sin overflow-hidden: el número y la compañía se recortan solos. */}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-mono text-slate-100">{phone}</span>
+          {/* El número en verde o rojo según cómo terminó (04/12/2026). El
+              color no basta: el lector de pantalla oye la palabra y, al
+              pasar el ratón, se lee también el porqué. */}
+          <span
+            title={historyStatusDetail(entry.status) ?? statusText}
+            className={`numero-estado truncate font-mono ${tone}`}
+          >
+            {phone}
+          </span>
+          <span className="sr-only">{statusText}</span>
           {entry.automatic && (
             // Ícono y no chip: con Orbitron el chip cortaba el número.
             <span className="flex shrink-0 text-cyan-300" title={TEXTS.automaticChipHint}>
@@ -153,15 +163,6 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
         </span>
         <span className="flex min-w-0 items-center gap-1.5 text-[10.5px]">
           {touch && <span className="shrink-0 font-mono text-slate-300">{clock} ·</span>}
-          {/* Solo el led verde o rojo, sin «Exitoso»/«Error» escrito (Benji,
-              02/12/2026). El lector de pantalla lo dice y, al pasar el
-              ratón, también el porqué. */}
-          <span
-            role="img"
-            aria-label={historyStatusText(entry.status)}
-            title={historyStatusDetail(entry.status) ?? historyStatusText(entry.status)}
-            className={`led-estado size-2 shrink-0 rounded-full ${tone.dot}`}
-          />
           <CarrierLogo source={entry.source} textClassName="truncate text-slate-400" />
         </span>
       </span>

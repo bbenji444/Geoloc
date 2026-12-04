@@ -69,10 +69,12 @@ _DEFAULT_SOURCE_FIXTURE_DIR = _REPO_ROOT / "backend" / "tests" / "fixtures" / "s
 # Números de prueba con la fuente real (Benji, 29/11/2026: ver la animación
 # «sin tener que gastar créditos reales»): los de las respuestas grabadas que
 # traen punto. Telcel en el Zócalo, Telcel con radio de 850 m, el número demo
-# de la presentación (Benji, 02/12/2026: «termina en 6666», recorre 5 puntos
-# del Centro) y Altán en Guadalajara; todos inventados
-# (backend/tests/fixtures/sources/README.md).
-_DEFAULT_SOURCE_TEST_NUMBERS = "5550000001,5550000004,5550006666,5560000001"
+# de la presentación (Benji, 02/12/2026: «termina en 6666», recorre 8 puntos
+# del Centro a la Escandón), los otros dos de la carpeta «Demo final» (Benji,
+# 03/12/2026: 7777 y 8888, cada uno con su recorrido de 8 puntos) y Altán en
+# Guadalajara; todos inventados (backend/tests/fixtures/sources/README.md).
+# Cualquier número fuera de esta lista es una consulta real, pagada.
+_DEFAULT_SOURCE_TEST_NUMBERS = "5550000001,5550000004,5550006666,5550007777,5550008888,5560000001"
 # Lo que tarda en contestar un número de prueba; una consulta real tarda de
 # 30 s a 4 min. Eran 8 s; Benji, 02/12/2026, para la presentación: «unos 30
 # segundos, para que mi jefe pueda ver bien la animación del globo con las

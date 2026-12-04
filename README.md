@@ -45,3 +45,11 @@ El `make down` del monitor apaga los servicios del sistema (`service postgresql|
 ## Comandos
 
 `wsl make` sin argumentos muestra la lista. Los principales están en [CLAUDE.md](CLAUDE.md), sección 9.
+
+## Carpeta de ejemplo para la presentación
+
+```bash
+wsl make demo-final
+```
+
+Crea (o rehace, con el mismo id) la carpeta de casos **«Demo final»** en la base de desarrollo, a nombre de la persona del modo dev: los números de prueba `5550006666` (Galaxy S23), `5550007777` (iPhone 15) y `5550008888` (Moto G84), cada uno con 8 consultas del martes 01/12/2026 entre las 09:00 y las 13:40 por el Centro, la Doctores, Reforma y la Roma. Las consultas salen de las respuestas grabadas (`backend/tests/fixtures/sources/`): no llama a Telcel ni a Altán ni a la API, y no toca otras carpetas. Detalles en `backend/scripts/demo_final.py`.

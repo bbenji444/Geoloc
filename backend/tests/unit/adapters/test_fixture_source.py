@@ -89,15 +89,29 @@ async def test_una_lista_contesta_por_turnos_y_vuelve_a_empezar(tmp_path: Path) 
     assert [record.lat if record else None for record in seen] == ["19.1", "19.2", "19.1"]
 
 
-async def test_el_numero_demo_recorre_cinco_puntos_con_su_galaxy(
-    source: FixtureLookupSource,
+@pytest.mark.parametrize(
+    ("number", "imei", "model"),
+    [
+        ("5550006666", "357189436666663", "Samsung Galaxy S23 (SM-S911B)"),
+        ("5550007777", "352852877777779", "Apple Inc Apple iPhone 15 (A3090)"),
+        ("5550008888", "358144798888883", "Motorola Moto G84 (XT2347-2)"),
+    ],
+)
+async def test_cada_numero_demo_recorre_ocho_puntos_con_su_equipo(
+    source: FixtureLookupSource, number: str, imei: str, model: str
 ) -> None:
-    demo_stops = 5
-    seen = [await source.fetch(LookupSource.A, "5550006666") for _ in range(demo_stops)]
+    # Benji, 03/12/2026: la carpeta «Demo final» lleva 3 números con 8
+    # puntos cada uno; la consulta 9 vuelve al primero.
+    demo_stops = 8
+    seen = [await source.fetch(LookupSource.A, number) for _ in range(demo_stops + 1)]
 
-    assert all(record is not None for record in seen)
-    assert len({(record.lat, record.lng) for record in seen if record}) == demo_stops
-    assert {record.imei for record in seen if record} == {"357189436666663"}
+    located = [record for record in seen if record is not None]
+    assert len(located) == demo_stops + 1
+    assert len({(record.lat, record.lng) for record in located}) == demo_stops
+    assert (located[-1].lat, located[-1].lng) == (located[0].lat, located[0].lng)
+    assert {record.imei for record in located} == {imei}
+    assert {record.device_model for record in located} == {model}
+    assert len({record.cell_id for record in located}) == demo_stops
 
 
 async def test_un_turno_que_no_es_objeto_es_una_fuente_caida(tmp_path: Path) -> None:

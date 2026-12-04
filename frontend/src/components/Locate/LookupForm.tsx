@@ -3,8 +3,8 @@
  *
  * Con la forma de la búsqueda rápida del monitor (`QuickSearchBar`): campo
  * `hud-input` y botón `hud-btn`. Arriba se elige la compañía, Telcel o Altán
- * (`HudSegmented` del monitor): una sola por consulta, para no mandar cada
- * número a las dos (Benji, 27/11/2026: «de 3 peticiones realmente se están
+ * con sus logos (`CarrierPicker`, el `HudSegmented` del monitor): una sola
+ * por consulta, para no mandar cada número a las dos (Benji, 27/11/2026: «de 3 peticiones realmente se están
  * haciendo 6»). Se recuerda la última que se usó.
  *
  * Se puede escribir un número o pegar una lista (uno por renglón, o
@@ -33,12 +33,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { startLookups } from '../../hooks/useLookups';
-import { LOOKUP_SOURCES, type LookupSource } from '../../services/lookups';
+import { type LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
 import { isRunning, useSessionStore } from '../../store/session';
 import { parsePhoneList } from '../../ui/phone';
 import { submitLabel, TEXTS } from '../../ui/texts';
-import { HudSegmented } from '../ui/HudSegmented';
+import { CarrierPicker } from '../ui/CarrierPicker';
 import { Icon } from '../ui/Icon';
 import { ConfirmLookups } from './ConfirmLookups';
 
@@ -138,12 +138,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
         submit();
       }}
     >
-      <HudSegmented
-        label={TEXTS.sourceLabel}
-        options={LOOKUP_SOURCES}
-        value={source}
-        onChange={setSource}
-      />
+      <CarrierPicker value={source} onChange={setSource} />
       <label htmlFor={`${id}-q`} className="sr-only">
         {TEXTS.queryLabel}
       </label>

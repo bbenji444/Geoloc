@@ -26,7 +26,7 @@ import {
   automaticFieldErrors,
   type ScheduleMode,
 } from '../../services/automaticLookups';
-import { LOOKUP_SOURCES, type LookupSource } from '../../services/lookups';
+import { type LookupSource } from '../../services/lookups';
 import { NOTE_MAX_CHARS, SCHEDULE_LIMITS } from '../../ui/automatic';
 import {
   dailyRunsByDate,
@@ -45,6 +45,7 @@ import { todayInMexico } from '../../ui/calendar';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { scheduleProblem } from '../Deliveries/schedule';
+import { CarrierPicker } from '../ui/CarrierPicker';
 import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSwitch } from '../ui/HudSwitch';
@@ -201,12 +202,7 @@ export function AutomaticForm({
         </div>
         <div>
           <span className="hud-label">{TEXTS.sourceLabel}</span>
-          <HudSegmented
-            label={TEXTS.sourceLabel}
-            options={LOOKUP_SOURCES}
-            value={source}
-            onChange={setSource}
-          />
+          <CarrierPicker value={source} onChange={setSource} />
           <FieldMessages messages={fields.source} />
         </div>
       </div>

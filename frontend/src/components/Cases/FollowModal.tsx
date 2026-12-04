@@ -17,7 +17,7 @@ import { useId, useState } from 'react';
 
 import { useFollowNumber } from '../../hooks/useCases';
 import { caseFieldErrors } from '../../services/cases';
-import { LOOKUP_SOURCES, type LookupSource } from '../../services/lookups';
+import { type LookupSource } from '../../services/lookups';
 import { DEFAULT_DAYS_AHEAD, MAX_DAYS_AHEAD } from '../../ui/automatic';
 import { addDays, todayInMexico } from '../../ui/calendar';
 import {
@@ -30,9 +30,9 @@ import {
 import { maskPhone } from '../../ui/notify';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
+import { CarrierPicker } from '../ui/CarrierPicker';
 import { HudButton } from '../ui/HudButton';
 import { HudDatePicker } from '../ui/HudDatePicker';
-import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
 import { HudSwitch } from '../ui/HudSwitch';
 
@@ -94,12 +94,7 @@ export function FollowModal({ caseId, query, onClose }: FollowModalProps) {
         <p className="text-sm text-slate-300">{CASE_TEXTS.followIntro(maskPhone(query))}</p>
         <div>
           <span className="hud-label">{TEXTS.sourceLabel}</span>
-          <HudSegmented
-            label={TEXTS.sourceLabel}
-            options={LOOKUP_SOURCES}
-            value={source}
-            onChange={setSource}
-          />
+          <CarrierPicker value={source} onChange={setSource} />
           {errorText('source')}
         </div>
         <div className="grid gap-4 sm:grid-cols-3">

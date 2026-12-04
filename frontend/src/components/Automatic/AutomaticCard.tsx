@@ -22,7 +22,6 @@ import {
   useSaveAutomatic,
 } from '../../hooks/useAutomaticLookups';
 import { type AutomaticLookup, inputOf } from '../../services/automaticLookups';
-import { sourceName } from '../../services/lookups';
 import { runStatusView, whenText } from '../../ui/automatic';
 import { ruleSummary, runsOnDate } from '../../ui/automaticPlan';
 import { shortDate, todayInMexico } from '../../ui/calendar';
@@ -33,6 +32,7 @@ import { ConfirmDelete } from '../ConfirmDelete';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
+import { CarrierLogo } from '../ui/CarrierLogo';
 
 function Runs({ id }: { id: number }) {
   const runs = useAutomaticRuns(id, true);
@@ -101,7 +101,9 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
         <div className="min-w-0 flex-1 space-y-1">
           <p className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-base text-slate-50">{formatPhone(item.query)}</span>
-            <span className="text-xs text-slate-400">{sourceName(item.source)}</span>
+            <span className="text-xs text-slate-400">
+              <CarrierLogo source={item.source} />
+            </span>
             {ended ? (
               <HudChip tone="slate">{TEXTS.automaticEnded}</HudChip>
             ) : (

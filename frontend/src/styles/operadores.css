@@ -1,0 +1,69 @@
+/* El logo de la compañía (Telcel, Altán) en el historial, las fichas, la
+   lista de lo que se ve, «Automáticas» y «Búsquedas» del equipo
+   (components/ui/OperatorLogo.tsx).
+
+   Contraste: los logos son azul Telcel (#254aa6) y rojo Altán (#c01d25),
+   sus colores de marca. Sobre el fondo de noche (casi negro) el azul se
+   perdía; por eso van en una pastilla clara, como en sus propias tarjetas
+   (logo de color sobre blanco). De día la pastilla es la misma y un anillo
+   tenue la separa del panel claro.
+
+   Todo mide en em: la pastilla toma el tamaño de la letra de al lado (10.5 px
+   en el historial, 12 px en la ficha) y no pasa del alto del renglón, así
+   que la fila no crece. */
+
+:root {
+  /* Fondo de la pastilla: blanco apenas frío, para no deslumbrar de noche. */
+  --operador-fondo: #f5f8fc;
+  /* Anillo: el gris medio de la interfaz al 45 %, visible sobre blanco y
+     casi invisible sobre el fondo de noche. */
+  --operador-anillo: rgb(148 163 184 / 0.45);
+  /* Alto de la pastilla: menos que el renglón de 1.333 (text-xs), para no
+     empujarlo. */
+  --operador-alto: 1.3em;
+  /* Relleno a los lados: el aire mínimo para que el logo no toque la orilla. */
+  --operador-relleno: 0.4em;
+  /* Alto de cada logo dentro de la pastilla. El de Altán incluye los puntos
+     y el acento arriba; con un poco más de alto sus letras se ven del mismo
+     tamaño que las de Telcel. */
+  --operador-logo-telcel: 0.78em;
+  --operador-logo-altan: 0.95em;
+  /* La opción que no está elegida en el selector: se lee, pero queda atrás. */
+  --operador-apagado: 0.55;
+}
+
+.operador-logo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  vertical-align: middle;
+  height: var(--operador-alto);
+  padding: 0 var(--operador-relleno);
+  border-radius: 999px;
+  background: var(--operador-fondo);
+  box-shadow: 0 0 0 1px var(--operador-anillo);
+  line-height: 1;
+}
+
+.operador-logo__img {
+  display: block;
+  width: auto;
+  height: var(--operador-logo-telcel);
+  /* Que no se pueda arrastrar ni quede seleccionada como imagen suelta. */
+  user-select: none;
+}
+
+.operador-logo--fuente_b .operador-logo__img {
+  height: var(--operador-logo-altan);
+}
+
+/* En el selector de compañía (CarrierPicker) los dos logos son pastillas
+   blancas: la que no está elegida se apaga un poco para que se note cuál
+   sí, además del tinte cian que se desliza detrás. */
+.hud-seg > button:not([aria-pressed='true']) .operador-logo {
+  opacity: var(--operador-apagado);
+  transition: opacity 0.15s ease;
+}
+.hud-seg > button:hover .operador-logo {
+  opacity: 1;
+}

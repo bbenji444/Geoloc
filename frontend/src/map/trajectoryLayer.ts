@@ -15,7 +15,10 @@
  * - **destello**: dos ondas que se abren desde la antena al llegar;
  * - **paradas**: un punto por antena con su número de orden (1, 2, 3…). Las
  *   que faltan, chicas y apagadas; con color de número, de su color y
- *   también numeradas (se ve todo el recorrido de cada uno).
+ *   también numeradas (se ve todo el recorrido de cada uno);
+ * - **tramos para tocar**: una línea invisible y ancha por tramo (de una
+ *   antena a la siguiente) con su número y su índice, debajo de las paradas:
+ *   tocar la línea abre la ficha técnica del tramo (`LEG_HIT_LAYER`).
  *
  * El color dice la compañía, como en «Localizar»: cian para Telcel, ámbar
  * para Altán (`SOURCE_COLORS`).
@@ -51,6 +54,15 @@ export const STOPS_SOURCE = 'trayecto-paradas';
 export const FLASH_SOURCE = 'trayecto-destello';
 export const LANES_TRAIL_SOURCE = 'trayecto-estelas';
 export const RELATIONS_SOURCE = 'trayecto-relaciones';
+/** Un tramo por figura (de una antena a la siguiente), para tocarlo. */
+export const LEGS_SOURCE = 'trayecto-tramos';
+/** La capa invisible y ancha de los tramos: dónde se toca la línea de un número. */
+export const LEG_HIT_LAYER = 'trayecto-tramo-toque';
+/** La capa de las antenas (puntos numerados). */
+export const STOP_LAYER = 'trayecto-parada';
+// Ancho de la línea que se toca: mucho más que la ruta (3 px) para atinarle
+// con el ratón y con el dedo sin tener que apuntar al pixel.
+const LEG_HIT_WIDTH_PX = 18;
 
 /** Cuánto dura el destello al llegar a una antena, en milisegundos a 1×. */
 export const FLASH_MS = 1400;
@@ -127,6 +139,18 @@ export function routeFeatures(timeline: Timeline, color?: string): TrajectoryCol
   }
   return collection(
     coordinates.length > 1 ? [line(coordinates, color === undefined ? {} : { color })] : [],
+  );
+}
+
+/**
+ * Los tramos de un número, uno por figura, con de quién son (`lane`) y cuál
+ * es (`leg`, su índice en `timeline.legs`): tocar la línea dice cuál se tocó.
+ */
+export function legFeatures(timeline: Timeline, lane: number): TrajectoryCollection {
+  return collection(
+    timeline.legs.flatMap((leg, index) =>
+      leg.path.length > 1 ? [line(leg.path, { lane, leg: index })] : [],
+    ),
   );
 }
 
@@ -287,7 +311,8 @@ export const ROUTE_MODE_LAYERS = [
   'trayecto-estelas',
   'trayecto-relacion',
   'trayecto-destello',
-  'trayecto-parada',
+  LEG_HIT_LAYER,
+  STOP_LAYER,
   'trayecto-parada-numero',
 ] as const;
 
@@ -561,7 +586,16 @@ export function trajectoryLayers(): (
       },
     },
     {
-      id: 'trayecto-parada',
+      // Invisible y ancha: solo dice qué tramo se tocó (MapLibre la consulta
+      // igual). Debajo de las antenas: tocar una parada gana a su tramo.
+      id: LEG_HIT_LAYER,
+      type: 'line',
+      source: LEGS_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': CASING_COLOR, 'line-width': LEG_HIT_WIDTH_PX, 'line-opacity': 0 },
+    },
+    {
+      id: STOP_LAYER,
       type: 'circle',
       source: STOPS_SOURCE,
       filter: IS_POINT,

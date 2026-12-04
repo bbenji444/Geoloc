@@ -2015,6 +2015,179 @@ main[data-seccion='casos'] {
   box-shadow: none;
 }
 
+/* Plegar el HUD (Benji, 04/12/2026): la cabeza lleva «Siguiendo a …», la
+   hora cuando va plegado y el chevrón a la derecha; las celdas se cierran
+   con `grid-template-rows` (de 1fr a 0fr), sin medir alturas. */
+.trayecto-hud {
+  --trayecto-hud-plegado-ms: 220ms;
+}
+.trayecto-hud-cabeza {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border-bottom: 1px solid var(--trayecto-hud-separador);
+  transition: border-color var(--trayecto-hud-plegado-ms) ease;
+}
+.trayecto-hud[data-collapsed='true'] .trayecto-hud-cabeza {
+  border-bottom-color: transparent;
+}
+.trayecto-hud-cabeza .trayecto-hud-quien {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-bottom: 0;
+}
+.trayecto-hud-resumen {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 12px;
+  color: var(--hud-ink);
+  font: 500 10.5px/1.4 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+}
+.trayecto-hud-quien + .trayecto-hud-resumen {
+  flex: none;
+  padding-left: 0;
+}
+.trayecto-hud-resumen .hud-icon {
+  color: rgb(0 210 255 / 0.75);
+  font-size: 12px;
+}
+.trayecto-hud-resumen-fecha {
+  color: var(--hud-muted);
+  font-size: 8.5px;
+  letter-spacing: 0.8px;
+}
+/* El chevrón: chico y sobrio, a la derecha de la cabeza. El HUD deja pasar
+   el ratón al mapa; el botón no. */
+.trayecto-hud-plegar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  min-height: 20px;
+  margin-left: auto;
+  border-left: 1px solid var(--trayecto-hud-separador);
+  color: rgb(0 210 255 / 0.75);
+  font-size: 16px;
+  pointer-events: auto;
+}
+.trayecto-hud-plegar:hover {
+  background: rgb(0 210 255 / 0.08);
+  color: var(--hud-ink);
+}
+.trayecto-hud-plegar:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
+}
+.trayecto-hud-cuerpo {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--trayecto-hud-plegado-ms) ease;
+}
+.trayecto-hud-cuerpo > .trayecto-hud-celdas {
+  min-height: 0;
+  overflow: hidden;
+}
+.trayecto-hud[data-collapsed='true'] .trayecto-hud-cuerpo {
+  grid-template-rows: 0fr;
+}
+/* Con dedo, el chevrón mide 44 px de ancho (especificación 9.6). */
+@media (pointer: coarse) {
+  .trayecto-hud-plegar {
+    width: 44px;
+    min-height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trayecto-hud-cabeza,
+  .trayecto-hud-cuerpo {
+    transition: none;
+  }
+}
+
+/* La ficha técnica de una parada o un tramo (`TrackPointCard`): la misma
+   ficha del calor, con de quién es arriba. */
+.punto-ficha-color {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 2px;
+  box-shadow: none;
+}
+.punto-ficha-quien {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.punto-ficha-quien .calor-ficha-lugar {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.punto-ficha-telefono {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hud-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+.punto-ficha-telefono .operador-logo {
+  border-radius: 2px;
+}
+.punto-ficha-parada {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hud-cyan);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.punto-ficha-parada .hud-icon {
+  font-size: 13px;
+}
+.punto-ficha-lugar {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--hud-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.punto-ficha-lugar .calor-ficha-antena {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+/* En un mapa chico (paneles de la vista dividida) la ficha no flota: va
+   abajo, a lo ancho, encima del HUD, y se desplaza si no cabe. */
+.punto-ficha-abajo {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  z-index: 4;
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 10px;
+  background: rgb(2 12 20 / 0.96);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  color: var(--hud-ink);
+}
+.punto-ficha-abajo .calor-ficha {
+  width: auto;
+}
+
 /* ── Una pista por número en la línea de tiempo ──────────────────────── */
 /* Los nombres a la izquierda; a la derecha, las pistas apiladas, la barra
    que se arrastra encima de todas y una sola raya: el cursor común. */

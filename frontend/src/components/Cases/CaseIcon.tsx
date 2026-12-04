@@ -18,7 +18,8 @@
  * `calendar_today` (seguir un número: el ícono de «Automáticas» del riel,
  * ya revisado en `App.tsx`; así no se confunde con el reloj del
  * historial), y `edit` y `lock_open` (editar la carpeta y
- * reabrirla).
+ * reabrirla). `expand_less` y `expand_more` (plegar y desplegar el HUD del
+ * trayecto) se revisaron el 04/12/2026.
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
@@ -32,6 +33,8 @@ export type CaseIconName =
   | 'create_new_folder'
   | 'description'
   | 'edit'
+  | 'expand_less'
+  | 'expand_more'
   | 'fast_forward'
   | 'folder'
   | 'folder_open'

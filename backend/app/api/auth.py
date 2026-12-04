@@ -89,6 +89,39 @@ def dev_user(username: str) -> AuthUser:
     return AuthUser(0, username, username.capitalize(), Role.SUPERUSER)
 
 
+async def resolve_dev_user(
+    username: str, find: Callable[[str], Awaitable[AuthUser | None]]
+) -> AuthUser:
+    """La persona del modo ``dev`` con su id de verdad en ``users``.
+
+    Lo que corre el reloj (búsquedas automáticas) va a nombre del id que
+    está en la base; con el id 0 de ``dev_user`` los avisos en vivo de esas
+    corridas no le salían como suyos («mine» falso) y ni «Automáticas» ni el
+    historial se actualizaban solos (QA, 04/12/2026). Sigue siendo
+    superusuario, como siempre en ``dev``.
+
+    Args:
+        username: ``DEV_USER``.
+        find: Busca a la persona por su nombre de usuario en la base.
+
+    Returns:
+        La persona con el id de la base, o ``dev_user`` (id 0) si no está
+        dada de alta o la base no contesta (la API arranca igual).
+
+    Example:
+        >>> # await resolve_dev_user("benji", store_lookup) -> AuthUser(1, "benji", …)
+    """
+    fallback = dev_user(username)
+    try:
+        found = await find(username)
+    except Exception:  # Sin base al arrancar en la PC: se sigue con el id 0.
+        logger.warning("No se pudo leer el id del usuario de desarrollo; se usa el 0")
+        return fallback
+    if found is None:
+        return fallback
+    return AuthUser(found.user_id, found.username, found.display_name, Role.SUPERUSER)
+
+
 def client_ip(request: Request) -> str | None:
     """IP de quien pide, o ``None`` si no es una IP válida.
 

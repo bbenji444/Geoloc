@@ -61,7 +61,7 @@ from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.sources import build_lookup_source
-from app.api.auth import dev_user, install_auth
+from app.api.auth import dev_user, install_auth, resolve_dev_user
 from app.api.errors import register_error_handlers
 from app.api.v1 import OPENAPI_TAGS, api_router
 from app.api.v1.app_config import AppConfigOut
@@ -85,6 +85,7 @@ from app.application.use_cases.reports import GenerateReports
 from app.application.use_cases.team_lookups import ReadTeamLookups
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
+from app.domain.access import AuthUser
 
 API_PREFIX = "/api/v1"
 
@@ -101,6 +102,16 @@ def _utc_now() -> datetime:
 
 def _mexico_city_now() -> datetime:
     return datetime.now(MEXICO_CITY)
+
+
+def _user_finder(store: PostgresAccessStore) -> Callable[[str], Awaitable[AuthUser | None]]:
+    """Busca a una persona por su nombre de usuario (para ``resolve_dev_user``)."""
+
+    async def find(username: str) -> AuthUser | None:
+        credentials = await store.find_credentials(username)
+        return credentials.user if credentials else None
+
+    return find
 
 
 def _wire_access(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: Redis) -> None:
@@ -331,6 +342,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             timeout_seconds=settings.health_check_timeout_seconds,
         )
         _wire_access(app, settings, engine, redis_client)
+        if settings.auth_mode == "dev":
+            # Con el id de la base, los avisos en vivo de lo que corre el
+            # reloj le salen como suyos (QA de «Automáticas», 04/12/2026).
+            app.state.dev_auth_user = await resolve_dev_user(
+                settings.dev_user, _user_finder(PostgresAccessStore(engine))
+            )
         changes, stop_live_updates = _start_live_updates(app, settings, redis_client)
         # Un solo cliente para las fuentes: reutiliza conexiones entre
         # consultas. Sin redirecciones: el servicio interno no las usa y así

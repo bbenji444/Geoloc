@@ -563,12 +563,13 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const covers = useMemo<MapCovers>(() => ({ top: topRef, bottom: hudRef }), []);
 
   // Otro trayecto: la vista general (la cámara no persigue hasta dar Play).
-  // La pantalla completa se queda: sumar o quitar un número con sus chips
-  // también cambia el trayecto.
+  // En la vista dividida, en cambio, cada panel sigue de cerca a su número
+  // (también al ocultar o mostrar uno). La pantalla completa se queda: sumar
+  // o quitar un número con sus chips también cambia el trayecto.
   const [owner, setOwner] = useState(master);
   if (owner !== master) {
     setOwner(master);
-    setFollow(false);
+    setFollow(splitting);
   }
 
   const located = master.firstLocated !== null;
@@ -607,14 +608,20 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     setFollow(false);
     setOverviewKey((key) => key + 1);
   }, []);
+  const { pause, playing } = playback;
   const toggleSplit = useCallback(() => {
-    setSplit((current) => !current);
-  }, []);
+    const next = !split;
+    setSplit(next);
+    // Al dividir, cada panel arranca siguiendo de cerca a su número, aunque
+    // no se haya dado Play (antes se abrían en la vista general, de lejos).
+    // Al volver al mapa normal, sigue solo si ya se estaba reproduciendo.
+    setFollow(next || playing);
+  }, [split, playing]);
   const toggleGlobe = useCallback(() => {
-    setFollow(false);
+    // En la vista dividida los paneles siguen de cerca también en el globo.
+    setFollow(splitting);
     setGlobe((current) => !current);
-  }, []);
-  const { pause } = playback;
+  }, [splitting]);
   const changeMode = useCallback(
     (value: ViewMode) => {
       setMode(value);
@@ -625,6 +632,9 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
         // En la vista dividida cada panel venía pegado a su marcador: se
         // abre para que se vea todo el calor de su número.
         if (splitting) setOverviewKey((key) => key + 1);
+      } else if (splitting) {
+        // De vuelta al recorrido, cada panel vuelve a seguir de cerca.
+        setFollow(true);
       }
     },
     [pause, splitting],

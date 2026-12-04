@@ -11,6 +11,7 @@ import {
   CHASE_MAX_ZOOM,
   CHASE_MIN_ZOOM,
   chaseZoom,
+  DEFAULT_SPEED,
   DWELL_MS,
   easeInOutCubic,
   formatHudClock,
@@ -21,6 +22,7 @@ import {
   nextStopTime,
   previousStopTime,
   shortestTurn,
+  SPEEDS,
   STEP_MS,
   stopShare,
   timeForClock,
@@ -243,5 +245,12 @@ describe('la misma hora en otra línea de tiempo', () => {
     expect(timeForClock(one, 0)).toBe(0);
     const last = one.stops.at(-1);
     expect(timeForClock(one, last?.at ?? 0)).toBeLessThan(one.durationMs);
+  });
+});
+
+describe('la velocidad de la reproducción', () => {
+  it('arranca en 2×, una de las velocidades del selector', () => {
+    expect(DEFAULT_SPEED).toBe(2);
+    expect(SPEEDS).toContain(DEFAULT_SPEED);
   });
 });

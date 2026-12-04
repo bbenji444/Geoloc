@@ -3,9 +3,9 @@
  * saltos de parada en parada y arrastrar la barra.
  *
  * Con animaciones, avanza en cada repintado (`requestAnimationFrame`) según
- * la velocidad (1×, 2×, 4×, 8×). Con «Reducir movimiento» del sistema no hay
- * viaje animado: salta de parada en parada cada `STEP_MS` (entre la
- * velocidad).
+ * la velocidad (1×, 2×, 4×, 8×; arranca en `DEFAULT_SPEED`). Con «Reducir
+ * movimiento» del sistema no hay viaje animado: salta de parada en parada
+ * cada `STEP_MS` (entre la velocidad).
  *
  * Lo usa `components/Cases/TrajectoryPlayer.tsx`. No hace: no dibuja ni
  * mueve la cámara; solo dice en qué instante va (`t`).
@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  DEFAULT_SPEED,
   frameAt,
   nextStopTime,
   previousStopTime,
@@ -50,7 +51,7 @@ export interface Playback {
 export function useTrajectoryPlayback(timeline: Timeline, reduced: boolean): Playback {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<Speed>(1);
+  const [speed, setSpeed] = useState<Speed>(DEFAULT_SPEED);
   const tRef = useRef(0);
   const duration = timeline.durationMs;
 

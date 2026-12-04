@@ -11,13 +11,16 @@
  *   primeros y un aviso dice cuántos faltan.
  * - **Cuándo se puede** (`canSplit`): con dos o más a la vista; con uno solo
  *   el botón se desactiva y explica por qué.
+ * - **Qué tan cerca** (`splitChaseZoom`): cada panel sigue a su número de
+ *   cerca, a nivel calle, también antes de que empiece y en sus paradas.
  *
  * El acomodo de la rejilla (2 lado a lado, 3 en columnas, 4 en 2×2…) es de
  * `styles/casos.css`, según el ancho del reproductor.
  *
- * Lo usa `components/Cases/TrajectoryPlayer.tsx`. No hace: no dibuja ni
- * lleva el reloj.
+ * Lo usan `components/Cases/TrajectoryPlayer.tsx` y `TrajectoryMap.tsx`. No
+ * hace: no dibuja ni lleva el reloj.
  */
+import { CHASE_MAX_ZOOM } from './trajectory';
 
 /**
  * Tope de mapas a la vez. Seis caben en una rejilla de 3×2 a 1920 px con
@@ -29,6 +32,15 @@ export const SPLIT_MAX_PANELS = 6;
 
 /** Con cuántos números a la vista se puede dividir. */
 export const SPLIT_MIN_PANELS = 2;
+
+/**
+ * Lo más lejos que se aleja la cámara de un panel mientras su marcador viaja
+ * (nivel colonia). Un panel mide la mitad o menos del mapa normal y el zoom
+ * de persecución (`chaseZoom`) se abre con el ancho: en tramos largos los
+ * paneles quedaban a vista de país (Benji, 03/12/2026: que cada uno se vea
+ * de cerca, como el mapa normal al seguir).
+ */
+export const SPLIT_MIN_CHASE_ZOOM = 13;
 
 /** Los paneles de la vista dividida y cuántos números quedan fuera del tope. */
 export interface SplitPanels {
@@ -45,6 +57,23 @@ export interface SplitPanels {
  */
 export function canSplit(visibleCount: number): boolean {
   return visibleCount >= SPLIT_MIN_PANELS;
+}
+
+/**
+ * El zoom con el que la cámara de un panel sigue a su número: detenido (en
+ * una parada, o esperando en su primera antena a que empiece) a nivel calle,
+ * el más cercano de la persecución; viajando, el de la persecución pero sin
+ * alejarse más que `SPLIT_MIN_CHASE_ZOOM`.
+ *
+ * @param chase El zoom de persecución del tramo (`chaseZoom`).
+ * @param moving Si el marcador va viajando en este cuadro.
+ * @returns El zoom al que tiende la cámara del panel.
+ * @example splitChaseZoom(6, false) // CHASE_MAX_ZOOM (15.5)
+ * @example splitChaseZoom(6, true) // 13
+ */
+export function splitChaseZoom(chase: number, moving: boolean): number {
+  if (!moving) return CHASE_MAX_ZOOM;
+  return Math.min(CHASE_MAX_ZOOM, Math.max(SPLIT_MIN_CHASE_ZOOM, chase));
 }
 
 /**

@@ -14,7 +14,9 @@
  *
  * Girar la rueda o arrastrar una columna también elige: al quedarse quieta
  * cuenta la que quedó al centro, y «Listo» toma lo que se ve (Benji,
- * 04/12/2026). `placeholder` y `doneLabel` cambian «--:--» y «Listo» (en
+ * 04/12/2026). Lo que pasa bajo la banda mientras una columna se desliza
+ * sola hacia lo elegido con el teclado o el mouse no cuenta: Enter o
+ * «Listo» a medio camino toman lo elegido. `placeholder` y `doneLabel` cambian «--:--» y «Listo» (en
  * «Horas fijas»: «+ Hora» y «Agregar»).
  *
  * Mouse: tocar una hora pasa a los minutos; tocar un minuto elige y cierra.
@@ -38,6 +40,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type RefObject,
+  type UIEvent,
   useCallback,
   useEffect,
   useId,
@@ -105,6 +108,9 @@ const KEY_STEP: Readonly<Record<string, number>> = {
 // quedó bajo la banda de luz es la elegida (Benji, 04/12/2026: giraba la
 // rueda a las 11:30, tocaba «Listo» y se quedaba en 09:00).
 const SCROLL_SETTLE_MS = 120;
+// Un desplazamiento suave termina en una posición con decimales: a menos de
+// un píxel de su destino ya llegó.
+const CENTERED_TOLERANCE_PX = 1;
 
 /** Lo que dura la salida del selector (la de `desplegable-sale` en desplegables.css). */
 export const TIME_PICKER_CLOSE_MS = 160;
@@ -145,17 +151,25 @@ function startingParts(value: string): TimeParts {
 /**
  * Centra la opción activa en su columna: suave si ya estaba abierto; de
  * golpe al abrir o con «reducir movimiento».
+ *
+ * Returns:
+ *   Hasta dónde se desliza si el desplazamiento es suave (todavía va en
+ *   camino), o `null` si ya quedó en su lugar.
  */
-function centerActive(list: HTMLElement | null, index: number, smooth: boolean): void {
+function centerActive(list: HTMLElement | null, index: number, smooth: boolean): number | null {
   const item = list?.children[index] as HTMLElement | undefined;
-  if (!list || !item) return;
-  const top = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+  if (!list || !item) return null;
+  // En las orillas la columna no puede pasar de su principio ni de su final.
+  const centered = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
+  const top = Math.min(Math.max(centered, 0), list.scrollHeight - list.clientHeight);
   // jsdom no implementa `scrollTo` en elementos.
-  if (typeof list.scrollTo === 'function') {
-    list.scrollTo({ top, behavior: smooth && !prefersReducedMotion() ? 'smooth' : 'auto' });
-  } else {
+  if (typeof list.scrollTo !== 'function') {
     list.scrollTop = top;
+    return null;
   }
+  const glide = smooth && !prefersReducedMotion();
+  list.scrollTo({ top, behavior: glide ? 'smooth' : 'auto' });
+  return glide && Math.abs(list.scrollTop - top) > CENTERED_TOLERANCE_PX ? top : null;
 }
 
 export function HudTimePicker({
@@ -181,6 +195,11 @@ export function HudTimePicker({
   const scrollTimers = useRef<Partial<Record<Column, number>>>({});
   // El primer centrado tras abrir va de golpe; los siguientes, suaves.
   const settled = useRef(false);
+  // A dónde va cada columna mientras se desliza sola (al elegir con el
+  // teclado o el mouse). Ese desplazamiento no es la rueda: lo que pasa bajo
+  // la banda a medio camino no cuenta (04/12/2026: «1», «4» y Enter de
+  // inmediato guardaba la hora de antes, la que aún estaba al centro).
+  const gliding = useRef<Partial<Record<Column, number>>>({});
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<PickerPlacement | null>(null);
   // Dónde estaba al cerrarse, mientras dura su salida; `null` sin salida.
@@ -283,8 +302,10 @@ export function HudTimePicker({
   useEffect(() => {
     if (!open || !place) return;
     const smooth = settled.current;
-    centerActive(hourRef.current, hourIndex, smooth);
-    centerActive(minuteRef.current, minuteIndex, smooth);
+    gliding.current = {
+      hour: centerActive(hourRef.current, hourIndex, smooth) ?? undefined,
+      minute: centerActive(minuteRef.current, minuteIndex, smooth) ?? undefined,
+    };
     settled.current = true;
   }, [open, place, hourIndex, minuteIndex]);
 
@@ -297,11 +318,18 @@ export function HudTimePicker({
     );
   };
 
+  // La que quedó bajo la banda, o `null` si la columna va deslizándose sola
+  // hacia la elegida (entonces vale la elegida).
+  const userCentered = (part: Column): number | null =>
+    gliding.current[part] === undefined
+      ? centeredIndex(part === 'hour' ? hourRef.current : minuteRef.current)
+      : null;
+
   // La hora como se ve en las columnas: si se giró la rueda y se toca
   // «Listo» antes de que se asiente, vale lo que quedó bajo la banda.
   const settledDraft = (): TimeParts => {
-    const hour = centeredIndex(hourRef.current);
-    const minute = centeredIndex(minuteRef.current);
+    const hour = userCentered('hour');
+    const minute = userCentered('minute');
     return {
       hour: hour === null ? draft.hour : (hours[hour] ?? draft.hour),
       minute: minute === null ? draft.minute : (minutes[minute] ?? draft.minute),
@@ -310,13 +338,24 @@ export function HudTimePicker({
 
   // Girar la rueda (o arrastrar con el dedo) también elige: al quedarse
   // quieta, la que quedó al centro.
-  const onColumnScroll = (part: Column) => () => {
+  const onColumnScroll = (part: Column) => (event: UIEvent<HTMLUListElement>) => {
+    const target = gliding.current[part];
+    if (target !== undefined) {
+      // Se desliza sola: al llegar deja de hacerlo; no es la rueda.
+      if (Math.abs(event.currentTarget.scrollTop - target) <= CENTERED_TOLERANCE_PX) {
+        gliding.current[part] = undefined;
+      }
+      return;
+    }
     window.clearTimeout(scrollTimers.current[part]);
     scrollTimers.current[part] = window.setTimeout(() => {
       const index = centeredIndex(part === 'hour' ? hourRef.current : minuteRef.current);
       const active = part === 'hour' ? hourIndex : minuteIndex;
       if (index !== null && index !== active) setPart(part, index);
     }, SCROLL_SETTLE_MS);
+  };
+  const takeOver = (part: Column) => () => {
+    gliding.current[part] = undefined;
   };
   useEffect(() => {
     const timers = scrollTimers.current;
@@ -393,6 +432,13 @@ export function HudTimePicker({
           className="hud-hora-columna"
           onKeyDown={onColumnKey(part)}
           onScroll={onColumnScroll(part)}
+          // La rueda, el dedo o la barra toman la columna aunque vaya
+          // deslizándose sola: desde ahí cuenta lo que quede al centro.
+          onWheel={takeOver(part)}
+          onTouchStart={takeOver(part)}
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) takeOver(part)();
+          }}
           onFocus={() => {
             setColumn(part);
           }}

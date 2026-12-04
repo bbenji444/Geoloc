@@ -66,6 +66,80 @@ describe('HudTimePicker', () => {
     expect(onChange).toHaveBeenCalledWith('11:30');
   });
 
+  /**
+   * Dibuja la columna con `index` al centro y con un `scrollTo` que todavía
+   * no llega: así queda una columna que se desliza sola, a medio camino.
+   */
+  function midGlide(name: 'Horas' | 'Minutos', index: number) {
+    const ROW = 30;
+    const VISIBLE = 5;
+    const list = column(name);
+    const box = {
+      top: 0,
+      height: ROW * VISIBLE,
+      bottom: ROW * VISIBLE,
+      left: 0,
+      right: 0,
+      width: 0,
+    };
+    list.getBoundingClientRect = () => ({ ...box, x: 0, y: 0, toJSON: () => box });
+    Object.defineProperty(list, 'clientHeight', { value: ROW * VISIBLE, configurable: true });
+    Object.defineProperty(list, 'scrollHeight', {
+      value: ROW * list.children.length,
+      configurable: true,
+    });
+    list.scrollTop = (index - 2) * ROW;
+    list.scrollTo = () => undefined;
+    Array.from(list.children).forEach((child, i) => {
+      const top = (i - index) * ROW + 2 * ROW;
+      const row = { top, height: ROW, bottom: top + ROW, left: 0, right: 0, width: 0 };
+      (child as HTMLElement).getBoundingClientRect = () => ({
+        ...row,
+        x: 0,
+        y: top,
+        toJSON: () => row,
+      });
+      Object.defineProperty(child, 'offsetTop', { value: i * ROW, configurable: true });
+      Object.defineProperty(child, 'offsetHeight', { value: ROW, configurable: true });
+    });
+  }
+
+  // 04/12/2026 (QA): «2», «1», derecha, «3», «0» y Enter de inmediato
+  // guardaba 09:00: Enter leía la hora que aún pasaba bajo la banda mientras
+  // la columna se deslizaba hacia la elegida.
+  it('Enter mientras la columna se desliza sola elige la hora tecleada', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+
+    fireEvent.click(trigger());
+    midGlide('Horas', 9);
+    midGlide('Minutos', 0);
+    fireEvent.keyDown(column('Horas'), { key: '2' });
+    fireEvent.keyDown(column('Horas'), { key: '1' });
+    fireEvent.keyDown(column('Horas'), { key: 'ArrowRight' });
+    fireEvent.keyDown(column('Minutos'), { key: '3' });
+    fireEvent.keyDown(column('Minutos'), { key: '0' });
+    // Un paso del deslizamiento: no es la rueda, no cambia lo elegido.
+    fireEvent.scroll(column('Minutos'));
+    fireEvent.keyDown(column('Minutos'), { key: 'Enter' });
+
+    expect(onChange).toHaveBeenCalledWith('21:30');
+  });
+
+  it('la rueda toma la columna aunque se esté deslizando sola', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+
+    fireEvent.click(trigger());
+    midGlide('Horas', 9);
+    fireEvent.keyDown(column('Horas'), { key: 'ArrowDown' });
+    fireEvent.wheel(column('Horas'));
+    scrollTo('Horas', 15);
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Listo' }));
+
+    expect(onChange).toHaveBeenCalledWith('15:00');
+  });
+
   it('al quedarse quieta la rueda, la del centro queda elegida', () => {
     vi.useFakeTimers();
     try {

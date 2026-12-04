@@ -3,11 +3,14 @@
  * 04/12/2026: «mucho más pro, más entendible, algo que hasta un anciano
  * podría entender»).
  *
- * Arma, sin abreviaturas ni símbolos, las dos frases de la tarjeta de
- * resumen que va arriba de «Programar búsqueda»:
- * - qué se va a hacer: «Se consultará el 55 5000 7777 (Telcel) todos los
- *   días a las 11:50, del vie 4 al vie 11 de diciembre.»;
- * - cuánto cuesta: «Son 8 consultas; la primera, hoy a las 13:00.».
+ * Arma lo que dice la tarjeta de resumen que va arriba de «Programar
+ * búsqueda»:
+ * - una frase de qué se va a hacer: «Se consultará el 55 5000 7777 (Telcel)
+ *   todos los días a las 11:50, del vie 4 al vie 11 de diciembre.»;
+ * - una línea de cuánto cuesta: «8 consultas en total · primera: hoy 13:00 ·
+ *   última: vie 11 dic 11:50» (`countSentence`);
+ * - los avisos que no impiden guardar: las horas de hoy que ya pasaron
+ *   (`passedNotice`) y la cuenta de «Cada X minutos» (`intervalTally`).
  *
  * Y, cuando todavía no se puede guardar, qué falta (`missingOf`): lo primero
  * que falta en el orden del formulario, para decirlo en la tarjeta y en el
@@ -25,14 +28,23 @@ import {
   joinWords,
   offsetsOf,
 } from './automaticPlan';
-import type { PlanRule, PlanSlot } from './automaticPlan';
+import type { PlanRule, PlanSlot, RunSpan } from './automaticPlan';
 import { isoWeekday } from './automatic';
 import { addDays, MONTHS } from './calendar';
 import { TEXTS } from './texts';
 
 /** Lo que puede faltar para guardar, en el orden en que se ve en el formulario. */
 export type Missing =
-  'phone' | 'days' | 'times' | 'interval' | 'rules' | 'startsOn' | 'endsOn' | 'dates' | 'noneLeft';
+  | 'phone'
+  | 'days'
+  | 'times'
+  | 'interval'
+  | 'rules'
+  | 'startsOn'
+  | 'endsOn'
+  | 'dates'
+  | 'allPassed'
+  | 'noneLeft';
 
 /** Lo que el formulario sabe de sí para decir qué falta. */
 export interface FormState {
@@ -51,6 +63,8 @@ export interface FormState {
   datesProblem: boolean;
   /** Completa, prendida y ya sin ninguna consulta por delante. */
   noneLeft: boolean;
+  /** Sin consultas por delante porque todas las de hoy (su único día) ya pasaron. */
+  allPassed?: boolean;
 }
 
 /**
@@ -71,7 +85,7 @@ export interface FormState {
  *   missingOf({ ...ready, hasQuery: false }) // 'phone'
  */
 export function missingOf(state: FormState): Missing | null {
-  if (state.noneLeft) return 'noneLeft';
+  if (state.noneLeft) return state.allPassed === true ? 'allPassed' : 'noneLeft';
   if (!state.hasQuery) return 'phone';
   if (state.noDaysPicked) return 'days';
   if (state.mode === 'times' && !state.hasTimes) return 'times';
@@ -193,21 +207,111 @@ export function planSentence(
   );
 }
 
+// «dic» de «diciembre»: en la línea corta del resumen basta el principio.
+const SHORT_MONTH_CHARS = 3;
+
 /**
- * La segunda frase: cuántas consultas son y cuándo es la primera.
+ * Una corrida, corta: «hoy 14:00», «mañana 07:00» o «jue 3 dic 14:00».
  *
  * Args:
- *   total: Cuántas faltan hasta el último día.
- *   first: La primera, o `null` si no queda ninguna.
+ *   slot: La corrida.
  *   today: Hoy en la Ciudad de México.
  *
  * Returns:
- *   «Son 8 consultas; la primera, hoy a las 13:00.», o `null` sin ninguna.
+ *   El día y la hora, sin «a las».
  */
-export function countSentence(total: number, first: PlanSlot | null, today: string): string | null {
+export function shortSlot(slot: PlanSlot, today: string): string {
+  const clock = clockOf(slot.minute);
+  if (slot.date === today) return TEXTS.automaticSummarySlot(TEXTS.automaticSummaryToday, clock);
+  if (slot.date === addDays(today, 1)) {
+    return TEXTS.automaticSummarySlot(TEXTS.automaticTomorrow, clock);
+  }
+  const month = (MONTHS[Number(slot.date.slice(5, 7)) - 1] ?? '').slice(0, SHORT_MONTH_CHARS);
+  return TEXTS.automaticSummarySlot(
+    `${weekdayOf(slot.date)} ${dayNumber(slot.date)} ${month}`,
+    clock,
+  );
+}
+
+/**
+ * Una corrida en una frase: «hoy a las 15:00», «mañana a las 07:00» o «el
+ * jue 3 de diciembre a las 14:00».
+ */
+function slotWords(slot: PlanSlot, today: string): string {
+  let day = TEXTS.automaticSummaryOn(friendlyDate(slot.date));
+  if (slot.date === today) day = TEXTS.automaticSummaryToday;
+  else if (slot.date === addDays(today, 1)) day = TEXTS.automaticTomorrow;
+  return TEXTS.automaticSummaryWhen(day, clockOf(slot.minute));
+}
+
+/**
+ * La segunda línea de la tarjeta: cuántas consultas son, la primera y la
+ * última.
+ *
+ * Args:
+ *   span: Cuántas faltan y sus orillas (`runSpan`).
+ *   today: Hoy en la Ciudad de México.
+ *
+ * Returns:
+ *   «8 consultas en total · primera: hoy 13:00 · última: vie 11 dic 13:00»,
+ *   o `null` si no queda ninguna.
+ */
+export function countSentence(span: RunSpan, today: string): string | null {
+  const { total, first, last } = span;
   if (total === 0 || first === null) return null;
-  let day = TEXTS.automaticSummaryOn(friendlyDate(first.date));
-  if (first.date === today) day = TEXTS.automaticSummaryToday;
-  else if (first.date === addDays(today, 1)) day = TEXTS.automaticTomorrow;
-  return TEXTS.automaticSummaryCount(total, TEXTS.automaticSummaryWhen(day, clockOf(first.minute)));
+  return TEXTS.automaticSummaryCount(
+    total,
+    shortSlot(first, today),
+    shortSlot(last ?? first, today),
+  );
+}
+
+/**
+ * El aviso de las horas de hoy que ya pasaron: «Las 09:00 de hoy ya
+ * pasaron; la primera será mañana a las 09:00.».
+ *
+ * Args:
+ *   passed: Los minutos de hoy que ya pasaron (`passedToday`).
+ *   first: La siguiente corrida, o `null` si ya no queda ninguna.
+ *   today: Hoy en la Ciudad de México.
+ *
+ * Returns:
+ *   El aviso, o `null` si no pasó ninguna o ya no queda ninguna (eso lo
+ *   dice «Todas las horas de hoy ya pasaron», que no deja guardar).
+ */
+export function passedNotice(
+  passed: readonly number[],
+  first: PlanSlot | null,
+  today: string,
+): string | null {
+  if (passed.length === 0 || first === null) return null;
+  return TEXTS.automaticPassedToday(
+    joinWords(passed.map(clockOf)),
+    passed.length,
+    slotWords(first, today),
+  );
+}
+
+/**
+ * La cuenta de «Cada X minutos» junto a sus campos: «Cada 30 min de 09:00 a
+ * 18:00 → 19 al día · 38 en total».
+ *
+ * Args:
+ *   rule: La regla (de cada X minutos y sin problemas).
+ *   total: Cuántas faltan hasta el último día.
+ *
+ * Returns:
+ *   La cuenta, o `null` si la regla no es de cada X minutos o aún no tiene horas.
+ */
+export function intervalTally(rule: PlanRule, total: number): string | null {
+  const offsets = offsetsOf(rule);
+  const [first] = offsets;
+  if (rule.mode !== 'interval' || rule.interval === null || first === undefined) return null;
+  return TEXTS.automaticIntervalTally(
+    rule.interval.everyMinutes,
+    clockOf(first),
+    clockOf(offsets.at(-1) ?? first),
+    offsets.length,
+    total,
+  );
 }

@@ -23,6 +23,11 @@
  * cambian de columna, escribir cifras salta («1», «4» → 14), Enter elige y
  * Escape cierra sin cambiar. Con «reducir movimiento» nada se desliza.
  *
+ * Al cerrarse se encoge y se apaga en su lugar (`TIME_PICKER_CLOSE_MS`):
+ * mientras tanto ya no es ventana (sin rol, escondido al lector de pantalla,
+ * `inert` y sin recibir el mouse); el valor ya se eligió. Con «reducir movimiento» se va de
+ * golpe.
+ *
  * Se dibuja en `document.body` (portal) para que no lo recorte ningún panel.
  * Lo usa el formulario de búsquedas automáticas (`AutomaticForm`).
  *
@@ -101,6 +106,9 @@ const KEY_STEP: Readonly<Record<string, number>> = {
 // rueda a las 11:30, tocaba «Listo» y se quedaba en 09:00).
 const SCROLL_SETTLE_MS = 120;
 
+/** Lo que dura la salida del selector (la de `desplegable-sale` en desplegables.css). */
+export const TIME_PICKER_CLOSE_MS = 160;
+
 /**
  * La opción que quedó al centro de una columna (bajo la banda de luz).
  *
@@ -175,6 +183,9 @@ export function HudTimePicker({
   const settled = useRef(false);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<PickerPlacement | null>(null);
+  // Dónde estaba al cerrarse, mientras dura su salida; `null` sin salida.
+  const [leaving, setLeaving] = useState<PickerPlacement | null>(null);
+  const leaveTimer = useRef<number | undefined>(undefined);
   const [draft, setDraft] = useState<TimeParts>(() => startingParts(value));
   const [column, setColumn] = useState<Column>('hour');
   const chosen = parseTime(value);
@@ -184,12 +195,27 @@ export function HudTimePicker({
   const minuteIndex = minutes.indexOf(draft.minute);
 
   const close = useCallback(() => {
+    if (open && place && !prefersReducedMotion()) {
+      setLeaving(place);
+      window.clearTimeout(leaveTimer.current);
+      leaveTimer.current = window.setTimeout(() => {
+        setLeaving(null);
+      }, TIME_PICKER_CLOSE_MS);
+    }
     setOpen(false);
     setPlace(null);
     settled.current = false;
-  }, []);
+  }, [open, place]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(leaveTimer.current);
+    },
+    [],
+  );
   const openPicker = () => {
     if (disabled) return;
+    window.clearTimeout(leaveTimer.current);
+    setLeaving(null);
     setDraft(startingParts(value));
     setColumn('hour');
     setOpen(true);
@@ -339,9 +365,19 @@ export function HudTimePicker({
     }
   };
 
-  const style: CSSProperties | undefined = place
-    ? { left: place.left, width: PICKER_WIDTH, top: place.top, bottom: place.bottom }
-    : undefined;
+  const placeStyle = (at: PickerPlacement): CSSProperties => ({
+    left: at.left,
+    width: PICKER_WIDTH,
+    top: at.top,
+    bottom: at.bottom,
+  });
+  // Abierto, donde se colocó; cerrándose, donde estaba.
+  const shown = open ? place : leaving;
+  const closing = !open && leaving !== null;
+  // React 18 no conoce `inert`: se pone a mano para que la sombra no tome el foco.
+  useEffect(() => {
+    panelRef.current?.toggleAttribute('inert', closing);
+  }, [closing]);
 
   const renderColumn = (part: Column) => {
     const options = part === 'hour' ? hours : minutes;
@@ -413,17 +449,18 @@ export function HudTimePicker({
         </span>
         <Icon name="expand_more" className="hud-select-chevron" />
       </button>
-      {open &&
-        place &&
+      {shown &&
         createPortal(
           <div
             ref={panelRef}
             id={dialogId}
-            role="dialog"
-            aria-label={TEXTS.timePickerDialog(label)}
-            data-above={place.above}
+            role={closing ? undefined : 'dialog'}
+            aria-label={closing ? undefined : TEXTS.timePickerDialog(label)}
+            aria-hidden={closing || undefined}
+            data-above={shown.above}
+            data-cerrando={closing || undefined}
             className="hud-hora"
-            style={style}
+            style={placeStyle(shown)}
           >
             {/* La hora que se está armando; la parte en turno brilla. */}
             <p className="hud-hora-lectura" aria-hidden="true">

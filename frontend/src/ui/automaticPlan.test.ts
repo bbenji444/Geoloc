@@ -11,18 +11,21 @@ import {
   clockOf,
   dailyRunsByDate,
   dayLabel,
+  endsProblem,
   everyLabel,
   INTERVAL_CHOICES,
   intervalProblem,
   MAX_INTERVAL_RUNS,
   MIN_INTERVAL_MINUTES,
   offsetsOf,
+  passedToday,
   type PlanRule,
   type PlanSlot,
   previewDays,
   rangeProblem,
   remainingRuns,
   ruleSummary,
+  runSpan,
   runsOnDate,
   upcomingSlots,
 } from './automaticPlan';
@@ -294,14 +297,33 @@ describe('validaciones (los mismos mensajes que el servidor)', () => {
     // Del viernes 4 al domingo 6 no hay jueves.
     expect(rangeProblem({ ...thursdays, startsOn: '2026-12-04', endsOn: '2026-12-06' })).toEqual({
       field: 'days',
-      message:
-        'Del 04/12/2026 al 06/12/2026 no cae ninguno de los días elegidos: agrega días o cambia las fechas.',
+      message: 'Ningún día marcado cae entre esas fechas.',
     });
     expect(rangeProblem({ ...thursdays, startsOn: '2026-12-04', endsOn: '2026-12-10' })).toBeNull();
     expect(rangeProblem({ ...thursdays, endsOn: '2026-12-06' })).toBeNull();
     expect(
       rangeProblem({ ...thursdays, startsOn: '2026-12-09', endsOn: '2026-12-08' })?.field,
     ).toBe('startsOn');
+  });
+
+  it('con hoy, «Desde hoy» también avisa si ningún día marcado cae hasta el último', () => {
+    const thursdays = every('14:00', 30, { count: 6 }, { days: [THURSDAY] });
+    // Hoy viernes 4, hasta el domingo 6: no hay jueves.
+    expect(rangeProblem({ ...thursdays, endsOn: '2026-12-06' }, '2026-12-04')?.message).toBe(
+      'Ningún día marcado cae entre esas fechas.',
+    );
+    // Hasta el jueves 10, sí.
+    expect(rangeProblem({ ...thursdays, endsOn: '2026-12-10' }, '2026-12-04')).toBeNull();
+    // Un último día que ya pasó lo dice el servidor, no esto.
+    expect(rangeProblem({ ...thursdays, endsOn: '2026-12-01' }, '2026-12-04')).toBeNull();
+  });
+
+  it('el último día, a lo más 30 días desde hoy', () => {
+    expect(endsProblem('2027-01-03', '2026-12-04')).toBeNull();
+    expect(endsProblem('2027-01-04', '2026-12-04')).toEqual({
+      field: 'endsOn',
+      message: 'El último día puede ser a lo más 30 días desde hoy.',
+    });
   });
 });
 
@@ -365,5 +387,37 @@ describe('zona horaria', () => {
   it('cuenta en hora de pared: «00:30» de un minuto que pasa de la medianoche', () => {
     expect(clockOf(1470)).toBe('00:30');
     expect(clockOf(990)).toBe('16:30');
+  });
+});
+
+describe('el resumen: total, primera, última y lo que ya pasó hoy', () => {
+  // Martes 01/12/2026 a las 12:00.
+  const NOON = cdmx(1, 12);
+
+  it('cuenta las que faltan con la primera y la última en una pasada', () => {
+    const rule = fixed(['07:00', '15:00'], { endsOn: '2026-12-03' });
+    expect(runSpan(rule, NOON)).toEqual({
+      total: 5,
+      first: { date: '2026-12-01', minute: 900 },
+      last: { date: '2026-12-03', minute: 900 },
+    });
+    expect(runSpan(rule, NOON).total).toBe(remainingRuns(rule, NOON));
+    expect(runSpan(fixed(['07:00'], { endsOn: '2026-12-01' }), NOON)).toEqual({
+      total: 0,
+      first: null,
+      last: null,
+    });
+  });
+
+  it('dice qué horas de hoy ya pasaron, solo si hoy le toca', () => {
+    expect(passedToday(fixed(['07:00', '11:00', '15:00']), NOON)).toEqual([420, 660]);
+    // Las 12:00 en punto ya cuentan como pasadas (el reloj ya no la alcanza).
+    expect(passedToday(fixed(['12:00']), NOON)).toEqual([720]);
+    // Hoy es martes: los jueves no le tocan hoy.
+    expect(passedToday(fixed(['07:00'], { days: [THURSDAY] }), NOON)).toEqual([]);
+    // Empieza mañana.
+    expect(passedToday(fixed(['07:00'], { startsOn: '2026-12-02' }), NOON)).toEqual([]);
+    // Cada 30 minutos desde las 10:00: 10:00, 10:30, 11:00, 11:30 y 12:00.
+    expect(passedToday(every('10:00', 30, { count: 8 }), NOON)).toHaveLength(5);
   });
 });

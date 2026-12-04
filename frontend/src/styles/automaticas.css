@@ -1,21 +1,31 @@
 /* El formulario de «Automáticas» (Nueva y Editar), en tres pasos y en
    palabras (Benji, 04/12/2026: «se sigue viendo feo… mucho más pro, más
-   entendible, algo que hasta un anciano podría entender»).
+   entendible, algo que hasta un anciano podría entender»; y luego: «el
+   amarillo está feo», «más efectos», «adaptado al celular»).
 
    Se carga desde localizador.css (`@import` al inicio), después de las copias
    del monitor, que no se tocan (ADR-0001): aquí solo se agranda y ordena lo
    que va dentro del formulario.
 
-   - Letra: los títulos de paso en Orbitron, como el resto de la consola; las
-     frases, etiquetas y opciones en Exo 2 (la otra letra de la consola, de
-     corte técnico pero que se lee de corrido), más grandes que el 12 px de
-     antes.
+   - Letra: títulos de paso, botones, segmentados, opciones y fichas en
+     Orbitron, como el resto de la consola; las frases, etiquetas y avisos en
+     Exo 2 (la otra letra de la consola, que se lee de corrido).
+   - Color: el cian de la consola; los avisos en el violeta de sus estados
+     (--hud-violet, hud.css), sobrio, en lugar del ámbar; los errores del
+     servidor, en rojo. El botón apagado se ve apagado (cian tenue, gris) y
+     dice qué falta.
    - Medidas: todo lo que se toca mide lo mismo (--automatica-alto, 44 px, lo
      cómodo para el dedo) y los espacios van en la escala 4, 8, 12, 16, 24.
    - «¿Cuándo?» es una frase: la palabra a la izquierda en una columna fija y
      los controles alineados a la derecha; bajo 560 px la palabra va arriba.
-   - La tarjeta de resumen va con una línea cian a la izquierda (ámbar si
-     falta algo) y abajo cuántas consultas al día lleva programadas.
+   - Movimiento (solo transform, opacity y sombras pequeñas, como pide
+     hud.css): los pasos entran escalonados (--i), los renglones nuevos se
+     despliegan, las fichas crecen al entrar y se encogen al salir, las
+     opciones laten al prenderse, los botones tienen un barrido de luz al
+     pasar el mouse y se hunden al presionarlos, y cada frase nueva del
+     resumen entra con un destello. Con «reducir movimiento», nada se mueve.
+   - Celular (bajo 560 px): la ventana es una hoja a pantalla completa, una
+     sola columna con las etiquetas arriba y el botón principal pegado abajo.
 
    Qué NO hace: no calcula nada (lo recibe hecho de ui/automaticSummary.ts) ni
    cambia las ventanas de otras secciones. */
@@ -26,8 +36,13 @@
   /* La columna de la palabra de la frase («desde las» es la más larga). */
   --automatica-palabra: 6.5rem;
   --automatica-letra: 'Exo 2', 'Roboto', system-ui, sans-serif;
-  --automatica-ambar: #fcd34d;
-  --automatica-ambar-linea: rgb(252 211 77 / 0.55);
+  /* El tono de aviso: el violeta de los estados de la consola (hud.css). */
+  --automatica-aviso: var(--hud-violet);
+  --automatica-aviso-linea: rgb(155 140 255 / 0.55);
+  --automatica-aviso-fondo: rgb(155 140 255 / 0.08);
+  /* Lo que dura un barrido de luz y un destello. */
+  --automatica-barrido: 0.6s;
+  --automatica-destello: 0.7s;
 }
 
 /* La ventana de Nueva y Editar, más ancha que las demás (30rem): a 600 px la
@@ -46,6 +61,22 @@
   gap: 24px;
   font-family: var(--automatica-letra);
   letter-spacing: normal;
+}
+
+/* ── Entradas ──────────────────────────────────────────────────────────── */
+
+/* Cada paso, el resumen y los botones entran escalonados (--i es su turno). */
+.automatica-paso,
+.automatica-entra {
+  animation: automatica-entra 0.45s var(--hud-ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+/* Un renglón que aparece (los de «Cada X minutos», «del …», los días). */
+.automatica-renglon,
+.automatica-dias,
+.automatica-controles > .hud-input {
+  animation: automatica-despliega 0.3s var(--hud-ease) both;
 }
 
 /* ── Pasos ──────────────────────────────────────────────────────────────── */
@@ -97,6 +128,7 @@ legend.automatica-paso-titulo + * {
   border-radius: 50%;
   color: var(--hud-cyan);
   font: 700 0.8rem/1 var(--font-display);
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.25);
 }
 
 .automatica-paso-pista {
@@ -121,17 +153,57 @@ legend.automatica-paso-titulo + * {
 
 .automatica-form .hud-input {
   font: 400 1rem/1.3 var(--automatica-letra);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
-.automatica-form .hud-seg > button {
-  padding: 0 12px;
-  font: 500 0.95rem/1.2 var(--automatica-letra);
-  letter-spacing: normal;
-  text-transform: none;
+.automatica-form .hud-input:focus {
+  box-shadow:
+    0 0 0 1px rgb(0 210 255 / 0.35),
+    0 0 14px rgb(0 210 255 / 0.18);
 }
 
 .automatica-form .hud-select {
   font-size: 1rem;
+}
+
+/* ── Segmentados ───────────────────────────────────────────────────────── */
+
+/* En la letra de la consola, sin mayúsculas forzadas para que se lean. */
+.automatica-form .hud-seg > button {
+  padding: 0 12px;
+  font: 500 0.8rem/1.2 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: none;
+  transition:
+    color 0.2s,
+    transform 0.12s;
+}
+
+.automatica-form .hud-seg > button:active {
+  transform: scale(0.97);
+}
+
+/* La pastilla que se desliza a la elegida (hud.css la mueve) lleva un filo
+   cian y un brillo bajo, para que se vea correr. */
+.automatica-form .hud-seg::before {
+  box-shadow:
+    inset 0 0 0 1px rgb(0 210 255 / 0.45),
+    0 0 14px rgb(0 210 255 / 0.2);
+}
+
+.automatica-form .hud-seg {
+  transition: box-shadow 0.2s;
+}
+
+.automatica-form .hud-seg:hover {
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+}
+
+.automatica-form .hud-seg > button:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
 }
 
 /* ── Paso 1: ¿A quién? ─────────────────────────────────────────────────── */
@@ -192,25 +264,6 @@ legend.automatica-paso-titulo + * {
   width: min(100%, 22rem);
 }
 
-@media (max-width: 559px) {
-  .automatica-paso-pista {
-    margin-left: 0;
-  }
-
-  .automatica-renglon {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .automatica-palabra {
-    line-height: 1.3;
-    text-align: left;
-  }
-
-  .automatica-controles > .hud-seg {
-    width: 100%;
-  }
-}
-
 /* Fichas (horas, correos) y opciones (días, «cada») en una fila que se parte. */
 .automatica-fichas {
   display: flex;
@@ -230,6 +283,14 @@ legend.automatica-paso-titulo + * {
   background: rgb(0 210 255 / 0.1);
   color: #cffafe;
   font-size: 0.95rem;
+  box-shadow: 0 0 12px rgb(0 210 255 / 0.12);
+  animation: automatica-ficha-entra 0.26s var(--hud-ease) both;
+}
+
+/* La sombra de una ficha que se quitó (FixedTimesField): se encoge y se va. */
+.automatica-ficha[data-saliendo] {
+  pointer-events: none;
+  animation: automatica-ficha-sale 0.18s ease-in both;
 }
 
 .automatica-ficha--hora {
@@ -240,18 +301,25 @@ legend.automatica-paso-titulo + * {
 .automatica-ficha-quitar {
   display: grid;
   flex: none;
-  width: 40px;
+  width: var(--automatica-alto);
   height: 100%;
   place-items: center;
   border: 0;
   background: transparent;
   color: var(--hud-muted);
   cursor: pointer;
+  transition:
+    color 0.2s,
+    transform 0.12s;
 }
 
 .automatica-ficha-quitar:hover,
 .automatica-ficha-quitar:focus-visible {
   color: var(--color-rose-300);
+}
+
+.automatica-ficha-quitar:active {
+  transform: scale(0.85);
 }
 
 .automatica-agregar {
@@ -278,8 +346,12 @@ legend.automatica-paso-titulo + * {
   gap: 6px;
 }
 
-/* Un botón que se prende y se apaga (días, «cada»). */
+/* Un botón que se prende y se apaga (días, «cada»): en la letra de la
+   consola, con un barrido de luz al pasar el mouse, que se hunde al
+   presionarlo y late al prenderse. */
 .automatica-opcion {
+  position: relative;
+  overflow: hidden;
   min-width: var(--automatica-alto);
   height: var(--automatica-alto);
   border: 1px solid rgb(56 189 248 / 0.25);
@@ -287,22 +359,60 @@ legend.automatica-paso-titulo + * {
   padding: 0 10px;
   background: transparent;
   color: #cbd5e1;
-  font: 500 0.95rem/1 var(--automatica-letra);
+  font: 500 0.8rem/1 var(--font-display);
+  letter-spacing: 0.04em;
   cursor: pointer;
   transition:
     border-color 0.2s,
     background-color 0.2s,
-    color 0.2s;
+    color 0.2s,
+    box-shadow 0.2s,
+    transform 0.12s;
+}
+
+/* El barrido: una franja de luz que cruza el botón al pasar el mouse. */
+.automatica-opcion::after,
+.automatica-form .automatica-programar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(0 210 255 / 0.22) 50%, transparent 70%);
+  opacity: 0;
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+.automatica-opcion:hover::after,
+.automatica-form .automatica-programar:hover:not(:disabled)::after {
+  opacity: 1;
+  transform: translateX(100%);
+  transition:
+    transform var(--automatica-barrido) var(--hud-ease),
+    opacity 0.2s;
 }
 
 .automatica-opcion:hover {
-  border-color: rgb(125 211 252 / 0.5);
+  border-color: rgb(125 211 252 / 0.6);
+  box-shadow: 0 0 12px rgb(0 210 255 / 0.18);
+}
+
+.automatica-opcion:active {
+  transform: scale(0.94);
+}
+
+.automatica-opcion:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
 }
 
 .automatica-opcion[aria-pressed='true'] {
-  border-color: rgb(103 232 249 / 0.7);
+  border-color: rgb(103 232 249 / 0.8);
   background: rgb(0 210 255 / 0.16);
   color: #cffafe;
+  box-shadow:
+    inset 0 0 10px rgb(0 210 255 / 0.15),
+    0 0 12px rgb(0 210 255 / 0.2);
+  animation: automatica-late 0.3s var(--hud-ease);
 }
 
 .automatica-termina {
@@ -323,7 +433,21 @@ legend.automatica-paso-titulo + * {
   line-height: 1.4;
 }
 
-/* Lo que la pantalla ve antes de guardar (ámbar) y lo que dijo el servidor
+/* «Cada 30 min de 09:00 a 18:00 → 19 al día · 38 en total»: la cuenta de
+   «Cada X minutos», en cian, con un destello al cambiar. */
+.automatica-cuenta {
+  border-radius: 4px;
+  padding: 6px 10px;
+  background: var(--hud-cyan-soft);
+  color: var(--hud-ink);
+  font: 500 0.85rem/1.4 var(--font-display);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  animation: automatica-destello var(--automatica-destello) var(--hud-ease);
+}
+
+/* Lo que la pantalla ve antes de guardar (violeta, con una raya a la
+   izquierda; más marcado si impide guardar) y lo que dijo el servidor
    (rojo), bajo su campo. */
 .automatica-aviso,
 .automatica-error {
@@ -333,7 +457,16 @@ legend.automatica-paso-titulo + * {
 }
 
 .automatica-aviso {
-  color: var(--automatica-ambar);
+  border-left: 2px solid var(--automatica-aviso-linea);
+  padding-left: 8px;
+  color: #cfc8ff;
+  animation: automatica-despliega 0.3s var(--hud-ease) both;
+}
+
+.automatica-aviso[data-bloquea] {
+  border-left-color: var(--automatica-aviso);
+  color: var(--automatica-aviso);
+  font-weight: 500;
 }
 
 .automatica-error {
@@ -358,11 +491,15 @@ legend.automatica-paso-titulo + * {
   content: '▸';
   margin-left: auto;
   color: var(--hud-cyan);
-  transition: transform 0.15s;
+  transition: transform 0.2s var(--hud-ease);
 }
 
 .automatica-avisos[open] > summary::after {
   transform: rotate(90deg);
+}
+
+.automatica-avisos[open] > .automatica-avisos-cuerpo {
+  animation: automatica-despliega 0.3s var(--hud-ease) both;
 }
 
 .automatica-avisos-estado {
@@ -394,25 +531,27 @@ legend.automatica-paso-titulo + * {
   flex: 1 1 12rem;
 }
 
-@media (max-width: 559px) {
-  .automatica-avisos-cuerpo {
-    padding-left: 0;
-  }
-}
-
 /* ── Resumen ───────────────────────────────────────────────────────────── */
 
 .automatica-resumen {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   border-left: 3px solid var(--hud-cyan);
   border-radius: 4px;
   padding: 16px;
   background: rgb(0 210 255 / 0.06);
+  box-shadow: inset 12px 0 24px -16px rgb(0 210 255 / 0.35);
+  transition:
+    border-color 0.3s,
+    background-color 0.3s,
+    box-shadow 0.3s;
 }
 
-.automatica-resumen[data-falta] {
-  border-left-color: var(--automatica-ambar-linea);
+.automatica-resumen[data-estado='falta'],
+.automatica-resumen[data-estado='aviso'] {
+  border-left-color: var(--automatica-aviso-linea);
+  background: var(--automatica-aviso-fondo);
+  box-shadow: inset 12px 0 24px -16px rgb(155 140 255 / 0.35);
 }
 
 .automatica-resumen-frases {
@@ -425,20 +564,52 @@ legend.automatica-paso-titulo + * {
   font-size: 1.05rem;
   font-weight: 500;
   line-height: 1.5;
+  animation: automatica-cambia 0.35s var(--hud-ease) both;
 }
 
-.automatica-resumen-cuenta,
+/* «8 consultas en total · primera: … · última: …», en la letra de la
+   consola; destella cuando cambia la cuenta. */
+.automatica-resumen-cuenta {
+  color: #b8cdd1;
+  font: 500 0.82rem/1.5 var(--font-display);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  animation: automatica-destello-texto var(--automatica-destello) var(--hud-ease);
+}
+
 .automatica-resumen-vacio {
   color: #b8cdd1;
   font-size: 0.95rem;
   line-height: 1.5;
 }
 
+.automatica-resumen-avisos {
+  display: grid;
+  gap: 6px;
+}
+
+.automatica-resumen-avisos:empty {
+  display: none;
+}
+
+.automatica-resumen-falta,
+.automatica-resumen-aviso {
+  border-left: 2px solid var(--automatica-aviso-linea);
+  padding-left: 8px;
+  line-height: 1.45;
+  animation: automatica-despliega 0.3s var(--hud-ease) both;
+}
+
 .automatica-resumen-falta {
-  color: var(--automatica-ambar);
+  border-left-color: var(--automatica-aviso);
+  color: var(--automatica-aviso);
   font-size: 1rem;
   font-weight: 500;
-  line-height: 1.5;
+}
+
+.automatica-resumen-aviso {
+  color: #cfc8ff;
+  font-size: 0.9rem;
 }
 
 /* «Llevas 9 consultas al día programadas.»: chico y en gris, sin tope. */
@@ -459,19 +630,41 @@ legend.automatica-paso-titulo + * {
   gap: 8px 16px;
 }
 
+/* El principal: con filo cian, un barrido de luz al pasar el mouse, un brillo
+   que sube y se hunde un poco al presionarlo. */
 .automatica-form .automatica-programar {
+  position: relative;
+  overflow: hidden;
   min-height: 48px;
   padding: 0 24px;
-  font-size: 0.85rem;
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.45);
+  font-size: 0.8rem;
   white-space: normal;
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s,
+    transform 0.12s;
 }
 
-/* Apagado no se ve «roto»: dice en ámbar qué falta («Escribe el número para
-   programar»). */
+.automatica-form .automatica-programar:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px rgb(0 210 255 / 0.8),
+    0 0 18px rgb(0 210 255 / 0.3);
+}
+
+.automatica-form .automatica-programar:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Apagado se ve apagado, con los colores de la consola: tinte cian tenue,
+   filo punteado gris y el texto en gris diciendo qué falta («Escribe el
+   número para programar»). */
 .automatica-form .automatica-programar:disabled {
-  border: 1px dashed var(--automatica-ambar-linea);
-  background: transparent;
-  color: var(--automatica-ambar);
+  background: rgb(0 210 255 / 0.03);
+  box-shadow: inset 0 0 0 1px rgb(128 150 153 / 0.35);
+  color: var(--hud-muted);
+  letter-spacing: 1px;
   opacity: 1;
   cursor: not-allowed;
 }
@@ -479,35 +672,240 @@ legend.automatica-paso-titulo + * {
 .automatica-cancelar {
   min-height: var(--automatica-alto);
   border: 0;
-  padding: 0 8px;
+  border-radius: 4px;
+  padding: 0 12px;
   background: transparent;
   color: var(--hud-muted);
-  font: 500 0.95rem/1 var(--automatica-letra);
-  text-decoration: underline transparent;
-  text-underline-offset: 4px;
+  font: 400 0.75rem/1.25 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
   cursor: pointer;
   transition:
     color 0.2s,
-    text-decoration-color 0.2s;
+    background-color 0.2s,
+    transform 0.12s;
 }
 
 .automatica-cancelar:hover,
 .automatica-cancelar:focus-visible {
+  background: rgb(255 255 255 / 0.05);
   color: var(--hud-ink);
-  text-decoration-color: currentcolor;
 }
 
+.automatica-cancelar:active {
+  transform: scale(0.97);
+}
+
+/* ── Celular ───────────────────────────────────────────────────────────── */
+
 @media (max-width: 559px) {
+  /* La ventana es una hoja a pantalla completa que sube desde abajo. */
+  .mando-modal-backdrop:has(.automatica-form) {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .mando-modal:has(.automatica-form) {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: 16px 16px 0;
+    animation-name: automatica-hoja;
+  }
+
+  .automatica-paso-pista {
+    margin-left: 0;
+  }
+
+  /* Una sola columna: la palabra de la frase va arriba de sus controles. */
+  .automatica-renglon {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .automatica-palabra {
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  .automatica-controles,
+  .automatica-controles > .hud-seg,
+  .automatica-termina > .hud-seg,
+  .automatica-dias,
+  .automatica-fecha {
+    width: 100%;
+  }
+
+  .automatica-dias {
+    gap: 4px;
+  }
+
+  .automatica-avisos-cuerpo {
+    padding-left: 0;
+  }
+
+  /* El botón principal pegado abajo de la hoja, siempre a la vista. */
   .automatica-acciones {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
     flex-direction: column;
     align-items: stretch;
+    margin: 0 -16px;
+    border-top: 1px solid var(--hud-cyan-line);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: rgb(6 18 26 / 0.97);
+    box-shadow: 0 -12px 24px rgb(0 0 0 / 0.45);
+  }
+}
+
+/* ── Animaciones ───────────────────────────────────────────────────────── */
+
+@keyframes automatica-entra {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes automatica-despliega {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes automatica-ficha-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes automatica-ficha-sale {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes automatica-late {
+  0% {
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes automatica-cambia {
+  from {
+    opacity: 0.4;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Destello de una cuenta nueva: el fondo sube y vuelve. */
+@keyframes automatica-destello {
+  from {
+    box-shadow:
+      0 0 0 1px rgb(0 210 255 / 0.7),
+      0 0 16px rgb(0 210 255 / 0.35);
+  }
+  to {
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+@keyframes automatica-destello-texto {
+  from {
+    color: var(--hud-cyan);
+    text-shadow: 0 0 10px rgb(0 210 255 / 0.6);
+  }
+  to {
+    text-shadow: none;
+  }
+}
+
+@keyframes automatica-hoja {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .automatica-paso,
+  .automatica-entra,
+  .automatica-renglon,
+  .automatica-dias,
+  .automatica-controles > .hud-input,
+  .automatica-ficha,
   .automatica-opcion,
+  .automatica-opcion[aria-pressed='true'],
+  .automatica-cuenta,
+  .automatica-aviso,
+  .automatica-avisos[open] > .automatica-avisos-cuerpo,
+  .automatica-resumen-plan,
+  .automatica-resumen-cuenta,
+  .automatica-resumen-falta,
+  .automatica-resumen-aviso,
+  .mando-modal:has(.automatica-form) {
+    animation: none;
+  }
+
+  .automatica-opcion,
+  .automatica-opcion::after,
+  .automatica-form .automatica-programar,
+  .automatica-form .automatica-programar::after,
+  .automatica-form .hud-seg > button,
+  .automatica-form .hud-input,
+  .automatica-resumen,
+  .automatica-ficha-quitar,
   .automatica-cancelar,
   .automatica-avisos > summary::after {
     transition: none;
+  }
+
+  .automatica-opcion::after,
+  .automatica-form .automatica-programar::after {
+    display: none;
+  }
+
+  .automatica-opcion:active,
+  .automatica-ficha-quitar:active,
+  .automatica-cancelar:active,
+  .automatica-form .automatica-programar:active:not(:disabled),
+  .automatica-form .hud-seg > button:active {
+    transform: none;
   }
 }

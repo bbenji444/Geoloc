@@ -8,6 +8,10 @@
  * - «Entre dos fechas»: «del [primer día]» y «al [último día]», con la banda
  *   entre las dos en el calendario. Fuera del rango no corre ninguna.
  *
+ * Como una nueva propone hoy como último día (Benji, 04/12/2026), el primer
+ * día se puede elegir hasta 30 días adelante: si queda después del último,
+ * el último se recorre a ese mismo día (así nunca quedan al revés).
+ *
  * El último día es a 30 días o menos de hoy, igual que antes. A la vista va
  * la palabra de la frase; al lector de pantalla, «Primer día» y «Último día».
  *
@@ -45,6 +49,8 @@ interface DateRangeFieldsProps {
   firstStart: string;
   /** Aviso de la pantalla sobre el primer día («del» después de «al»), o `null`. */
   startsWarning: string | null;
+  /** Aviso de la pantalla sobre el último día (a más de 30 días), o `null`. */
+  endsWarning?: string | null;
   /** Lo que dijo el servidor, por campo. */
   errors: Partial<Record<string, string[]>>;
 }
@@ -59,12 +65,17 @@ export function DateRangeFields({
   today,
   firstStart,
   startsWarning,
+  endsWarning = null,
   errors,
 }: DateRangeFieldsProps) {
   const id = useId();
   const last = addDays(today, MAX_DAYS_AHEAD);
   const ranged = mode === 'range';
   const endsMin = ranged && startsOn && startsOn > today ? startsOn : today;
+  const pickStart = (value: string | undefined) => {
+    onStartsOn(value);
+    if (value !== undefined && endsOn !== undefined && value > endsOn) onEndsOn(value);
+  };
 
   return (
     <>
@@ -86,9 +97,9 @@ export function DateRangeFields({
               id={`${id}-starts`}
               label={TEXTS.automaticFirstDay}
               value={startsOn}
-              onChange={onStartsOn}
+              onChange={pickStart}
               min={firstStart}
-              max={endsOn ?? last}
+              max={last}
               rangeFrom={startsOn}
               rangeTo={endsOn}
             />
@@ -112,7 +123,7 @@ export function DateRangeFields({
             rangeTo={ranged ? endsOn : undefined}
           />
         </div>
-        <FieldMessages messages={errors.endsOn} />
+        <FieldMessages messages={errors.endsOn} warning={endsWarning} />
         <p className="automatica-nota">
           {ranged
             ? TEXTS.automaticRangeHint(MAX_DAYS_AHEAD)

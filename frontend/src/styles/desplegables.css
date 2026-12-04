@@ -26,6 +26,18 @@
   --hora-visibles: 5;
 }
 
+/* La salida del selector de hora: lo contrario de la entrada, más corta. */
+@keyframes desplegable-sale {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
 /* La entrada: crece desde el campo y aparece. hud.css ya pone el punto de
    origen (arriba o abajo, según hacia dónde abre). */
 @keyframes desplegable-entra {
@@ -107,6 +119,12 @@
 }
 .hud-hora[data-above='true'] {
   transform-origin: bottom left;
+}
+/* Al cerrarse se encoge hacia el campo y se apaga (HudTimePicker deja su
+   sombra el tiempo de TIME_PICKER_CLOSE_MS); ya no recibe el mouse. */
+.hud-hora[data-cerrando] {
+  pointer-events: none;
+  animation: desplegable-sale 0.16s ease-in both;
 }
 /* La hora que se arma, grande; la parte en turno brilla en cian. */
 .hud-hora-lectura {

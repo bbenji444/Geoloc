@@ -15,6 +15,16 @@
  * consultar, cuántas consultas son y cuántas lleva al día; si falta algo, dice
  * qué, y el botón apagado también («Escribe el número para programar»).
  *
+ * Avisos (Benji, 04/12/2026: «claros, lógicos, cortos»), junto a su campo y
+ * repetidos en la tarjeta:
+ * - no impiden guardar: horas de hoy que ya pasaron («Las 09:00 de hoy ya
+ *   pasaron; la primera será mañana a las 09:00.»), muchas consultas
+ *   (`MANY_RUNS_PER_DAY`, `MANY_RUNS_TOTAL`) o más de las que permite la
+ *   cuenta al día (`dailyLimit`, que no se muestra);
+ * - impiden guardar: todas las horas de hoy ya pasaron y hoy es el último
+ *   día, fechas al revés o a más de 30 días, ningún día marcado entre las
+ *   fechas, o ninguna consulta por delante.
+ *
  * Revisar aquí solo sirve para avisar (`ui/automaticPlan.ts`, el espejo del
  * servidor): quien decide es el servidor, y sus mensajes (422
  * `invalid_schedule`) salen junto a cada campo hasta que se cambia algo.
@@ -22,7 +32,7 @@
  * Lo usa `AutomaticPage`, dentro de la ventana de «Nueva» o «Editar». No
  * hace: no guarda ni confirma el gasto (avisa con `onSubmit`).
  */
-import { useId, useState } from 'react';
+import { type CSSProperties, useId, useState } from 'react';
 
 import {
   type AutomaticInput,
@@ -30,20 +40,33 @@ import {
   type ScheduleMode,
 } from '../../services/automaticLookups';
 import { type LookupSource, sourceName } from '../../services/lookups';
-import { NOTE_MAX_CHARS, SCHEDULE_LIMITS } from '../../ui/automatic';
+import {
+  MANY_RUNS_PER_DAY,
+  MANY_RUNS_TOTAL,
+  NOTE_MAX_CHARS,
+  SCHEDULE_LIMITS,
+} from '../../ui/automatic';
 import {
   dailyRunsByDate,
   draftIncomplete,
+  endsProblem,
   intervalDraftOf,
   intervalFromDraft,
   intervalProblem,
   offsetsOf,
+  passedToday,
   type PlanRule,
   rangeProblem,
-  remainingRuns,
-  upcomingSlots,
+  type RunSpan,
+  runSpan,
 } from '../../ui/automaticPlan';
-import { countSentence, missingOf, planSentence } from '../../ui/automaticSummary';
+import {
+  countSentence,
+  intervalTally,
+  missingOf,
+  passedNotice,
+  planSentence,
+} from '../../ui/automaticSummary';
 import { todayInMexico } from '../../ui/calendar';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
@@ -70,6 +93,17 @@ const MODE_OPTIONS = [
 const STEP_WHO = 1;
 const STEP_WHEN = 2;
 const STEP_NOTICES = 3;
+// Turno de entrada (--i, styles/automaticas.css) de lo que va tras los pasos.
+const REVEAL_SUMMARY = 3;
+const REVEAL_ACTIONS = 4;
+
+/** Una regla que aún no se puede contar: sin consultas. */
+const NO_RUNS: RunSpan = { total: 0, first: null, last: null };
+
+/** El turno de entrada escalonada de un bloque del formulario. */
+function reveal(turn: number): CSSProperties {
+  return { '--i': turn } as CSSProperties;
+}
 
 /**
  * El título de un paso: su número en un círculo y la pregunta. El lector de
@@ -93,6 +127,11 @@ interface AutomaticFormProps {
   initial: AutomaticInput;
   /** Las demás búsquedas prendidas de la persona (para «Llevas N al día»). */
   others: readonly PlanRule[];
+  /**
+   * Cuántas consultas al día permite la cuenta (`dailyLimit` de la API), o
+   * `null` si aún no se sabe. Solo sirve para avisar: no se muestra.
+   */
+  dailyLimit?: number | null;
   /** El botón cuando ya se puede: «Programar búsqueda» o «Guardar cambios». */
   submitLabel: string;
   /** El verbo del botón apagado: «Escribe el número para *programar*». */
@@ -106,6 +145,7 @@ interface AutomaticFormProps {
 export function AutomaticForm({
   initial,
   others,
+  dailyLimit = null,
   submitLabel,
   submitVerb,
   pending,
@@ -169,19 +209,46 @@ export function AutomaticForm({
   // Mientras falte algo por llenar no se regaña: el resumen dice qué falta.
   const ruleProblem = interval && !draftIncomplete(draft) ? intervalProblem(interval) : null;
   const startsMissing = ranged && startsOn === undefined;
-  const datesProblem = endsOn === undefined ? null : rangeProblem(rule);
+  // Con «Desde hoy» también se revisa que algún día marcado caiga de hoy al
+  // último día (Benji, 04/12/2026: «Ningún día marcado cae entre esas fechas»).
+  const datesProblem =
+    endsOn === undefined ? null : (rangeProblem(rule, today) ?? endsProblem(endsOn, today));
   const complete =
     endsOn !== undefined && !startsMissing && offsetsOf(rule).length > 0 && timesProblem === null;
-  const total = complete ? remainingRuns(rule) : 0;
+  const span = complete ? runSpan(rule) : NO_RUNS;
+  const { total } = span;
   // Prendida y sin ninguna consulta por delante no se guarda (Benji,
   // 03/12/2026; el servidor responde 422 con el mismo mensaje). Pausada sí:
   // así se pausa una que ya terminó.
   const noneLeft = complete && datesProblem === null && initial.isActive && total === 0;
+  const passed = complete && datesProblem === null ? passedToday(rule) : [];
+  // Si no queda ninguna porque las de hoy (su único día) ya pasaron, se dice
+  // así: «Todas las horas de hoy ya pasaron».
+  const allPassed = noneLeft && passed.length > 0;
   // La que se edita cuenta si va a correr; pausada o sin consultas por hacer
   // no suma a las del día.
   const counted = initial.isActive && endsOn !== undefined && !noneLeft ? [rule] : [];
   const dailyRuns = dailyRunsByDate([...others, ...counted], today);
   const noDaysPicked = daysMode === 'some' && days.length === 0;
+  // Avisos que no impiden guardar, junto al horario y en el resumen. El tope
+  // diario solo se usa para revisar: no se muestra su número (Benji,
+  // 04/12/2026); quien decide sigue siendo el servidor.
+  const runsPerDay = complete ? offsetsOf(rule).length : 0;
+  let many: string | null = null;
+  if (runsPerDay >= MANY_RUNS_PER_DAY) many = TEXTS.automaticManyPerDay(runsPerDay);
+  else if (total >= MANY_RUNS_TOTAL) many = TEXTS.automaticManyTotal(total);
+  const notices =
+    complete && datesProblem === null && total > 0
+      ? [
+          passedNotice(passed, span.first, today),
+          many,
+          dailyLimit !== null && counted.length > 0 && dailyRuns > dailyLimit
+            ? TEXTS.automaticOverDailyLimit
+            : null,
+        ].filter((notice): notice is string => notice !== null)
+      : [];
+  const tally = complete && ruleProblem === null ? intervalTally(rule, total) : null;
+  const passedWarning = allPassed ? TEXTS.automaticAllPassed : null;
   // Si nada de lo de la lista falla pero la regla aún no da ninguna hora, se
   // trata como un horario por corregir: nunca se guarda una regla vacía.
   const missing =
@@ -196,6 +263,7 @@ export function AutomaticForm({
       hasEndsOn: endsOn !== undefined,
       datesProblem: datesProblem !== null,
       noneLeft,
+      allPassed,
     }) ?? (complete ? null : 'rules');
   const ready = missing === null;
   const company = sourceName(source);
@@ -203,7 +271,17 @@ export function AutomaticForm({
     endsOn !== undefined && !startsMissing && !noDaysPicked
       ? planSentence(query === null ? null : formatPhone(query), company, rule, today)
       : null;
-  const count = complete ? countSentence(total, upcomingSlots(rule, 1)[0] ?? null, today) : null;
+  const count = complete ? countSentence(span, today) : null;
+  // En la tarjeta, lo que falla en el horario o las fechas se dice tal cual
+  // (el mismo texto que junto al campo), no «lee el aviso».
+  let missingText: string | null = null;
+  if (missing === 'rules') {
+    missingText = timesProblem ?? ruleProblem?.message ?? TEXTS.automaticMissing.rules;
+  } else if (missing === 'dates') {
+    missingText = datesProblem?.message ?? TEXTS.automaticMissing.dates;
+  } else if (missing !== null) {
+    missingText = TEXTS.automaticMissing[missing];
+  }
   const mailOpen =
     initial.notifyEmail ||
     initial.reportEmails.length > 0 ||
@@ -240,7 +318,7 @@ export function AutomaticForm({
         });
       }}
     >
-      <fieldset className="automatica-paso">
+      <fieldset className="automatica-paso" style={reveal(0)}>
         <legend className="automatica-paso-titulo">
           <StepTitle step={STEP_WHO} title={TEXTS.automaticStepWho} />
         </legend>
@@ -293,7 +371,11 @@ export function AutomaticForm({
         </div>
       </fieldset>
 
-      <fieldset className="automatica-paso" aria-describedby={`${id}-cdmx`}>
+      <fieldset
+        className="automatica-paso"
+        aria-describedby={`${id}-cdmx`}
+        style={reveal(STEP_WHO)}
+      >
         <legend className="automatica-paso-titulo">
           <StepTitle step={STEP_WHEN} title={TEXTS.automaticStepWhen} />
         </legend>
@@ -321,7 +403,8 @@ export function AutomaticForm({
             <FixedTimesField
               times={times}
               onChange={setTimes}
-              problem={timesProblem}
+              problem={timesProblem ?? passedWarning}
+              notices={notices}
               errors={fields.times}
             />
           ) : (
@@ -330,6 +413,9 @@ export function AutomaticForm({
               onChange={setDraft}
               problem={ruleProblem}
               errors={fields}
+              tally={tally}
+              blocking={passedWarning}
+              notices={notices}
             />
           )}
           <DateRangeFields
@@ -342,6 +428,7 @@ export function AutomaticForm({
             today={today}
             firstStart={firstStart}
             startsWarning={datesProblem?.field === 'startsOn' ? datesProblem.message : null}
+            endsWarning={datesProblem?.field === 'endsOn' ? datesProblem.message : null}
             errors={fields}
           />
         </div>
@@ -349,7 +436,11 @@ export function AutomaticForm({
 
       {/* Correo y reporte, plegados en un renglón que dice cómo van; se abre
           solo si ya traen algo o el servidor dijo algo de ellos. */}
-      <details className="automatica-paso automatica-avisos" open={mailOpen}>
+      <details
+        className="automatica-paso automatica-avisos"
+        open={mailOpen}
+        style={reveal(STEP_WHEN)}
+      >
         <summary className="automatica-paso-titulo">
           <StepTitle step={STEP_NOTICES} title={TEXTS.automaticStepNotices} />
           <span className="automatica-avisos-estado">
@@ -377,21 +468,25 @@ export function AutomaticForm({
         </div>
       </details>
 
-      <PlanSummary
-        id={summaryId}
-        missingId={missingId}
-        plan={plan}
-        count={count}
-        missing={missing === null ? null : TEXTS.automaticMissing[missing]}
-        dailyRuns={dailyRuns}
-      />
+      <div className="automatica-entra" style={reveal(REVEAL_SUMMARY)}>
+        <PlanSummary
+          id={summaryId}
+          missingId={missingId}
+          plan={plan}
+          count={count}
+          missing={missingText}
+          notices={notices}
+          dailyRuns={dailyRuns}
+        />
+      </div>
 
       {serverError && Object.keys(fields).length === 0 && (
         <p role="alert" className="automatica-error">
           {serverError.message}
         </p>
       )}
-      <div className="automatica-acciones">
+      {/* En el celular queda pegada abajo de la hoja (styles/automaticas.css). */}
+      <div className="automatica-acciones automatica-entra" style={reveal(REVEAL_ACTIONS)}>
         <HudButton
           type="submit"
           variant="solid"

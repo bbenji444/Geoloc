@@ -6,8 +6,8 @@
  * el reloj (`useTrajectoryPlayback`) y pinta el globo (`TrajectoryMap`), el
  * HUD (`TrajectoryHud`) y la barra (`TrajectoryTimeline`).
  *
- * - «Todo su historial» cambia entre las consultas del caso y todas las del
- *   número (las de antes del caso salen marcadas «Antes del caso»).
+ * - Solo usa las consultas ligadas al caso (Benji quitó «Todo su historial»
+ *   el 03/12/2026: se trabaja con las geos que se eligieron).
  * - **Varios números a la vez** (Benji, 02/12/2026: «que tú puedas ver un
  *   número, otro o ambos al mismo tiempo»): si la carpeta tiene más de uno,
  *   arriba sale un chip por número con su color. Tocar un número lo suma o
@@ -43,7 +43,7 @@
  *   (preferencia de vista en `localStorage`, con `try/catch`).
  * - Rediseño compacto (Benji, 02/12/2026: «más compacto… que no tenga
  *   tantos colores»): el encabezado es un solo renglón (título, chips o
- *   número, historial), el globo va sin viñeta ni líneas de monitor y los
+ *   número), el globo va sin viñeta ni líneas de monitor y los
  *   colores fuertes quedan para lo que distingue a cada número.
  * - **Su color**: el círculo de cada chip abre la paleta
  *   (`LaneColorPicker`). Se recuerda por carpeta y número solo en la memoria
@@ -113,7 +113,6 @@ import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { HudChip } from '../ui/HudChip';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
-import { HudSwitch } from '../ui/HudSwitch';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
 import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
@@ -463,7 +462,6 @@ function saveCompact(compact: boolean) {
 }
 
 export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerProps) {
-  const [includeAll, setIncludeAll] = useState(false);
   // Los números que se ven; el principal (el que sigue la cámara) es `entry`,
   // el `watching` de la carpeta: lo cambian «Ver trayecto», la tarjeta del
   // número, su chip, su marcador o el selector «Cámara:».
@@ -485,7 +483,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // La misma lista mientras no cambien los números: cambiar de principal
   // entre los que ya se ven no rearma (ni reinicia) la reproducción.
   const visible = useSameItems(visibleNow);
-  const tracks = useTracks(caseId, visible, includeAll);
+  const tracks = useTracks(caseId, visible);
   const data = useSameItems<Track | undefined>(tracks.data);
   const laneSet = useMemo(() => buildLanesFor(entries, visible, data), [entries, visible, data]);
   const { master } = laneSet;
@@ -705,7 +703,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       className={`trayecto hud-reveal outline-none${globe ? ' trayecto--pantalla' : ''}`}
     >
       {/* Un renglón (rediseño del 02/12/2026): «Trayecto», qué números se
-          ven y el interruptor del historial. Con un solo número en la
+          ven. Con un solo número en la
           carpeta, el número y su etiqueta; con varios, un chip por número
           (el principal lleva la mira). En el celular, los chips bajan. */}
       <header className="trayecto-cabeza">
@@ -733,10 +731,6 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             )}
           </p>
         )}
-        <label className="trayecto-historial" title={CASE_TEXTS.includeAllHint}>
-          {CASE_TEXTS.includeAll}
-          <HudSwitch checked={includeAll} onChange={setIncludeAll} label={CASE_TEXTS.includeAll} />
-        </label>
       </header>
 
       {/* Los mandos van fuera del mapa: encima del globo tapaban mucho. */}
@@ -840,14 +834,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             {tracks.error.message}
           </p>
         )}
-        {empty && (
-          <div className="trayecto-aviso">
-            <p>{CASE_TEXTS.trackEmpty}</p>
-            {!includeAll && (
-              <p className="mt-1 text-xs text-slate-400">{CASE_TEXTS.trackEmptyHint}</p>
-            )}
-          </div>
-        )}
+        {empty && <p className="trayecto-aviso">{CASE_TEXTS.trackEmpty}</p>}
         {!empty && !waiting && !located && (
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}

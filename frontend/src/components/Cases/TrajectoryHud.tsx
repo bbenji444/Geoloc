@@ -3,18 +3,23 @@
  * marca el reloj, el lugar donde va el marcador, lo recorrido y la velocidad
  * estimada, más la parada en la que va.
  *
- * Las cuatro cifras van abajo, sobre el globo, en una sola tira delgada
- * (`styles/casos.css`): el ícono dice qué es cada una y el rótulo queda
- * para el lector de pantalla, para tapar lo menos posible del mapa. Arriba,
- * en una sola tira con separadores, la parada («Parada 3 de 12») con su
- * compañía y lo que la distingue: sin coordenadas, de antes del caso o hecha
- * por una búsqueda automática. Con varios números, también de cuál es la
+ * Las cuatro cifras van abajo, sobre el globo, en un panel chico del
+ * sistema (rediseño del 03/12/2026, `styles/casos.css`): vidrio oscuro,
+ * corchetes cian y, en cada celda, el rótulo de consola arriba («HORA»,
+ * «LUGAR»…) y la cifra en Orbitron debajo. En el celular el rótulo se queda
+ * en su ícono (el texto, para el lector de pantalla) para tapar lo menos
+ * posible del mapa. Arriba, en una tira rectangular con separadores, la parada («Parada 3 de 12») con su
+ * compañía y lo que la distingue: sin coordenadas o hecha por una búsqueda
+ * automática. Con varios números, también de cuál es la
  * parada (su nombre con su color); el reloj es el común y las cifras de
  * abajo son las del número que sigue la cámara, con «Siguiendo a …» de su
  * color encima, para saber de quién son. La parada de arriba también es la
  * del número seguido («Parada 2 de 5» de sus propias consultas); si a esa
  * hora todavía no tiene ninguna, dice «Empieza el 02/12 09:00» y su marcador
  * espera en su primera ubicación (Benji, 03/12/2026).
+ *
+ * Con varios números, «Siguiendo a …» es la cabeza del panel, a lo ancho
+ * sobre las celdas, con el cuadrito de color del número.
  *
  * En la «Vista dividida» cada panel lleva su HUD compacto (`compact`): solo
  * el lugar y lo recorrido; la hora es común y se dice una sola vez arriba.
@@ -130,7 +135,6 @@ function StopChips({ timeline, index, moving, lane, startsAt = null }: StopChips
           {CASE_TEXTS.hudNoCoordinates}
         </span>
       )}
-      {stop && !stop.point.inCase && <span>{CASE_TEXTS.hudOutsideCase}</span>}
       {stop?.point.automatic && <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>}
     </div>
   );
@@ -176,42 +180,46 @@ export function TrajectoryHud({
           {CASE_TEXTS.hudFollowing(lane.name)}
         </p>
       )}
-      {!compact && (
+      {/* Las celdas en su propio renglón: «Siguiendo a …» va encima, a lo
+          ancho, como la cabeza del panel. */}
+      <div className="trayecto-hud-celdas">
+        {!compact && (
+          <Gauge
+            icon="schedule"
+            label={CASE_TEXTS.hudTime}
+            value={clock.time}
+            detail={clock.date}
+            live
+          />
+        )}
         <Gauge
-          icon="schedule"
-          label={CASE_TEXTS.hudTime}
-          value={clock.time}
-          detail={clock.date}
+          icon="place"
+          label={CASE_TEXTS.hudPlace}
+          value={where}
+          detail={
+            radius === null || radius === undefined
+              ? undefined
+              : CASE_TEXTS.radius(formatDistance(radius))
+          }
+        />
+        <Gauge
+          icon="straighten"
+          label={CASE_TEXTS.hudDistance}
+          value={formatDistance(frame.traveledM)}
+          detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
           live
         />
-      )}
-      <Gauge
-        icon="place"
-        label={CASE_TEXTS.hudPlace}
-        value={where}
-        detail={
-          radius === null || radius === undefined
-            ? undefined
-            : CASE_TEXTS.radius(formatDistance(radius))
-        }
-      />
-      <Gauge
-        icon="straighten"
-        label={CASE_TEXTS.hudDistance}
-        value={formatDistance(frame.traveledM)}
-        detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
-        live
-      />
-      {!compact && (
-        <Gauge
-          icon="speed"
-          label={CASE_TEXTS.hudSpeed}
-          value={formatSpeed(frame.speedKmh)}
-          detail={CASE_TEXTS.hudSpeedEstimated}
-          title={CASE_TEXTS.hudSpeedHint}
-          live
-        />
-      )}
+        {!compact && (
+          <Gauge
+            icon="speed"
+            label={CASE_TEXTS.hudSpeed}
+            value={formatSpeed(frame.speedKmh)}
+            detail={CASE_TEXTS.hudSpeedEstimated}
+            title={CASE_TEXTS.hudSpeedHint}
+            live
+          />
+        )}
+      </div>
     </div>
   );
 }

@@ -6,15 +6,26 @@
  * Rediseño compacto (Benji, 02/12/2026: «muy amontonado, son fichas muy
  * grandes»): un panel con un renglón por número. El renglón entero lo pone en
  * el trayecto (el elegido lleva una barra a la izquierda) y, con varios
- * números, un punto del color de su ruta en el mapa. Las acciones son íconos
- * con su nombre en el `title`:
+ * números, un punto del color de su ruta en el mapa. Junto a sus datos, el
+ * logo de la compañía que respondió por él en el caso (`carriersOf`, de los
+ * puntos de su trayecto; si hubo de las dos, los dos logos; sin consultas,
+ * ninguno).
  *
- * - «Seguir» abre el seguimiento cada X minutos (`FollowModal`); si ya tiene
- *   uno, su frecuencia va en los datos del renglón.
- * - «Consultas del historial» abre la lista de sus consultas de antes para
- *   ligar las que se elijan (o todas) al caso.
- * - «Quitar» pide confirmación en el mismo lugar (`ConfirmDelete`); su
- *   búsqueda automática, si tiene, se queda en «Automáticas».
+ * Las acciones son siempre las mismas tres, cuadradas, con su nombre en el
+ * `title` y el `aria-label` (Benji, 03/12/2026: un número tenía dos relojes
+ * y el otro solo uno, y no se entendía por qué):
+ *
+ * - Seguimiento (calendario, `calendar_today`, el mismo ícono de
+ *   «Automáticas» en el riel: seguir es crear una búsqueda automática): sin seguimiento o en pausa, abre
+ *   «Seguir cada cierto tiempo» (`FollowModal`). Con uno activo se queda,
+ *   encendido en verde y desactivado (`aria-disabled`), y su `title` dice
+ *   la frecuencia y que se cambia o pausa en «Automáticas».
+ * - Historial (reloj con flecha, `history`): «Consultas del historial» abre
+ *   la lista de sus consultas de antes para ligar las que se elijan (o
+ *   todas) al caso. El reloj se queda solo aquí.
+ * - Quitar (`close`): pide confirmación en el mismo lugar
+ *   (`ConfirmDelete`); su búsqueda automática, si tiene, se queda en
+ *   «Automáticas».
  * - «Agregar número» (se despliega con su botón; abierto si la carpeta no
  *   tiene números) busca en el historial propio mientras se escribe (un
  *   desplegable con los números que empiezan así) y, con el número
@@ -35,7 +46,8 @@
  */
 import { type CSSProperties, useId, useState } from 'react';
 
-import { useAddCaseNumber, useRemoveCaseNumber } from '../../hooks/useCases';
+import { useAddCaseNumber, useRemoveCaseNumber, useTracks } from '../../hooks/useCases';
+import { type LookupSource, sourceName } from '../../services/lookups';
 import { type CaseDetail, caseFieldErrors, type CaseNumber } from '../../services/cases';
 import {
   choicePayload,
@@ -45,13 +57,14 @@ import {
   NO_CHOICE,
 } from '../../ui/caseHistory';
 import { useCasesStore } from '../../store/cases';
-import { followGap } from '../../ui/cases';
+import { carriersOf, followGap } from '../../ui/cases';
 import { formatWhen } from '../../ui/history';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
 import { laneColor, laneColorKey } from '../../ui/trajectoryLanes';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { Modal } from '../Deliveries/Modal';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { HudButton } from '../ui/HudButton';
 import { HudPanel } from '../ui/HudPanel';
 import { CaseIcon } from './CaseIcon';
@@ -69,6 +82,8 @@ interface NumberRowProps {
   watching: boolean;
   /** Su color en el trayecto (con varios números en la carpeta). */
   color?: string;
+  /** Las compañías que respondieron por él en el caso. */
+  carriers: readonly LookupSource[];
   onWatch: () => void;
   onFollow: () => void;
 }
@@ -79,12 +94,20 @@ function NumberRow({
   editable,
   watching,
   color,
+  carriers,
   onWatch,
   onFollow,
 }: NumberRowProps) {
   const remove = useRemoveCaseNumber();
   const [linking, setLinking] = useState(false);
   const every = entry.follow ? followGap(entry.follow.times) : null;
+  const followText = entry.follow
+    ? every === null
+      ? entry.follow.times.join(' · ')
+      : CASE_TEXTS.everyMinutes(every)
+    : '';
+  const followActive = entry.follow?.isActive === true;
+  const followLabel = followActive ? CASE_TEXTS.followActive(followText) : CASE_TEXTS.followAction;
   return (
     // Tocar el renglón (fuera de sus botones) pone el número en el trayecto:
     // pasa a ser el que sigue la cámara. El número es un botón que se estira
@@ -110,17 +133,23 @@ function NumberRow({
           pantalla); van encima del botón que se estira. */}
       {editable && (
         <div className="caso-numero-acciones">
-          {!entry.follow?.isActive && (
-            <button
-              type="button"
-              className="hud-icon-btn"
-              aria-label={CASE_TEXTS.follow}
-              title={`${CASE_TEXTS.follow}: ${CASE_TEXTS.followHint}`}
-              onClick={onFollow}
-            >
-              <CaseIcon name="update" />
-            </button>
-          )}
+          {/* Siempre está: activo, se queda encendido y no abre otro. Con
+              aria-disabled (no disabled) sigue recibiendo foco y su title. */}
+          <button
+            type="button"
+            className="hud-icon-btn caso-numero-seguir"
+            data-active={followActive}
+            aria-disabled={followActive}
+            aria-label={followLabel}
+            title={
+              followActive
+                ? `${followLabel}. ${CASE_TEXTS.followActiveHint}`
+                : `${followLabel}: ${CASE_TEXTS.followHint}`
+            }
+            onClick={followActive ? undefined : onFollow}
+          >
+            <CaseIcon name="calendar_today" />
+          </button>
           <button
             type="button"
             className="hud-icon-btn"
@@ -147,15 +176,21 @@ function NumberRow({
         </div>
       )}
       <p className="caso-numero-datos">
+        {carriers.length > 0 && (
+          <span
+            className="caso-numero-companias"
+            title={CASE_TEXTS.carriersLabel(carriers.map(sourceName).join(' y '))}
+          >
+            {carriers.map((source) => (
+              <CarrierLogo key={source} source={source} />
+            ))}
+          </span>
+        )}
         <span>{CASE_TEXTS.linked(entry.linked)}</span>
         {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
         {entry.follow && (
           <span className="caso-numero-seguimiento" data-active={entry.follow.isActive}>
-            {entry.follow.isActive
-              ? CASE_TEXTS.following(
-                  every === null ? entry.follow.times.join(' · ') : CASE_TEXTS.everyMinutes(every),
-                )
-              : CASE_TEXTS.followPaused}
+            {entry.follow.isActive ? CASE_TEXTS.following(followText) : CASE_TEXTS.followPaused}
           </span>
         )}
       </p>
@@ -360,6 +395,12 @@ interface CaseNumbersProps {
 export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: CaseNumbersProps) {
   const laneColors = useCasesStore((state) => state.laneColors);
   const empty = detail.entries.length === 0;
+  // Los trayectos de todos sus números, para saber la compañía de cada uno:
+  // la misma llave que el reproductor, así se comparten en la caché.
+  const tracks = useTracks(
+    detail.id,
+    detail.entries.map((entry) => entry.query),
+  );
   // «Agregar número» se despliega con su botón (Benji, 02/12/2026: la
   // columna se veía amontonada con el formulario siempre abierto); sin
   // números en la carpeta, ya abierto: es lo primero que se hace.
@@ -421,6 +462,7 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
               editable={editable}
               watching={watching === entry.query}
               color={colorOf(entry.query, index)}
+              carriers={carriersOf(tracks.data[index])}
               onWatch={() => {
                 onWatch(entry.query);
               }}

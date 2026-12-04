@@ -13,12 +13,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  frameAt,
   nextStopTime,
   previousStopTime,
   type Speed,
   STEP_MS,
   stopTime,
   type Timeline,
+  timeForClock,
 } from '../ui/trajectory';
 
 // Un cuadro muy largo (la pestaña estuvo oculta) no adelanta de golpe.
@@ -61,13 +63,18 @@ export function useTrajectoryPlayback(timeline: Timeline, reduced: boolean): Pla
     [duration],
   );
 
-  // Otro número u otro filtro: de vuelta al inicio y en pausa (se ajusta al
-  // dibujar, sin esperar a un efecto: así no se ve un cuadro del anterior).
+  // Otra línea de tiempo (se ocultó o se mostró un número, o llegaron
+  // consultas nuevas): sigue en la misma hora del reloj y, si se estaba
+  // reproduciendo, sigue reproduciendo (Benji, 03/12/2026: ocultar un número
+  // en la vista dividida detenía todo y lo regresaba al inicio). Solo se
+  // detiene si la nueva no tiene nada que reproducir o ya terminó. Se ajusta
+  // al dibujar, sin esperar a un efecto: así no se ve un cuadro de la anterior.
   const [owner, setOwner] = useState(timeline);
   if (owner !== timeline) {
+    const carried = owner.durationMs > 0 ? timeForClock(timeline, frameAt(owner, t).clock) : 0;
     setOwner(timeline);
-    setT(0);
-    setPlaying(false);
+    setT(carried);
+    if (timeline.durationMs === 0 || carried >= timeline.durationMs) setPlaying(false);
   }
   // El reloj lee la copia (`tRef`) en cada repintado, sin volver a armarse.
   useEffect(() => {

@@ -11,8 +11,8 @@
  *   número puede estar en varios casos.
  * - `searchHistoryNumbers` y `fetchHistoryLookups` leen el historial propio
  *   para el desplegable de «Agregar número».
- * - `fetchTrack` trae los puntos del trayecto de un número en el caso (o de
- *   todo su historial con `includeAll`).
+ * - `fetchTrack` trae los puntos del trayecto de un número: solo las
+ *   consultas ligadas al caso.
  * - `followNumber` crea la búsqueda automática que lo sigue cada X minutos.
  * - `caseFieldErrors` reparte los 422 (`invalid_case`, `invalid_schedule`)
  *   por campo, para mostrar cada mensaje junto a lo que hay que corregir.
@@ -444,14 +444,16 @@ export async function removeCaseNumber(id: number, query: string): Promise<CaseD
   return parseCase(await requestJson(caseUrl(id, '/numbers/remove'), { method: 'POST', body }));
 }
 
-/** El trayecto de un número del caso; con `includeAll`, de todo su historial. */
-export async function fetchTrack(
-  id: number,
-  query: string,
-  includeAll: boolean,
-  signal?: AbortSignal,
-): Promise<Track> {
-  const body = { query, includeAll };
+/**
+ * El trayecto de un número del caso: solo las consultas ligadas a la carpeta.
+ *
+ * Benji quitó «Todo su historial» del reproductor el 03/12/2026 («solo
+ * estamos trabajando con las geos que estamos seleccionando»): se manda
+ * `includeAll: false` explícito para no depender del valor por omisión de
+ * la API. Las consultas de antes se suman al caso con «Agregar número».
+ */
+export async function fetchTrack(id: number, query: string, signal?: AbortSignal): Promise<Track> {
+  const body = { query, includeAll: false };
   return parseTrack(await requestJson(caseUrl(id, '/track'), { method: 'POST', body, signal }));
 }
 

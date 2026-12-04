@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Section } from '../../services/auth';
 import { CASES_HASH, useCasesStore } from '../../store/cases';
+import { laneHex, laneStart, laneSwatchRows } from '../../ui/laneColorPalette';
 import { AddToCaseButton } from './AddToCase';
 import { CasesPage } from './CasesPage';
 
@@ -137,6 +138,16 @@ async function lanesReady(count: number) {
 }
 
 /** El instante del reloj común, en la barra que se arrastra. */
+/** La hora común de la reproducción («dd/mm/aaaa hh:mm:ss» de la línea de tiempo), para comparar. */
+function clockText(): string {
+  const text =
+    screen
+      .getByRole('slider', { name: 'Línea de tiempo del trayecto' })
+      .getAttribute('aria-valuetext') ?? '';
+  // dd/mm/aaaa hh:mm(:ss) a aaaa/mm/dd hh:mm(:ss), que se compara como texto.
+  return text.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3/$2/$1');
+}
+
 function sliderValue(): string {
   return screen.getByRole<HTMLInputElement>('slider', { name: 'Línea de tiempo del trayecto' })
     .value;
@@ -274,6 +285,66 @@ describe('una carpeta abierta', () => {
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
   });
 
+  it('el título es solo el nombre y «Carpetas» es un botón visible en las migas que regresa', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    // El título es el nombre guardado, sin número «principal» pegado.
+    const title = await screen.findByRole('heading', { name: 'Robo en Centro' });
+    expect(title.textContent).toBe('Robo en Centro');
+    const crumbs = screen.getByRole('navigation', { name: 'Ubicación en Casos' });
+    const back = within(crumbs).getByRole('button', { name: 'Volver a carpetas' });
+    expect(back.classList.contains('hud-btn')).toBe(true);
+    expect(within(crumbs).getByText('Carpeta 3').getAttribute('aria-current')).toBe('page');
+
+    fireEvent.click(back);
+    expect(useCasesStore.getState().openId).toBeNull();
+  });
+
+  it('el lápiz junto al nombre y «Editar carpeta» abren la edición con el foco en el nombre', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar nombre y notas' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar carpeta' });
+    const name = within(dialog).getByLabelText('Nombre del caso');
+    expect((name as HTMLInputElement).value).toBe('Robo en Centro');
+    expect(document.activeElement).toBe(name);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar carpeta' }));
+    expect(await screen.findByRole('dialog', { name: 'Editar carpeta' })).toBeTruthy();
+  });
+
+  it('el trayecto usa solo las consultas del caso: no hay interruptor «Todo su historial»', async () => {
+    const calls = fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+
+    // Benji, 03/12/2026: «solo estamos trabajando con las geos que estamos
+    // seleccionando». Ni el interruptor ni su texto aparecen.
+    const player = screen.getByRole('region', { name: /55 5000 0001/ });
+    expect(within(player).queryByRole('switch')).toBeNull();
+    expect(screen.queryByText('Todo su historial')).toBeNull();
+    // Cada trayecto pedido (de los dos números) es solo el del caso.
+    const tracks = calls.filter((call) => call.url.endsWith('/track'));
+    expect(new Set(tracks.map((call) => (call.body as { query: string }).query))).toEqual(
+      new Set([NUMBER, OTHER]),
+    );
+    for (const call of tracks) expect(call.body).toMatchObject({ includeAll: false });
+  });
+
   it('«Vista en globo» abre el reproductor a pantalla completa y se sale con su botón o con Esc', async () => {
     fakeApi();
     useCasesStore.getState().open(3);
@@ -308,9 +379,63 @@ describe('una carpeta abierta', () => {
     render(withClient(<CasesPage />));
 
     expect(await screen.findByText(/Esta carpeta es de Pepe/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Editar/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull();
     expect(screen.queryByText('Agregar número')).toBeNull();
+  });
+});
+
+describe('el panel de números', () => {
+  it('cada número lleva las mismas tres acciones; con seguimiento activo, la suya se queda encendida y no abre otro', async () => {
+    const followed = {
+      ...OTHER_ENTRY,
+      follow: {
+        automaticLookupId: 5,
+        times: ['10:00', '11:00'],
+        endsOn: '2026-12-31',
+        isActive: true,
+      },
+    };
+    fakeApi(undefined, [ENTRY, followed]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    const rows = await within(panel).findAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    const [plain, followedRow] = rows;
+    if (!plain || !followedRow) throw new Error('faltan renglones');
+    // Sin seguimiento: «Seguir cada cierto tiempo» abre la ventana.
+    const follow = within(plain).getByRole('button', { name: 'Seguir cada cierto tiempo' });
+    expect(follow.getAttribute('aria-disabled')).toBe('false');
+    expect(within(plain).getByRole('button', { name: 'Consultas del historial' })).toBeTruthy();
+    expect(within(plain).getByRole('button', { name: /^Quitar / })).toBeTruthy();
+    // Con seguimiento activo: el mismo botón, encendido y desactivado, que dice cuál es.
+    const active = within(followedRow).getByRole('button', {
+      name: 'Seguimiento activo cada 1 hora',
+    });
+    expect(active.getAttribute('aria-disabled')).toBe('true');
+    expect(active.title).toContain('Automáticas');
+    expect(
+      within(followedRow).getByRole('button', { name: 'Consultas del historial' }),
+    ).toBeTruthy();
+    expect(within(followedRow).getByRole('button', { name: /^Quitar / })).toBeTruthy();
+    fireEvent.click(active);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(follow);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('cada número muestra el logo de la compañía de sus consultas', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    // El trayecto de prueba es de Telcel (fuente_a).
+    expect(await within(panel).findByRole('img', { name: 'Telcel' })).toBeTruthy();
+    expect(within(panel).queryByRole('img', { name: 'Altán' })).toBeNull();
   });
 });
 
@@ -484,8 +609,11 @@ describe('varios números en el trayecto', () => {
     await waitFor(() => {
       expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
     });
-    const tracks = calls.filter((call) => call.url.endsWith('/track'));
-    expect(tracks.map((call) => (call.body as { query: string }).query)).toContain(OTHER);
+    // Su trayecto llegó al reproductor: una pista con sus marcas por número.
+    // (Que se pidió ya no basta: el panel de números pide todos para saber
+    // su compañía.)
+    await lanesReady(2);
+    expect(calls.some((call) => call.url.endsWith('/track'))).toBe(true);
 
     // Quitarlo deja solo el principal.
     fireEvent.click(other);
@@ -657,19 +785,36 @@ describe('varios números en el trayecto', () => {
 
     fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
     const palette = within(group).getByRole('group', { name: 'Color de Testigo' });
-    const options = within(palette).getAllByRole('button');
-    expect(options.length).toBeGreaterThanOrEqual(8);
-    expect(options.length).toBeLessThanOrEqual(10);
-    fireEvent.click(within(palette).getByRole('button', { name: 'Color naranja' }));
+    // La rejilla: once familias con cinco tonos (Benji, 03/12/2026: «necesito
+    // muchos más»), más el libre con sus dos barras.
+    const swatches = within(palette).getAllByRole('button', { name: /^Color / });
+    expect(swatches.length).toBeGreaterThanOrEqual(50);
+    expect(within(palette).getAllByRole('slider')).toHaveLength(2);
+    const orange = laneSwatchRows().find((row) => row.family === 'naranja')?.swatches[2];
+    expect(orange?.name).toBe('naranja 3');
+    fireEvent.click(within(palette).getByRole('button', { name: 'Color naranja 3' }));
 
     // Se cierra y el número se pinta de naranja en el globo y en su pista,
     // sin volver a empezar.
     expect(within(group).queryByRole('group', { name: 'Color de Testigo' })).toBeNull();
-    expect(screen.getByTestId('globo-del-trayecto').dataset.colors?.split(',')[1]).toBe('#fb923c');
+    expect(screen.getByTestId('globo-del-trayecto').dataset.colors?.split(',')[1]).toBe(
+      orange?.color,
+    );
     const track = screen.getAllByTestId('pista-del-numero')[1];
-    expect(track?.style.getPropertyValue('--carril-color')).toBe('#fb923c');
+    expect(track?.style.getPropertyValue('--carril-color')).toBe(orange?.color);
     expect(sliderValue()).toBe(at);
-    expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: '#fb923c' });
+    expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: orange?.color });
+
+    // El libre: otro tono con la barra y «Usar este color».
+    fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
+    const again = within(group).getByRole('group', { name: 'Color de Testigo' });
+    fireEvent.change(within(again).getByRole('slider', { name: 'Tono' }), {
+      target: { value: '240' },
+    });
+    const chosen = within(again).getByLabelText('Color elegido').textContent;
+    expect(chosen).toBe(laneHex(240, laneStart(orange?.color ?? '').light));
+    fireEvent.click(within(again).getByRole('button', { name: 'Usar este color' }));
+    expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: chosen });
     // Nada del número en el navegador.
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i) ?? '';
@@ -766,6 +911,48 @@ describe('la vista dividida', () => {
         .getByRole('button', { name: /^Vista dividida: muestra al menos/ })
         .getAttribute('aria-disabled'),
     ).toBe('true');
+  });
+
+  it('ocultar o volver a mostrar un número mientras se reproduce no pausa ni reinicia', async () => {
+    // Benji, 03/12/2026: en la vista dividida, ocultar un número con el ojo
+    // detenía la reproducción y la regresaba al inicio.
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY, THIRD_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await lanesReady(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    const clockBefore = clockText();
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('panel-dividido')).toHaveLength(2);
+    });
+    // Sigue en curso, en la misma hora (no volvió al inicio).
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    expect(clockText() >= clockBefore).toBe(true);
+
+    // Volver a mostrarlo lo agrega sin pausar.
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('panel-dividido')).toHaveLength(3);
+    });
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    expect(clockText() >= clockBefore).toBe(true);
+
+    // En la vista de un solo mapa, ocultar al que sigue la cámara tampoco pausa.
+    fireEvent.click(screen.getByRole('button', { name: 'Vista de un solo mapa' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Sospechoso' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    expect(clockText() >= clockBefore).toBe(true);
   });
 
   it('en «Mapa de calor» y en «Vista en globo» también se divide', async () => {

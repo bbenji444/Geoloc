@@ -25,7 +25,7 @@ Hay que resolver cinco cosas:
    - `case_lookups`: consultas de antes que alguien ligó a mano con «Agregar a caso».
 2. **Seguridad por filas igual que en `lookups` y en la F6.** Cada quien lee las suyas; el superusuario y el sistema leen todas. **Crear, cambiar y quitar es solo del dueño**, también para el superusuario: él ve las carpetas de otros en modo lectura. La API lo repite (403 `case_forbidden`) para dar un mensaje claro. En una carpeta cerrada no se agregan ni se quitan números ni se ponen seguimientos hasta reabrirla (409 `case_closed`); su trayecto se sigue viendo.
 3. **El trayecto no se guarda: se arma con `lookups`.** Toma las consultas del número que hizo el dueño de la carpeta, sin las canceladas, hasta **500** (las más recientes), en **orden de hora**. Así no hay dos verdades: lo que se ve en el trayecto es lo mismo que está en el historial y en la bitácora.
-4. **Qué cuenta para el caso.** Cuenta una consulta que se ligó a mano o que se hizo **desde que el número entró a la carpeta** (`added_at`). El interruptor «Todo su historial» muestra también las de antes, marcadas «Antes del caso».
+4. **Qué cuenta para el caso.** Cuenta una consulta que se ligó a mano o que se hizo **desde que el número entró a la carpeta** (`added_at`). El reproductor muestra solo estas: el interruptor «Todo su historial» se quitó el 03/12/2026 (Benji: «solo estamos trabajando con las geos que estamos seleccionando»); las de antes se ligan a mano con «Agregar número». El reporte conserva su opción «Todo el historial de cada número».
 5. **Seguir un número reutiliza la F6.** «Seguir cada X minutos» crea una búsqueda automática normal: horas desde una hora de inicio, cada X minutos (60 o más) y hasta 8 al día, con su fecha de fin y su correo opcional. Valen el tope diario de la F6 (12 o 48) y sus reglas. La carpeta solo anota cuál es. Quitar el número de la carpeta **no** borra su búsqueda automática: se pausa o se borra desde «Automáticas».
 6. **El reproductor vive en el navegador.** La API manda los puntos y el navegador arma la línea de tiempo:
    - **Tiempos:** todos los tramos duran igual (3 s a 1×), con una pausa breve en cada antena. Si se usaran las horas reales, un hueco de una noche congelaría la pantalla.
@@ -39,7 +39,7 @@ Hay que resolver cinco cosas:
 ## Alternativas consideradas
 
 - **Guardar el trayecto en su propia tabla (copiar puntos).** Duplica datos sensibles y se desincroniza de la bitácora. Descartada: los puntos ya están en `lookups`.
-- **Que todo el historial del número cuente para el caso.** Es más simple, pero mezcla consultas de otras investigaciones. Queda solo como opción, con «Todo su historial».
+- **Que todo el historial del número cuente para el caso.** Es más simple, pero mezcla consultas de otras investigaciones. Quedó como opción del reproductor («Todo su historial») hasta el 03/12/2026; hoy solo el reporte la ofrece.
 - **Que el superusuario pueda editar las carpetas de todos.** Permite corregir errores ajenos, pero cualquiera podría cambiar el trabajo de otro sin que esa persona lo note. Descartada; si hace falta, se decide con otro ADR.
 - **Un reloj propio para el seguimiento.** Habría dos relojes y dos topes. Descartada: la F6 ya tiene reloj, candado contra corridas dobles, tope y correo.
 - **Reproducir con las horas reales.** Es más fiel al tiempo, pero un hueco largo deja la pantalla quieta minutos enteros. La hora real se muestra en el HUD y en la línea de tiempo.

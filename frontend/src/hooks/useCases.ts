@@ -66,13 +66,13 @@ export function useCase(id: number | null) {
 }
 
 /**
- * El trayecto de un número del caso. Mientras llega el de «todo el
- * historial», se queda el anterior a la vista (sin parpadeo).
+ * El trayecto de un número del caso (solo sus consultas del caso). Mientras
+ * llega uno nuevo, se queda el anterior a la vista (sin parpadeo).
  */
-export function useTrack(id: number, query: string | null, includeAll: boolean) {
+export function useTrack(id: number, query: string | null) {
   return useQuery({
-    queryKey: [CASES_KEY, 'track', id, query, includeAll],
-    queryFn: ({ signal }) => fetchTrack(id, query ?? '', includeAll, signal),
+    queryKey: [CASES_KEY, 'track', id, query],
+    queryFn: ({ signal }) => fetchTrack(id, query ?? '', signal),
     enabled: query !== null,
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH_MS,
@@ -85,11 +85,11 @@ export function useTrack(id: number, query: string | null, includeAll: boolean) 
  * pedido, sale de la caché. `data` queda en el orden de `queries` y no cambia
  * de identidad mientras no cambie nada (para no rearmar la reproducción).
  */
-export function useTracks(id: number, queries: readonly string[], includeAll: boolean) {
+export function useTracks(id: number, queries: readonly string[]) {
   return useQueries({
     queries: queries.map((query) => ({
-      queryKey: [CASES_KEY, 'track', id, query, includeAll],
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchTrack(id, query, includeAll, signal),
+      queryKey: [CASES_KEY, 'track', id, query],
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchTrack(id, query, signal),
       placeholderData: keepPreviousData,
       refetchInterval: REFRESH_MS,
     })),

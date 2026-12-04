@@ -431,10 +431,13 @@ export const CASE_TEXTS = {
   closed: 'Cerrada',
   close: 'Cerrar caso',
   reopen: 'Reabrir',
-  edit: 'Editar',
+  edit: 'Editar carpeta',
+  editNameHint: 'Editar nombre y notas',
   delete: 'Borrar',
   deleteWhat: (name: string) => `la carpeta «${name}»`,
-  back: 'Carpetas',
+  // Benji, 03/12/2026: «necesito que la gente encuentre cómo volver».
+  back: 'Volver a carpetas',
+  breadcrumbs: 'Ubicación en Casos',
   caseNumber: (id: number) => `Carpeta ${String(id)}`,
   numbersCount: (count: number) => (count === 1 ? '1 número' : `${String(count)} números`),
   updated: (when: string) => `Actualizada ${when}`,
@@ -482,11 +485,8 @@ export const CASE_TEXTS = {
   trackPick: 'Elige un número para ver su trayecto.',
   trackLoading: 'Trazando el trayecto…',
   trackEmpty: 'Este número todavía no tiene consultas en el caso.',
-  trackEmptyHint: 'Activa «Todo su historial» para ver también las consultas de antes del caso.',
   trackNoCoordinates:
     'Ninguna de estas consultas trae coordenadas: la línea de tiempo sigue, pero no hay recorrido que dibujar.',
-  includeAll: 'Todo su historial',
-  includeAllHint: 'También las consultas de antes de agregarlo al caso',
   play: 'Reproducir',
   pause: 'Pausar',
   replay: 'Repetir',
@@ -533,7 +533,6 @@ export const CASE_TEXTS = {
   hudStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
   hudNoCoordinates: 'Sin coordenadas',
   hudNoCoordinatesHint: 'Esta consulta no trajo ubicación: el marcador sigue de largo.',
-  hudOutsideCase: 'Antes del caso',
   hudSearching: 'Ubicando…',
   hudSpeedHint:
     'Distancia en línea recta entre antenas entre el tiempo que pasó: una estimación, no la velocidad real.',
@@ -590,6 +589,12 @@ export const CASE_TEXTS = {
     count === 1 ? '1 consulta elegida' : `${String(count)} consultas elegidas`,
   historyRow: (when: string, company: string, located: boolean) =>
     `${when}, ${company}, ${located ? 'con ubicación' : 'sin ubicación'}`,
+  // Las tres acciones de cada número, siempre las tres (Benji, 03/12/2026:
+  // no entendía por qué un número tenía «Seguir» y otro no).
+  followAction: 'Seguir cada cierto tiempo',
+  followActive: (every: string) => `Seguimiento activo ${every}`,
+  followActiveHint: 'Ya se consulta solo; se cambia o se pausa en «Automáticas».',
+  carriersLabel: (names: string) => `Compañía: ${names}`,
   linkFromHistory: 'Consultas del historial',
   linkFromHistoryHint: 'Agregar al caso consultas que ya habías hecho de este número',
   linkFromHistoryTitle: 'Agregar consultas del historial',
@@ -614,6 +619,12 @@ export const CASE_TEXTS = {
   // «Que el usuario pueda personalizar los colores… según el número».
   laneColorButton: (name: string) => `Color de ${name}`,
   laneColorOption: (color: string) => `Color ${color}`,
+  laneColorGrid: 'Paleta',
+  laneColorFree: 'A tu gusto',
+  laneColorHue: 'Tono',
+  laneColorLight: 'Luz',
+  laneColorPreview: 'Color elegido',
+  laneColorUse: 'Usar este color',
   hudFollowing: (name: string) => `Siguiendo a ${name}`,
   // El número seguido aún no tiene consulta a esta hora: su marcador espera
   // en su primera antena (Benji, 03/12/2026).

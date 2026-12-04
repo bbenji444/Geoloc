@@ -221,6 +221,38 @@ function clockAt(timeline: Timeline, t: number, index: number): number {
   return stop.at + (next.at - stop.at) * share;
 }
 
+/**
+ * El instante de la reproducción en el que el reloj marca `clock`: lo
+ * inverso de la hora de `frameAt`. Sirve para que la reproducción siga en
+ * la misma hora cuando cambia la línea de tiempo (se oculta o se muestra un
+ * número, o llegan consultas nuevas), sin volver al inicio.
+ *
+ * @param timeline La línea de tiempo nueva.
+ * @param clock La hora (milisegundos desde 1970) que marcaba el reloj.
+ * @returns El instante en milisegundos a 1×; 0 si la hora es anterior a
+ *   todas sus consultas, y el turno de la última si es la suya o posterior.
+ * @example timeForClock(timeline, frameAt(anterior, t).clock)
+ */
+export function timeForClock(timeline: Timeline, clock: number): number {
+  let index = -1;
+  for (const stop of timeline.stops) {
+    if (stop.at > clock) break;
+    index = stop.index;
+  }
+  // Varias consultas a la misma hora (de números distintos): justo a esa
+  // hora, el turno de la primera, para no saltarse a quien aún no empieza.
+  while (index > 0 && timeline.stops[index - 1]?.at === clock) index -= 1;
+  const stop = timeline.stops[index];
+  if (!stop) return 0;
+  const next = timeline.stops[index + 1];
+  // En la última consulta el reloj ya no avanza: se queda en su turno.
+  if (!next) return stopTime(stop.slot);
+  const start = stopTime(stop.slot) + (passesThrough(timeline, index) ? 0 : DWELL_MS);
+  if (next.at <= stop.at) return stopTime(stop.slot);
+  const share = Math.min(1, Math.max(0, (clock - stop.at) / (next.at - stop.at)));
+  return Math.min(timeline.durationMs, start + (stopTime(next.slot) - start) * share);
+}
+
 /** La última parada cuyo turno ya llegó en el instante `time` (0 si ninguna). */
 function stopIndexAt(timeline: Timeline, time: number): number {
   const slot = Math.floor(time / STEP_MS);

@@ -23,6 +23,7 @@ import {
   shortestTurn,
   STEP_MS,
   stopShare,
+  timeForClock,
 } from './trajectory';
 
 // Puntos ficticios alrededor del Zócalo (no son datos de nadie).
@@ -221,5 +222,26 @@ describe('pasos y textos', () => {
     expect(easeInOutCubic(0.5)).toBe(0.5);
     expect(easeInOutCubic(1)).toBe(1);
     expect(easeInOutCubic(0.1)).toBeLessThan(0.1);
+  });
+});
+
+describe('la misma hora en otra línea de tiempo', () => {
+  it('timeForClock es lo inverso de la hora de frameAt', () => {
+    const timeline = buildTimeline([point(0, ZOCALO), point(10, BELLAS_ARTES), point(30, ZOCALO)]);
+    for (const t of [0, 2000, 4500, 6000, 7400]) {
+      const clock = frameAt(timeline, t).clock;
+      expect(frameAt(timeline, timeForClock(timeline, clock)).clock).toBeCloseTo(clock, -2);
+    }
+  });
+
+  it('lleva la hora de una línea a otra con otras consultas (ocultar un número)', () => {
+    const both = buildTimeline([point(0, ZOCALO), point(5, null), point(10, BELLAS_ARTES)]);
+    const one = buildTimeline([point(0, ZOCALO), point(10, BELLAS_ARTES)]);
+    const clock = frameAt(both, 4000).clock;
+    expect(frameAt(one, timeForClock(one, clock)).clock).toBeCloseTo(clock, -2);
+    // Antes de todas sus consultas, al inicio; en la última, en su turno.
+    expect(timeForClock(one, 0)).toBe(0);
+    const last = one.stops.at(-1);
+    expect(timeForClock(one, last?.at ?? 0)).toBeLessThan(one.durationMs);
   });
 });

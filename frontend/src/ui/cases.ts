@@ -1,6 +1,7 @@
 /**
  * Cuentas de la pantalla de «Casos» (F7): las horas del seguimiento «cada X
- * minutos», cuántas caben al día y el filtro de la lista.
+ * minutos», cuántas caben al día, el filtro de la lista y las compañías de
+ * cada número.
  *
  * Repiten las reglas del servidor (`follow_times` en
  * `backend/app/domain/cases.py`) solo para avisar antes de enviar: quien
@@ -8,7 +9,8 @@
  *
  * Lo usan `components/Cases/`. No hace: no llama a la API.
  */
-import type { CaseStatus, CaseSummary } from '../services/cases';
+import type { CaseStatus, CaseSummary, TrackPoint } from '../services/cases';
+import { LOOKUP_SOURCES, type LookupSource } from '../services/lookups';
 import { MAX_TIMES, MIN_GAP_MINUTES } from './automatic';
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -91,4 +93,30 @@ export type CaseFilter = CaseStatus | 'all';
 /** Las carpetas del filtro, en el orden del servidor (primero las propias). */
 export function filterCases(items: readonly CaseSummary[], filter: CaseFilter): CaseSummary[] {
   return filter === 'all' ? [...items] : items.filter((item) => item.status === filter);
+}
+
+/**
+ * Las compañías que respondieron por un número en el caso, en el orden fijo
+ * de `LOOKUP_SOURCES` (Telcel, luego Altán), sin repetir.
+ *
+ * Sale de los puntos de su trayecto: la carpeta no guarda la compañía del
+ * número, y una misma línea puede tener consultas de las dos (portabilidad,
+ * o se consultó en ambas). Sin consultas, la lista queda vacía y no se pinta
+ * logo.
+ *
+ * Args:
+ *   track: El trayecto del número (o `undefined` mientras llega).
+ *
+ * Returns:
+ *   Las fuentes presentes, cada una una vez.
+ *
+ * Example:
+ *   carriersOf(track) // ['fuente_a']
+ */
+export function carriersOf(
+  track: { points: readonly Pick<TrackPoint, 'source'>[] } | undefined,
+): LookupSource[] {
+  if (!track) return [];
+  const seen = new Set(track.points.map((point) => point.source));
+  return LOOKUP_SOURCES.map((option) => option.value).filter((source) => seen.has(source));
 }

@@ -14,24 +14,31 @@
  * compacto de «Casos» (02/12/2026) se revisaron `arrow_back`,
  * `chevron_right`, `history` y `update` (volver, abrir una carpeta, las
  * consultas del historial y el seguimiento de un número). `view_column`
- * («Vista dividida» del trayecto) se revisó el 03/12/2026.
+ * («Vista dividida» del trayecto) se revisó el 03/12/2026, igual que
+ * `calendar_today` (seguir un número: el ícono de «Automáticas» del riel,
+ * ya revisado en `App.tsx`; así no se confunde con el reloj del
+ * historial), y `edit` y `lock_open` (editar la carpeta y
+ * reabrirla).
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
 
 export type CaseIconName =
   | 'add'
+  | 'calendar_today'
   | 'arrow_back'
   | 'chevron_right'
   | 'close'
   | 'create_new_folder'
   | 'description'
+  | 'edit'
   | 'fast_forward'
   | 'folder'
   | 'folder_open'
   | 'gps_fixed'
   | 'history'
   | 'lock'
+  | 'lock_open'
   | 'map'
   | 'navigation'
   | 'pause'

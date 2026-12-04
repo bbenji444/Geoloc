@@ -17,7 +17,10 @@ navegador:
   (con un borde oscuro para que hasta el gris claro se vea sobre las calles)
   y una flecha a la mitad de cada tramo;
 - cada consulta con su etiqueta («A3»); si varias caen en la misma antena,
-  una sola marca («A3 +2»).
+  una sola marca («A3 +2»);
+- todas las letras en Orbitron, como el resto del PDF (``map_text.py``,
+  desde el 03/12/2026): 400 en escala, crédito y leyenda; 700 en las marcas,
+  los lugares del calor y la «N».
 
 Hay cuatro mapas:
 
@@ -53,7 +56,8 @@ from app.adapters.reports.dwell import (
     heat_weight,
 )
 from app.adapters.reports.labels import distance_text
-from app.adapters.reports.street_svg import Canvas, street_ground, street_svg
+from app.adapters.reports.map_text import MAP_FONT_FAMILY, Weight, text_width
+from app.adapters.reports.street_svg import Box, Canvas, street_ground, street_svg
 from app.adapters.reports.view import NumberView, StopView
 
 
@@ -156,10 +160,11 @@ MARKER_STROKE = 1.4
 # Las marcas «A1» son rectángulos con esquinas mínimas, como en el resto
 # del PDF (Benji, 03/12/2026: sin píldoras).
 MARKER_CORNER = 2
-# Ancho de la marca: un margen más lo que ocupa cada carácter de la etiqueta
-# a 10 unidades en negrita (medido con «A10»).
+# Ancho de la marca: lo que mide su etiqueta en Orbitron 700
+# (``map_text.text_width``, letra por letra) más este margen, la mitad de
+# cada lado. Orbitron es más ancha que Roboto (la letra de antes): «A10»
+# mide 20.6 unidades contra 18 y ya no se puede estimar por carácter.
 MARKER_PADDING = 8
-MARKER_CHAR_WIDTH = 6.4
 ARROW_SIZE = 6
 # El marcador de la última ubicación: una gota con su punta en la antena.
 PIN_HALF_WIDTH = 7
@@ -176,6 +181,10 @@ CREDIT_MARGIN = 8
 # que la letra se lea encima de cualquier calle.
 HALO_WIDTH = 3
 HALO_OPACITY = 0.85
+# Lo que baja una letra de Orbitron de su línea base (sus colas, en letras;
+# Orbitron casi no tiene): la orilla de abajo de la caja que se deja libre
+# de nombres de calles bajo la escala y el crédito.
+TEXT_DESCENT_EM = 0.25
 
 # El mapa de calor: la rampa y el peso son los de ``dwell.py`` (los mismos
 # del HTML y de «Casos»). El radio de una mancha en el lienzo va del sitio
@@ -200,6 +209,10 @@ LEGEND_HEIGHT = 8
 LEGEND_STEPS = 44
 LEGEND_BOX_PADDING = 12
 LEGEND_BOX_HEIGHT = 56
+# El recuadro empieza tanto arriba de la barra (para «Menos tiempo») y es
+# tanto más bajo que LEGEND_BOX_HEIGHT.
+LEGEND_BOX_TOP = 22
+LEGEND_BOX_TRIM = 8
 _HEX_BASE = 16
 _RGB_MAX = 255
 # Con tres o más consultas en la misma antena, la marca dice la primera y
@@ -313,12 +326,16 @@ def _grid(projection: _Projection) -> list[str]:
 def _halo_text(  # noqa: PLR0913 — posición y texto; el estilo del rótulo, por nombre
     x: float, y: float, text: str, *, size: float, fill: str, anchor: str = "middle"
 ) -> str:
-    """Un rótulo con un halo blanco que lo separa de las calles.
+    """Un rótulo con un halo blanco que lo separa de las calles (escala y crédito).
 
-    Son dos ``<text>`` (primero el halo, encima la letra): WeasyPrint no
-    entiende ``paint-order`` y con un solo texto el borde tapaba la letra.
+    Va en Orbitron 400, como los nombres de las calles. Son dos ``<text>``
+    (primero el halo, encima la letra): WeasyPrint no entiende
+    ``paint-order`` y con un solo texto el borde tapaba la letra.
     """
-    common = f'x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" font-size="{size}" font-weight="500"'
+    common = (
+        f'x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" font-size="{size}" '
+        f'font-weight="{Weight.REGULAR:d}"'
+    )
     return (
         f'<text {common} fill="#ffffff" stroke="#ffffff" stroke-width="{HALO_WIDTH}" '
         f'stroke-opacity="{HALO_OPACITY}" fill-opacity="{HALO_OPACITY}">{text}</text>'
@@ -326,35 +343,58 @@ def _halo_text(  # noqa: PLR0913 — posición y texto; el estilo del rótulo, p
     )
 
 
-def _scale_bar(projection: _Projection) -> str:
+def _text_box(x: float, baseline: float, text: str, size: float, anchor: str) -> Box:
+    """La caja de un rótulo de una línea, con su halo, para dejarla libre de nombres."""
+    width = text_width(text, size)
+    left = {"start": x, "middle": x - width / 2, "end": x - width}[anchor]
+    return Box(
+        left - HALO_WIDTH,
+        baseline - size - HALO_WIDTH,
+        left + width + HALO_WIDTH,
+        baseline + size * TEXT_DESCENT_EM + HALO_WIDTH,
+    )
+
+
+def _scale_bar(projection: _Projection) -> tuple[str, Box]:
+    """La barra de escala abajo a la izquierda y la caja que ocupa (barra y «500 m»)."""
     # Un tramo redondo de ~1/7 del ancho, abajo a la izquierda.
     frame = projection.frame
     step = nice_step(frame.width / projection.scale)
     bar = step * projection.scale
     x0 = SCALE_MARGIN
     base_y = frame.height - SCALE_MARGIN
+    label_x, label_y, label = x0 + bar / 2, base_y - SCALE_TICK - 4, distance_text(step)
     shape = f"M{x0} {base_y - SCALE_TICK} V{base_y} H{x0 + bar:.1f} V{base_y - SCALE_TICK}"
+    text = _text_box(label_x, label_y, label, SCALE_FONT, "middle")
+    box = Box(
+        min(x0 - HALO_WIDTH, text.left),
+        text.top,
+        max(x0 + bar + HALO_WIDTH, text.right),
+        base_y + HALO_WIDTH,
+    )
     return (
         f'<path d="{shape}" fill="none" stroke="#ffffff" stroke-width="{HALO_WIDTH + 1}" '
         f'stroke-opacity="{HALO_OPACITY}"/>'
         f'<path d="{shape}" fill="none" stroke="{INK}" stroke-width="1.6"/>'
-        + _halo_text(
-            x0 + bar / 2, base_y - SCALE_TICK - 4, distance_text(step), size=SCALE_FONT, fill=INK
-        )
-    )
+        + _halo_text(label_x, label_y, label, size=SCALE_FONT, fill=INK)
+    ), box
 
 
-def _north(frame: Frame) -> str:
+def _north(frame: Frame) -> tuple[str, Box]:
+    """La rosa del norte arriba a la derecha y la caja que ocupa (círculo y «N»)."""
     x, y = frame.width - NORTH_MARGIN, NORTH_MARGIN
     size = NORTH_SIZE
+    radius = size + 4
+    letter_y = y + size + 16
+    box = Box(x - radius, y - radius, x + radius, letter_y + LABEL_FONT * TEXT_DESCENT_EM)
     return (
-        f'<g><circle cx="{x}" cy="{y}" r="{size + 4}" fill="#ffffff" fill-opacity="0.85" '
+        f'<g><circle cx="{x}" cy="{y}" r="{radius}" fill="#ffffff" fill-opacity="0.85" '
         f'stroke="{INK}" stroke-opacity="0.35"/>'
         f'<path d="M{x} {y - size} L{x + size * 0.45:.1f} {y + size * 0.35:.1f} L{x} {y} '
         f'L{x - size * 0.45:.1f} {y + size * 0.35:.1f} Z" fill="{INK}"/>'
-        f'<text x="{x}" y="{y + size + 16}" text-anchor="middle" font-size="{LABEL_FONT}" '
-        f'font-weight="500" fill="{INK}">N</text></g>'
-    )
+        f'<text x="{x}" y="{letter_y}" text-anchor="middle" font-size="{LABEL_FONT}" '
+        f'font-weight="{Weight.BOLD:d}" fill="{INK}">N</text></g>'
+    ), box
 
 
 def _arrow(x1: float, y1: float, x2: float, y2: float) -> str:
@@ -372,11 +412,11 @@ def _arrow(x1: float, y1: float, x2: float, y2: float) -> str:
     )
 
 
-def _canvas(projection: _Projection) -> Canvas:
+def _canvas(projection: _Projection, keep_clear: tuple[Box, ...]) -> Canvas:
     frame = projection.frame
     north, west = projection.lat_lng(0, 0)
     south, east = projection.lat_lng(frame.width, frame.height)
-    return Canvas(frame.width, frame.height, projection.point, north, south, west, east)
+    return Canvas(frame.width, frame.height, projection.point, north, south, west, east, keep_clear)
 
 
 @dataclass(frozen=True, slots=True)
@@ -389,11 +429,34 @@ class _Base:
     over: list[str]
 
 
-def _base(projection: _Projection, basemap: Basemap | None, veil: float) -> _Base:
+def _base(
+    projection: _Projection,
+    basemap: Basemap | None,
+    veil: float,
+    keep_clear: tuple[Box, ...] = (),
+) -> _Base:
+    """El fondo y lo de encima que comparten los mapas.
+
+    Args:
+        projection: La proyección del mapa.
+        basemap: El mapa base para las calles; sin él, el plano gris.
+        veil: La opacidad del velo blanco sobre las calles.
+        keep_clear: Más cajas que el mapa pinta encima (la leyenda del
+            calor), donde no se escriben nombres de calles ni colonias.
+
+    Returns:
+        Lo de abajo (fondo, calles y nombres) y lo de arriba (escala, norte
+        y crédito).
+    """
     frame = projection.frame
     under = [f'<rect width="{frame.width}" height="{frame.height}" fill="{PAPER}"/>']
-    over = [_scale_bar(projection), _north(frame)]
-    streets = street_svg(_canvas(projection), basemap) if basemap else None
+    scale, scale_box = _scale_bar(projection)
+    north, north_box = _north(frame)
+    over = [scale, north]
+    credit_x, credit_y = frame.width - CREDIT_MARGIN, frame.height - CREDIT_MARGIN
+    credit_box = _text_box(credit_x, credit_y, STREETS_CREDIT, CREDIT_FONT, "end")
+    canvas = _canvas(projection, (scale_box, north_box, credit_box, *keep_clear))
+    streets = street_svg(canvas, basemap) if basemap else None
     if streets and streets.shapes:
         # El suelo del mapa claro del globo, en lugar del gris del plano.
         under[0] = f'<rect width="{frame.width}" height="{frame.height}" fill="{street_ground()}"/>'
@@ -405,8 +468,8 @@ def _base(projection: _Projection, basemap: Basemap | None, veil: float) -> _Bas
         under.extend(streets.labels)
         over.append(
             _halo_text(
-                frame.width - CREDIT_MARGIN,
-                frame.height - CREDIT_MARGIN,
+                credit_x,
+                credit_y,
                 STREETS_CREDIT,
                 size=CREDIT_FONT,
                 fill=MUTED,
@@ -422,7 +485,7 @@ def _svg(body: Sequence[str], frame: Frame, css_class: str) -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {frame.width} {frame.height}" '
         f'width="{frame.width}" height="{frame.height}" class="{css_class}" '
-        'font-family="Roboto Reporte, Noto Sans Reporte, sans-serif">'
+        f'font-family="{MAP_FONT_FAMILY}">'
         f"{''.join(body)}</svg>"
     )
 
@@ -435,14 +498,14 @@ def _tag_label(tags: Sequence[str]) -> str:
 
 def _marker(x: float, y: float, label: str, fill: str) -> str:
     """Una marca con la etiqueta de la consulta, del color de su número y borde oscuro."""
-    width = max(MARKER_HEIGHT, MARKER_PADDING + MARKER_CHAR_WIDTH * len(label))
+    width = max(MARKER_HEIGHT, MARKER_PADDING + text_width(label, LABEL_FONT, Weight.BOLD))
     half_w, half_h = width / 2, MARKER_HEIGHT / 2
     return (
         f'<g><rect x="{x - half_w:.1f}" y="{y - half_h:.1f}" width="{width:.1f}" '
         f'height="{MARKER_HEIGHT}" rx="{MARKER_CORNER}" fill="{fill}" stroke="{INK}" '
         f'stroke-width="{MARKER_STROKE}"/>'
         f'<text x="{x:.1f}" y="{y + 3.5:.1f}" text-anchor="middle" font-size="{LABEL_FONT}" '
-        f'font-weight="500" fill="{INK}">{label}</text></g>'
+        f'font-weight="{Weight.BOLD:d}" fill="{INK}">{label}</text></g>'
     )
 
 
@@ -668,9 +731,25 @@ def heat_opacity(weight: float) -> float:
     return _ramp_at(weight)[1]
 
 
+def _legend_origin(frame: Frame) -> tuple[float, float]:
+    """Dónde empieza la barra de la leyenda del calor (arriba a la izquierda)."""
+    return (
+        frame.width - LEGEND_WIDTH - 2 * LEGEND_BOX_PADDING - NORTH_MARGIN,
+        frame.height - LEGEND_BOX_HEIGHT,
+    )
+
+
+def _legend_box(frame: Frame) -> Box:
+    """El recuadro blanco de la leyenda del calor, con sus textos."""
+    x, y = _legend_origin(frame)
+    pad = LEGEND_BOX_PADDING
+    top = y - LEGEND_BOX_TOP
+    return Box(x - pad, top, x + LEGEND_WIDTH + pad, top + LEGEND_BOX_HEIGHT - LEGEND_BOX_TRIM)
+
+
 def _legend(frame: Frame) -> str:
-    x = frame.width - LEGEND_WIDTH - 2 * LEGEND_BOX_PADDING - NORTH_MARGIN
-    y = frame.height - LEGEND_BOX_HEIGHT
+    x, y = _legend_origin(frame)
+    box = _legend_box(frame)
     step = LEGEND_WIDTH / LEGEND_STEPS
     # Tramos de color sólido (sin linearGradient, que WeasyPrint no pinta),
     # con la opacidad de la rampa: el principio casi no se ve, como en el mapa.
@@ -686,10 +765,9 @@ def _legend(frame: Frame) -> str:
         f'fill="{MUTED}">{label}</text>'
         for weight, label in HEAT_LEGEND
     )
-    pad = LEGEND_BOX_PADDING
     return (
-        f'<rect x="{x - pad}" y="{y - 22}" width="{LEGEND_WIDTH + 2 * pad}" '
-        f'height="{LEGEND_BOX_HEIGHT - 8}" rx="3" fill="#ffffff" fill-opacity="0.92" '
+        f'<rect x="{box.left}" y="{box.top}" width="{box.right - box.left}" '
+        f'height="{box.bottom - box.top}" rx="3" fill="#ffffff" fill-opacity="0.92" '
         f'stroke="{INK}" stroke-opacity="0.25"/>'
         f"{bar}{ticks}"
         f'<text x="{x}" y="{y - 7}" font-size="{LABEL_FONT + 1}" fill="{MUTED}">Menos tiempo</text>'
@@ -753,8 +831,8 @@ def heat_svg(
             f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{MARKER_HEIGHT / 2 + 2.5}" fill="none" '
             f'stroke="{INK}" stroke-width="1"/>'
             f'<text x="{x:.1f}" y="{y + 4:.1f}" text-anchor="middle" font-size="{LABEL_FONT + 1}" '
-            f'font-weight="500" fill="{INK}">{rank}</text></g>'
+            f'font-weight="{Weight.BOLD:d}" fill="{INK}">{rank}</text></g>'
         )
-    base = _base(projection, basemap, HEAT_VEIL_OPACITY)
+    base = _base(projection, basemap, HEAT_VEIL_OPACITY, (_legend_box(WIDE_FRAME),))
     body = [*base.under, *blobs, *marks, _legend(WIDE_FRAME), *base.over]
     return _svg(body, WIDE_FRAME, "map heat-map")

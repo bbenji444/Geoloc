@@ -5,12 +5,13 @@ se cruzan en el sitio, una colonia, un lago y un parque. Nada sale a internet.
 """
 
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from app.adapters.reports.basemap import Basemap
-from app.adapters.reports.street_svg import Canvas, street_ground, street_svg, tile_zoom
+from app.adapters.reports.street_svg import Box, Canvas, street_ground, street_svg, tile_zoom
 from tests.unit.fake_basemap import AVENUE, NEIGHBOURHOOD, STREET, make_basemap_dir, town_tiles
 
 SITE = (19.4000, -99.1500)
@@ -64,6 +65,26 @@ def test_calles_agua_parque_y_nombres(basemap: Basemap) -> None:
     assert labels.count(f">{AVENUE}<") == 2
     assert "rotate(" in labels
     assert street_ground().startswith("#")
+
+
+def test_los_nombres_van_en_orbitron_400(basemap: Basemap) -> None:
+    labels = street_svg(_canvas(), basemap).labels
+
+    assert labels
+    # Cada nombre son dos ``<text>`` (halo y letra), los dos en 400.
+    assert all(label.count('font-weight="400"') == 2 for label in labels)
+    assert "Roboto" not in "".join(labels)
+
+
+def test_ningun_nombre_cae_donde_va_la_escala_o_el_norte(basemap: Basemap) -> None:
+    whole = _canvas()
+    # Todo el lienzo ocupado (como si la escala lo tapara): no cabe ningún nombre.
+    covered = replace(whole, keep_clear=(Box(0, 0, WIDTH, HEIGHT),))
+
+    assert street_svg(whole, basemap).labels
+    streets = street_svg(covered, basemap)
+    assert streets.shapes
+    assert streets.labels == []
 
 
 def test_fuera_del_mapa_base_no_hay_calles(basemap: Basemap) -> None:

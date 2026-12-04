@@ -408,6 +408,13 @@ export const TEXTS = {
   teamAutomaticCount: (count: number) =>
     count === 1 ? '1 automática' : `${String(count)} automáticas`,
   teamPickPerson: 'Ver solo las de esta persona',
+  // Avisos en vivo (ADR-0007): la lista del equipo no se vuelve a pedir sola
+  // (cada vez queda una revisión en la bitácora); se avisa y la persona decide.
+  teamNews: (count: number) =>
+    count === 1
+      ? 'Hay 1 búsqueda nueva del equipo.'
+      : `Hay ${String(count)} búsquedas nuevas del equipo.`,
+  teamShowNews: 'Mostrar',
   teamLoading: 'Cargando búsquedas…',
   teamEmpty: 'No hay búsquedas con estos filtros.',
   teamMore: 'Ver más',

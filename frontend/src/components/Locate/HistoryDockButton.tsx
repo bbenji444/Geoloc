@@ -4,8 +4,9 @@
  *
  * Abre y cierra el historial (`HistoryDrawer`), que sale junto
  * al panel de la consulta. Lleva un globito con cuántos resultados nuevos
- * llegaron sin que el historial estuviera a la vista (las consultas hechas en
- * esta pestaña; no las automáticas). Al abrirlo el globito se borra y,
+ * llegaron sin que el historial estuviera a la vista: las consultas hechas en
+ * esta pestaña y, por los avisos en vivo (ADR-0007), las búsquedas
+ * automáticas propias que trajeron ubicación. Al abrirlo el globito se borra y,
  * mientras está abierto, no sube: lo que llega ya se ve (Benji, 03/12/2026:
  * «aparece un 1 y no veo algo nuevo»). La etiqueta del botón dice qué cuenta.
  * Desde «Accesos» lleva primero a «Localizar». Tiene la forma de los botones

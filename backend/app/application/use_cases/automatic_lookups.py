@@ -7,6 +7,8 @@ rango de fechas, tope diario) son de ``domain/automatic_lookups.py`` y
 ``domain/automatic_plan.py`` (ADR-0006); aquí se aplican con lo guardado y se
 deja cada cambio en la bitácora de auditoría **sin el número completo**
 («55 •••• 5088»).
+Cada cambio deja además un aviso de cambio (ADR-0007) para que las otras
+pestañas y los superusuarios vean la lista al día sin recargar.
 
 No hace: no corre las búsquedas (``automatic_clock.py``) ni sabe de HTTP.
 """
@@ -21,6 +23,8 @@ from app.application.ports.automatic_lookups import (
     RunRecord,
     StoredAutomaticLookup,
 )
+from app.application.ports.changes import ChangePublisherPort
+from app.application.use_cases.changes import NO_CHANGES
 from app.domain.access import AuthUser
 from app.domain.automatic_lookups import (
     DAILY_LIMITS,
@@ -31,6 +35,7 @@ from app.domain.automatic_lookups import (
     masked_phone,
 )
 from app.domain.automatic_plan import IntervalRequest, ScheduleMode
+from app.domain.changes import Change, ChangeKind
 from app.domain.errors import NotFoundError
 from app.domain.lookup import LookupSource
 from app.domain.schedule import format_time
@@ -172,11 +177,18 @@ class ManageAutomaticLookups:
     Args:
         store: Dónde se guardan.
         now: Este momento en la Ciudad de México (las pruebas lo fijan).
+        changes: Dónde se deja el aviso de cada cambio (ADR-0007).
     """
 
-    def __init__(self, store: AutomaticLookupStorePort, now: Callable[[], datetime]) -> None:
+    def __init__(
+        self,
+        store: AutomaticLookupStorePort,
+        now: Callable[[], datetime],
+        changes: ChangePublisherPort = NO_CHANGES,
+    ) -> None:
         self._store = store
         self._now = now
+        self._changes = changes
 
     def view(self, stored: StoredAutomaticLookup) -> AutomaticLookupView:
         """Cómo se ve una búsqueda en este momento."""
@@ -220,6 +232,7 @@ class ManageAutomaticLookups:
         check_daily_limit(draft, [item.draft for item in mine], user.role, now)
         audit = AuditEntry(Actor(user.username, ip), ACTION_CREATED, _audit_payload(draft))
         lookup_id = await self._store.create(draft, audit)
+        await self._changed(user, lookup_id)
         return await self._fresh(lookup_id)
 
     async def update(
@@ -259,6 +272,7 @@ class ManageAutomaticLookups:
         )
         if not await self._store.update(lookup_id, draft, audit, restart=restart):
             raise NotFoundError(_NOT_FOUND)
+        await self._changed(user, lookup_id)
         return await self._fresh(lookup_id)
 
     async def delete(self, user: AuthUser, ip: str | None, lookup_id: int) -> None:
@@ -270,6 +284,7 @@ class ManageAutomaticLookups:
         audit = AuditEntry(Actor(user.username, ip), ACTION_DELETED, {})
         if not await self._store.delete(lookup_id, audit):
             raise NotFoundError(_NOT_FOUND)
+        await self._changed(user, lookup_id)
 
     async def runs(self, lookup_id: int) -> list[RunRecord]:
         """Sus últimas corridas, de la más nueva a la más vieja.
@@ -286,3 +301,6 @@ class ManageAutomaticLookups:
         mine = await self._store.mine()
         stored = next(item for item in mine if item.lookup_id == lookup_id)
         return self.view(stored)
+
+    async def _changed(self, user: AuthUser, lookup_id: int) -> None:
+        await self._changes.publish(Change(ChangeKind.AUTOMATIC, lookup_id, user.user_id))

@@ -89,6 +89,16 @@ _MAX_SOURCE_TEST_DELAY_SECONDS = 120.0
 # no llega a 30 por minuto; más que eso es un script o un error en bucle.
 _DEFAULT_LOOKUP_MAX_PER_MINUTE = 30
 
+# Avisos en vivo a la pantalla (ADR-0007). Un «ping» cada 15 s mantiene viva
+# la conexión aunque no pase nada (nginx y los proxies cortan una conexión
+# callada; el de la API espera 60 s). Cada conexión dura a lo más 4 min y
+# la pantalla se reconecta sola: queda por debajo del corte de 300 s del
+# gateway de Oráculo y vuelve a revisar la llave seguido (una llave revocada
+# deja de recibir avisos).
+_DEFAULT_EVENTS_HEARTBEAT_SECONDS = 15.0
+_DEFAULT_EVENTS_STREAM_MAX_SECONDS = 240.0
+_MAX_EVENTS_STREAM_SECONDS = 290.0
+
 # Búsquedas automáticas y su correo (F6, ADR-0002). El reloj vive en la API y
 # arranca apagado: prenderlo hace consultas reales a las horas programadas.
 # El correo sale por Composio con la cuenta conectada del monitor; apagado
@@ -222,6 +232,12 @@ class Settings(BaseSettings):
 
     # --- Consultas ---
     lookup_max_per_minute: int = Field(default=_DEFAULT_LOOKUP_MAX_PER_MINUTE, ge=1)
+
+    # --- Avisos en vivo a la pantalla (ADR-0007) ---
+    events_heartbeat_seconds: float = Field(default=_DEFAULT_EVENTS_HEARTBEAT_SECONDS, gt=0)
+    events_stream_max_seconds: float = Field(
+        default=_DEFAULT_EVENTS_STREAM_MAX_SECONDS, gt=0, le=_MAX_EVENTS_STREAM_SECONDS
+    )
 
     # --- Búsquedas automáticas (F6) ---
     automatic_lookups_enabled: bool = False

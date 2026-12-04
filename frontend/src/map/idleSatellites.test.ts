@@ -104,7 +104,8 @@ describe('órbitas', () => {
     expect(distinct(IDLE_ORBITS.map((orbit) => orbit.periodS))).toBe(true);
     expect(distinct(IDLE_ORBITS.map((orbit) => orbit.altitude))).toBe(true);
     expect(IDLE_ORBITS.length).toBeGreaterThanOrEqual(3);
-    expect(IDLE_ORBITS.length).toBeLessThanOrEqual(6);
+    // Doce desde el 03/12/2026 (Benji: «un poco más»); más ya sería un enjambre.
+    expect(IDLE_ORBITS.length).toBeLessThanOrEqual(12);
   });
 
   it('gire a donde gire el globo, casi siempre hay alguno del lado que se ve', () => {

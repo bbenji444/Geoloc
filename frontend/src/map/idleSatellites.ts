@@ -70,13 +70,14 @@ export interface IdleOrbit {
 }
 
 /**
- * Las seis órbitas. Inclinaciones de 18° a 104° y nodos repartidos para que se
+ * Las doce órbitas (eran seis; Benji, 03/12/2026: «ponle un poco más»).
+ * Inclinaciones de 12° a 118° y nodos repartidos para que se
  * crucen en ángulos distintos y no parezcan un dibujo; alturas de 0.16 a 0.34
  * radios (más altas que las reales, ~0.06, para que asomen por el limbo y se
  * vean sobre las estrellas). Vueltas de 3 a 4.7 minutos: con el globo a la
  * escala de la pantalla inicial avanzan unas decenas de pixeles por segundo,
  * «de manera casual». Las fases están repartidas para que casi siempre haya
- * dos o tres a la vista. Elegidas a ojo con capturas (03/12/2026).
+ * cuatro o cinco a la vista. Elegidas a ojo con capturas (03/12/2026).
  */
 export const IDLE_ORBITS: readonly IdleOrbit[] = [
   { inclinationDeg: 52, nodeLngDeg: -60, altitude: 0.2, periodS: 200, phaseDeg: 40 },
@@ -85,6 +86,12 @@ export const IDLE_ORBITS: readonly IdleOrbit[] = [
   { inclinationDeg: 70, nodeLngDeg: 120, altitude: 0.34, periodS: 280, phaseDeg: 110 },
   { inclinationDeg: 18, nodeLngDeg: -170, altitude: 0.22, periodS: 220, phaseDeg: 160 },
   { inclinationDeg: 104, nodeLngDeg: 60, altitude: 0.3, periodS: 265, phaseDeg: 20 },
+  { inclinationDeg: 40, nodeLngDeg: 150, altitude: 0.18, periodS: 190, phaseDeg: 250 },
+  { inclinationDeg: 86, nodeLngDeg: -20, altitude: 0.24, periodS: 235, phaseDeg: 330 },
+  { inclinationDeg: 12, nodeLngDeg: 90, altitude: 0.28, periodS: 270, phaseDeg: 80 },
+  { inclinationDeg: 62, nodeLngDeg: -140, altitude: 0.32, periodS: 210, phaseDeg: 140 },
+  { inclinationDeg: 118, nodeLngDeg: -80, altitude: 0.19, periodS: 245, phaseDeg: 290 },
+  { inclinationDeg: 34, nodeLngDeg: -100, altitude: 0.29, periodS: 285, phaseDeg: 10 },
 ];
 
 /** Segundos que tardan en aparecer al llegar a la pantalla inicial. */

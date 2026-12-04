@@ -26,9 +26,9 @@ Hay cuatro mapas:
   (``dwell.py``) que se calienta hacia el centro con ``HEAT_RAMP`` (la misma
   del HTML), más grande y más caliente mientras más tiempo pasó ahí;
 - ``location_svg``: la última ubicación de un número, con su radio en rojo
-  translúcido y un marcador, como el «Localizado» del ejemplo;
-- ``route_svg``: las otras ubicaciones de ese número y su ruta, con la última
-  marcada en rojo.
+  translúcido y un marcador (el formato del ejemplo de Benji);
+- ``route_svg``: el trayecto del número (sus otras ubicaciones y su ruta),
+  con la última marcada en rojo.
 
 La proyección es equirectangular local (metros alrededor del centro): en las
 distancias de un caso (calles, una ciudad, un estado) la deformación no se
@@ -78,7 +78,7 @@ class Frame:
 # El trayecto y el calor a todo lo ancho de la hoja carta (~584 pt).
 WIDE_FRAME = Frame(1000, 560, 56)
 # La última ubicación, en la columna derecha de la hoja de cada número
-# (~394 pt de ancho y ~313 pt de alto, como el «Localizado» del ejemplo).
+# (~394 pt de ancho y ~313 pt de alto, como el mapa grande del ejemplo).
 # Con el de abajo y la ficha del equipo, la hoja cabe en una página carta.
 LOCATION_FRAME = Frame(680, 540, 40)
 # Las otras ubicaciones, debajo (~394 × 191 pt).
@@ -135,7 +135,7 @@ GRID = "#d9dfe7"
 # del agua compiten con la ruta (Benji: «no tan colorido»). Los nombres van
 # encima del velo para que se lean.
 STREETS_VEIL_OPACITY = 0.3
-# El rojo del radio y del marcador de «Localizado» (el del ejemplo), y su
+# El rojo del radio y del marcador de la última ubicación, y su
 # borde un poco más oscuro.
 LOCATED_RED = "#e5533d"
 LOCATED_RED_DARK = "#b23a2a"
@@ -153,12 +153,15 @@ ROUTE_CASING_WIDTH = 5.2
 ROUTE_CASING_OPACITY = 0.45
 MARKER_HEIGHT = 16
 MARKER_STROKE = 1.4
+# Las marcas «A1» son rectángulos con esquinas mínimas, como en el resto
+# del PDF (Benji, 03/12/2026: sin píldoras).
+MARKER_CORNER = 2
 # Ancho de la marca: un margen más lo que ocupa cada carácter de la etiqueta
 # a 10 unidades en negrita (medido con «A10»).
 MARKER_PADDING = 8
 MARKER_CHAR_WIDTH = 6.4
 ARROW_SIZE = 6
-# El marcador de «Localizado»: una gota con su punta en la antena.
+# El marcador de la última ubicación: una gota con su punta en la antena.
 PIN_HALF_WIDTH = 7
 PIN_NECK = 16
 PIN_RADIUS = 11
@@ -436,7 +439,7 @@ def _marker(x: float, y: float, label: str, fill: str) -> str:
     half_w, half_h = width / 2, MARKER_HEIGHT / 2
     return (
         f'<g><rect x="{x - half_w:.1f}" y="{y - half_h:.1f}" width="{width:.1f}" '
-        f'height="{MARKER_HEIGHT}" rx="{half_h}" fill="{fill}" stroke="{INK}" '
+        f'height="{MARKER_HEIGHT}" rx="{MARKER_CORNER}" fill="{fill}" stroke="{INK}" '
         f'stroke-width="{MARKER_STROKE}"/>'
         f'<text x="{x:.1f}" y="{y + 3.5:.1f}" text-anchor="middle" font-size="{LABEL_FONT}" '
         f'font-weight="500" fill="{INK}">{label}</text></g>'
@@ -444,7 +447,7 @@ def _marker(x: float, y: float, label: str, fill: str) -> str:
 
 
 def _pin(x: float, y: float) -> str:
-    """El marcador de «Localizado»: una gota roja con la punta en la antena."""
+    """El marcador de la última ubicación: una gota roja con la punta en la antena."""
     # El centro de la cabeza: los extremos del cuello caen sobre su círculo.
     head_y = y - PIN_NECK - math.sqrt(PIN_RADIUS**2 - PIN_HALF_WIDTH**2)
     return (
@@ -548,7 +551,7 @@ def location_svg(stop: StopView, basemap: Basemap | None = None) -> str | None:
     """La última ubicación de un número: su radio en rojo translúcido y un marcador.
 
     El encuadre se centra en la antena y deja ver todo el radio de cobertura
-    (como el «Localizado» del ejemplo de Benji).
+    (como el mapa grande del ejemplo de Benji).
 
     Args:
         stop: La consulta con coordenadas que se muestra.

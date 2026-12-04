@@ -1,6 +1,6 @@
 # adapters/reports/
 
-El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](../../../../docs/adr/0005-reportes-de-casos.md)), en PDF o en un solo archivo HTML interactivo. Lo que va en el reporte lo decide `GenerateReports` (`app/application/use_cases/reports.py`); aquí solo se dibuja. Nació del reporte del monitor (su ADR-0018); desde el 02/12/2026 el PDF tiene diseño propio: hoja carta con banda azul marino, una hoja por número con su ubicación, antena, QR, mapas y equipo, y su «Histórico de ubicaciones».
+El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](../../../../docs/adr/0005-reportes-de-casos.md)), en PDF o en un solo archivo HTML interactivo. Lo que va en el reporte lo decide `GenerateReports` (`app/application/use_cases/reports.py`); aquí solo se dibuja. Nació del reporte del monitor (su ADR-0018); desde el 02/12/2026 el PDF tiene diseño propio: hoja carta con banda azul marino, una hoja por número con la ubicación de la antena, la red, el dispositivo, el QR, los mapas y el equipo, y sus «Consultas». Del ejemplo de Benji se tomó el formato; los rótulos son los de la pantalla (`frontend/src/ui/texts.ts`) y los del HTML.
 
 | Archivo | Qué hace |
 | --- | --- |
@@ -9,7 +9,7 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `view.py` | El color, la letra y la etiqueta de cada consulta («A3»), y el subtítulo. |
 | `labels.py` | Textos y fechas en español: compañía, estado, distancia, velocidad, lapso, coordenadas y número con espacios. |
 | `carrier_logos.py`, `logos/` | Los logos de Telcel y Altán como `data:image/svg+xml` para los dos reportes, y el de Oráculo para el encabezado del HTML (ver abajo). |
-| `sheet.py` | La hoja de cada número en el PDF: renglones de «Ubicación» y «Antena», el QR al enlace de Google Maps (con `segno`), sus dos mapas y la ficha del equipo. |
+| `sheet.py` | La hoja de cada número en el PDF: renglones de «Ubicación de la antena», «Red» y «Dispositivo» (rótulos propios del PDF, con las palabras de la pantalla), el QR al enlace de Google Maps (con `segno`), sus dos mapas y la ficha del equipo. |
 | `coincidences.py` | «Coincidencias entre números»: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos. |
 | `track_map.py` | Los mapas claros del PDF en SVG, dibujados en Python (sin PostGIS) sobre las calles con un velo blanco: el trayecto de todos (`track_svg`), la última ubicación con su radio en rojo (`location_svg`), las otras ubicaciones de un número (`route_svg`) y el mapa de calor (`heat_svg`). Sin mapa base, un plano gris con cuadrícula. |
 | `street_svg.py` | Las calles de esos mapas: lee las teselas vectoriales del mapa base y las dibuja como trazos SVG con los colores claros del globo (agua, parques, calles por jerarquía, nombres de colonias y calles con halo, sin encimarse). Sin edificios. |
@@ -22,7 +22,7 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `embedded_tiles.py` | Las calles del HTML sin internet: recorta del mapa base las teselas de la zona (contexto y detalle alrededor de cada sitio hasta el zoom 14, con tope de 300 teselas y 3.3 MB de gzip), con solo las letras que piden sus nombres y los íconos oscuros, y las mete en el JSON. |
 | `templates/basemap-style.json` | Las capas y colores del globo (variantes oscura y clara, nombres en español) ya resueltos. Lo genera `scripts/dev/estilo_mapa_reporte.mjs` desde `@protomaps/basemaps` del frontend; se vuelve a generar cuando esa versión cambie. |
 | `templates/report.css` | Del monitor, sin cambios: A4, portada, encabezado y pie. Desde el 02/12/2026 el PDF ya no lo usa. |
-| `templates/case-report.css`, `case_report.html.j2` | Todo el PDF: hoja carta, banda azul marino con el número en cada hoja, pie con expediente y página, resumen del caso, hoja y «Histórico de ubicaciones» por número, mapa de calor, coincidencias, búsquedas automáticas y «Cómo leer este reporte». Roboto en el texto y Orbitron solo en títulos. |
+| `templates/case-report.css`, `case_report.html.j2` | Todo el PDF: hoja carta, banda azul marino con el número en cada hoja, pie con expediente y página, resumen del caso, hoja y «Consultas» por número, mapa de calor, coincidencias, búsquedas automáticas y «Cómo leer este reporte». Roboto en el texto y Orbitron solo en rótulos, títulos y cifras; azul marino con el cian de Oráculo como acento discreto, esquinas rectas y tablas con zebra tenue (03/12/2026). |
 | `templates/interactive.*` | La página interactiva con el estilo y los mandos del trayecto de «Casos»: chips por número, escena con la tira de la parada y la del HUD, cámara que sigue, línea de tiempo por número, modo «Mapa de calor», detalle, lugares, gráfica de velocidad, tabla con filtros (selector del sistema, fechas por día) y equipos. Todo el texto entra con `textContent`. |
 | `vendor/` | MapLibre GL 6.14.0 (BSD-3) sin cambios, con su manifiesto. |
 | `fonts/` | Del monitor, sin cambios: Noto Sans, Barlow y Orbitron (OFL) con su manifiesto. Más `roboto-400.woff2` y `roboto-500.woff2`, copiadas de `frontend/src/assets/fonts/` (las mismas de la interfaz). El PDF usa Roboto 400 y 500, Orbitron 700 y Noto Sans de respaldo; Barlow ya no. |
@@ -40,11 +40,11 @@ Logos de las compañías (Benji, 03/12/2026: los mismos de la interfaz también 
 | --- | --- | --- |
 | `logos/telcel.svg` | `4f41db97ed1c40dfd3dbf6034854465dda729c502e3e8a3d0d5784c471f3f6d6` | 1614 bytes (palabra en blanco) |
 | `logos/altan.svg` | `7f4a71f886d66ea44b3a0912867943abe601bc4b70a08a90220ce3d2196c9167` | 3131 bytes (rojo `#c01d25`) |
-| `logos/oraculo-icon.svg` | `2a412dba3c1f9e9ba326d356b5bec393cd999bce6a85e7783f7a74e8d5cd7f72` | 1655 bytes: el logo de Oráculo core, copia de `frontend/src/assets/brand/` (allí dice su origen). Va en el sello del encabezado del HTML, en su círculo como `.oraculo-icon-box` del sistema. |
+| `logos/oraculo-icon.svg` | `2a412dba3c1f9e9ba326d356b5bec393cd999bce6a85e7783f7a74e8d5cd7f72` | 1655 bytes: el logo de Oráculo core, copia de `frontend/src/assets/brand/` (allí dice su origen). Va en el sello del encabezado del HTML, en su círculo como `.oraculo-icon-box` del sistema, y desde el 03/12/2026 en la banda azul marino de cada hoja del PDF, a la izquierda del número (fondo de la caja `@top-left`, 14 pt, vectorial). |
 
 Van en la misma pastilla de `frontend/src/styles/operadores.css`: Telcel en blanco sobre azul `#0a4a9c`, Altán en rojo sobre `#f5f8fc`, anillo gris, 1.1 em de alto (no agranda el renglón).
 
-- **PDF:** resumen («Compañías»), tabla «Números del caso», junto a la palomita de cada hoja y cada fila del «Histórico». WeasyPrint dibuja el SVG como vector. El nombre va encima en texto transparente: se busca, se selecciona y se copia (el `alt` de una imagen y el texto con `display: none` no quedan en el PDF; lo comprobamos con `pdftotext`). La oración de «Cómo leer este reporte» se queda escrita.
+- **PDF:** resumen («Compañías»), tabla «Números del caso», junto a la palomita de cada hoja y cada fila de sus «Consultas». WeasyPrint dibuja el SVG como vector. El nombre va encima en texto transparente: se busca, se selecciona y se copia (el `alt` de una imagen y el texto con `display: none` no quedan en el PDF; lo comprobamos con `pdftotext`). La oración de «Cómo leer este reporte» se queda escrita.
 - **HTML:** columna «Compañía» de la tabla, «Compañía» del detalle y el chip de la parada en la escena. Los logos van en el JSON (`carrierLogos`) y el script solo acepta un SVG en `data:`; la CSP ya tenía `img-src data: blob:` y no se tocó. El nombre va en un texto oculto a la vista (`.solo-lector`) para el lector de pantalla, Ctrl+F y copiar; la imagen lleva `alt=""` para no decirlo dos veces. La ventanita del mapa y el filtro «Compañía» siguen en texto.
 
 Las calles salen del mapa base propio (el mismo del globo, `REPORT_BASEMAP_DIR`); al armar un reporte no se baja nada de internet. El mapa del HTML es **mixto** (ADR-0005, punto 7):
@@ -57,7 +57,7 @@ Sin mapa base ni capa en vivo, el HTML trae el fondo oscuro con los puntos, la r
 Para ver cómo queda con datos de prueba (todas usan un mapa base falso que arma `tests/unit/fake_basemap.py`, nunca el archivo real):
 
 - `test_report_render.py` genera un PDF y un HTML y revisa la Ñ, los acentos, el escape del JSON, la CSP sin internet y con la capa en vivo, y que el HTML no pase de 8 MB en el peor caso;
-- `test_report_pdf_layout.py` revisa la estructura del PDF (hojas por número, histórico, número sin coordenadas, coincidencias, caso vacío) y las calles en sus mapas;
+- `test_report_pdf_layout.py` revisa la estructura del PDF (hojas por número, consultas, número sin coordenadas, coincidencias, caso vacío), que use los rótulos del sistema y no los del ejemplo y las calles en sus mapas;
 - `test_report_carrier_logos.py` revisa los logos: huellas, dónde salen en el PDF, que el nombre siga siendo texto del PDF, el JSON del HTML y su CSP;
 - `test_report_embedded_tiles.py` revisa qué teselas, letras e íconos entran en el HTML y los topes;
 - `test_report_pmtiles.py`, `test_report_vector_tile.py`, `test_report_basemap.py` y `test_report_street_svg.py` revisan los lectores, el mapa base y el dibujo de las calles del PDF.

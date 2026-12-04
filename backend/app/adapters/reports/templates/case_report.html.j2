@@ -2,7 +2,10 @@
   Reporte PDF de una carpeta de caso o de una consulta (ADR-0005).
 
   Rediseño del 02/12/2026 (Benji: «quiero algo así», con un reporte de
-  ejemplo): hoja carta blanca, barra azul marino arriba de cada hoja con el
+  ejemplo). Del ejemplo se tomó el formato, no sus rótulos: desde el
+  03/12/2026 los textos son los de la pantalla (ui/texts.ts) y los del HTML
+  («Consultas», «Ubicación de la antena», «Red», «Dispositivo», «Fecha y
+  hora», «Coordenadas», «Radio», «Cell ID»…). Hoja carta blanca, barra azul marino arriba de cada hoja con el
   teléfono, renglones rótulo / valor, mapas claros con calles y tablas
   finas. Letras del sistema: Roboto en el texto y Orbitron en los títulos.
   El estilo está en case-report.css.
@@ -11,10 +14,10 @@
   1. Carpeta (solo en el reporte de un caso): título, datos clave, notas,
      los números y el trayecto de todos.
   2. Por cada número:
-     a. su hoja: compañía con palomita o tache, última ubicación con QR,
-        antena, mapa de la última ubicación, mapa de las otras ubicaciones
-        y la ficha del equipo (sheet.py);
-     b. su «Histórico de ubicaciones», de la más nueva a la más vieja.
+     a. su hoja: compañía con palomita o tache, ubicación de la antena con
+        QR, red, dispositivo, mapa de la última ubicación, su trayecto y la
+        ficha del equipo (sheet.py);
+     b. sus «Consultas», de la más nueva a la más vieja.
   3. Cierre: «¿Dónde pasó más tiempo?» (dwell.py), coincidencias entre
      números (coincidences.py), búsquedas automáticas, datos del reporte
      (en una consulta) y cómo leerlo.
@@ -41,8 +44,11 @@
   <meta name="author" content="Oráculo · Localizador">
   <meta name="description" content="Reporte del localizador: {{ data.title }}.">
   {# El pie de cada hoja lleva el expediente (letras, números y guiones de
-     domain.reports.report_code: nada que escapar dentro de CSS). #}
-  <style>@page { @bottom-left { content: "{{ data.code }} · Uso interno · Confidencial"; } }</style>
+     domain.reports.report_code: nada que escapar dentro de CSS). La banda de
+     arriba lleva el logo de Oráculo (logos/oraculo-icon.svg, copia exacta del
+     de la interfaz) como fondo, a la izquierda del número: es un data: en
+     base64 (letras, números, «+», «/» y «=»), tampoco hay nada que escapar. #}
+  <style>@page { @bottom-left { content: "{{ data.code }} · Uso interno · Confidencial"; } @top-left { background-image: url("{{ oraculo_icon }}"); } }</style>
 </head>
 <body>
 
@@ -83,7 +89,7 @@
   <h2 class="block-title">Números del caso</h2>
   <table class="grid numbers">
     <thead>
-      <tr><th class="center">Localizado</th><th></th><th>Número</th><th>Etiqueta</th><th>Compañía</th><th class="num">Consultas</th><th class="num">Con ubicación</th><th>Última ubicación</th></tr>
+      <tr><th class="center">Ubicación</th><th></th><th>Número</th><th>Etiqueta</th><th>Compañía</th><th class="num">Consultas</th><th class="num">Con ubicación</th><th>Última ubicación</th></tr>
     </thead>
     <tbody>
       {% for sheet in sheets %}
@@ -124,7 +130,7 @@
 {% for sheet in sheets %}
 {% set view = sheet.view %}
 <section class="sheet">
-  <div class="band">Teléfono {{ sheet.phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %}</div>
+  <div class="band">Número {{ sheet.phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %}</div>
   <table class="sheet-top">
     <tr>
       <td class="side">
@@ -134,7 +140,7 @@
             <tr class="k"><th>{{ field.label }}</th></tr>
             <tr class="v"><td{% if field.label == "Número" %} class="phone"{% endif %}>{{ field.value }}</td></tr>
           {% endfor %}
-          <tr class="section"><th>Ubicación</th></tr>
+          <tr class="section"><th>Ubicación de la antena</th></tr>
           {% for field in sheet.location %}
             <tr class="k"><th>{{ field.label }}</th></tr>
             <tr class="v"><td>{{ field.value }}</td></tr>
@@ -142,12 +148,19 @@
           {% if sheet.qr_svg %}
             <tr class="qr-row"><td>
               <div class="qr-box">{{ sheet.qr_svg | svg }}</div>
-              <a class="qr-link" href="{{ sheet.maps_url }}">{{ sheet.maps_url }}</a>
+              <a class="qr-link" href="{{ sheet.maps_url }}">Abrir en Google Maps</a>
             </td></tr>
           {% endif %}
-          {% if sheet.antenna %}
-            <tr class="section"><th>Antena</th></tr>
-            {% for field in sheet.antenna %}
+          {% if sheet.network %}
+            <tr class="section"><th>Red</th></tr>
+            {% for field in sheet.network %}
+              <tr class="k"><th>{{ field.label }}</th></tr>
+              <tr class="v"><td>{{ field.value }}</td></tr>
+            {% endfor %}
+          {% endif %}
+          {% if sheet.handset %}
+            <tr class="section"><th>Dispositivo</th></tr>
+            {% for field in sheet.handset %}
               <tr class="k"><th>{{ field.label }}</th></tr>
               <tr class="v"><td>{{ field.value }}</td></tr>
             {% endfor %}
@@ -161,11 +174,11 @@
         {% else %}
           <div class="map-empty map-empty-main">{{ mark(false) }}<p>La compañía no devolvió coordenadas para este número: no hay punto que mostrar en el mapa.</p></div>
         {% endif %}
-        <div class="strip strip-alt">Otras ubicaciones y trayecto</div>
+        <div class="strip strip-alt">Trayecto del número</div>
         {% if sheet.route_map %}
           {{ sheet.route_map | svg }}
         {% else %}
-          <div class="map-empty map-empty-route"><p>{% if sheet.place %}Es la única ubicación del número en este reporte.{% else %}Sin otras ubicaciones.{% endif %}</p></div>
+          <div class="map-empty map-empty-route"><p>{% if sheet.place %}Es la única ubicación del número en este reporte.{% else %}Sin consultas con ubicación.{% endif %}</p></div>
         {% endif %}
       </td>
     </tr>
@@ -198,12 +211,12 @@
 </section>
 
 <section class="history">
-  <div class="band">Teléfono {{ sheet.phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %}</div>
-  <h1 class="page-title">Histórico de ubicaciones</h1>
+  <div class="band">Número {{ sheet.phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %}</div>
+  <h1 class="page-title">Consultas</h1>
   <p class="page-sub">{% if view.letter %}{{ swatch(view) }}{% endif %}{{ view.number.query | phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %} · {{ view.stops | length }} {{ "consulta" if view.stops | length == 1 else "consultas" }}, {{ view.located | length }} con ubicación · horas de la Ciudad de México{% if view.number.added_at %} · en la carpeta desde el {{ view.number.added_at | mx_datetime }}{% endif %}</p>
   <table class="grid history-table">
     <thead>
-      <tr><th class="center col-mark">Localizado</th><th class="col-tag">#</th><th class="col-when">Fecha</th><th class="col-company">Compañía</th><th>Ubicación</th><th class="num col-radius">Radio</th><th class="num col-leg">Tramo</th></tr>
+      <tr><th class="center col-mark">Ubicación</th><th class="col-tag">N.º</th><th class="col-when">Fecha y hora</th><th class="col-company">Compañía</th><th>Coordenadas</th><th class="num col-radius">Radio</th><th class="num col-leg">Tramo</th></tr>
     </thead>
     <tbody>
       {% for stop in sheet.history %}
@@ -213,7 +226,7 @@
           <td><span class="tag">{{ stop.tag }}</span></td>
           <td class="when">{{ p.at | mx_seconds }}{% if p.automatic %}<br><small>Automática</small>{% endif %}{% if not p.in_case %}<br><small>Antes del caso</small>{% endif %}</td>
           <td class="carriers">{{ carrier(p.source) }}</td>
-          <td>{% if p.located %}<span class="coords">{{ coords(p.lat, p.lng) }}</span>{% else %}{{ p.status | status_name }}{% endif %}{% if p.cell_id or p.lac %}<br><small>Antena LAC {{ p.lac or "—" }} · CI {{ p.cell_id or "—" }}{% if p.mcc %} · MCC {{ p.mcc }} · MNC {{ p.mnc or "—" }}{% endif %}</small>{% endif %}</td>
+          <td>{% if p.located %}<span class="coords">{{ coords(p.lat, p.lng) }}</span>{% else %}{{ p.status | status_name }}{% endif %}{% if p.cell_id or p.lac %}<br><small>LAC {{ p.lac or "—" }} · Cell ID {{ p.cell_id or "—" }}{% if p.mcc or p.mnc %} · MCC-MNC {{ p.mcc or "—" }}-{{ p.mnc or "—" }}{% endif %}</small>{% endif %}</td>
           <td class="num">{{ p.radius_m | distance if p.radius_m else "—" }}</td>
           <td class="num">{% if stop.leg %}{{ stop.leg.distance_m | distance }}{% if stop.leg.kmh is not none %}<br><small>{{ stop.leg.kmh | speed }}</small>{% endif %}{% else %}—{% endif %}</td>
         </tr>
@@ -222,7 +235,7 @@
       {% endfor %}
     </tbody>
   </table>
-  <p class="table-note">La palomita dice que la consulta trajo coordenadas; el tache, que no (fuera de alcance, sin coordenadas o error). La fila resaltada es la más reciente. Las coordenadas son las de la antena, no las del teléfono.</p>
+  <p class="table-note">La palomita dice que la consulta trajo ubicación; el tache, que no (fuera de alcance, sin coordenadas o error en la consulta). La fila resaltada es la más reciente. Las coordenadas son las de la antena: el dispositivo está dentro del círculo, no en el punto exacto.</p>
 </section>
 {% endfor %}
 
@@ -261,7 +274,7 @@
       <h2 class="block-title">Coincidencias entre números</h2>
       <p class="block-sub">Antenas donde salieron dos o más números del caso. La diferencia es el menor tiempo entre una consulta de un número y otra de otro número en esa antena: mientras menor, más probable que anduvieran juntos.</p>
       <table class="grid shared">
-        <thead><tr><th>Antena (LAC · CI)</th><th>Coordenadas</th><th>Números y consultas</th><th class="num">Diferencia mínima</th></tr></thead>
+        <thead><tr><th>Antena (LAC · Cell ID)</th><th>Coordenadas</th><th>Números y consultas</th><th class="num">Diferencia mínima</th></tr></thead>
         <tbody>
           {% for site in shared %}
             <tr>
@@ -312,7 +325,7 @@
     <h2 class="block-title">Cómo leer este reporte</h2>
     <ol class="howto">
       <li>Cada consulta es una pregunta a la compañía (Telcel o Altán) por la antena a la que estaba conectado el teléfono en ese momento.</li>
-      <li>Las coordenadas son las de la <b>antena</b>, no las del teléfono: el equipo está en algún lugar dentro de su rango (radio de cobertura). El código QR abre esas coordenadas en Google Maps.</li>
+      <li>Las coordenadas son las de la <b>antena</b>, no las del teléfono: el dispositivo está dentro del círculo de su <b>radio</b>, no en el punto exacto. El código QR abre esas coordenadas en Google Maps.</li>
       <li>El <b>tramo</b> es la distancia en línea recta entre dos antenas seguidas y la velocidad sale de ese tramo entre el tiempo que pasó. Son estimaciones: el camino real puede ser más largo.</li>
       <li>{% if data.case %}{% if data.include_all %}Este reporte trae todo el historial de cada número; las consultas de antes de entrar a la carpeta dicen «Antes del caso».{% else %}Este reporte trae lo que cuenta para el caso: las consultas ligadas a mano y las hechas desde que el número entró a la carpeta.{% endif %}{% else %}Este reporte trae una sola consulta del historial de quien lo generó.{% endif %}</li>
     </ol>

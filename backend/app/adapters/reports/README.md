@@ -8,7 +8,7 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `render.py` | `ReportRenderer`: llena las plantillas y devuelve el PDF (WeasyPrint, solo lee `file:` y `data:`) o el HTML interactivo. |
 | `view.py` | El color, la letra y la etiqueta de cada consulta («A3»), y el subtítulo. |
 | `labels.py` | Textos y fechas en español: compañía, estado, distancia, velocidad, lapso, coordenadas y número con espacios. |
-| `carrier_logos.py`, `logos/` | Los logos de Telcel y Altán como `data:image/svg+xml` para los dos reportes (ver abajo). |
+| `carrier_logos.py`, `logos/` | Los logos de Telcel y Altán como `data:image/svg+xml` para los dos reportes, y el de Oráculo para el encabezado del HTML (ver abajo). |
 | `sheet.py` | La hoja de cada número en el PDF: renglones de «Ubicación» y «Antena», el QR al enlace de Google Maps (con `segno`), sus dos mapas y la ficha del equipo. |
 | `coincidences.py` | «Coincidencias entre números»: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos. |
 | `track_map.py` | Los mapas claros del PDF en SVG, dibujados en Python (sin PostGIS) sobre las calles con un velo blanco: el trayecto de todos (`track_svg`), la última ubicación con su radio en rojo (`location_svg`), las otras ubicaciones de un número (`route_svg`) y el mapa de calor (`heat_svg`). Sin mapa base, un plano gris con cuadrícula. |
@@ -40,6 +40,7 @@ Logos de las compañías (Benji, 03/12/2026: los mismos de la interfaz también 
 | --- | --- | --- |
 | `logos/telcel.svg` | `4f41db97ed1c40dfd3dbf6034854465dda729c502e3e8a3d0d5784c471f3f6d6` | 1614 bytes (palabra en blanco) |
 | `logos/altan.svg` | `7f4a71f886d66ea44b3a0912867943abe601bc4b70a08a90220ce3d2196c9167` | 3131 bytes (rojo `#c01d25`) |
+| `logos/oraculo-icon.svg` | `2a412dba3c1f9e9ba326d356b5bec393cd999bce6a85e7783f7a74e8d5cd7f72` | 1655 bytes: el logo de Oráculo core, copia de `frontend/src/assets/brand/` (allí dice su origen). Va en el sello del encabezado del HTML, en su círculo como `.oraculo-icon-box` del sistema. |
 
 Van en la misma pastilla de `frontend/src/styles/operadores.css`: Telcel en blanco sobre azul `#0a4a9c`, Altán en rojo sobre `#f5f8fc`, anillo gris, 1.1 em de alto (no agranda el renglón).
 

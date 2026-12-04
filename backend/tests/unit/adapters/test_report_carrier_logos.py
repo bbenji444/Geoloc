@@ -8,7 +8,9 @@ número 5550006666 respondió por Telcel y Altán):
   números, junto a la palomita de cada hoja y en cada fila del histórico, y
   el nombre sigue siendo texto del PDF (se busca y se copia);
 - el HTML lleva los logos en su JSON, su script los pinta y su CSP no se
-  abre más que ``img-src data:``.
+  abre más que ``img-src data:``;
+- el encabezado del HTML lleva el logo de Oráculo y sus chips, etiquetas y
+  botones son rectangulares (Benji, 03/12/2026).
 """
 
 import hashlib
@@ -23,11 +25,13 @@ from pypdf import PdfReader
 from app.adapters.reports.carrier_logos import (
     LOGO_FILES,
     LOGOS_DIR,
+    ORACULO_ICON,
     SVG_DATA_PREFIX,
     logo_uri,
     logo_uris,
+    oraculo_icon_uri,
 )
-from app.adapters.reports.render import WEB_SCRIPT, ReportRenderer
+from app.adapters.reports.render import WEB_SCRIPT, WEB_STYLESHEET, ReportRenderer
 from app.adapters.reports.view import number_views
 from app.application.ports.reports import ReportData
 from app.domain.access import AuthUser, Role
@@ -44,6 +48,8 @@ FRONTEND_SHA256 = {
     "telcel.svg": "4f41db97ed1c40dfd3dbf6034854465dda729c502e3e8a3d0d5784c471f3f6d6",
     "altan.svg": "7f4a71f886d66ea44b3a0912867943abe601bc4b70a08a90220ce3d2196c9167",
 }
+# La de frontend/src/assets/brand/oraculo-icon.svg (su README).
+ORACULO_SHA256 = "2a412dba3c1f9e9ba326d356b5bec393cd999bce6a85e7783f7a74e8d5cd7f72"
 _PAYLOAD = re.compile(r'<script type="application/json" id="report-data">(.*?)</script>', re.S)
 _CSP = re.compile(r'http-equiv="Content-Security-Policy" content="([^"]+)"')
 _SECTION = re.compile(r'<section class="(history|sheet)">(.*?)</section>', re.S)
@@ -151,3 +157,22 @@ async def test_el_html_lleva_los_logos_sin_abrir_la_csp(renderer: ReportRenderer
     assert "carrierLogo(stop.source, stop.sourceName)" in script
     assert '"solo-lector"' in script
     assert ".operador-logo" in page
+
+
+async def test_el_encabezado_del_html_lleva_el_logo_de_oraculo(renderer: ReportRenderer) -> None:
+    page = renderer.html(await _case_data())
+
+    icon = hashlib.sha256((LOGOS_DIR / ORACULO_ICON).read_bytes()).hexdigest()
+    assert icon == ORACULO_SHA256
+    assert f'<span class="firma-sello" aria-hidden="true"><img src="{oraculo_icon_uri()}"' in page
+
+
+def test_los_chips_y_etiquetas_del_html_son_rectangulares() -> None:
+    # Benji (03/12/2026): nada ovalado en chips, etiquetas A1, estado, marcas
+    # del mapa ni botones de ícono; esquinas de 2 px como el sistema.
+    css = WEB_STYLESHEET.read_text(encoding="utf-8")
+    assert "--radio: 2px;" in css
+    for selector in (".chip", ".etiqueta", ".estado", ".pin", ".icon-btn", ".lugar-pin"):
+        block = re.search(rf"\n{re.escape(selector)} \{{(.*?)\n\}}", css, re.S)
+        assert block is not None, selector
+        assert "border-radius: var(--radio);" in block.group(1), selector

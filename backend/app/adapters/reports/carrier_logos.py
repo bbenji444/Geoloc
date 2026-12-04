@@ -18,6 +18,9 @@ El nombre no se pierde: en el PDF va como texto transparente encima del logo
 (se puede buscar, seleccionar y copiar) y en el HTML como texto oculto a la
 vista que sí lee el lector de pantalla, encuentra Ctrl+F y se copia.
 
+Aquí también está el logo de Oráculo del encabezado del HTML
+(``oraculo_icon_uri``), que se incrusta igual.
+
 No hace: no dibuja la pastilla (eso es CSS de cada reporte) ni decide qué
 compañía respondió.
 """
@@ -32,6 +35,8 @@ LOGOS_DIR = Path(__file__).parent / "logos"
 # Un logo por compañía; una fuente sin logo se escribe con su nombre.
 LOGO_FILES = {LookupSource.A: "telcel.svg", LookupSource.B: "altan.svg"}
 SVG_DATA_PREFIX = "data:image/svg+xml;base64,"
+# El logo de Oráculo core (oraculo_icon_uri).
+ORACULO_ICON = "oraculo-icon.svg"
 
 
 @cache
@@ -65,3 +70,19 @@ def logo_uri(value: LookupSource | str) -> str | None:
 def logo_uris() -> dict[str, str]:
     """Los logos por valor de fuente («fuente_a»), para el JSON del HTML."""
     return {source.value: _encoded(source) for source in LOGO_FILES}
+
+
+@cache
+def oraculo_icon_uri() -> str:
+    """El logo de Oráculo del encabezado del HTML, como ``data:`` (Benji, 03/12/2026).
+
+    Es ``logos/oraculo-icon.svg``, copia exacta de
+    ``frontend/src/assets/brand/oraculo-icon.svg`` (el de Oráculo core que usa
+    el encabezado del sistema). Va en el mismo módulo que los de las
+    compañías porque se lee y se incrusta igual.
+
+    Returns:
+        ``data:image/svg+xml;base64,…``.
+    """
+    content = (LOGOS_DIR / ORACULO_ICON).read_bytes()
+    return SVG_DATA_PREFIX + base64.b64encode(content).decode("ascii")

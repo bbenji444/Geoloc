@@ -38,7 +38,7 @@ from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher
 
 from app.adapters.reports.basemap import Basemap
-from app.adapters.reports.carrier_logos import logo_uri
+from app.adapters.reports.carrier_logos import logo_uri, oraculo_icon_uri
 from app.adapters.reports.coincidences import shared_sites
 from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
 from app.adapters.reports.embedded_tiles import embed_basemap
@@ -304,6 +304,7 @@ class ReportRenderer:
             subtitle=subtitle(data),
             streets=bool(embedded and embedded.tiles),
             live_origin=live_origin(self._live_url),
+            oraculo_icon=oraculo_icon_uri(),
             # Recursos del repositorio y el JSON ya escapado (payload_json).
             css=Markup(self._web_css),  # noqa: S704 — CSS propio del repositorio
             maplibre_css=Markup(self._maplibre_css),  # noqa: S704 — CSS de MapLibre (vendor/)

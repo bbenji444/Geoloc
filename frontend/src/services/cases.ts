@@ -91,6 +91,10 @@ export interface TrackPoint {
   lng: number | null;
   radiusM: number | null;
   cellId: string | null;
+  /** IMEI del equipo, si la compañía lo envió (Altán no lo manda). */
+  imei?: string | null;
+  /** Modelo que dijo la compañía, si lo envió. */
+  deviceModel?: string | null;
   /** Cuenta para el caso (no solo está en su historial). */
   inCase: boolean;
   automatic: boolean;
@@ -231,6 +235,9 @@ export function parseCase(body: unknown): CaseDetail {
 function parsePoint(body: unknown): TrackPoint {
   if (!isObject(body)) throw badFormat();
   const { lookupId, at, source, status, lat, lng, radiusM, cellId, inCase, automatic } = body;
+  const imei = body.imei ?? null;
+  const deviceModel = body.deviceModel ?? null;
+  if (!isOptionalText(imei) || !isOptionalText(deviceModel)) throw badFormat();
   if (typeof lookupId !== 'number' || !isDate(at) || !isSource(source)) throw badFormat();
   if (typeof status !== 'string' || !TRACK_STATUSES.includes(status)) throw badFormat();
   if (!isOptionalNumber(lat) || !isOptionalNumber(lng) || !isOptionalNumber(radiusM)) {
@@ -250,6 +257,8 @@ function parsePoint(body: unknown): TrackPoint {
     lng: located ? lng : null,
     radiusM,
     cellId,
+    imei,
+    deviceModel,
     inCase,
     automatic,
   };

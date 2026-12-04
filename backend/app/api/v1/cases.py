@@ -298,6 +298,10 @@ class TrackPointOut(_CamelModel):
     lng: float | None
     radius_m: float | None = Field(description="Radio de cobertura en metros, si lo envió.")
     cell_id: str | None
+    imei: str | None = Field(default=None, description="IMEI del equipo, si lo envió.")
+    device_model: str | None = Field(
+        default=None, description="Modelo que dijo la compañía, si lo envió."
+    )
     in_case: bool = Field(description="Si cuenta para el caso (no solo en su historial).")
     automatic: bool = Field(description="Si la hizo una búsqueda automática.")
 
@@ -313,6 +317,8 @@ class TrackPointOut(_CamelModel):
             lng=point.lng,
             radius_m=point.radius_m,
             cell_id=point.cell_id,
+            imei=point.imei,
+            device_model=point.device_model,
             in_case=point.in_case,
             automatic=point.automatic,
         )

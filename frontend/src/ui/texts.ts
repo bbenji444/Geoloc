@@ -638,6 +638,8 @@ export const CASE_TEXTS = {
   pointCardLeg: (from: number, to: number) => `Tramo ${String(from)} → ${String(to)}`,
   pointCardWhen: 'Fecha y hora',
   pointCardAntenna: 'Antena',
+  pointCardImei: 'IMEI',
+  pointCardModel: 'Equipo',
   pointCardFromPrevious: (index: number) => `Desde la ${String(index)}`,
   pointCardFirst: 'Primera parada',
   pointCardSpeed: 'Velocidad est.',

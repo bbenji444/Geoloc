@@ -151,6 +151,20 @@ describe('forma de la respuesta', () => {
     expect(track.averageKmh).toBeNull();
   });
 
+  it('lee el IMEI y el modelo del punto; si no vienen, quedan en null', () => {
+    const track = parseTrack({
+      ...TRACK,
+      points: [{ ...POINT, imei: '350000000000006', deviceModel: 'Equipo de prueba' }, POINT],
+    });
+
+    expect(track.points[0]).toMatchObject({
+      imei: '350000000000006',
+      deviceModel: 'Equipo de prueba',
+    });
+    expect(track.points[1]).toMatchObject({ imei: null, deviceModel: null });
+    expect(() => parseTrack({ ...TRACK, points: [{ ...POINT, imei: 5 }] })).toThrow();
+  });
+
   it('media coordenada cuenta como sin coordenadas', () => {
     const track = parseTrack({ ...TRACK, points: [{ ...POINT, lng: null }] });
     expect(track.points[0]?.lat).toBeNull();

@@ -78,6 +78,8 @@ function StopData({ data }: { data: StopDetail }) {
     <dl className="calor-ficha-datos">
       <Datum label={CASE_TEXTS.pointCardWhen} value={when(stop)} />
       <Datum label={CASE_TEXTS.pointCardAntenna} value={stop.point.cellId ?? '—'} />
+      <Datum label={CASE_TEXTS.pointCardImei} value={stop.point.imei ?? '—'} />
+      <Datum label={CASE_TEXTS.pointCardModel} value={stop.point.deviceModel ?? '—'} />
       <Datum
         label={
           previous

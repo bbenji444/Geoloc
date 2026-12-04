@@ -117,6 +117,9 @@ async def test_el_trayecto_va_por_post_con_el_numero_en_el_cuerpo(
             cell_id="2001",
             in_case=True,
             automatic=index == 1,
+            # IMEI inventado (TAC de prueba, no es de nadie).
+            imei="350000000000006" if index == 0 else None,
+            device_model="Equipo de prueba" if index == 0 else None,
         )
         for index in range(3)
     ]
@@ -129,6 +132,10 @@ async def test_el_trayecto_va_por_post_con_el_numero_en_el_cuerpo(
     assert [point["lookupId"] for point in body["points"]] == [1, 2, 3]
     assert body["points"][1]["automatic"] is True
     assert body["points"][0]["radiusM"] == 900.0
+    # La ficha del punto muestra el equipo (Benji, 04/12/2026).
+    assert body["points"][0]["imei"] == "350000000000006"
+    assert body["points"][0]["deviceModel"] == "Equipo de prueba"
+    assert body["points"][1]["imei"] is None
     assert body["located"] == 3
     assert body["distanceM"] > 0
     assert body["averageKmh"] is not None

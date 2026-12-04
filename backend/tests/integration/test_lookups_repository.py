@@ -30,7 +30,7 @@ from app.domain.lookup import (
     SourceRecord,
     normalize,
 )
-from app.domain.lookup_history import HistoryQuery
+from app.domain.lookup_history import HistoryOutcome, HistoryQuery
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
@@ -324,3 +324,34 @@ async def test_el_freno_corta_pasado_el_tope_y_es_por_persona(test_redis: Redis)
     assert other is True
     assert 0 < ttl <= WINDOW_SECONDS
     await test_redis.delete("localizador:consultas:prueba-ana", "localizador:consultas:prueba-pepe")
+
+
+async def test_el_historial_filtra_por_compania_y_resultado_y_pagina_con_el_filtro(
+    api_engine: AsyncEngine, ana: AuthUser
+) -> None:
+    log = PostgresLookupLog(api_engine)
+    history = PostgresLookupHistory(api_engine)
+    point = SourceRecord(lat="19.4", lng="-99.1")
+    with as_user(ana):
+        ids = [
+            await log.record(_entry(ana, LookupStatus.FOUND, point)),
+            await log.record(replace(_entry(ana, LookupStatus.FOUND, None), source=LookupSource.A)),
+            await log.record(_entry(ana, LookupStatus.NOT_FOUND, None)),
+            await log.record(_entry(ana, LookupStatus.CANCELLED, None)),
+            await log.record(_entry(ana, LookupStatus.FOUND, point)),
+        ]
+        altan = await history.mine(HistoryQuery(source=LookupSource.B), 10)
+        telcel = await history.mine(HistoryQuery(source=LookupSource.A), 10)
+        failed = await history.mine(HistoryQuery(outcome=HistoryOutcome.FAILURE), 10)
+        ok_altan = await history.mine(
+            HistoryQuery(source=LookupSource.B, outcome=HistoryOutcome.SUCCESS), 10
+        )
+        ok_older = await history.mine(
+            HistoryQuery(source=LookupSource.B, outcome=HistoryOutcome.SUCCESS, before=ids[4]), 10
+        )
+
+    assert [item.lookup_id for item in altan] == [ids[4], ids[3], ids[2], ids[0]]
+    assert [item.lookup_id for item in telcel] == [ids[1]]
+    assert [item.lookup_id for item in failed] == [ids[3], ids[2]]
+    assert [item.lookup_id for item in ok_altan] == [ids[4], ids[0]]
+    assert [item.lookup_id for item in ok_older] == [ids[0]]

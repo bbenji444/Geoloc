@@ -2,7 +2,11 @@
 
 Implementa ``LookupHistoryPort``. Pagina por cursor sobre ``id`` (crece con
 el tiempo), nunca con ``OFFSET`` (CLAUDE.md §6.3); el índice
-``lookups_user_id (user_id, id)`` cubre la consulta.
+``lookups_user_id (user_id, id)`` cubre la consulta. Los filtros de
+compañía y resultado (``source``, ``status``) se aplican sobre esas mismas
+filas de la persona; las dos columnas ya tienen índice desde la migración
+0001 (``lookups_source_id``, ``lookups_status_id``), aunque aquí manda el de
+la persona, que es el más selectivo: no hace falta otra migración.
 
 Corre con el contexto de la petición (``access_scope``). La persona sale de
 ``app_user_id()`` (migración 0004), no de un parámetro: la consulta pide
@@ -27,10 +31,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.domain.lookup import Location, LookupSource, LookupStatus
 from app.domain.lookup_history import HistoryQuery, LookupRecord
 
-# Solo estados que conoce el dominio: la base también acepta ``invalid``
-# (migración 0001), que la pantalla nunca guardó.
-_KNOWN_STATUSES = [status.value for status in LookupStatus]
-
 # El buscador compara solo dígitos (``digits_filter``) con ``strpos`` y no con
 # LIKE: así ningún ``%`` o ``_`` se vuelve comodín. Recorre las filas de la
 # persona por el índice ``(user_id, id)``; para el volumen de una persona
@@ -42,6 +42,7 @@ _MINE = text(
     FROM lookups
     WHERE user_id = app_user_id()
       AND status = ANY(CAST(:statuses AS text[]))
+      AND (CAST(:source AS text) IS NULL OR source = CAST(:source AS text))
       AND (CAST(:before AS bigint) IS NULL OR id < CAST(:before AS bigint))
       AND (CAST(:digits AS text) IS NULL
            OR strpos(regexp_replace(query, '[^0-9]', '', 'g'), CAST(:digits AS text)) > 0)
@@ -110,12 +111,15 @@ class PostgresLookupHistory:
 
     async def mine(self, query: HistoryQuery, limit: int) -> list[LookupRecord]:
         """Ver ``LookupHistoryPort.mine``."""
-        statuses = [LookupStatus.FOUND.value] if query.located else _KNOWN_STATUSES
+        # Solo estados que conoce el dominio: la base también acepta
+        # ``invalid`` (migración 0001), que la pantalla nunca guardó.
+        statuses = sorted(status.value for status in query.statuses)
         async with self._engine.connect() as conn:
             rows = await conn.execute(
                 _MINE,
                 {
                     "statuses": statuses,
+                    "source": query.source.value if query.source else None,
                     "digits": query.digits,
                     "before": query.before,
                     "n": limit,

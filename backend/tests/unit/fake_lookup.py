@@ -5,7 +5,6 @@ import asyncio
 from app.domain.lookup import (
     LookupEntry,
     LookupSource,
-    LookupStatus,
     SourceRecord,
     SourceUnavailableError,
 )
@@ -99,7 +98,8 @@ class FakeHistory:
             r
             for r in self.records
             if (query.before is None or r.lookup_id < query.before)
-            and (not query.located or r.status is LookupStatus.FOUND)
+            and r.status in query.statuses
+            and (query.source is None or r.source is query.source)
             and (query.digits is None or query.digits in r.query)
         ]
         return rows[:limit]

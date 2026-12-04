@@ -42,6 +42,7 @@ from app.domain.lookup import LookupSource, LookupStatus
 from app.domain.lookup_history import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
+    HistoryOutcome,
     HistoryQuery,
     LookupRecord,
     digits_filter,
@@ -253,6 +254,11 @@ class HistoryIn(_CamelModel):
     """Qué parte del historial se pide (en el cuerpo: el buscador lleva dígitos)."""
 
     located: bool = Field(default=False, description="Solo las que trajeron un punto en el mapa.")
+    source: LookupSource | None = Field(default=None, description="Solo las de esta compañía.")
+    outcome: HistoryOutcome | None = Field(
+        default=None,
+        description="Solo las exitosas (trajeron un punto) o solo las que no.",
+    )
     digits: str | None = Field(
         default=None,
         max_length=32,
@@ -276,6 +282,8 @@ async def lookup_history(
     """
     query = HistoryQuery(
         located=body.located,
+        source=body.source,
+        outcome=body.outcome,
         digits=digits_filter(body.digits),
         before=body.before,
         limit=body.limit,

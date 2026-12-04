@@ -43,7 +43,7 @@
 <div class="fondo" aria-hidden="true"></div>
 <div class="tip" id="tip" role="tooltip" hidden></div>
 
-<header class="top entra" style="--i: 0">
+<header class="top">
   <div class="firma">
     {# El logo de Oráculo core, como en el encabezado del sistema (App.tsx,
        OraculoBrand): carrier_logos.oraculo_icon_uri, en data:. #}
@@ -57,8 +57,9 @@
   <div class="top-meta">
     <span class="expediente" id="code" data-tip="Número de expediente del reporte">{{ data.code }}</span>
     <span class="emitido" id="generated"></span>
-    <button type="button" class="icon-btn" id="print-btn" aria-label="Imprimir o guardar como PDF" data-tip="Imprimir o guardar como PDF">
+    <button type="button" class="enlace" id="print-btn" data-tip="Imprimir o guardar como PDF">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v7H7z"/></svg>
+      Imprimir
     </button>
   </div>
 </header>
@@ -66,7 +67,7 @@
 <section class="kpis" id="kpis" aria-label="Resumen"></section>
 
 <main class="layout">
-  <section class="trayecto entra" id="trayecto" style="--i: 2" aria-label="Trayecto" tabindex="-1">
+  <section class="trayecto" id="trayecto" aria-label="Trayecto" tabindex="-1">
     <header class="trayecto-cabeza">
       <p class="hud-kicker">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3"/><circle cx="8" cy="11" r="1.2"/><circle cx="12" cy="14" r="1.2"/><circle cx="18" cy="6" r="1.2"/></svg>
@@ -151,12 +152,12 @@
   </section>
 
   <aside class="side">
-    <section class="panel entra" style="--i: 3" aria-label="Detalle">
+    <section class="panel" aria-label="Detalle">
       <h2 class="panel-titulo">Detalle de la consulta</h2>
       <div id="detail" class="detalle"></div>
     </section>
 
-    <section class="panel entra" style="--i: 4" aria-label="¿Dónde pasó más tiempo?">
+    <section class="panel" aria-label="¿Dónde pasó más tiempo?">
       <div class="panel-cabeza">
         <h2 class="panel-titulo">¿Dónde pasó más tiempo?</h2>
         <button type="button" class="enlace" id="places-heat">Ver en el mapa</button>
@@ -164,22 +165,32 @@
       <ol id="places" class="lugares"></ol>
     </section>
 
-    <section class="panel entra" style="--i: 5" aria-label="Velocidad por tramo">
+    <section class="panel" aria-label="Velocidad por tramo">
       <h2 class="panel-titulo">Velocidad por tramo</h2>
       <div id="speed-chart" class="grafica"></div>
     </section>
   </aside>
 </main>
 
-<section class="panel ancho entra" style="--i: 6" aria-label="Consultas">
+<section class="panel ancho" aria-label="Consultas">
   <div class="panel-cabeza">
     <h2 class="panel-titulo">Consultas <span class="cuenta" id="stops-count"></span></h2>
+    {# Los tres filtros son <select> normales; el script les pone encima el
+       desplegable del sistema (selector() en interactive.js). Las fechas
+       son los días que tienen consultas, no un calendario libre. #}
     <div class="filtros">
-      <label class="campo">Compañía
-        <select id="filter-source"><option value="">Todas</option></select>
-      </label>
-      <label class="campo">Desde <input type="date" id="filter-from"></label>
-      <label class="campo">Hasta <input type="date" id="filter-to"></label>
+      <div class="campo">
+        <span class="campo-rotulo" id="filter-source-label">Compañía</span>
+        <select id="filter-source" aria-labelledby="filter-source-label"><option value="">Todas</option></select>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo" id="filter-from-label">Desde</span>
+        <select id="filter-from" aria-labelledby="filter-from-label"><option value="">El primer día</option></select>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo" id="filter-to-label">Hasta</span>
+        <select id="filter-to" aria-labelledby="filter-to-label"><option value="">El último día</option></select>
+      </div>
       <button type="button" class="enlace" id="filter-reset" hidden>Quitar filtros</button>
     </div>
   </div>
@@ -197,17 +208,17 @@
   </div>
 </section>
 
-<section class="panel ancho entra" style="--i: 7" id="devices-panel" aria-label="Equipos" hidden>
+<section class="panel ancho" id="devices-panel" aria-label="Equipos" hidden>
   <h2 class="panel-titulo">Equipos</h2>
   <div class="equipos" id="devices"></div>
 </section>
 
-<section class="panel ancho entra" style="--i: 8" id="follows-panel" aria-label="Búsquedas automáticas" hidden>
+<section class="panel ancho" id="follows-panel" aria-label="Búsquedas automáticas" hidden>
   <h2 class="panel-titulo">Búsquedas automáticas</h2>
   <div id="follows" class="seguimientos"></div>
 </section>
 
-<section class="panel ancho entra" style="--i: 9" id="notes-panel" aria-label="Notas" hidden>
+<section class="panel ancho" id="notes-panel" aria-label="Notas" hidden>
   <h2 class="panel-titulo">Notas de la carpeta</h2>
   <div id="notes" class="notas"></div>
 </section>

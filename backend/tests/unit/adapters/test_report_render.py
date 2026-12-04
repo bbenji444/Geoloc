@@ -163,6 +163,23 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
     assert payload["devices"][0]["image"].startswith("data:image/png;base64,")
 
 
+async def test_los_filtros_de_la_tabla_son_selectores_con_rotulo(
+    renderer: ReportRenderer,
+) -> None:
+    page = renderer.html(await _case_data(include_all=True))
+
+    # Sin calendario nativo (cada navegador lo pinta a su modo, fuera del
+    # estilo del sistema): las fechas se eligen por día en un selector.
+    assert 'type="date"' not in page
+    for field in ("filter-source", "filter-from", "filter-to"):
+        select = re.search(rf'<select id="{field}"[^>]*>', page)
+        assert select is not None, field
+        # El rótulo visible es el nombre accesible del selector y del botón
+        # que lo reemplaza en pantalla (interactive.js, selector()).
+        assert f'aria-labelledby="{field}-label"' in select.group(0)
+        assert f'id="{field}-label"' in page
+
+
 def _located(data: ReportData) -> list[tuple[float, float]]:
     return [
         (stop.point.lat, stop.point.lng)

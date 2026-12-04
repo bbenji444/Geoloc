@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Selector de hora de la consola: mouse, teclado, Escape y `aria-*`. */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +32,72 @@ const selected = (name: 'Horas' | 'Minutos') =>
 afterEach(cleanup);
 
 describe('HudTimePicker', () => {
+  // Benji, 04/12/2026: giraba la rueda a las 11:30, tocaba «Listo» y se
+  // quedaba en 09:00. jsdom no dibuja: se le da a cada renglón su lugar.
+  /** Pone la columna como si estuviera girada hasta `index` (renglones de 30 px). */
+  function scrollTo(name: 'Horas' | 'Minutos', index: number) {
+    const ROW = 30;
+    const list = column(name);
+    const box = { top: 0, height: ROW * 5, bottom: ROW * 5, left: 0, right: 0, width: 0 };
+    list.getBoundingClientRect = () => ({ ...box, x: 0, y: 0, toJSON: () => box });
+    Array.from(list.children).forEach((child, i) => {
+      // La del centro (75 px) es la de `index`.
+      const top = (i - index) * ROW + 2 * ROW;
+      const row = { top, height: ROW, bottom: top + ROW, left: 0, right: 0, width: 0 };
+      (child as HTMLElement).getBoundingClientRect = () => ({
+        ...row,
+        x: 0,
+        y: top,
+        toJSON: () => row,
+      });
+    });
+    fireEvent.scroll(list);
+  }
+
+  it('girar la rueda y tocar «Listo» elige lo que quedó al centro', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+
+    fireEvent.click(trigger());
+    scrollTo('Horas', 11);
+    scrollTo('Minutos', 30);
+    // Sin esperar a que la rueda se asiente.
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Listo' }));
+    expect(onChange).toHaveBeenCalledWith('11:30');
+  });
+
+  it('al quedarse quieta la rueda, la del centro queda elegida', () => {
+    vi.useFakeTimers();
+    try {
+      render(<Harness />);
+      fireEvent.click(trigger());
+      // Las dos columnas seguidas: girar los minutos no cancela las horas.
+      scrollTo('Horas', 14);
+      scrollTo('Minutos', 45);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(selected('Horas')).toBe('14');
+      expect(selected('Minutos')).toBe('45');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('«placeholder» y «doneLabel» cambian el hueco y el botón', () => {
+    render(
+      <HudTimePicker
+        label="Hora nueva"
+        value=""
+        placeholder="+ Hora"
+        doneLabel="Agregar"
+        onChange={() => undefined}
+      />,
+    );
+    expect(trigger().textContent).toContain('+ Hora');
+    fireEvent.click(trigger());
+    expect(within(dialog()).getByRole('button', { name: 'Agregar' })).toBeTruthy();
+  });
   it('cerrado: dice su nombre, la hora y que abre un diálogo', () => {
     render(<Harness initial="07:30" />);
 

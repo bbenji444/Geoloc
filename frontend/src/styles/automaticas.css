@@ -1,23 +1,19 @@
-/* La vista previa del formulario de «Automáticas» (ADR-0006): la regla en
-   palabras, las próximas consultas por día, el total y el tope diario.
+/* La vista previa del formulario de «Automáticas» (ADR-0006), en un renglón
+   (Benji, 04/12/2026): las próximas consultas, el total y el tope diario.
 
    Se carga desde localizador.css (`@import` al inicio), después de las copias
    del monitor, que no se tocan (ADR-0001). Usa los colores del HUD: un panel
    tenue con la línea cian de los demás, las fechas en gris y las horas en cian
    con cifras de ancho fijo para que se alineen de un día a otro.
 
-   - En la computadora, la fecha a la izquierda y sus horas a la derecha.
-   - En el celular (menos de 640 px), la fecha arriba y las horas debajo, para
-     que no se corten.
-
    No hace: no calcula nada (lo recibe hecho de ui/automaticPlan.ts). */
 
 .automatica-vista {
   display: grid;
-  gap: 8px;
+  gap: 4px;
   border: 1px solid var(--hud-cyan-line);
   border-radius: 4px;
-  padding: 12px;
+  padding: 8px 12px;
   background: rgb(0 210 255 / 0.03);
 }
 
@@ -25,53 +21,77 @@
   margin-bottom: 0;
 }
 
-.automatica-vista-regla {
-  color: var(--hud-ink);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
 .automatica-vista-nota {
   color: var(--hud-muted);
   font-size: 12px;
 }
 
-.automatica-vista-dias {
-  display: grid;
-  gap: 4px;
-}
-
-.automatica-vista-dia {
-  display: grid;
-  /* 5.5rem: lo que mide la fecha más ancha («mié 30/12») a 12 px. */
-  grid-template-columns: 5.5rem 1fr;
-  gap: 12px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.automatica-vista-dia dt {
-  color: var(--hud-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.automatica-vista-dia dd {
-  color: var(--hud-cyan);
-  font-variant-numeric: tabular-nums;
-}
-
-.automatica-vista-mas {
-  color: var(--hud-muted);
-}
-
 .automatica-vista-total {
   color: var(--hud-ink);
+}
+
+/* Un renglón: las próximas, el total; en el celular se parte por los «·». */
+.automatica-vista-renglon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--hud-cyan);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.automatica-vista-renglon > span:not(.sr-only) + span::before {
+  content: '· ';
+  color: var(--hud-muted);
+}
+
+/* «Cuándo corre» del formulario (Benji, 04/12/2026): horas, fechas y días
+   juntos en un panel tenue, más apretados que el resto del formulario, para
+   que se lean como una sola regla. */
+.automatica-cuando {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 4px;
+  padding: 12px;
+}
+
+/* Una pista corta bajo un campo («Elige al menos una hora.»). */
+.automatica-nota {
+  margin-top: 4px;
+  color: var(--hud-muted);
   font-size: 12px;
 }
 
-@media (max-width: 639px) {
-  .automatica-vista-dia {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
+/* Correo y reporte plegados: el renglón dice cómo van («sin aviso · sin
+   reporte») y al tocarlo se abren el interruptor y los correos. */
+.automatica-plegable > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.automatica-plegable > summary::-webkit-details-marker {
+  display: none;
+}
+
+.automatica-plegable > summary::before {
+  content: '▸';
+  color: var(--hud-cyan);
+  transition: transform 0.15s;
+}
+
+.automatica-plegable[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.automatica-plegable > summary .hud-label {
+  margin-bottom: 0;
+}
+
+.automatica-plegable > summary .automatica-nota {
+  margin-top: 0;
 }

@@ -1,18 +1,19 @@
 /**
  * «Horas fijas» del formulario de una búsqueda automática (F6): las horas como
- * etiquetas con su «×», el selector de hora de la consola y «+ Agregar hora».
+ * etiquetas con su «×» y el selector de hora de la consola («Agregar hora»).
  * Hasta 8 al día con al menos 60 minutos entre ellas, como en el monitor
  * (`Deliveries/schedule.ts`).
+ *
+ * Elegir una hora en el selector ya la agrega (Benji, 04/12/2026: antes había
+ * que tocar además «+ Agregar hora», y quien no lo tocaba se quedaba con
+ * «Programar» apagado sin saber por qué).
  *
  * Lo usa `AutomaticForm` cuando se eligió «Horas fijas». No hace: no revisa
  * las reglas (recibe el aviso en `problem`) ni guarda.
  */
-import { useState } from 'react';
-
 import { MAX_TIMES } from '../../ui/automatic';
 import { TEXTS } from '../../ui/texts';
 import { addTime } from '../Deliveries/schedule';
-import { HudButton } from '../ui/HudButton';
 import { HudTimePicker } from '../ui/HudTimePicker';
 import { Icon } from '../ui/Icon';
 import { FieldMessages } from './FieldMessages';
@@ -27,7 +28,6 @@ interface FixedTimesFieldProps {
 }
 
 export function FixedTimesField({ times, onChange, problem, errors }: FixedTimesFieldProps) {
-  const [newTime, setNewTime] = useState('');
   const full = times.length >= MAX_TIMES;
 
   return (
@@ -53,26 +53,21 @@ export function FixedTimesField({ times, onChange, problem, errors }: FixedTimes
             </button>
           </span>
         ))}
+        {/* Siempre vacío: la hora elegida pasa a las etiquetas. */}
         <HudTimePicker
-          label={TEXTS.automaticNewTime}
-          value={newTime}
+          label={TEXTS.automaticAddTime}
+          placeholder={TEXTS.automaticAddTimeShort}
+          doneLabel={TEXTS.automaticAddTimeDone}
+          value=""
           disabled={full}
-          onChange={setNewTime}
+          onChange={(time) => {
+            onChange(addTime(times, time));
+          }}
           className="w-32"
         />
-        <HudButton
-          size="sm"
-          variant="ghost"
-          disabled={!newTime || full}
-          onClick={() => {
-            onChange(addTime(times, newTime));
-            setNewTime('');
-          }}
-        >
-          {TEXTS.automaticAddTime}
-        </HudButton>
       </div>
-      {full && <p className="mt-1 text-xs text-slate-400">{TEXTS.automaticMaxTimes(MAX_TIMES)}</p>}
+      {full && <p className="automatica-nota">{TEXTS.automaticMaxTimes(MAX_TIMES)}</p>}
+      {times.length === 0 && <p className="automatica-nota">{TEXTS.automaticTimesEmpty}</p>}
       <FieldMessages messages={errors} warning={problem} />
     </div>
   );

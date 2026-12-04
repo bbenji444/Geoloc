@@ -12,6 +12,11 @@
  * - dos columnas, horas (00–23) y minutos (de 5 en 5), que se desplazan
  *   suave hasta centrar la elegida bajo una banda de luz.
  *
+ * Girar la rueda o arrastrar una columna también elige: al quedarse quieta
+ * cuenta la que quedó al centro, y «Listo» toma lo que se ve (Benji,
+ * 04/12/2026). `placeholder` y `doneLabel` cambian «--:--» y «Listo» (en
+ * «Horas fijas»: «+ Hora» y «Agregar»).
+ *
  * Mouse: tocar una hora pasa a los minutos; tocar un minuto elige y cierra.
  * Teclado (patrón «listbox» de ARIA en cada columna): arriba y abajo mueven,
  * RePág y AvPág saltan, Inicio y Fin van a la orilla, izquierda y derecha
@@ -66,6 +71,10 @@ interface HudTimePickerProps {
   /** De cuántos en cuántos minutos (5 si no se dice). */
   minuteStep?: number;
   className?: string;
+  /** Lo que dice el campo sin hora («--:--» si no se dice; «+ Hora» al agregar). */
+  placeholder?: string;
+  /** El botón que elige («Listo» si no se dice; «Agregar» al agregar). */
+  doneLabel?: string;
 }
 
 type Column = 'hour' | 'minute';
@@ -86,6 +95,39 @@ const KEY_STEP: Readonly<Record<string, number>> = {
   Home: -EDGE_STEP,
   End: EDGE_STEP,
 };
+
+// Tras esta pausa sin desplazarse, la columna quedó quieta: la opción que
+// quedó bajo la banda de luz es la elegida (Benji, 04/12/2026: giraba la
+// rueda a las 11:30, tocaba «Listo» y se quedaba en 09:00).
+const SCROLL_SETTLE_MS = 120;
+
+/**
+ * La opción que quedó al centro de una columna (bajo la banda de luz).
+ *
+ * Args:
+ *   list: La columna.
+ *
+ * Returns:
+ *   Su índice, o `null` si la columna no tiene tamaño (sin dibujar, como en
+ *   jsdom): entonces vale lo que ya estaba elegido.
+ */
+function centeredIndex(list: HTMLElement | null): number | null {
+  if (!list) return null;
+  const box = list.getBoundingClientRect();
+  if (box.height === 0) return null;
+  const middle = box.top + box.height / 2;
+  let best: number | null = null;
+  let distance = Number.POSITIVE_INFINITY;
+  Array.from(list.children).forEach((child, index) => {
+    const row = child.getBoundingClientRect();
+    const gap = Math.abs(row.top + row.height / 2 - middle);
+    if (gap < distance) {
+      distance = gap;
+      best = index;
+    }
+  });
+  return best;
+}
 
 /** La hora que se propone al abrir: la del campo o la de inicio de jornada. */
 function startingParts(value: string): TimeParts {
@@ -116,6 +158,8 @@ export function HudTimePicker({
   disabled = false,
   minuteStep = DEFAULT_MINUTE_STEP,
   className = '',
+  placeholder = TEXTS.timePickerEmpty,
+  doneLabel = TEXTS.timePickerDone,
 }: HudTimePickerProps) {
   const autoId = useId();
   const dialogId = `${autoId}-hora`;
@@ -125,6 +169,8 @@ export function HudTimePicker({
   const hourRef = useRef<HTMLUListElement>(null);
   const minuteRef = useRef<HTMLUListElement>(null);
   const typed = useRef({ text: '', at: 0 });
+  // Una espera por columna: girar los minutos no cancela la de las horas.
+  const scrollTimers = useRef<Partial<Record<Column, number>>>({});
   // El primer centrado tras abrir va de golpe; los siguientes, suaves.
   const settled = useRef(false);
   const [open, setOpen] = useState(false);
@@ -225,6 +271,36 @@ export function HudTimePicker({
     );
   };
 
+  // La hora como se ve en las columnas: si se giró la rueda y se toca
+  // «Listo» antes de que se asiente, vale lo que quedó bajo la banda.
+  const settledDraft = (): TimeParts => {
+    const hour = centeredIndex(hourRef.current);
+    const minute = centeredIndex(minuteRef.current);
+    return {
+      hour: hour === null ? draft.hour : (hours[hour] ?? draft.hour),
+      minute: minute === null ? draft.minute : (minutes[minute] ?? draft.minute),
+    };
+  };
+
+  // Girar la rueda (o arrastrar con el dedo) también elige: al quedarse
+  // quieta, la que quedó al centro.
+  const onColumnScroll = (part: Column) => () => {
+    window.clearTimeout(scrollTimers.current[part]);
+    scrollTimers.current[part] = window.setTimeout(() => {
+      const index = centeredIndex(part === 'hour' ? hourRef.current : minuteRef.current);
+      const active = part === 'hour' ? hourIndex : minuteIndex;
+      if (index !== null && index !== active) setPart(part, index);
+    }, SCROLL_SETTLE_MS);
+  };
+  useEffect(() => {
+    const timers = scrollTimers.current;
+    return () => {
+      Object.values(timers).forEach((timer) => {
+        window.clearTimeout(timer);
+      });
+    };
+  }, []);
+
   // `now` es la hora de la tecla (`event.timeStamp`): así no se lee el reloj
   // mientras se dibuja.
   const typeahead = (part: Column, key: string, now: number) => {
@@ -253,7 +329,7 @@ export function HudTimePicker({
       setColumn(event.key === 'ArrowRight' ? 'minute' : 'hour');
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      commit(draft);
+      commit(settledDraft());
     } else if (event.key === 'Escape') {
       event.preventDefault();
       cancel();
@@ -280,6 +356,7 @@ export function HudTimePicker({
           aria-activedescendant={active >= 0 ? optionId(part, active) : undefined}
           className="hud-hora-columna"
           onKeyDown={onColumnKey(part)}
+          onScroll={onColumnScroll(part)}
           onFocus={() => {
             setColumn(part);
           }}
@@ -332,7 +409,7 @@ export function HudTimePicker({
         className={`hud-select hud-select--sm hud-hora-campo ${className}`}
       >
         <span className={chosen ? 'tabular-nums' : 'text-slate-500'}>
-          {chosen ? formatTime(chosen) : TEXTS.timePickerEmpty}
+          {chosen ? formatTime(chosen) : placeholder}
         </span>
         <Icon name="expand_more" className="hud-select-chevron" />
       </button>
@@ -363,10 +440,10 @@ export function HudTimePicker({
                 type="button"
                 className="hud-calendar-link"
                 onClick={() => {
-                  commit(draft);
+                  commit(settledDraft());
                 }}
               >
-                {TEXTS.timePickerDone}
+                {doneLabel}
               </button>
             </div>
           </div>,

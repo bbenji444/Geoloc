@@ -13,9 +13,13 @@
  *   viaja a la siguiente, arrancando y frenando suave. Con varios números, todas
  *   sus consultas comparten la línea en orden de hora (ui/trajectoryLanes.ts):
  *   cada marcador llega a cada antena cuando el reloj común marca su hora.
- * - **Escena**: chips de la parada, cámara «seguir» (inclinada detrás del
- *   marcador) y «vista general», HUD con hora, lugar, recorrido y velocidad,
- *   marcador con núcleo, anillo, rumbo y onda, y estela tipo cometa.
+ * - **Escena**: la tira de la parada, cámara «seguir» (inclinada detrás del
+ *   marcador) y «vista general», la tira del HUD con hora, lugar, recorrido
+ *   y velocidad, marcador con núcleo, anillo, rumbo y onda, y estela tipo
+ *   cometa.
+ * - **Filtros de la tabla**: el desplegable del sistema (selector(), como
+ *   HudSelect) sobre los <select> de la plantilla; las fechas son los días
+ *   que tienen consultas.
  * - **Mapa de calor** («Recorrido / Mapa de calor»): la capa heatmap de
  *   MapLibre pesa cada consulta por el tiempo que pasó ahí (``dwellH``, que
  *   calcula dwell.py en Python, con tope) y no por cuántas veces se consultó.
@@ -108,8 +112,9 @@
   var INTRO_ZOOM_OUT = 3.5;
   var INTRO_PITCH = 45;
   var INTRO_BEARING = -25;
-  // Lo que tapan el HUD (abajo) y los chips (arriba) al encuadrar.
-  var HUD_COVER_PX = 118;
+  // Lo que tapan el HUD (abajo: la tira de un renglón, --hud-reserva del
+  // CSS; en el celular son dos) y los chips (arriba) al encuadrar.
+  var HUD_COVER_PX = 70;
   var TOP_COVER_PX = 56;
   // Al ir a un punto desde la tabla o la lista de lugares.
   var FOCUS_ZOOM = 15;
@@ -129,10 +134,6 @@
   var PLAY_REFRESH_MS = 33;
   // Cuántos lugares lleva «¿Dónde pasó más tiempo?» (dwell.TOP_PLACES).
   var TOP_PLACES = 5;
-  // Las cifras de arriba cuentan hacia arriba en este tiempo.
-  var COUNT_UP_MS = 1100;
-  // Las filas de la tabla entran escalonadas; después de ésta, todas juntas.
-  var MAX_STAGGER = 24;
   var TIP_OFFSET_PX = 14;
   var TIME_ZONE = "America/Mexico_City";
   var CHART_WIDTH = 320;
@@ -394,10 +395,6 @@
     if (t <= 0) return 0;
     if (t >= 1) return 1;
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  }
-
-  function easeOutCubic(t) {
-    return 1 - Math.pow(1 - Math.min(Math.max(t, 0), 1), 3);
   }
 
   function shortestTurn(from, to) {
@@ -819,36 +816,19 @@
   (function buildKpis() {
     var box = document.getElementById("kpis");
     KPI_SPECS.forEach(function (spec, i) {
-      var card = el("div", "kpi entra");
-      card.style.setProperty("--i", String(i + 1));
+      var card = el("div", "kpi");
       var value = el("b", "kpi-valor", "—");
       card.append(value, el("span", "kpi-rotulo", spec[1]));
-      kpiValues[spec[0]] = { node: value, value: null, format: spec[2], frame: null };
+      kpiValues[spec[0]] = { node: value, value: null, format: spec[2] };
       box.append(card);
     });
   })();
 
+  // Las cifras se escriben de una vez: ya no cuentan hacia arriba (Benji,
+  // 03/12/2026: «ni cosas tan estrepitosas»).
   function countTo(entry, target) {
-    if (entry.frame) cancelAnimationFrame(entry.frame);
-    var from = entry.value == null ? 0 : entry.value;
     entry.value = target;
-    if (target == null) {
-      entry.node.textContent = "—";
-      return;
-    }
-    if (reduceMotion || from === target) {
-      entry.node.textContent = entry.format(target);
-      return;
-    }
-    var start = null;
-    var step = function (now) {
-      if (start == null) start = now;
-      var share = easeOutCubic((now - start) / COUNT_UP_MS);
-      entry.node.textContent = entry.format(from + (target - from) * share);
-      if (share < 1) entry.frame = requestAnimationFrame(step);
-      else entry.frame = null;
-    };
-    entry.frame = requestAnimationFrame(step);
+    entry.node.textContent = target == null ? "—" : entry.format(target);
   }
 
   function renderKpis() {
@@ -874,7 +854,10 @@
     chip.append(el("span", "carril-cifra", number.phone));
     if (number.label) chip.append(el("span", "carril-etiqueta", number.label));
     if (multi) {
-      chip.title = "Mostrar u ocultar este número en el mapa, el calor y la tabla";
+      // La etiqueta se recorta con «…»: entera, en el title.
+      chip.title =
+        (number.label ? number.phone + " · " + number.label + "\n" : "") +
+        "Mostrar u ocultar este número en el mapa, el calor y la tabla";
       chip.addEventListener("click", function () {
         var on = state.numbers.has(number.index);
         // Siempre queda al menos uno a la vista.
@@ -892,12 +875,143 @@
       });
     } else {
       chip.disabled = true;
+      if (number.label) chip.title = number.phone + " · " + number.label;
     }
     laneChips.set(number.index, chip);
     lanesBox.append(chip);
   });
 
   // ------------------------------------------------------------ Filtros de la tabla
+
+  /**
+   * El desplegable del sistema (HudSelect del frontend: .hud-select y
+   * .hud-menu) sobre un <select> normal, que queda escondido y sigue
+   * guardando el valor: al elegir, se le pone el valor y se le avisa con
+   * «change», así que quien lo escucha no cambia. Teclado como una lista
+   * (ARIA «listbox»): flechas, Inicio, Fin, Enter o espacio para elegir y
+   * Escape para cerrar. Devuelve sync() para cuando el valor cambia por
+   * fuera (Quitar filtros).
+   */
+  function selector(select) {
+    var labelId = select.getAttribute("aria-labelledby");
+    var box = el("div", "selector");
+    var button = el("button", "selector-boton");
+    button.type = "button";
+    button.id = select.id + "-boton";
+    button.setAttribute("aria-haspopup", "listbox");
+    button.setAttribute("aria-expanded", "false");
+    if (labelId) button.setAttribute("aria-labelledby", labelId + " " + button.id);
+    var valueText = el("span", "selector-valor");
+    var chevron = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", class: "selector-flecha" });
+    chevron.append(svg("path", { d: "M6 9l6 6 6-6" }));
+    button.append(valueText, chevron);
+    var menu = el("ul", "selector-menu");
+    menu.id = select.id + "-lista";
+    menu.setAttribute("role", "listbox");
+    menu.tabIndex = -1;
+    if (labelId) menu.setAttribute("aria-labelledby", labelId);
+    menu.hidden = true;
+    var active = 0;
+
+    function options() {
+      return Array.prototype.slice.call(select.options);
+    }
+
+    function sync() {
+      var chosen = select.options[select.selectedIndex];
+      valueText.textContent = chosen ? chosen.textContent : "";
+    }
+
+    function mark(index) {
+      var items = menu.children;
+      if (!items.length) return;
+      active = Math.min(Math.max(index, 0), items.length - 1);
+      Array.prototype.forEach.call(items, function (item, i) {
+        item.dataset.active = String(i === active);
+      });
+      menu.setAttribute("aria-activedescendant", items[active].id);
+      items[active].scrollIntoView({ block: "nearest" });
+    }
+
+    function close(focusButton) {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", outside, true);
+      if (focusButton) button.focus();
+    }
+
+    function choose(index) {
+      var option = select.options[index];
+      close(true);
+      if (!option || select.selectedIndex === index) return;
+      select.selectedIndex = index;
+      sync();
+      select.dispatchEvent(new Event("change"));
+    }
+
+    function outside(event) {
+      if (!box.contains(event.target)) close(false);
+    }
+
+    function open() {
+      menu.replaceChildren();
+      options().forEach(function (option, i) {
+        var item = el("li", "selector-opcion");
+        item.id = menu.id + "-" + i;
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", String(i === select.selectedIndex));
+        item.append(document.createTextNode(option.textContent));
+        if (option.dataset.extra) item.append(el("small", null, option.dataset.extra));
+        item.addEventListener("click", function () {
+          choose(i);
+        });
+        item.addEventListener("mousemove", function () {
+          if (active !== i) mark(i);
+        });
+        menu.append(item);
+      });
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      mark(Math.max(select.selectedIndex, 0));
+      menu.focus();
+      document.addEventListener("pointerdown", outside, true);
+    }
+
+    button.addEventListener("click", function () {
+      if (menu.hidden) open();
+      else close(true);
+    });
+    button.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        open();
+      }
+    });
+    menu.addEventListener("keydown", function (event) {
+      var last = menu.children.length - 1;
+      var moves = { ArrowDown: active + 1, ArrowUp: active - 1, Home: 0, End: last };
+      if (Object.prototype.hasOwnProperty.call(moves, event.key)) {
+        event.preventDefault();
+        mark(moves[event.key]);
+      } else if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        choose(active);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close(true);
+      } else if (event.key === "Tab") {
+        close(false);
+      }
+    });
+
+    select.hidden = true;
+    select.tabIndex = -1;
+    box.append(button, menu);
+    select.after(box);
+    sync();
+    return { sync: sync };
+  }
 
   var sourceSelect = document.getElementById("filter-source");
   var sources = {};
@@ -909,27 +1023,61 @@
     option.value = value;
     sourceSelect.append(option);
   });
-  if (Object.keys(sources).length < 2) sourceSelect.closest("label").hidden = true;
+  if (Object.keys(sources).length < 2) sourceSelect.closest(".campo").hidden = true;
 
-  var fromInput = document.getElementById("filter-from");
-  var toInput = document.getElementById("filter-to");
+  // Desde y Hasta: los días que tienen consultas, con cuántas hubo.
+  var fromSelect = document.getElementById("filter-from");
+  var toSelect = document.getElementById("filter-to");
   var resetButton = document.getElementById("filter-reset");
-  if (stops.length) {
-    [fromInput, toInput].forEach(function (input) {
-      input.min = stops[0].day;
-      input.max = stops[stops.length - 1].day;
+  var days = [];
+  var perDay = {};
+  stops.forEach(function (stop) {
+    if (!perDay[stop.day]) {
+      perDay[stop.day] = { ms: stop.ms, count: 0 };
+      days.push(stop.day);
+    }
+    perDay[stop.day].count += 1;
+  });
+  days.sort();
+  [fromSelect, toSelect].forEach(function (select) {
+    days.forEach(function (day) {
+      var option = el("option", null, dateFormat.format(new Date(perDay[day].ms)));
+      option.value = day;
+      var count = perDay[day].count;
+      option.dataset.extra = count + (count === 1 ? " consulta" : " consultas");
+      select.append(option);
     });
-  }
+  });
+  if (days.length < 2) [fromSelect, toSelect].forEach(function (select) {
+    select.closest(".campo").hidden = true;
+  });
+
+  var sourcePicker = selector(sourceSelect);
+  var fromPicker = selector(fromSelect);
+  var toPicker = selector(toSelect);
+
   sourceSelect.addEventListener("change", function () {
     state.source = sourceSelect.value;
     refresh(true);
   });
-  fromInput.addEventListener("change", function () {
-    state.from = fromInput.value;
+  // Si «Desde» queda después de «Hasta» (o al revés), el otro se suelta:
+  // así nunca queda un rango vacío por error.
+  fromSelect.addEventListener("change", function () {
+    state.from = fromSelect.value;
+    if (state.to && state.from && state.to < state.from) {
+      state.to = "";
+      toSelect.value = "";
+      toPicker.sync();
+    }
     refresh(true);
   });
-  toInput.addEventListener("change", function () {
-    state.to = toInput.value;
+  toSelect.addEventListener("change", function () {
+    state.to = toSelect.value;
+    if (state.to && state.from && state.to < state.from) {
+      state.from = "";
+      fromSelect.value = "";
+      fromPicker.sync();
+    }
     refresh(true);
   });
   resetButton.addEventListener("click", function () {
@@ -937,8 +1085,11 @@
     state.from = "";
     state.to = "";
     sourceSelect.value = "";
-    fromInput.value = "";
-    toInput.value = "";
+    fromSelect.value = "";
+    toSelect.value = "";
+    [sourcePicker, fromPicker, toPicker].forEach(function (picker) {
+      picker.sync();
+    });
     data.numbers.forEach(function (number) {
       state.numbers.add(number.index);
       laneChips.get(number.index).setAttribute("aria-pressed", "true");
@@ -1078,7 +1229,8 @@
     resetButton.hidden = !(state.source || state.from || state.to || state.numbers.size < data.numbers.length);
     if (!list.length) {
       var row = el("tr");
-      var cell = el("td", "vacio", "Ninguna consulta con estos filtros.");
+      var cell = el("td", "vacio");
+      cell.append(el("p", "vacio-aviso", "Ninguna consulta con estos filtros."));
       cell.colSpan = 11;
       row.append(cell);
       tbody.append(row);
@@ -1086,7 +1238,6 @@
     }
     list.forEach(function (stop, i) {
       var tr = el("tr", stop.located ? "" : "sin-ubicacion");
-      tr.style.setProperty("--i", String(Math.min(i, MAX_STAGGER)));
       tr.style.setProperty("--c", stopColor(stop));
       var tagCell = el("td");
       var tag = el("span", "etiqueta", stop.tag);
@@ -1097,11 +1248,13 @@
       if (data.includeAll && !stop.inCase) when.append(el("small", null, "Antes del caso"));
       var status = el("td");
       status.append(el("span", statusClass(stop.status), stop.statusName));
-      var antenna = el("td", null, stop.cellId || stop.lac ? (stop.lac || "—") + " · " + (stop.cellId || "—") : "—");
+      // Antena (LAC · celda) e IMEI en un solo renglón (.antena y
+      // .equipo-celda): partidos no se leen.
+      var antenna = el("td", "antena", stop.cellId || stop.lac ? (stop.lac || "—") + " · " + (stop.cellId || "—") : "—");
       if (stop.mcc) antenna.append(el("small", null, "MCC " + stop.mcc + " · MNC " + (stop.mnc || "—")));
       var company = el("td", "compania");
       company.append(carrierLogo(stop.source, stop.sourceName));
-      var device = el("td", null, stop.imei || "—");
+      var device = el("td", "equipo-celda", stop.imei || "—");
       var model = stop.deviceModel || deviceTitle(stop.tac);
       if (model) device.append(el("small", null, model));
       tr.append(
@@ -1142,7 +1295,7 @@
       return stop.legKmh != null;
     });
     if (!list.length) {
-      box.append(el("p", "muted", "Hacen falta dos consultas con ubicación del mismo número."));
+      box.append(el("p", "vacio-aviso", "Hacen falta dos consultas con ubicación del mismo número."));
       return;
     }
     var max = Math.max.apply(
@@ -1184,7 +1337,7 @@
         height: height,
         rx: 1.5,
         fill: color,
-        style: "--i:" + Math.min(i, MAX_STAGGER) + ";color:" + color,
+        style: "color:" + color,
       });
       bindStopHover(bar, stop);
       bar.addEventListener("click", function () {
@@ -1276,14 +1429,13 @@
     placeItems.clear();
     var top = currentPlaces.slice(0, TOP_PLACES);
     if (!top.length) {
-      placesList.append(el("li", "muted", "Ninguna consulta con ubicación con estos filtros."));
+      placesList.append(el("li", "vacio-aviso", "Ninguna consulta con ubicación con estos filtros."));
       return;
     }
     var longest = top[0].hours || 1;
     top.forEach(function (place, i) {
       var item = el("li", "lugar");
       item.tabIndex = 0;
-      item.style.setProperty("--i", String(i));
       item.style.setProperty("--c", place.number.color);
       // El largo de la barra compara con el primero (va en cian: el color
       // del calor se queda en el mapa y su leyenda).
@@ -1371,7 +1523,6 @@
     var box = document.getElementById("devices");
     data.devices.forEach(function (device, i) {
       var card = el("article", "equipo" + (device.image ? "" : " sin-foto"));
-      card.style.setProperty("--i", String(i));
       if (device.image && device.image.indexOf("data:image/") === 0) {
         var img = el("img");
         img.src = device.image;
@@ -1423,7 +1574,6 @@
     var box = document.getElementById("follows");
     list.forEach(function (number, i) {
       var row = el("div", "seguimiento");
-      row.style.setProperty("--i", String(i));
       var tag = el("span", "etiqueta", number.letter || "•");
       tag.style.setProperty("--c", number.color);
       row.append(tag, el("strong", null, number.phone));
@@ -1458,13 +1608,16 @@
     ["distance", "ruler", "Recorrido"],
     ["speed", "speed", "Velocidad"],
   ].forEach(function (spec) {
+    // Como la tira del sistema (TrajectoryHud.tsx): a la vista, el ícono;
+    // el rótulo, para el lector de pantalla y en el title.
     var box = el("div", "medidor");
     var label = el("span", "medidor-rotulo");
-    label.append(icon(spec[1]), document.createTextNode(spec[2]));
+    label.append(icon(spec[1]), el("span", "solo-lector", spec[2]));
     var value = el("span", "medidor-valor", "—");
     var detail = el("span", "medidor-detalle", "");
     box.append(label, value, detail);
-    if (spec[0] === "speed") box.title = "Distancia entre antenas entre el tiempo que pasó: es una estimación.";
+    box.title = spec[2];
+    if (spec[0] === "speed") box.title += ": distancia entre antenas entre el tiempo que pasó (estimada).";
     gauges[spec[0]] = { value: value, detail: detail };
     hudBox.append(box);
   });
@@ -1504,30 +1657,35 @@
 
   var chipsBox = document.getElementById("stop-chips");
 
-  function chip(text, tone, dot, live) {
-    var node = el("span", "chip" + (tone ? " " + tone : ""));
-    if (dot) node.append(el("span", "chip-punto" + (live ? " vivo" : "")));
-    node.append(document.createTextNode(text));
-    return node;
-  }
-
-  function renderStopChips(index, moving) {
+  /**
+   * La parada en una sola tira, como .trayecto-parada de «Casos»
+   * (TrajectoryHud.tsx): «● Parada 3 de 12 · ● Sospechoso 1 · [Telcel] ·
+   * Automática». Lo que la distingue va como texto de su color (ámbar,
+   * violeta o gris), no como chips sueltos.
+   */
+  function renderStopChips(index) {
     chipsBox.replaceChildren();
     var stop = timeline.stops[index];
     if (!stop) return;
-    chipsBox.append(chip("Parada " + (index + 1) + " de " + timeline.stops.length, null, true, moving));
+    var strip = el("div", "parada");
+    var count = el("span", "parada-n");
+    count.append(el("span", "chip-punto"), document.createTextNode("Parada " + (index + 1) + " de " + timeline.stops.length));
+    strip.append(count);
     if (multi) {
-      var lane = chip(numberName(stop.number), "gris", true, false);
-      lane.style.setProperty("--tono", stop.number.color);
-      chipsBox.append(lane);
+      var lane = el("span");
+      var dot = el("span", "carril-punto");
+      dot.style.setProperty("--carril", stop.number.color);
+      lane.append(dot, document.createTextNode(numberName(stop.number)));
+      strip.append(lane);
     }
     // La compañía con su logo, como el HUD de «Casos» (TrajectoryHud.tsx).
-    var company = el("span", "chip-compania");
+    var company = el("span");
     company.append(carrierLogo(stop.source, stop.sourceName));
-    chipsBox.append(company);
-    if (!stop.located) chipsBox.append(chip("Sin coordenadas", "ambar"));
-    if (data.includeAll && !stop.inCase) chipsBox.append(chip("Antes del caso", "gris"));
-    if (stop.automatic) chipsBox.append(chip("Automática", "violeta"));
+    strip.append(company);
+    if (!stop.located) strip.append(el("span", "parada-aviso", "Sin coordenadas"));
+    if (data.includeAll && !stop.inCase) strip.append(el("span", "parada-aviso gris", "Antes del caso"));
+    if (stop.automatic) strip.append(el("span", "parada-aviso violeta", "Automática"));
+    chipsBox.append(strip);
   }
 
   // ------------------------------------------------------------ Línea de tiempo (controles)
@@ -1798,7 +1956,9 @@
         type: "line",
         source: id,
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-width": 16, "line-blur": 12, "line-gradient": trailGradient(color, 0, 0.55) },
+        // Un halo apenas visible bajo la estela (antes 16 px al 55 %: se
+        // veía «neón», Benji 03/12/2026).
+        paint: { "line-width": 9, "line-blur": 6, "line-gradient": trailGradient(color, 0, 0.22) },
       });
       add({
         id: id + "-line",
@@ -2482,7 +2642,7 @@
     var changed = key !== lastIndexKey;
     if (changed) {
       lastIndexKey = key;
-      renderStopChips(index, moving);
+      renderStopChips(index);
       tickOf.forEach(function (tick, stop) {
         tick.classList.toggle("llego", stop.slot <= index);
       });

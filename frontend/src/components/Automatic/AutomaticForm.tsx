@@ -14,7 +14,9 @@
  *
  * Abajo, la tarjeta de resumen (`PlanSummary`) dice en palabras qué se va a
  * consultar, cuántas consultas son y cuántas lleva al día; si falta algo, dice
- * qué, y el botón apagado también («Escribe el número para programar»).
+ * qué, y el botón apagado también («Escribe el número para programar»). En
+ * pantallas anchas la tarjeta y los botones van en una columna a la derecha
+ * (`automatica-cierre`), para que todo quepa sin deslizar (Benji, 04/12/2026).
  *
  * El número de cada paso se prende y cambia a una palomita cuando el paso ya
  * está listo (`data-completo`, `stepsDone` de `ui/automaticSummary.ts`): el 1
@@ -509,40 +511,45 @@ export function AutomaticForm({
         </div>
       </details>
 
-      <div className="automatica-entra" style={reveal(REVEAL_SUMMARY)}>
-        <PlanSummary
-          id={summaryId}
-          missingId={missingId}
-          plan={plan}
-          count={count}
-          missing={missingText}
-          blocking={isBlockingProblem(missing)}
-          notices={notices}
-          dailyRuns={dailyRuns}
-        />
-      </div>
+      {/* El cierre: resumen y botones. En pantallas anchas es la columna de
+          la derecha, pegada arriba; en las demás no hace caja (styles/
+          automaticas.css). */}
+      <div className="automatica-cierre">
+        <div className="automatica-entra" style={reveal(REVEAL_SUMMARY)}>
+          <PlanSummary
+            id={summaryId}
+            missingId={missingId}
+            plan={plan}
+            count={count}
+            missing={missingText}
+            blocking={isBlockingProblem(missing)}
+            notices={notices}
+            dailyRuns={dailyRuns}
+          />
+        </div>
 
-      {serverError && Object.keys(fields).length === 0 && (
-        <p role="alert" className="automatica-error">
-          {serverError.message}
-        </p>
-      )}
-      {/* En el celular queda pegada abajo de la hoja (styles/automaticas.css). */}
-      <div className="automatica-acciones automatica-entra" style={reveal(REVEAL_ACTIONS)}>
-        <HudButton
-          type="submit"
-          variant="solid"
-          disabled={pending || !ready}
-          aria-describedby={missing === null ? summaryId : missingId}
-          aria-busy={pending || undefined}
-          data-cargando={pending || undefined}
-          className="automatica-programar"
-        >
-          {buttonText}
-        </HudButton>
-        <button type="button" onClick={onCancel} className="automatica-cancelar">
-          {TEXTS.cancel}
-        </button>
+        {serverError && Object.keys(fields).length === 0 && (
+          <p role="alert" className="automatica-error">
+            {serverError.message}
+          </p>
+        )}
+        {/* En el celular queda pegada abajo de la hoja (styles/automaticas.css). */}
+        <div className="automatica-acciones automatica-entra" style={reveal(REVEAL_ACTIONS)}>
+          <HudButton
+            type="submit"
+            variant="solid"
+            disabled={pending || !ready}
+            aria-describedby={missing === null ? summaryId : missingId}
+            aria-busy={pending || undefined}
+            data-cargando={pending || undefined}
+            className="automatica-programar"
+          >
+            {buttonText}
+          </HudButton>
+          <button type="button" onClick={onCancel} className="automatica-cancelar">
+            {TEXTS.cancel}
+          </button>
+        </div>
       </div>
     </form>
   );

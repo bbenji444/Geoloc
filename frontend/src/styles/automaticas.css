@@ -64,12 +64,32 @@
   --automatica-escaneo: 1.4s;
   /* Lo largo de los corchetes del botón principal. */
   --automatica-corchete: 10px;
+  /* Que todo quepa en una pantalla sin deslizar (Benji, 04/12/2026: «trata
+     de hacerlo de tal forma que quepa todo en una pantalla»): el ritmo entre
+     pasos y entre renglones de la frase, más apretado que antes (24 y 16). */
+  --automatica-ritmo: 16px;
+  --automatica-ritmo-frase: 12px;
+  /* El círculo con el número de cada paso. */
+  --automatica-paso-num: 28px;
+  /* Lo que queda libre alrededor de la ventana (el `p-4` del fondo). */
+  --automatica-margen: 1rem;
+  /* Anchos de la ventana: normal, en tableta (desde 760 px, el número, la
+     compañía y la nota en un renglón) y ancha (desde 1200 px, en dos
+     columnas: el formulario y, a la derecha, el resumen con los botones). */
+  --automatica-ventana: 38rem;
+  --automatica-ventana-tableta: 50rem;
+  --automatica-ventana-ancha: 68rem;
+  --automatica-lado: 21rem;
+  --automatica-entre-columnas: 32px;
 }
 
 /* La ventana de Nueva y Editar, más ancha que las demás (30rem): a 600 px la
    frase cabe en un renglón por idea. Las otras ventanas no cambian. */
 .mando-modal:has(.automatica-form) {
-  width: 38rem;
+  width: var(--automatica-ventana);
+  /* Nunca más alta que la pantalla; si aun así no cabe (muchas horas o
+     correos), se desliza por dentro. */
+  max-height: calc(100dvh - 2 * var(--automatica-margen));
   /* Fondo casi sólido: el vidrio dejaba leer el título y el texto de la
      página detrás del formulario, encimados con las frases. Es el mismo tono
      que pide la ventana (`bg-[#06121a]/[0.98]` en Modal), que otra regla
@@ -79,7 +99,7 @@
 
 .automatica-form {
   display: grid;
-  gap: 24px;
+  gap: var(--automatica-ritmo);
   font-family: var(--automatica-letra);
   letter-spacing: normal;
 }
@@ -97,7 +117,7 @@
    pintada como fondo y no como borde: el borde de un fieldset pasa por en
    medio de su legend. */
 .automatica-paso + .automatica-paso {
-  padding-top: 24px;
+  padding-top: var(--automatica-ritmo);
   background: linear-gradient(var(--hud-cyan-line), var(--hud-cyan-line)) top / 100% 1px no-repeat;
 }
 
@@ -116,7 +136,7 @@ legend.automatica-paso-titulo + * {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   padding: 0;
   color: var(--hud-ink);
   font: 400 1rem/1.3 var(--font-display);
@@ -128,8 +148,8 @@ legend.automatica-paso-titulo + * {
 .automatica-paso-num {
   display: inline-grid;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: var(--automatica-paso-num);
+  height: var(--automatica-paso-num);
   place-items: center;
   border: 1px solid var(--hud-cyan-line);
   border-radius: 50%;
@@ -198,6 +218,25 @@ legend.automatica-paso-titulo + * {
   margin: -8px 0 16px 40px;
   color: var(--hud-muted);
   font-size: 0.9rem;
+}
+
+/* Desde 560 px, la pista («Horas de la Ciudad de México.») va a la derecha
+   del título, en su mismo renglón: un renglón menos. */
+@media (min-width: 560px) {
+  .automatica-paso > legend.automatica-paso-titulo:has(+ .automatica-paso-pista) {
+    width: auto;
+  }
+
+  .automatica-paso > legend.automatica-paso-titulo + .automatica-paso-pista {
+    float: right;
+    clear: none;
+    margin: 0;
+    line-height: var(--automatica-paso-num);
+  }
+
+  .automatica-paso-pista + * {
+    clear: both;
+  }
 }
 
 /* Etiqueta de un campo: en palabras normales, sin mayúsculas forzadas. */
@@ -354,6 +393,18 @@ legend.automatica-paso-titulo + * {
   }
 }
 
+/* Desde 760 px (ventana de tableta): número, compañía y nota en un solo
+   renglón; la compañía ocupa lo justo. */
+@media (min-width: 760px) {
+  .automatica-quien {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  .automatica-quien-nota {
+    grid-column: auto;
+  }
+}
+
 /* El número con sus cifras en la letra de la consola, un poco más grande. */
 .automatica-form .automatica-numero {
   font: 400 1.1rem/1.3 var(--font-display);
@@ -364,7 +415,7 @@ legend.automatica-paso-titulo + * {
 
 .automatica-frase {
   display: grid;
-  gap: 16px;
+  gap: var(--automatica-ritmo-frase);
 }
 
 .automatica-renglon {
@@ -488,6 +539,27 @@ legend.automatica-paso-titulo + * {
 
 .automatica-fecha {
   width: min(100%, 14rem);
+}
+
+/* «del [primer día] al [último día]» en un renglón; si no cabe, el «al» y
+   su fecha bajan. */
+.automatica-rango {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+}
+
+.automatica-rango > .automatica-fecha {
+  flex: 1 1 11rem;
+  max-width: 14rem;
+}
+
+.automatica-rango-al {
+  color: var(--automatica-tinta);
+  font-size: 1rem;
+  font-weight: 500;
 }
 
 .automatica-dias {
@@ -702,11 +774,12 @@ legend.automatica-paso-titulo + * {
    algo por corregir el filo pasa al rojo de los errores. */
 .automatica-resumen {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   border: 1px solid var(--hud-cyan-line);
   border-left: 2px solid var(--hud-cyan);
   border-radius: 4px;
-  padding: 16px;
+  /* 12 y no 16: un poco menos de alto, para que todo quepa. */
+  padding: 12px 16px;
   background: var(--hud-panel);
   transition: border-color var(--automatica-medio);
 }
@@ -984,6 +1057,58 @@ svg.automatica-resumen-icono {
   outline-offset: 2px;
 }
 
+/* ── Tableta y pantallas anchas: todo en una pantalla ─────────────────── */
+
+/* El cierre (resumen, error del servidor y botones) no hace caja: sus
+   piezas se portan como hijas del formulario (así el botón del celular se
+   pega abajo de la hoja). En pantallas anchas sí es la columna derecha. */
+.automatica-cierre {
+  display: contents;
+}
+
+/* Tableta (desde 760 px): la ventana más ancha, para que el número, la
+   compañía y la nota quepan en un renglón. */
+@media (min-width: 760px) {
+  .mando-modal:has(.automatica-form) {
+    width: var(--automatica-ventana-tableta);
+  }
+}
+
+/* Pantallas anchas (desde 1200 px): dos columnas. A la izquierda los tres
+   pasos; a la derecha el resumen y los botones, pegados arriba mientras
+   la izquierda se desliza (si alguna vez no cabe). */
+@media (min-width: 1200px) {
+  .mando-modal:has(.automatica-form) {
+    width: var(--automatica-ventana-ancha);
+  }
+
+  .automatica-form {
+    grid-template-columns: minmax(0, 1fr) var(--automatica-lado);
+    column-gap: var(--automatica-entre-columnas);
+    align-items: start;
+  }
+
+  .automatica-form > .automatica-paso {
+    grid-column: 1;
+  }
+
+  .automatica-cierre {
+    display: grid;
+    position: sticky;
+    top: 0;
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    gap: var(--automatica-ritmo);
+    align-content: start;
+  }
+
+  /* Los botones, a lo ancho de la columna: el principal arriba. */
+  .automatica-cierre > .automatica-acciones {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 /* ── Celular ───────────────────────────────────────────────────────────── */
 
 @media (max-width: 559px) {
@@ -1028,6 +1153,17 @@ svg.automatica-resumen-icono {
 
   .automatica-dias {
     gap: 4px;
+  }
+
+  /* Las dos fechas lado a lado, con el «al» en medio. */
+  .automatica-rango {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .automatica-rango > .automatica-fecha {
+    max-width: none;
   }
 
   .automatica-avisos-cuerpo {

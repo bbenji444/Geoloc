@@ -1,8 +1,8 @@
 /**
  * Las fechas del formulario de una búsqueda automática (ADR-0006; Benji,
  * 02/12/2026: «que pongamos un intervalo de fechas, por ejemplo, desde el 4
- * de diciembre hasta el 8 de diciembre»), como renglones de la frase
- * «¿Cuándo?»: «del [primer día]» y «al [último día]», con la banda entre las
+ * de diciembre hasta el 8 de diciembre»), como un renglón de la frase
+ * «¿Cuándo?»: «del [primer día] al [último día]», con la banda entre las
  * dos en el calendario. Fuera del rango no corre ninguna.
  *
  * Siempre es un rango (Benji, 04/12/2026: sin «Desde hoy» ni el segmentado
@@ -64,8 +64,11 @@ export function DateRangeFields({
   };
 
   return (
-    <>
-      <SentenceRow word={TEXTS.automaticWordRangeFrom}>
+    <SentenceRow word={TEXTS.automaticWordRangeFrom}>
+      {/* «del [primer día] al [último día]» en un solo renglón (Benji,
+          04/12/2026: que todo quepa en una pantalla); si no cabe, el «al» y
+          su fecha bajan al siguiente. */}
+      <div className="automatica-rango">
         <label htmlFor={`${id}-starts`} className="sr-only">
           {TEXTS.automaticFirstDay}
         </label>
@@ -81,9 +84,9 @@ export function DateRangeFields({
             rangeTo={endsOn}
           />
         </div>
-        <FieldMessages messages={errors.startsOn} warning={startsWarning} />
-      </SentenceRow>
-      <SentenceRow word={TEXTS.automaticWordRangeTo}>
+        <span className="automatica-rango-al" aria-hidden="true">
+          {TEXTS.automaticWordRangeTo}
+        </span>
         <label htmlFor={`${id}-ends`} className="sr-only">
           {TEXTS.automaticLastDay}
         </label>
@@ -99,9 +102,10 @@ export function DateRangeFields({
             rangeTo={endsOn}
           />
         </div>
-        <FieldMessages messages={errors.endsOn} warning={endsWarning} />
-        <p className="automatica-nota">{TEXTS.automaticRangeHint(MAX_DAYS_AHEAD)}</p>
-      </SentenceRow>
-    </>
+      </div>
+      <FieldMessages messages={errors.startsOn} warning={startsWarning} />
+      <FieldMessages messages={errors.endsOn} warning={endsWarning} />
+      <p className="automatica-nota">{TEXTS.automaticRangeHint(MAX_DAYS_AHEAD)}</p>
+    </SentenceRow>
   );
 }

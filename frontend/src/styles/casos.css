@@ -585,30 +585,30 @@ main[data-seccion='casos'] {
     --trayecto-alto-max: 820px;
   }
 }
-/* «Trayecto» y el interruptor del historial en un renglón; los números (un
-   chip por número, o el número) en el siguiente. Cuando caben, todo en un
+/* «Trayecto» en un renglón; los números (un chip por número, o el
+   número) en el siguiente. Cuando caben, todo en un
    renglón: con un solo número desde 720 px; con chips desde 1000 px (dos
    chips con su etiqueta miden ~620 px). */
 .trayecto-cabeza {
   display: grid;
   grid-template-areas:
-    'titulo historial'
-    'numeros numeros';
-  grid-template-columns: minmax(0, 1fr) auto;
+    'titulo'
+    'numeros';
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 6px 12px;
   margin-bottom: 8px;
 }
 @container trayecto (min-width: 720px) {
   .trayecto-cabeza:not(:has(.trayecto-carriles)) {
-    grid-template-areas: 'titulo numeros historial';
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'titulo numeros';
+    grid-template-columns: auto minmax(0, 1fr);
   }
 }
 @container trayecto (min-width: 1000px) {
   .trayecto-cabeza {
-    grid-template-areas: 'titulo numeros historial';
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'titulo numeros';
+    grid-template-columns: auto minmax(0, 1fr);
   }
 }
 /* El renglón de más del encabezado se le quita al globo (medido: el número
@@ -635,17 +635,6 @@ main[data-seccion='casos'] {
   align-items: center;
   gap: 6px;
   margin: 0;
-}
-.trayecto-historial {
-  display: flex;
-  grid-area: historial;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  color: #cbd5e1;
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
 }
 /* El número entero en un renglón; la etiqueta, a su lado y recortada con
    «…» si no cabe. */
@@ -1234,7 +1223,6 @@ main[data-seccion='casos'] {
   .caso-formulario .hud-btn--sm,
   .caso-volver,
   .trayecto-camara,
-  .trayecto-historial,
   .caso-pagina .hud-input,
   .caso-formulario .hud-input,
   .caso-pagina .hud-seg > button,

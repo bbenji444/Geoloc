@@ -7,8 +7,8 @@
  * (`styles/casos.css`): el ícono dice qué es cada una y el rótulo queda
  * para el lector de pantalla, para tapar lo menos posible del mapa. Arriba,
  * en una sola tira con separadores, la parada («Parada 3 de 12») con su
- * compañía y lo que la distingue: sin coordenadas, de antes del caso o hecha
- * por una búsqueda automática. Con varios números, también de cuál es la
+ * compañía y lo que la distingue: sin coordenadas o hecha por una búsqueda
+ * automática. Con varios números, también de cuál es la
  * parada (su nombre con su color); el reloj es el común y las cifras de
  * abajo son las del número que sigue la cámara, con «Siguiendo a …» de su
  * color encima, para saber de quién son. La parada de arriba también es la
@@ -130,7 +130,6 @@ function StopChips({ timeline, index, moving, lane, startsAt = null }: StopChips
           {CASE_TEXTS.hudNoCoordinates}
         </span>
       )}
-      {stop && !stop.point.inCase && <span>{CASE_TEXTS.hudOutsideCase}</span>}
       {stop?.point.automatic && <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>}
     </div>
   );

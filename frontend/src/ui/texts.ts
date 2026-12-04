@@ -482,11 +482,8 @@ export const CASE_TEXTS = {
   trackPick: 'Elige un número para ver su trayecto.',
   trackLoading: 'Trazando el trayecto…',
   trackEmpty: 'Este número todavía no tiene consultas en el caso.',
-  trackEmptyHint: 'Activa «Todo su historial» para ver también las consultas de antes del caso.',
   trackNoCoordinates:
     'Ninguna de estas consultas trae coordenadas: la línea de tiempo sigue, pero no hay recorrido que dibujar.',
-  includeAll: 'Todo su historial',
-  includeAllHint: 'También las consultas de antes de agregarlo al caso',
   play: 'Reproducir',
   pause: 'Pausar',
   replay: 'Repetir',
@@ -533,7 +530,6 @@ export const CASE_TEXTS = {
   hudStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
   hudNoCoordinates: 'Sin coordenadas',
   hudNoCoordinatesHint: 'Esta consulta no trajo ubicación: el marcador sigue de largo.',
-  hudOutsideCase: 'Antes del caso',
   hudSearching: 'Ubicando…',
   hudSpeedHint:
     'Distancia en línea recta entre antenas entre el tiempo que pasó: una estimación, no la velocidad real.',

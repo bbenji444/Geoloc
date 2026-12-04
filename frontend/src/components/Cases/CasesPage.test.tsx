@@ -274,6 +274,30 @@ describe('una carpeta abierta', () => {
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
   });
 
+  it('el trayecto usa solo las consultas del caso: no hay interruptor «Todo su historial»', async () => {
+    const calls = fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+
+    // Benji, 03/12/2026: «solo estamos trabajando con las geos que estamos
+    // seleccionando». Ni el interruptor ni su texto aparecen.
+    const player = screen.getByRole('region', { name: /55 5000 0001/ });
+    expect(within(player).queryByRole('switch')).toBeNull();
+    expect(screen.queryByText('Todo su historial')).toBeNull();
+    // Cada trayecto pedido (de los dos números) es solo el del caso.
+    const tracks = calls.filter((call) => call.url.endsWith('/track'));
+    expect(new Set(tracks.map((call) => (call.body as { query: string }).query))).toEqual(
+      new Set([NUMBER, OTHER]),
+    );
+    for (const call of tracks) expect(call.body).toMatchObject({ includeAll: false });
+  });
+
   it('«Vista en globo» abre el reproductor a pantalla completa y se sale con su botón o con Esc', async () => {
     fakeApi();
     useCasesStore.getState().open(3);

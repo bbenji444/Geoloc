@@ -200,8 +200,9 @@ describe('lo que se manda', () => {
     expect(sent(spy).url).toMatch(/cases\/3\/numbers\/remove$/);
 
     spy = reply(TRACK);
-    await fetchTrack(3, NUMBER, true);
-    expect(sent(spy)).toMatchObject({ method: 'POST', body: { query: NUMBER, includeAll: true } });
+    await fetchTrack(3, NUMBER);
+    // Solo las consultas del caso: «Todo su historial» ya no existe (03/12/2026).
+    expect(sent(spy)).toMatchObject({ method: 'POST', body: { query: NUMBER, includeAll: false } });
 
     for (const [url] of spy.mock.calls) expect(url as string).not.toContain(NUMBER);
   });

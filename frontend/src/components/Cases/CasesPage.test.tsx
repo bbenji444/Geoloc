@@ -138,6 +138,16 @@ async function lanesReady(count: number) {
 }
 
 /** El instante del reloj común, en la barra que se arrastra. */
+/** La hora común de la reproducción («dd/mm/aaaa hh:mm:ss» de la línea de tiempo), para comparar. */
+function clockText(): string {
+  const text =
+    screen
+      .getByRole('slider', { name: 'Línea de tiempo del trayecto' })
+      .getAttribute('aria-valuetext') ?? '';
+  // dd/mm/aaaa hh:mm(:ss) a aaaa/mm/dd hh:mm(:ss), que se compara como texto.
+  return text.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3/$2/$1');
+}
+
 function sliderValue(): string {
   return screen.getByRole<HTMLInputElement>('slider', { name: 'Línea de tiempo del trayecto' })
     .value;
@@ -901,6 +911,48 @@ describe('la vista dividida', () => {
         .getByRole('button', { name: /^Vista dividida: muestra al menos/ })
         .getAttribute('aria-disabled'),
     ).toBe('true');
+  });
+
+  it('ocultar o volver a mostrar un número mientras se reproduce no pausa ni reinicia', async () => {
+    // Benji, 03/12/2026: en la vista dividida, ocultar un número con el ojo
+    // detenía la reproducción y la regresaba al inicio.
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY, THIRD_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await lanesReady(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    const clockBefore = clockText();
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('panel-dividido')).toHaveLength(2);
+    });
+    // Sigue en curso, en la misma hora (no volvió al inicio).
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    expect(clockText() >= clockBefore).toBe(true);
+
+    // Volver a mostrarlo lo agrega sin pausar.
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('panel-dividido')).toHaveLength(3);
+    });
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    expect(clockText() >= clockBefore).toBe(true);
+
+    // En la vista de un solo mapa, ocultar al que sigue la cámara tampoco pausa.
+    fireEvent.click(screen.getByRole('button', { name: 'Vista de un solo mapa' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Sospechoso' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    expect(clockText() >= clockBefore).toBe(true);
   });
 
   it('en «Mapa de calor» y en «Vista en globo» también se divide', async () => {

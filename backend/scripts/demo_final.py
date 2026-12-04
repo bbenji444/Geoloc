@@ -13,12 +13,25 @@ nadie:
   nombre de la persona del modo dev (``DEV_USER``);
 - **la carpeta** se crea o se reemplaza con ``ManageCases`` (cada cambio con su
   auditoría): sus tres números con su etiqueta y sus 8 consultas ligadas a
-  mano.
+  mano;
+- **la ficha de cada equipo** (ADR-0004) se arma y se guarda en la caché con
+  ``LookUpDevice``, como al tocar el IMEI en la app: el reporte de la carpeta
+  solo usa fichas ya guardadas (nunca sale a internet), así que sin este
+  paso un equipo que nadie ha abierto sale sin foto ni características.
+  Solo sale a internet el **nombre del modelo** (a Wikimedia); si no
+  responde, la carpeta queda igual y la ficha se arma la próxima vez.
 
 Es idempotente: una consulta que ya existe (mismo número, compañía, hora y
 resultado) se reusa, y si la persona ya tiene una carpeta «Demo final», se
-le quitan sus números y se le vuelven a poner (mismo id). No toca otras
-carpetas ni otras consultas.
+le quitan **sus tres números de la demo** y se le vuelven a poner (mismo
+id); los números que la persona agregó a mano a la carpeta se quedan. No
+toca otras carpetas ni otras consultas.
+
+**Equipos con ficha completa.** Cada IMEI usa un TAC real de la lista TAC
+descargada cuyo modelo tiene artículo en Wikipedia con foto: Galaxy S23
+(``35718943``), iPhone 15 (``35285287``) y Moto G54 5G (``35336126``). El
+5550008888 era un Moto G84, pero el Moto G84 no tiene artículo en Wikipedia
+ni elemento en Wikidata (03/12/2026): su ficha salía solo con el título.
 
 **Por qué el martes 01/12/2026.** La carpeta «Demo presentación» sigue al
 5550006666 desde el 02/12/2026 08:50: toda consulta suya desde entonces
@@ -37,15 +50,17 @@ búsqueda automática.
 import asyncio
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httpx2
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.adapters.devices import build_device_lookup
 from app.adapters.persistence.access_scope import as_user, create_api_engine
 from app.adapters.persistence.automatic_lookups_repository import PostgresAutomaticLookups
 from app.adapters.persistence.cases_repository import PostgresCases
@@ -59,6 +74,8 @@ from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.domain.access import AuthUser
 from app.domain.cases import CaseStatus
+from app.domain.devices import DeviceProfile
+from app.domain.errors import ServiceUnavailableError
 from app.domain.lookup import Location, LookupSource, normalize, status_of
 
 logger = logging.getLogger(__name__)
@@ -149,7 +166,7 @@ DEMO_NUMBERS = (
     ),
     DemoNumber(
         "5550008888",
-        "Demo — Moto G84",
+        "Demo — Moto G54 5G",
         # Metro San Cosme, Insurgentes y Sullivan, Ángel de la Independencia,
         # Torre Mayor (la larga), Metro Sevilla, Colima y Salamanca, Glorieta
         # de Insurgentes y Génova y Hamburgo.
@@ -265,8 +282,11 @@ async def _empty_case(cases: ManageCases, user: AuthUser) -> int:
     await cases.update(
         user, None, keep.case_id, CaseForm(DEMO_CASE_NAME, DEMO_CASE_NOTES, CaseStatus.OPEN)
     )
+    # Solo los de la demo: un número que la persona agregó a mano se queda.
+    demo = {number.query for number in DEMO_NUMBERS}
     for query in keep.numbers:
-        await cases.remove_number(user, None, keep.case_id, query)
+        if query in demo:
+            await cases.remove_number(user, None, keep.case_id, query)
     return keep.case_id
 
 
@@ -316,6 +336,52 @@ async def build_demo_case(
     return case_id
 
 
+async def demo_imeis(fixture_dir: Path) -> list[str]:
+    """Los IMEI distintos que traen las respuestas grabadas de la demo, en orden.
+
+    Args:
+        fixture_dir: La carpeta de las respuestas grabadas.
+
+    Returns:
+        Un IMEI por equipo (sin repetir).
+    """
+    found: list[str] = []
+    for number in DEMO_NUMBERS:
+        for location in await recorded_route(FixtureLookupSource(fixture_dir), number):
+            if location.imei and location.imei not in found:
+                found.append(location.imei)
+    return found
+
+
+async def arm_device_profiles(
+    look_up: Callable[[str], Awaitable[DeviceProfile]], imeis: Iterable[str]
+) -> int:
+    """Arma y guarda la ficha de cada equipo, como al tocar su IMEI en la app.
+
+    Si el catálogo de internet no contesta, se avisa y se sigue: la carpeta
+    ya quedó y la ficha se arma la próxima vez que se abra.
+
+    Args:
+        look_up: ``LookUpDevice.run`` (guarda la ficha en la caché).
+        imeis: Los IMEI de la demo.
+
+    Returns:
+        Cuántas fichas quedaron completas (con características).
+    """
+    complete = 0
+    for imei in imeis:
+        try:
+            profile = await look_up(imei)
+        except ServiceUnavailableError:
+            logger.warning("No se pudo armar la ficha de un equipo de la demo")
+            continue
+        if profile.complete and profile.sections:
+            complete += 1
+        else:
+            logger.warning("Ficha de un equipo de la demo sin características")
+    return complete
+
+
 def _check_settings(settings: Settings) -> None:
     if settings.app_env != "development":
         msg = "La «Demo final» solo se arma en la base de desarrollo (APP_ENV=development)."
@@ -344,12 +410,22 @@ async def run(settings: Settings) -> int:
     _check_settings(settings)
     engine = create_api_engine(settings.database_url())
     try:
-        return await build_demo_case(
+        case_id = await build_demo_case(
             engine,
             dev_user(settings.dev_user),
             settings.source_fixture_dir,
             duration_ms=round(settings.source_test_delay_seconds * _MS_PER_SECOND),
         )
+        async with httpx2.AsyncClient(follow_redirects=False) as client:
+            devices = build_device_lookup(settings, engine, client, lambda: datetime.now(UTC))
+            imeis = await demo_imeis(settings.source_fixture_dir)
+            complete = await arm_device_profiles(devices.run, imeis)
+            await devices.shutdown()
+        logger.info(
+            "Fichas de los equipos de la demo",
+            extra={"devices": len(imeis), "device_complete": complete},
+        )
+        return case_id
     finally:
         await engine.dispose()
 

@@ -94,7 +94,7 @@ async def test_una_lista_contesta_por_turnos_y_vuelve_a_empezar(tmp_path: Path) 
     [
         ("5550006666", "357189436666663", "Samsung Galaxy S23 (SM-S911B)"),
         ("5550007777", "352852877777779", "Apple Inc Apple iPhone 15 (A3090)"),
-        ("5550008888", "358144798888883", "Motorola Moto G84 (XT2347-2)"),
+        ("5550008888", "353361268888889", "Motorola Moto G54 5G (XT2343-2)"),
     ],
 )
 async def test_cada_numero_demo_recorre_ocho_puntos_con_su_equipo(

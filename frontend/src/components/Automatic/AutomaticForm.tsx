@@ -156,7 +156,8 @@ interface AutomaticFormProps {
   submitVerb: string;
   pending: boolean;
   error: Error | null;
-  onSubmit: (input: AutomaticInput) => void;
+  /** Con los avisos que no impiden guardar, para repetirlos al confirmar. */
+  onSubmit: (input: AutomaticInput, notices: readonly string[]) => void;
   onCancel: () => void;
 }
 
@@ -341,20 +342,23 @@ export function AutomaticForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready || query === null) return;
-        onSubmit({
-          query,
-          source,
-          note,
-          mode,
-          times: mode === 'times' ? times : [],
-          interval,
-          days: ruleDays,
-          startsOn: rule.startsOn,
-          endsOn: rule.endsOn,
-          notifyEmail,
-          isActive: initial.isActive,
-          reportEmails,
-        });
+        onSubmit(
+          {
+            query,
+            source,
+            note,
+            mode,
+            times: mode === 'times' ? times : [],
+            interval,
+            days: ruleDays,
+            startsOn: rule.startsOn,
+            endsOn: rule.endsOn,
+            notifyEmail,
+            isActive: initial.isActive,
+            reportEmails,
+          },
+          notices,
+        );
       }}
     >
       <fieldset className="automatica-paso" data-completo={done.who || undefined} style={reveal(0)}>

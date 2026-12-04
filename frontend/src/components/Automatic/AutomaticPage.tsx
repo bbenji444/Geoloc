@@ -63,6 +63,8 @@ interface Editing {
   id: number | null;
   input: AutomaticInput;
   confirming: boolean;
+  /** Los avisos «a medias» del formulario, que se repiten al confirmar. */
+  notices?: readonly string[];
 }
 
 /**
@@ -164,9 +166,9 @@ export function AutomaticPage() {
             pending={save.isPending}
             error={save.error}
             onCancel={close}
-            onSubmit={(input) => {
+            onSubmit={(input, notices) => {
               save.reset();
-              setEditing({ ...editing, input, confirming: true });
+              setEditing({ ...editing, input, notices, confirming: true });
             }}
           />
         </Modal>
@@ -174,6 +176,7 @@ export function AutomaticPage() {
       {editing?.confirming && (
         <ConfirmAutomatic
           input={editing.input}
+          notices={editing.notices ?? []}
           pending={save.isPending}
           onCancel={() => {
             setEditing({ ...editing, confirming: false });

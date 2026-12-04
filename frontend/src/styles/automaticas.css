@@ -892,10 +892,20 @@ svg.automatica-resumen-icono {
 /* El triángulo amarillo antes de un aviso que no impide guardar; lo que sí
    lo impide (data-bloquea) no lo lleva: va en rojo. */
 .automatica-aviso:not([data-bloquea]),
-.automatica-resumen-aviso {
+.automatica-resumen-aviso,
+.automatica-confirma-aviso {
   display: flex;
   align-items: flex-start;
   gap: 6px;
+}
+
+/* En la ventana de confirmar: la misma raya cian del aviso. */
+.automatica-confirma-aviso {
+  border-left: 2px solid var(--automatica-raya);
+  padding-left: 8px;
+  color: var(--hud-ink);
+  font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .automatica-aviso-icono {

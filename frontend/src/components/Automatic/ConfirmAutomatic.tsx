@@ -10,6 +10,11 @@
  * botones): se cierra con «Cancelar», Esc, «×» o un clic en el fondo, y
  * «Confirmar» queda enfocado para confirmar con Enter.
  *
+ * Si el formulario tenía avisos de algo que funciona a medias («Los martes
+ * no caen entre esas fechas…»), se repiten aquí con su triángulo amarillo
+ * (Benji, 04/12/2026). Lo que no funciona ni llega aquí: «Programar» queda
+ * apagado y la tarjeta dice por qué.
+ *
  * Lo usa `AutomaticPage`. No hace: no guarda (lo hace quien la abre, en
  * `onConfirm`).
  */
@@ -19,18 +24,29 @@ import type { AutomaticInput } from '../../services/automaticLookups';
 import { sourceName } from '../../services/lookups';
 import { spendText } from '../../ui/automatic';
 import { offsetsOf, remainingRuns, ruleSummary } from '../../ui/automaticPlan';
+import { daysInRange } from '../../ui/automaticSummary';
+import { todayInMexico } from '../../ui/calendar';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
+import { Icon } from '../ui/Icon';
 
 interface ConfirmAutomaticProps {
   input: AutomaticInput;
   pending: boolean;
+  /** Avisos que no impiden guardar, los mismos de la tarjeta de resumen. */
+  notices?: readonly string[];
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmAutomatic({ input, pending, onConfirm, onCancel }: ConfirmAutomaticProps) {
+export function ConfirmAutomatic({
+  input,
+  pending,
+  notices = [],
+  onConfirm,
+  onCancel,
+}: ConfirmAutomaticProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
   const text = spendText({
     query: input.query,
@@ -40,7 +56,9 @@ export function ConfirmAutomatic({ input, pending, onConfirm, onCancel }: Confir
     endsOn: input.endsOn,
     total: remainingRuns(input),
   });
-  const summary = ruleSummary(input);
+  // Solo los días que sí caen entre las fechas, como en la tarjeta de resumen.
+  const { kept } = daysInRange(input, todayInMexico());
+  const summary = ruleSummary({ ...input, days: [...kept] });
 
   // La ventana enfoca su panel al abrirse (después de este efecto): en el
   // cuadro siguiente se pasa a «Confirmar».
@@ -57,6 +75,12 @@ export function ConfirmAutomatic({ input, pending, onConfirm, onCancel }: Confir
     <Modal title={TEXTS.automaticConfirmTitle} onClose={onCancel}>
       <p className="text-sm text-slate-200">{text}</p>
       {summary && <p className="text-xs text-slate-300">{summary}</p>}
+      {notices.map((notice) => (
+        <p key={notice} className="automatica-confirma-aviso">
+          <Icon name="warning" className="automatica-aviso-icono" />
+          <span>{notice}</span>
+        </p>
+      ))}
       {input.note.trim() && <p className="text-xs text-slate-400">{input.note.trim()}</p>}
       <p className="text-xs text-slate-400">{TEXTS.automaticConfirmHint}</p>
       <div className="flex flex-wrap justify-end gap-2">

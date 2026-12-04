@@ -93,6 +93,11 @@ import { prefersReducedMotion } from '../../ui/motion';
 import { formatPhone } from '../../ui/phone';
 import { CASE_TEXTS } from '../../ui/texts';
 import { formatHudClock, type Frame, frameAt, markerSpot } from '../../ui/trajectory';
+import {
+  type CoincidenceEntry,
+  coincidenceLog,
+  reachedCount,
+} from '../../ui/trajectoryCoincidences';
 import { HEAT_LEGEND } from '../../ui/trajectoryHeat';
 import {
   buildLanesFor,
@@ -115,6 +120,7 @@ import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
 import { LaneColorPicker } from './LaneColorPicker';
+import { TrajectoryCoincidences } from './TrajectoryCoincidences';
 import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
 import { TrajectorySplit } from './TrajectorySplit';
@@ -639,6 +645,29 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     },
     [pause, splitting],
   );
+  // El registro de «Coincidencias» (fuera del mapa, TrajectoryCoincidences):
+  // se arma con las líneas de tiempo, no con el reloj; también en la vista
+  // dividida y en el globo.
+  const coincidenceEntries = useMemo(
+    () => (multi ? coincidenceLog(baseLanes) : []),
+    [multi, baseLanes],
+  );
+  const coincidencesReached = reachedCount(coincidenceEntries, playback.t);
+  const { seek } = playback;
+  // Tocar una coincidencia: el reloj va a ese momento y la cámara a ese
+  // lugar (sigue a uno de los dos números; los dos están ahí, a < 500 m).
+  const jumpToCoincidence = useCallback(
+    (item: CoincidenceEntry) => {
+      pause();
+      if (mode === 'heat') changeMode('route');
+      seek(item.t);
+      const pair = [lanes[item.a]?.query, lanes[item.b]?.query];
+      const target = item.latest === 'a' ? pair[0] : pair[1];
+      if (!pair.includes(leadQuery) && target) watch(target);
+      setFollow(true);
+    },
+    [pause, mode, changeMode, seek, lanes, leadQuery, watch],
+  );
   const cameraLead = useMemo(
     () => (multi && leadLane ? { query: leadLane.query, color: leadLane.color } : undefined),
     [multi, leadLane],
@@ -870,6 +899,15 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           clockText={`${clock.date} ${clock.time}`}
           lanes={timelineLanes}
           byNumber={colorByNumber}
+        />
+      )}
+      {multi && master.stops.length > 0 && (
+        <TrajectoryCoincidences
+          lanes={lanes}
+          log={coincidenceEntries}
+          reached={coincidencesReached}
+          playing={playback.playing}
+          onJump={jumpToCoincidence}
         />
       )}
     </section>

@@ -19,8 +19,8 @@
         QR, red, dispositivo, mapa de la última ubicación, su trayecto y la
         ficha del equipo (sheet.py);
      b. sus «Consultas», de la más nueva a la más vieja.
-  3. Cierre: «¿Dónde pasó más tiempo?» (dwell.py), coincidencias entre
-     números (coincidences.py), búsquedas automáticas, datos del reporte
+  3. Cierre: «¿Dónde pasó más tiempo?» (dwell.py), «Coincidencias» (500 m y
+     30 min) y «Antenas compartidas» (coincidences.py), búsquedas automáticas, datos del reporte
      (en una consulta) y cómo leerlo.
 
   Todo el texto se escapa; solo los SVG (mapas y QR, armados en Python con
@@ -242,7 +242,7 @@
 {% endfor %}
 
 {# --------------------------------------------------------------- Cierre #}
-<section class="closing{{ ' closing-break' if (heat_svg or shared or followed) }}">
+<section class="closing{{ ' closing-break' if (heat_svg or shared or followed or coincidences) }}">
   <div class="band">{{ band_case }}</div>
 
   {% if heat_svg %}
@@ -271,9 +271,42 @@
     </table>
   {% endif %}
 
+  {# «Coincidencias» (Benji, 03/12/2026): la misma regla que el registro del
+     trayecto de «Casos» (app/domain/coincidences.py). #}
+  {% if is_case %}
+    <div class="keep">
+      <h2 class="block-title">Coincidencias</h2>
+      <p class="block-sub">Dos números a menos de {{ coincidence_m }} entre sus antenas y con menos de {{ coincidence_minutes }} min entre sus consultas, la misma regla del trayecto de «Casos». Cada renglón es una coincidencia, en el orden en que ocurrió: al llegar la consulta más reciente de las dos, la otra era la última del otro número.</p>
+      {% if not coincidences %}<p class="no-coincidences">Sin coincidencias.</p>{% endif %}
+    </div>
+    {% if coincidences %}
+      <table class="grid coincidences">
+        <thead><tr><th class="num">#</th><th>Número y consulta</th><th>Número y consulta</th><th class="num">Distancia</th><th class="num">Diferencia</th></tr></thead>
+        <tbody>
+          {% for row in coincidences %}
+            <tr>
+              <td class="num">{{ loop.index }}</td>
+              {% for view, stop in [(row.view_a, row.stop_a), (row.view_b, row.stop_b)] %}
+                {% set p = stop.point %}
+                <td>
+                  <div class="coincidence-number">{{ swatch(view) }}<span class="phone">{{ view.number.query | phone }}</span>{% if view.number.label %} · {{ view.number.label }}{% endif %}</div>
+                  <div class="coincidence-stop"><span class="tag">{{ stop.tag }}</span> {{ p.at | mx_seconds }} {{ carrier(p.source) }}</div>
+                  <small><span class="coords">{{ coords(p.lat, p.lng) }}</span>{% if p.cell_id or p.lac %} · LAC {{ p.lac or "—" }} · Cell ID {{ p.cell_id or "—" }}{% endif %}</small>
+                </td>
+              {% endfor %}
+              <td class="num"><b>{{ row.meters | distance }}</b></td>
+              <td class="num"><b>{{ row.minutes }} min</b></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if coincidence_total > coincidences | length %}<p class="table-note">Se muestran las primeras {{ coincidences | length }} de {{ coincidence_total }} coincidencias; el reporte HTML las trae todas.</p>{% endif %}
+    {% endif %}
+  {% endif %}
+
   {% if shared %}
     <div class="keep">
-      <h2 class="block-title">Coincidencias entre números</h2>
+      <h2 class="block-title">Antenas compartidas</h2>
       <p class="block-sub">Antenas donde salieron dos o más números del caso. La diferencia es el menor tiempo entre una consulta de un número y otra de otro número en esa antena: mientras menor, más probable que anduvieran juntos.</p>
       <table class="grid shared">
         <thead><tr><th>Antena (LAC · Cell ID)</th><th>Coordenadas</th><th>Números y consultas</th><th class="num">Diferencia mínima</th></tr></thead>

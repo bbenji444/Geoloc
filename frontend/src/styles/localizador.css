@@ -33,6 +33,8 @@
 @import './automaticas.css';
 /* El logo de Telcel o Altán en lugar de su nombre (03/12/2026). */
 @import './operadores.css';
+/* El registro de «Coincidencias» del trayecto (03/12/2026). */
+@import './coincidencias.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,

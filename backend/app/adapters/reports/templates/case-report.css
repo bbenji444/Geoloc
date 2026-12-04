@@ -877,3 +877,29 @@ table.shared .visit {
   line-height: 1.55;
   color: var(--label);
 }
+
+/* «Coincidencias» (03/12/2026): dos números cerca en lugar y hora, con
+   cada consulta en su celda (número, etiqueta, hora, compañía y lugar). */
+table.coincidences {
+  margin-top: 6pt;
+}
+
+table.coincidences td {
+  vertical-align: top;
+}
+
+table.coincidences .coincidence-number,
+table.coincidences .coincidence-stop {
+  margin-bottom: 1pt;
+}
+
+table.coincidences .carrier-logo {
+  margin-left: 2pt;
+  vertical-align: middle;
+}
+
+.no-coincidences {
+  margin: 4pt 0 0;
+  font: 700 7pt var(--title);
+  color: var(--muted);
+}

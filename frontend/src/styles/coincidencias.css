@@ -1,0 +1,231 @@
+/* El registro de «Coincidencias» del trayecto (03/12/2026,
+   components/Cases/TrajectoryCoincidences.tsx): un panel compacto debajo de
+   la línea de tiempo, fuera del mapa, con el mismo vidrio y la misma letra
+   (Orbitron, la de toda la app) que la línea de tiempo.
+
+   - Su alto tiene tope (--coinc-alto-max) y la lista se desplaza dentro:
+     no empuja la página ni el globo.
+   - Las coincidencias que aún no ocurren a la hora del reloj van tenues
+     (--coinc-futura); la que acaba de ocurrir entra con un destello suave
+     (solo sin «Reducir movimiento»).
+   - En «Vista en globo» (pantalla completa) el tope es menor para dejarle
+     el espacio al mapa. */
+
+.trayecto-coinc {
+  /* Unos tres renglones a la vista; más, con su barra. */
+  --coinc-alto-max: 9.5rem;
+  --coinc-alto-max-globo: 6.5rem;
+  /* Qué tan tenues van las que aún no ocurren. */
+  --coinc-futura: 0.42;
+  /* El destello de la que acaba de ocurrir. */
+  --coinc-destello: 0.9s;
+  margin-top: 8px;
+  padding: 6px 12px 8px;
+  border: 1px solid rgb(0 210 255 / 0.16);
+  border-radius: 4px;
+  background: var(--hud-panel);
+}
+
+.trayecto--pantalla .trayecto-coinc {
+  flex: none;
+  margin-top: 0;
+}
+
+.trayecto-coinc-cabeza {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+
+.trayecto-coinc-titulo {
+  color: var(--hud-ink);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.trayecto-coinc-cuenta {
+  color: var(--hud-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trayecto-coinc-vacio {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 11px;
+}
+
+.trayecto-coinc-lista {
+  position: relative;
+  max-height: var(--coinc-alto-max);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.trayecto--pantalla .trayecto-coinc-lista {
+  max-height: var(--coinc-alto-max-globo);
+}
+
+.trayecto-coinc-lista > li + li {
+  border-top: 1px solid rgb(0 210 255 / 0.07);
+}
+
+.trayecto-coinc-lista > li[data-futura='true'] {
+  opacity: var(--coinc-futura);
+}
+
+/* Un renglón: los dos números lado a lado y las cifras a la derecha. */
+.trayecto-coinc-fila {
+  position: relative;
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 6px 6px 6px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.trayecto-coinc-fila::before {
+  content: '';
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  left: 0;
+  width: 2px;
+  background: #00d2ff;
+  transform: scaleY(0);
+  transition: transform 0.25s ease;
+}
+
+.trayecto-coinc-fila:hover,
+.trayecto-coinc-fila:focus-visible,
+li[data-nueva='true'] > .trayecto-coinc-fila {
+  background: rgb(0 210 255 / 0.07);
+}
+
+.trayecto-coinc-fila:hover::before,
+.trayecto-coinc-fila:focus-visible::before,
+li[data-nueva='true'] > .trayecto-coinc-fila::before {
+  transform: scaleY(1);
+}
+
+.trayecto-coinc-fila:focus-visible {
+  outline: 1px solid rgb(0 210 255 / 0.6);
+  outline-offset: -1px;
+}
+
+.trayecto-coinc-lado {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trayecto-coinc-quien {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.trayecto-coinc-punto {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--carril-color, #00d2ff);
+  box-shadow: 0 0 6px var(--carril-color, #00d2ff);
+}
+
+.trayecto-coinc-nombre {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hud-ink);
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trayecto-coinc-cifra,
+.trayecto-coinc-compania {
+  color: var(--hud-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.trayecto-coinc-cuando {
+  color: var(--hud-ink);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trayecto-coinc-donde {
+  overflow: hidden;
+  color: var(--hud-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trayecto-coinc-cifras {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--hud-ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Angosto (celular): los dos números uno debajo del otro. */
+@container trayecto (max-width: 560px) {
+  .trayecto-coinc-fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .trayecto-coinc-lado + .trayecto-coinc-lado {
+    grid-column: 1;
+  }
+
+  .trayecto-coinc-cifras {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trayecto-coinc-lista > li {
+    transition: opacity 0.3s ease;
+  }
+
+  li[data-nueva='true'] > .trayecto-coinc-fila {
+    animation: trayecto-coinc-entra var(--coinc-destello) ease-out;
+  }
+}
+
+@keyframes trayecto-coinc-entra {
+  from {
+    background: rgb(255 92 205 / 0.28);
+    transform: translateX(-4px);
+  }
+  to {
+    background: rgb(0 210 255 / 0.07);
+    transform: none;
+  }
+}

@@ -1,20 +1,26 @@
-"""Coincidencias entre números: antenas donde aparecieron dos o más (ADR-0005).
+"""Coincidencias del reporte: cerca en lugar y hora, y antenas compartidas (ADR-0005).
 
-El ejemplo que mandó Benji (02/12/2026) trae «Posibles objetivos y
-relaciones» con datos de terceros que el localizador no tiene. Lo que sí se
-puede decir con los datos del caso, sin inventar nada, es **qué antenas
-compartieron sus números** y qué tan cerca en el tiempo: si dos teléfonos
-salieron en la misma antena con minutos de diferencia, es probable que
-anduvieran juntos.
+**«Coincidencias»** (Benji, 03/12/2026: lo mismo que el registro del
+trayecto de «Casos»): ``coincidence_rows`` toma las coincidencias de
+``app.domain.coincidences.find_coincidences`` (menos de 500 m y de 30 min,
+la regla del frontend) y les pone lo que el reporte enseña de cada consulta:
+su número con su color, su etiqueta («A3»), compañía, hora y lugar.
+
+**«Antenas compartidas»** (``shared_sites``, el bloque de antes). El ejemplo
+que mandó Benji (02/12/2026) trae «Posibles objetivos y relaciones» con datos
+de terceros que el localizador no tiene. Lo que sí se puede decir con los
+datos del caso, sin inventar nada, es **qué antenas compartieron sus
+números** y qué tan cerca en el tiempo: si dos teléfonos salieron en la
+misma antena con minutos de diferencia, es probable que anduvieran juntos.
 
 - **Sitio:** las coordenadas de la antena redondeadas a 4 decimales, igual
   que el mapa de calor (``dwell.SITE_DECIMALS``).
 - **Diferencia mínima:** el menor tiempo entre una consulta de un número y
   otra de otro número en ese sitio.
 
-Lo usa la plantilla del PDF («Coincidencias entre números»). No hace: no
-dibuja ni dice que dos personas se conozcan; solo junta lo que ya está en
-las consultas.
+Lo usan la plantilla del PDF («Coincidencias» y «Antenas compartidas») y el
+JSON del HTML (``interactive.py``). No hace: no dibuja ni dice que dos
+personas se conozcan; solo junta lo que ya está en las consultas.
 """
 
 import itertools
@@ -24,10 +30,83 @@ from datetime import datetime
 
 from app.adapters.reports.dwell import SITE_DECIMALS
 from app.adapters.reports.view import NumberView, StopView
+from app.domain.coincidences import find_coincidences
 
 # Cuántos sitios caben en la tabla (los de menor diferencia primero): más ya
 # no se lee y los de horas de diferencia dicen poco.
 MAX_SHARED_SITES = 10
+# Cuántas coincidencias caben en la tabla del PDF (las primeras en ocurrir):
+# unas dos hojas; el HTML las trae todas.
+MAX_COINCIDENCE_ROWS = 40
+
+
+@dataclass(frozen=True, slots=True)
+class CoincidenceRow:
+    """Una coincidencia lista para el reporte: dos consultas de números distintos.
+
+    Attributes:
+        view_a: El número de arriba.
+        stop_a: Su consulta.
+        view_b: El otro número.
+        stop_b: Su consulta.
+        latest_is_b: Si la consulta de ``view_b`` fue la que llegó al último
+            (la coincidencia ocurre a su hora).
+        meters: La distancia entre las dos antenas.
+        minutes: Los minutos entre las dos consultas, redondeados.
+        lat: Latitud del punto medio entre las dos antenas (para centrar el mapa).
+        lng: Longitud del punto medio.
+    """
+
+    view_a: NumberView
+    stop_a: StopView
+    view_b: NumberView
+    stop_b: StopView
+    latest_is_b: bool
+    meters: float
+    minutes: int
+    lat: float
+    lng: float
+
+    @property
+    def latest(self) -> StopView:
+        """La consulta que llegó al último: a su hora ocurre la coincidencia."""
+        return self.stop_b if self.latest_is_b else self.stop_a
+
+
+def coincidence_rows(views: Sequence[NumberView]) -> tuple[CoincidenceRow, ...]:
+    """Las coincidencias del reporte (500 m y 30 min), en el orden en que ocurren.
+
+    Args:
+        views: Los números del reporte (``number_views``).
+
+    Returns:
+        Un renglón por coincidencia; vacío con un solo número o si nunca
+        estuvieron cerca.
+
+    Example:
+        A1 a las 09:00 y B1 a 200 m a las 09:20: un renglón A1 · B1 de 200 m
+        y 20 min.
+    """
+    stops = [{stop.point.lookup_id: stop for stop in view.located} for view in views]
+    rows: list[CoincidenceRow] = []
+    for item in find_coincidences([[stop.point for stop in view.located] for view in views]):
+        a, b = item.point_a, item.point_b
+        if a.lat is None or a.lng is None or b.lat is None or b.lng is None:
+            continue  # pragma: no cover — solo hay coincidencias entre consultas con coordenadas
+        rows.append(
+            CoincidenceRow(
+                view_a=views[item.index_a],
+                stop_a=stops[item.index_a][a.lookup_id],
+                view_b=views[item.index_b],
+                stop_b=stops[item.index_b][b.lookup_id],
+                latest_is_b=item.latest == item.index_b,
+                meters=item.meters,
+                minutes=item.minutes,
+                lat=(a.lat + b.lat) / 2,
+                lng=(a.lng + b.lng) / 2,
+            )
+        )
+    return tuple(rows)
 
 
 @dataclass(frozen=True, slots=True)

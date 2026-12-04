@@ -10,7 +10,7 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `labels.py` | Textos y fechas en español: compañía, estado, distancia, velocidad, lapso, coordenadas y número con espacios. |
 | `carrier_logos.py`, `logos/` | Los logos de Telcel y Altán como `data:image/svg+xml` para los dos reportes, y el de Oráculo para el encabezado del HTML (ver abajo). |
 | `sheet.py` | La hoja de cada número en el PDF: renglones de «Ubicación de la antena», «Red» y «Dispositivo» (rótulos propios del PDF, con las palabras de la pantalla), el QR al enlace de Google Maps (con `segno`), sus dos mapas y la ficha del equipo. |
-| `coincidences.py` | «Coincidencias entre números»: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos. |
+| `coincidences.py` | «Coincidencias» (`coincidence_rows`: la regla de 500 m y 30 min de `app/domain/coincidences.py`, con la etiqueta, compañía, hora y lugar de cada consulta, para el PDF y el HTML) y «Antenas compartidas» (`shared_sites`: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos). |
 | `track_map.py` | Los mapas claros del PDF en SVG, dibujados en Python (sin PostGIS) sobre las calles con un velo blanco: el trayecto de todos (`track_svg`), la última ubicación con su radio en rojo (`location_svg`), las otras ubicaciones de un número (`route_svg`) y el mapa de calor (`heat_svg`). Sin mapa base, un plano gris con cuadrícula. |
 | `street_svg.py` | Las calles de esos mapas: lee las teselas vectoriales del mapa base y las dibuja como trazos SVG con los colores claros del globo (agua, parques, calles por jerarquía, nombres de colonias y calles con halo, sin encimarse entre sí ni con la escala, el norte, el crédito o la leyenda). Sin edificios. |
 | `map_text.py` | Las letras de los mapas del PDF: Orbitron (400 en calles, colonias, escala, crédito y leyenda; 700 en las marcas A1/B1, los lugares del calor y la «N») y `text_width`, el ancho real de un texto leído de los WOFF2 de `fonts/` con fontTools (llega con WeasyPrint), para acomodar los nombres y medir las marcas. |
@@ -59,6 +59,7 @@ Para ver cómo queda con datos de prueba (todas usan un mapa base falso que arma
 
 - `test_report_render.py` genera un PDF y un HTML y revisa la Ñ, los acentos, el escape del JSON, la CSP sin internet y con la capa en vivo, y que el HTML no pase de 8 MB en el peor caso;
 - `test_report_pdf_layout.py` revisa la estructura del PDF (hojas por número, consultas, número sin coordenadas, coincidencias, caso vacío), que use los rótulos del sistema y no los del ejemplo y las calles en sus mapas;
+- `test_report_coincidences.py` revisa las «Coincidencias» (500 m y 30 min) en el PDF y en el JSON y el panel del HTML, y «Sin coincidencias» cuando no hay;
 - `test_report_carrier_logos.py` revisa los logos: huellas, dónde salen en el PDF, que el nombre siga siendo texto del PDF, el JSON del HTML y su CSP;
 - `test_report_embedded_tiles.py` revisa qué teselas, letras e íconos entran en el HTML y los topes;
 - `test_report_pmtiles.py`, `test_report_vector_tile.py`, `test_report_basemap.py` y `test_report_street_svg.py` revisan los lectores, el mapa base y el dibujo de las calles del PDF.

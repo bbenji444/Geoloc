@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+/**
+ * El registro de «Coincidencias» junto a la línea de tiempo (Benji,
+ * 03/12/2026): qué dice cada renglón, cuáles van tenues, cuál se resalta al
+ * reproducir y que tocarlo pide ir a ese momento.
+ *
+ * Números de la «Demo final» (simulados) y coordenadas ficticias junto al
+ * Zócalo.
+ */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { TrackPoint } from '../../services/cases';
+import { formatPhone } from '../../ui/phone';
+import { CASE_TEXTS } from '../../ui/texts';
+import { coincidenceLog } from '../../ui/trajectoryCoincidences';
+import { buildLanes, laneColor } from '../../ui/trajectoryLanes';
+import { TrajectoryCoincidences } from './TrajectoryCoincidences';
+
+const ZOCALO: [number, number] = [-99.1332, 19.4326];
+const NEAR: [number, number] = [-99.1332, 19.4344];
+const T0 = Date.parse('2026-12-01T15:00:00Z');
+const MINUTE = 60_000;
+
+function point(minutes: number, at: [number, number], lookupId: number, source: string) {
+  return {
+    lookupId,
+    at: new Date(T0 + minutes * MINUTE).toISOString(),
+    source,
+    status: 'found',
+    lng: at[0],
+    lat: at[1],
+    radiusM: 900,
+    cellId: `20${String(lookupId)}`,
+    inCase: true,
+    automatic: false,
+  } as TrackPoint;
+}
+
+const LANES = buildLanes([
+  {
+    query: '5550006666',
+    label: 'Objetivo',
+    color: laneColor(0),
+    points: [point(0, ZOCALO, 1, 'fuente_a'), point(20, ZOCALO, 3, 'fuente_a')],
+  },
+  {
+    query: '5550007777',
+    label: '',
+    color: laneColor(1),
+    points: [point(10, NEAR, 2, 'fuente_b')],
+  },
+]).lanes;
+const LOG = coincidenceLog(LANES);
+
+afterEach(cleanup);
+
+describe('TrajectoryCoincidences', () => {
+  it('cada renglón trae los dos números, sus horas, lugar, distancia y minutos', () => {
+    render(
+      <TrajectoryCoincidences
+        lanes={LANES}
+        log={LOG}
+        reached={2}
+        playing={false}
+        onJump={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(CASE_TEXTS.coincidenceLogTitle)).toBeTruthy();
+    expect(screen.getByText(CASE_TEXTS.coincidenceLogCount(2, 2))).toBeTruthy();
+    const rows = screen.getAllByRole('button');
+    expect(rows).toHaveLength(2);
+    const first = rows[0];
+    expect(first?.textContent).toContain('Objetivo');
+    expect(first?.textContent).toContain(formatPhone('5550006666'));
+    expect(first?.textContent).toContain(formatPhone('5550007777'));
+    // Fecha y hora de cada consulta (Ciudad de México): 09:00 y 09:10.
+    expect(first?.textContent).toContain('01/12/2026 09:00:00');
+    expect(first?.textContent).toContain('01/12/2026 09:10:00');
+    // Lugar: coordenadas y antena.
+    expect(first?.textContent).toContain('19.43260, -99.13320');
+    expect(first?.textContent).toContain(CASE_TEXTS.coincidenceLogCell('201'));
+    expect(first?.textContent).toContain('200 m');
+    expect(first?.textContent).toContain(CASE_TEXTS.coincidenceLogGap(10));
+    // El logo de cada compañía.
+    expect(first?.querySelector('.operador-logo--fuente_a')).toBeTruthy();
+    expect(first?.querySelector('.operador-logo--fuente_b')).toBeTruthy();
+  });
+
+  it('las que aún no ocurren van tenues y la más reciente se resalta al reproducir', () => {
+    const { container } = render(
+      <TrajectoryCoincidences lanes={LANES} log={LOG} reached={1} playing onJump={vi.fn()} />,
+    );
+
+    const items = container.querySelectorAll('li');
+    expect(items[0]?.getAttribute('data-futura')).toBe('false');
+    expect(items[0]?.getAttribute('data-nueva')).toBe('true');
+    expect(items[1]?.getAttribute('data-futura')).toBe('true');
+    expect(items[1]?.getAttribute('data-nueva')).toBe('false');
+    expect(screen.getByText(CASE_TEXTS.coincidenceLogCount(1, 2))).toBeTruthy();
+  });
+
+  it('en pausa no resalta ninguna', () => {
+    const { container } = render(
+      <TrajectoryCoincidences
+        lanes={LANES}
+        log={LOG}
+        reached={2}
+        playing={false}
+        onJump={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('[data-nueva="true"]')).toBeNull();
+  });
+
+  it('tocar un renglón pide ir a esa coincidencia', () => {
+    const onJump = vi.fn();
+    render(
+      <TrajectoryCoincidences
+        lanes={LANES}
+        log={LOG}
+        reached={0}
+        playing={false}
+        onJump={onJump}
+      />,
+    );
+
+    const second = screen.getAllByRole('button')[1];
+    if (!second) throw new Error('falta el segundo renglón');
+    fireEvent.click(second);
+
+    expect(onJump).toHaveBeenCalledWith(LOG[1]);
+  });
+
+  it('sin coincidencias lo dice', () => {
+    render(
+      <TrajectoryCoincidences
+        lanes={LANES}
+        log={[]}
+        reached={0}
+        playing={false}
+        onJump={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(CASE_TEXTS.coincidenceLogEmpty)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

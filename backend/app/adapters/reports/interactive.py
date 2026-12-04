@@ -31,6 +31,7 @@ from typing import Any
 
 from app.adapters.reports.basemap import BASEMAP_CREDIT, basemap_style
 from app.adapters.reports.carrier_logos import logo_uris
+from app.adapters.reports.coincidences import coincidence_rows
 from app.adapters.reports.dwell import (
     HEAT_FULL_HOURS,
     HEAT_INTENSITY_BY_ZOOM,
@@ -59,6 +60,7 @@ from app.adapters.reports.labels import (
 )
 from app.adapters.reports.view import (
     NumberView,
+    StopView,
     device_numbers,
     device_title,
     number_views,
@@ -66,6 +68,7 @@ from app.adapters.reports.view import (
 )
 from app.application.ports.reports import ReportData, ReportDevice
 from app.domain.cases import CaseStatus
+from app.domain.coincidences import COINCIDENCE_M, COINCIDENCE_MINUTES
 from app.domain.devices import DeviceImage
 from app.domain.schedule import format_time
 
@@ -325,6 +328,48 @@ def _number(index: int, view: NumberView) -> dict[str, Any]:
     }
 
 
+def _coincidence_side(view_index: int, stop: StopView) -> dict[str, Any]:
+    point = stop.point
+    return {
+        "number": view_index,
+        "lookupId": point.lookup_id,
+        "tag": stop.tag,
+        "atText": mexico_seconds(point.at),
+        "source": point.source.value,
+        "sourceName": source_name(point.source),
+        "coords": coords_text(point.lat, point.lng),
+        "antenna": (
+            f"{point.lac or '—'} · {point.cell_id or '—'}" if point.cell_id or point.lac else None
+        ),
+    }
+
+
+def _coincidences(views: tuple[NumberView, ...]) -> dict[str, Any]:
+    """Las «Coincidencias» (500 m y 30 min) con la regla en texto, para su panel."""
+    index = {id(view): position for position, view in enumerate(views)}
+    return {
+        "rule": (
+            f"Dos números a menos de {distance_text(COINCIDENCE_M)} entre sus antenas y con "
+            f"menos de {COINCIDENCE_MINUTES} min entre sus consultas, la misma regla del "
+            "trayecto de «Casos»."
+        ),
+        "items": [
+            {
+                "a": _coincidence_side(index[id(row.view_a)], row.stop_a),
+                "b": _coincidence_side(index[id(row.view_b)], row.stop_b),
+                # La consulta que llegó al último: a su hora ocurre.
+                "latest": "b" if row.latest_is_b else "a",
+                "lat": row.lat,
+                "lng": row.lng,
+                "meters": row.meters,
+                "distanceText": distance_text(row.meters),
+                "minutes": row.minutes,
+            }
+            for row in coincidence_rows(views)
+        ],
+    }
+
+
 def _place(place: Place) -> dict[str, Any]:
     return {
         "site": place.key,
@@ -409,6 +454,9 @@ def payload(
         ),
         "numbers": [_number(index, view) for index, view in enumerate(views)],
         "places": [_place(place) for place in places(views)],
+        # «Coincidencias» (app/domain/coincidences.py): su panel y el clic que
+        # lleva la reproducción y el mapa a cada una.
+        "coincidences": _coincidences(views),
         # La fórmula del calor (dwell.py): el script arma con esto la capa
         # heatmap de MapLibre; nada de estos números vive en el JavaScript.
         "heat": {

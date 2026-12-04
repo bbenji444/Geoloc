@@ -476,7 +476,7 @@ async def test_dos_numeros_en_la_misma_antena_son_una_coincidencia(
     assert [visit.tags for visit in found[0].visits] == [("A1",), ("B1",)]
     assert found[0].antenna == "1201 · 330101"
     text = "\n".join(_pages(renderer.pdf(shared_data)))
-    assert _shows(text, "Coincidencias entre números")
+    assert _shows(text, "Antenas compartidas")
     assert "20 min" in text
 
 
@@ -484,7 +484,7 @@ async def test_sin_antenas_compartidas_no_hay_coincidencias(renderer: ReportRend
     data = await _case_data()
 
     assert shared_sites(number_views(data)) == ()
-    assert "Coincidencias entre números" not in renderer.pdf_markup(data)
+    assert "Antenas compartidas" not in renderer.pdf_markup(data)
 
 
 # ---------------------------------------------------- Carpeta vacía y consulta

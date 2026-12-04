@@ -234,3 +234,50 @@ export const HEAT_LEGEND = {
   to: 'Más tiempo',
   marks: ['15 min', '1 h', '2 h', '3 h o más'],
 } as const;
+
+/**
+ * Zoom al que se acerca el mapa al tocar una zona de calor: nivel calle,
+ * donde ya se leen las cuadras alrededor de la antena (Benji, 03/12/2026:
+ * al tocar una zona «que haga zoom a esa zona»).
+ */
+export const HEAT_SITE_ZOOM = 16;
+/** Lo que tarda el vuelo suave hasta la zona tocada, en milisegundos. */
+export const HEAT_SITE_FLY_MS = 900;
+
+/** A dónde va la cámara al elegir una zona: centro, zoom y duración del vuelo. */
+export interface HeatSiteCamera {
+  center: Position;
+  zoom: number;
+  /** `0` con «Reducir movimiento»: la cámara salta (`jumpTo`). */
+  duration: number;
+}
+
+/**
+ * La cámara para ver de cerca una zona de calor elegida (en el mapa, en un
+ * panel de la «Vista dividida» o en la «Vista en globo»).
+ *
+ * Centra la zona y baja a nivel calle (`HEAT_SITE_ZOOM`). Si la persona ya
+ * estaba más cerca, no la aleja: conserva su zoom.
+ *
+ * Args:
+ *   position: El centro de la zona (`HeatSite.position`).
+ *   currentZoom: El zoom que tiene el mapa ahora.
+ *   reduced: «Reducir movimiento» activo: sin vuelo, salto directo.
+ *
+ * Returns:
+ *   El centro, el zoom y la duración del vuelo (0 si hay que saltar).
+ *
+ * @example heatSiteCamera([-99.13, 19.43], 11, false)
+ * // { center: [-99.13, 19.43], zoom: 16, duration: 900 }
+ */
+export function heatSiteCamera(
+  position: Position,
+  currentZoom: number,
+  reduced: boolean,
+): HeatSiteCamera {
+  return {
+    center: position,
+    zoom: Math.max(currentZoom, HEAT_SITE_ZOOM),
+    duration: reduced ? 0 : HEAT_SITE_FLY_MS,
+  };
+}

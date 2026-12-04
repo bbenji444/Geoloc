@@ -41,10 +41,13 @@
  * números que se ven; cada consulta pesa el tiempo que el número se quedó
  * ahí (`ui/trajectoryHeat.ts`). La capa se agrega una sola vez, al cargar
  * el mapa (también el de pantalla completa), y solo se prende o apaga.
- * Tocar una zona abre su detalle (`HeatSiteCard`, en un `Popup` de MapLibre
- * con un portal de React): el lugar, la antena, el tiempo, las consultas y
- * cada número que estuvo ahí; un anillo marca la zona elegida. Cada zona es
- * un círculo invisible del tamaño de la mancha (`heatSiteLayers`).
+ * Tocar una zona acerca el mapa a ella, a nivel calle (`heatSiteCamera`:
+ * vuelo suave, o salto con «Reducir movimiento»), y abre su detalle
+ * (`HeatSiteCard`, en un `Popup` de MapLibre con un portal de React): el
+ * lugar, la antena, el tiempo, las consultas y cada número que estuvo ahí;
+ * un anillo marca la zona elegida. Cada zona es un círculo invisible del
+ * tamaño de la mancha (`heatSiteLayers`). Igual en cada panel de la «Vista
+ * dividida» y en la «Vista en globo»: todos son este mismo mapa.
  *
  * Con «Reducir movimiento» no hay vuelos ni suavizado: la cámara salta.
  *
@@ -111,9 +114,15 @@ import {
   shortestTurn,
   type Timeline,
 } from '../../ui/trajectory';
-import { type HeatLaneInput, heatPoints, type HeatSite, heatSites } from '../../ui/trajectoryHeat';
+import {
+  type HeatLaneInput,
+  heatPoints,
+  type HeatSite,
+  heatSiteCamera,
+  heatSites,
+} from '../../ui/trajectoryHeat';
 import { cameraTarget } from '../../ui/trajectoryLanes';
-import { splitChaseZoom } from '../../ui/trajectorySplit';
+import { fitPadding, splitChaseZoom } from '../../ui/trajectorySplit';
 import { HeatSiteCard } from './HeatSiteCard';
 
 // La entrada: el globo completo sobre México, antes de bajar al trayecto.
@@ -239,7 +248,7 @@ function fitOverview(
   duration: number,
 ): boolean {
   // Aquí sí se mide (una vez por encuadre, no en cada cuadro).
-  const height = map.getCanvas().clientHeight;
+  const { clientWidth: width, clientHeight: height } = map.getCanvas();
   const positions = lanes.flatMap((lane) =>
     lane.timeline.stops.flatMap((stop) => (stop.position ? [stop.position] : [])),
   );
@@ -253,13 +262,15 @@ function fitOverview(
   // Va antes del vuelo: cambiarlo después lo cortaría.
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
   map.fitBounds(bounds, {
-    // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista.
-    padding: {
+    // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista. En
+    // un panel chico de la vista dividida el aire se achica (`fitPadding`):
+    // si no cabía, MapLibre no encuadraba y «Vista general» no hacía nada.
+    padding: fitPadding(width, height, {
       top: Math.max(OVERVIEW_PADDING, covered(height, covers.top.current, 'top')),
       bottom: Math.max(OVERVIEW_PADDING, covered(height, covers.bottom.current, 'bottom')),
       left: OVERVIEW_PADDING,
       right: OVERVIEW_PADDING,
-    },
+    }),
     maxZoom: OVERVIEW_MAX_ZOOM,
     pitch: 0,
     bearing: 0,
@@ -385,6 +396,29 @@ function overflowOf(card: HTMLElement, frame: HTMLElement): [number, number] {
     axis(box.left, box.right, bounds.left, bounds.right),
     axis(box.top, box.bottom, bounds.top, bounds.bottom),
   ];
+}
+
+/**
+ * Acerca el mapa a una zona de calor elegida, centrada en lo que no tapan
+ * los mandos de arriba ni el HUD de abajo.
+ *
+ * Args:
+ *   map: El mapa (el del recuadro, el de un panel o el de pantalla completa).
+ *   position: El centro de la zona.
+ *   layout: Lo que tapan arriba y abajo (`Layout`).
+ *   reduced: «Reducir movimiento»: salta (`jumpTo`) en vez de volar.
+ */
+function flyToSite(map: MapLibreMap, position: Position, layout: Layout, reduced: boolean) {
+  const { center, zoom, duration } = heatSiteCamera(position, map.getZoom(), reduced);
+  // En un panel chico lo que tapa se achica: la zona siempre queda a la vista.
+  const padding = fitPadding(layout.width, layout.height, {
+    top: layout.top,
+    bottom: layout.bottom,
+    left: 0,
+    right: 0,
+  });
+  if (duration === 0) map.jumpTo({ center, zoom, padding });
+  else map.easeTo({ center, zoom, padding, duration, essential: true });
 }
 
 function setData(map: MapLibreMap, source: string, data: TrajectoryCollection) {
@@ -527,6 +561,9 @@ export function TrajectoryMap({
   // El `Popup` de MapLibre lleva dentro este nodo; React pinta la ficha en él.
   const [cardNode] = useState(() => document.createElement('div'));
   const popupRef = useRef<Popup | null>(null);
+  // La zona a la que ya se voló: volver a correr el efecto (p. ej. al cambiar
+  // «Reducir movimiento») no repite el vuelo; cerrar la ficha lo olvida.
+  const flownTo = useRef<Position | null>(null);
 
   // --- Creación del mapa ---------------------------------------------------
   useEffect(() => {
@@ -774,8 +811,16 @@ export function TrajectoryMap({
     if (!map || !ready) return undefined;
     if (map.getLayer(HEAT_PICKED_LAYER)) map.setFilter(HEAT_PICKED_LAYER, pickedFilter(openKey));
     if (!openAt) {
+      flownTo.current = null;
       popupRef.current?.remove();
       return undefined;
+    }
+    if (flownTo.current !== openAt) {
+      flownTo.current = openAt;
+      flyToSite(map, openAt, layoutRef.current, reduced);
+      // La cámara ya no está en la vista general: un cambio de tamaño no la
+      // regresa a toda la ruta.
+      overviewRef.current = false;
     }
     popupRef.current ??= new Popup({
       // La ficha trae su propio botón de cerrar; tocar fuera lo maneja el mapa.
@@ -799,7 +844,12 @@ export function TrajectoryMap({
       map.once('moveend', fit);
       map.panBy(shift, { duration: reduced ? 0 : HEAT_CARD_PAN_MS });
     };
-    const frame = requestAnimationFrame(fit);
+    // Mientras vuela a la zona no se mide: correr el mapa cortaría el vuelo.
+    const start = () => {
+      if (map.isMoving()) map.once('moveend', fit);
+      else fit();
+    };
+    const frame = requestAnimationFrame(start);
     return () => {
       cancelAnimationFrame(frame);
       map.off('moveend', fit);

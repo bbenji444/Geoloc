@@ -6,6 +6,9 @@ import {
   formatDwell,
   HEAT_FULL_HOURS,
   heatPoints,
+  HEAT_SITE_FLY_MS,
+  HEAT_SITE_ZOOM,
+  heatSiteCamera,
   heatSites,
   heatWeight,
   MAX_DWELL_HOURS,
@@ -151,5 +154,33 @@ describe('formatDwell', () => {
     expect(formatDwell(3)).toBe('3 h');
     expect(formatDwell(5 / 60)).toBe('5 min');
     expect(formatDwell(0)).toBe('0 min');
+  });
+});
+
+describe('heatSiteCamera (acercarse a la zona tocada)', () => {
+  it('centra la zona y baja a nivel calle con un vuelo suave', () => {
+    expect(heatSiteCamera(A, 11, false)).toEqual({
+      center: A,
+      zoom: HEAT_SITE_ZOOM,
+      duration: HEAT_SITE_FLY_MS,
+    });
+  });
+
+  it('el zoom de calle es de cuadras (alrededor de 16) y el vuelo dura menos de 2 s', () => {
+    expect(HEAT_SITE_ZOOM).toBeGreaterThanOrEqual(15);
+    expect(HEAT_SITE_ZOOM).toBeLessThanOrEqual(17);
+    expect(HEAT_SITE_FLY_MS).toBeGreaterThan(0);
+    expect(HEAT_SITE_FLY_MS).toBeLessThan(2000);
+  });
+
+  it('si ya se estaba más cerca, no aleja el mapa', () => {
+    expect(heatSiteCamera(B, HEAT_SITE_ZOOM + 2, false).zoom).toBe(HEAT_SITE_ZOOM + 2);
+  });
+
+  it('con «Reducir movimiento» salta (duración 0)', () => {
+    const camera = heatSiteCamera(A, 5, true);
+    expect(camera.duration).toBe(0);
+    expect(camera.zoom).toBe(HEAT_SITE_ZOOM);
+    expect(camera.center).toEqual(A);
   });
 });

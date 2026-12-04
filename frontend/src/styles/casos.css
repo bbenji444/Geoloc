@@ -2168,13 +2168,17 @@ main[data-seccion='casos'] {
   margin-top: 2px;
   font-weight: 400;
 }
-/* En un mapa chico (paneles de la vista dividida) la ficha no flota: va
-   abajo, a lo ancho, encima del HUD, y se desplaza si no cabe. */
+/* En un mapa chico (paneles de la vista dividida, o el mapa normal de unos
+   370 px de alto) la ficha no flota junto al punto: va fija en la esquina de
+   arriba a la izquierda, del ancho de una ficha y no más (Benji, 04/12/2026:
+   «abarca toda la pantalla… más chiquito, proporcional al mapa»), y se
+   desplaza si no cabe a lo alto. */
 .punto-ficha-abajo {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  top: 6px;
   left: 6px;
+  /* El ancho de la ficha del calor más aire. */
+  width: min(320px, calc(100% - 12px));
   z-index: 4;
   max-height: calc(100% - 12px);
   overflow-y: auto;

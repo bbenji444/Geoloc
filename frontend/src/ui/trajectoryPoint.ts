@@ -98,7 +98,8 @@ export function pickAnchor(
 /**
  * Lo mínimo que debe medir el mapa para que la ficha flote sobre él (unos
  * 290 × 300 px de ficha, más aire). En un panel chico de la «Vista
- * dividida» no cabe: la ficha va abajo, a lo ancho del mapa.
+ * dividida» o en el mapa normal bajito no cabe: la ficha va fija en una
+ * esquina, del ancho de una ficha.
  */
 export const POINT_CARD_MIN_MAP_WIDTH_PX = 420;
 export const POINT_CARD_MIN_MAP_HEIGHT_PX = 380;

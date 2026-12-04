@@ -146,8 +146,9 @@ export interface SessionState {
   /** Que se vean estos («Seleccionar todos»). */
   showOnly: (lookupIds: readonly number[]) => void;
   /**
-   * «Deseleccionar todos» del historial (F7): no se ve ninguno y lo que
-   * llegue en la tanda ya no se suma solo, hasta la siguiente.
+   * «Deseleccionar todos» del historial (F7): no se ve ninguno, se cierra la
+   * ventana de la ficha y lo que llegue en la tanda ya no se suma solo, hasta
+   * la siguiente.
    */
   clearSelection: () => void;
   /** La cámara va a uno de los que llegaron: pasa a ser el principal (y se ve). */
@@ -364,7 +365,16 @@ export const useSessionStore = create<SessionState>()((rawSet, get) => {
       });
     },
     clearSelection: () => {
-      set({ selectedIds: [], selectedId: null, expandedId: null, following: false });
+      // También sin ventana: con `openId` puesto el globo creía que se estaba
+      // leyendo una ficha (no volvía a girar solo) y encuadraba una zona que
+      // ya no se ve.
+      set({
+        selectedIds: [],
+        selectedId: null,
+        expandedId: null,
+        openId: null,
+        following: false,
+      });
     },
     focus: (lookupId) => {
       set((state) => ({

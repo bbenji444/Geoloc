@@ -416,6 +416,16 @@ describe('la ventana de la ficha (F7)', () => {
     expect(useSessionStore.getState().selectedIds).toEqual([1, 4]);
   });
 
+  it('«Deseleccionar todos» también la cierra: así el globo vuelve a girar solo', () => {
+    useSessionStore.getState().select(1);
+
+    useSessionStore.getState().clearSelection();
+
+    // Con `openId` puesto, el globo cree que se está leyendo una ficha (no
+    // vuelve a girar) y encuadra una zona que ya no se ve.
+    expect(useSessionStore.getState().openId).toBeNull();
+  });
+
   it('al cambiar de persona se cierra', () => {
     useSessionStore.getState().select(1);
     useSessionStore.getState().clear();

@@ -110,7 +110,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
               !item.isActive && <HudChip tone="amber">{TEXTS.automaticPaused}</HudChip>
             )}
             {notStarted && item.startsOn && (
-              <HudChip tone="violet">{TEXTS.automaticStarts(shortDate(item.startsOn))}</HudChip>
+              <HudChip>{TEXTS.automaticStarts(shortDate(item.startsOn))}</HudChip>
             )}
             {item.notifyEmail && <HudChip>{TEXTS.automaticWithEmail}</HudChip>}
             {item.reportEmails.length > 0 && (

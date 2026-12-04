@@ -228,10 +228,13 @@ export const TEXTS = {
   automaticSummaryToday: 'hoy',
   automaticSummaryOn: (date: string) => `el ${date}`,
   automaticSummaryWhen: (day: string, time: string) => `${day} a las ${time}`,
-  automaticSummaryCount: (total: number, first: string) =>
+  // La segunda línea, corta: «8 consultas en total · primera: hoy 13:00 ·
+  // última: vie 11 dic 13:00» (Benji, 04/12/2026).
+  automaticSummaryCount: (total: number, first: string, last: string) =>
     total === 1
-      ? `Es 1 consulta: ${first}.`
-      : `Son ${String(total)} consultas; la primera, ${first}.`,
+      ? `1 consulta en total · ${first}`
+      : `${String(total)} consultas en total · primera: ${first} · última: ${last}`,
+  automaticSummarySlot: (day: string, time: string) => `${day} ${time}`,
   automaticSummaryEmpty: 'Aquí verás en palabras qué se va a consultar y cuándo.',
   automaticDailyHint:
     'El día con más consultas, sumando todas tus búsquedas automáticas prendidas.',
@@ -243,10 +246,11 @@ export const TEXTS = {
     times: 'Falta la hora: elige al menos una.',
     interval:
       'Falta completar el horario: la hora de inicio y cuántas consultas (o la hora de fin).',
-    rules: 'Hay que corregir el horario: lee el aviso en amarillo.',
+    rules: 'Hay que corregir el horario.',
     startsOn: 'Falta el primer día.',
     endsOn: 'Falta el último día.',
-    dates: 'Hay que corregir las fechas: lee el aviso en amarillo.',
+    dates: 'Hay que corregir las fechas.',
+    allPassed: 'Todas las horas de hoy ya pasaron: elige una más tarde o alarga la fecha de fin.',
     noneLeft:
       'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
   },
@@ -259,6 +263,7 @@ export const TEXTS = {
     startsOn: 'Elige el primer día',
     endsOn: 'Elige el último día',
     dates: 'Corrige las fechas',
+    allPassed: 'Elige una hora más tarde',
     noneLeft: 'Cambia las horas o las fechas',
   },
   automaticSubmitBlocked: (action: string, verb: string) => `${action} para ${verb}`,
@@ -280,8 +285,30 @@ export const TEXTS = {
     `Cada ${String(every)} minutos caben hasta ${String(fit)} consultas en un día (con esta regla serían ${String(runs)}): más se encimarían con las del día siguiente.`,
   automaticRangeOrder: (from: string, to: string) =>
     `La fecha de inicio (${from}) es después de la de fin (${to}): elige el rango en orden.`,
-  automaticRangeNoDays: (from: string, to: string) =>
-    `Del ${from} al ${to} no cae ninguno de los días elegidos: agrega días o cambia las fechas.`,
+  // Avisos del formulario junto a su campo y en el resumen (Benji,
+  // 04/12/2026: «claros, lógicos, cortos»).
+  automaticRangeNoDays: 'Ningún día marcado cae entre esas fechas.',
+  automaticEndsTooFar: (maxDays: number) =>
+    `El último día puede ser a lo más ${String(maxDays)} días desde hoy.`,
+  automaticPassedToday: (times: string, count: number, first: string) =>
+    count > 3
+      ? `${String(count)} horas de hoy ya pasaron; la primera será ${first}.`
+      : `Las ${times} de hoy ya pasaron; la primera será ${first}.`,
+  automaticAllPassed: 'Todas las horas de hoy ya pasaron.',
+  automaticIntervalTally: (
+    every: number,
+    from: string,
+    to: string,
+    perDay: number,
+    total: number,
+  ) =>
+    `Cada ${String(every)} min de ${from} a ${to} → ${String(perDay)} al día · ${String(total)} en total`,
+  automaticManyPerDay: (perDay: number) =>
+    `Son muchas: ${String(perDay)} consultas reales al día. Revisa que de verdad las necesites.`,
+  automaticManyTotal: (total: number) =>
+    `Son muchas: ${String(total)} consultas reales en total. Revisa que de verdad las necesites.`,
+  automaticOverDailyLimit:
+    'Pasas de las consultas al día que permite tu cuenta: baja la frecuencia o quita horas.',
   // Junto al botón de «Seguir este número» de las carpetas (Cases/FollowModal),
   // cuando falta algo.
   automaticBlocked: (reason: string) => `No se puede guardar: ${reason}.`,

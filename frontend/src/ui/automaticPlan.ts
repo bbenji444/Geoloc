@@ -74,7 +74,13 @@ export interface PlanSlot {
 
 /** El campo del formulario al que se refiere un problema (los del servidor). */
 export type PlanField =
-  'intervalStart' | 'intervalEvery' | 'intervalCount' | 'intervalUntil' | 'startsOn' | 'days';
+  | 'intervalStart'
+  | 'intervalEvery'
+  | 'intervalCount'
+  | 'intervalUntil'
+  | 'startsOn'
+  | 'endsOn'
+  | 'days';
 
 /** Qué falla y en qué campo. */
 export interface PlanProblem {
@@ -242,6 +248,66 @@ export function remainingRuns(rule: PlanRule, now: Date = new Date()): number {
   return total;
 }
 
+/** Cuántas corridas faltan, la primera y la última (lo que dice el resumen). */
+export interface RunSpan {
+  total: number;
+  /** La siguiente, o `null` si no queda ninguna. */
+  first: PlanSlot | null;
+  /** La última antes de que se apague, o `null` si no queda ninguna. */
+  last: PlanSlot | null;
+}
+
+/**
+ * Cuántas corridas faltan desde ahora, con la primera y la última, en una
+ * sola pasada (para «8 consultas en total · primera: hoy 13:00 · última: …»).
+ *
+ * Args:
+ *   rule: La regla completa.
+ *   now: Este momento (para pruebas).
+ *
+ * Returns:
+ *   El total y las dos orillas; sin corridas, `{ total: 0, first: null, last: null }`.
+ *
+ * Example:
+ *   runSpan(dailyAt1150UntilFriday11, new Date('2026-12-04T17:00:00Z'))
+ *   // { total: 8, first: { date: '2026-12-04', minute: 710 }, last: { date: '2026-12-11', minute: 710 } }
+ */
+export function runSpan(rule: PlanRule, now: Date = new Date()): RunSpan {
+  let total = 0;
+  let first: PlanSlot | null = null;
+  let last: PlanSlot | null = null;
+  for (const slot of slotsAfter(rule, now)) {
+    total += 1;
+    first ??= slot;
+    last = slot;
+  }
+  return { total, first, last };
+}
+
+/**
+ * Las horas de hoy que ya pasaron y que la regla habría corrido hoy (dentro
+ * de sus fechas y sus días). Sirve para avisar «Las 09:00 de hoy ya pasaron».
+ *
+ * Args:
+ *   rule: La regla completa.
+ *   now: Este momento (para pruebas).
+ *
+ * Returns:
+ *   Los minutos del día que ya pasaron, en orden; vacío si hoy no le toca.
+ *
+ * Example:
+ *   passedToday({ ...daily, times: ['07:00', '15:00'] }, noonInMexico) // [420]
+ */
+export function passedToday(rule: PlanRule, now: Date = new Date()): number[] {
+  const offsets = offsetsOf(rule);
+  const moment = wallClock(now);
+  return [addDays(moment.date, -1), moment.date]
+    .flatMap((day) => series(rule, offsets, day))
+    .filter((slot) => slot.date === moment.date && slot.minute <= moment.minute)
+    .map((slot) => slot.minute)
+    .sort((a, b) => a - b);
+}
+
 /** Cuántas corridas caen en una fecha (también las de la serie de la víspera). */
 export function runsOnDate(rule: PlanRule, date: string): number {
   const offsets = offsetsOf(rule);
@@ -271,21 +337,52 @@ export function dailyRunsByDate(rules: readonly PlanRule[], today: string): numb
 }
 
 /**
- * Qué falla en las fechas, o `null`: un «Desde» después del «Hasta», o un
- * rango en el que no cae ninguno de los días elegidos.
+ * Qué falla en las fechas, o `null`: un «Desde» después del «Hasta», o unas
+ * fechas en las que no cae ninguno de los días marcados.
+ *
+ * Args:
+ *   rule: La regla.
+ *   today: Hoy en la Ciudad de México. Con él, «Desde hoy» también se
+ *     revisa (de hoy al último día); sin él, solo un rango con primer día.
+ *
+ * Returns:
+ *   El problema con su campo, o `null`.
+ *
+ * Example:
+ *   rangeProblem({ ...thursdays, startsOn: '2026-12-04', endsOn: '2026-12-06' })
+ *   // { field: 'days', message: 'Ningún día marcado cae entre esas fechas.' }
  */
-export function rangeProblem(rule: PlanRule): PlanProblem | null {
-  const { startsOn, endsOn } = rule;
+export function rangeProblem(rule: PlanRule, today?: string): PlanProblem | null {
+  const { endsOn } = rule;
+  const startsOn = rule.startsOn ?? today ?? null;
   if (startsOn === null) return null;
-  const from = shortDate(startsOn);
-  const to = shortDate(endsOn);
-  if (startsOn > endsOn) return { field: 'startsOn', message: TEXTS.automaticRangeOrder(from, to) };
+  if (startsOn > endsOn) {
+    // «Desde hoy» con un último día que ya pasó lo dice el servidor.
+    if (rule.startsOn === null) return null;
+    return {
+      field: 'startsOn',
+      message: TEXTS.automaticRangeOrder(shortDate(startsOn), shortDate(endsOn)),
+    };
+  }
   const offsets = offsetsOf(rule);
   if (offsets.length === 0) return null;
+  const dated = { ...rule, startsOn };
   for (let day = addDays(startsOn, -1); day <= endsOn; day = addDays(day, 1)) {
-    if (series(rule, offsets, day).length > 0) return null;
+    if (series(dated, offsets, day).length > 0) return null;
   }
-  return { field: 'days', message: TEXTS.automaticRangeNoDays(from, to) };
+  return { field: 'days', message: TEXTS.automaticRangeNoDays };
+}
+
+/**
+ * Qué falla en el último día, o `null`: a lo más `MAX_DAYS_AHEAD` días desde
+ * hoy (el calendario ya no deja pasar de ahí; esto cuida una guardada antes).
+ *
+ * @example endsProblem('2027-01-10', '2026-12-04')?.field // 'endsOn'
+ */
+export function endsProblem(endsOn: string, today: string): PlanProblem | null {
+  return endsOn > addDays(today, MAX_DAYS_AHEAD)
+    ? { field: 'endsOn', message: TEXTS.automaticEndsTooFar(MAX_DAYS_AHEAD) }
+    : null;
 }
 
 /**

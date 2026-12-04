@@ -22,10 +22,8 @@ import {
   inputOf,
 } from '../../services/automaticLookups';
 import { useAutomaticDraftStore } from '../../store/automaticDraft';
-import { DEFAULT_DAYS_AHEAD } from '../../ui/automatic';
 import type { PlanRule } from '../../ui/automaticPlan';
-import { addDays, todayInMexico } from '../../ui/calendar';
-import { nextFullHour } from '../../ui/cases';
+import { todayInMexico } from '../../ui/calendar';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
@@ -38,9 +36,9 @@ import { ConfirmAutomatic } from './ConfirmAutomatic';
 const MAX_STAGGER = 12;
 
 /**
- * Una búsqueda nueva: lo que trae la ficha, o vacía. Ya trae una hora (la
- * próxima hora en punto, como «Seguir» en Casos) y su último día: con solo
- * escribir el número se puede programar (Benji, 04/12/2026).
+ * Una búsqueda nueva: lo que trae la ficha, o vacía. Sin ninguna hora y con
+ * hoy como último día (Benji, 04/12/2026: «para que no se queden
+ * automáticas olvidadas»): la hora se elige a propósito y alargarla también.
  */
 function blankInput(draft: Partial<Pick<AutomaticInput, 'query' | 'source'>> = {}): AutomaticInput {
   return {
@@ -48,11 +46,11 @@ function blankInput(draft: Partial<Pick<AutomaticInput, 'query' | 'source'>> = {
     source: draft.source ?? 'fuente_a',
     note: '',
     mode: 'times',
-    times: [nextFullHour()],
+    times: [],
     interval: null,
     days: [],
     startsOn: null,
-    endsOn: addDays(todayInMexico(), DEFAULT_DAYS_AHEAD),
+    endsOn: todayInMexico(),
     notifyEmail: false,
     isActive: true,
     reportEmails: [],
@@ -160,6 +158,7 @@ export function AutomaticPage() {
           <AutomaticForm
             initial={editing.input}
             others={othersOf(items, editing.id)}
+            dailyLimit={list.data?.dailyLimit ?? null}
             submitLabel={editing.id === null ? TEXTS.automaticSave : TEXTS.automaticSaveChanges}
             submitVerb={editing.id === null ? TEXTS.automaticVerbNew : TEXTS.automaticVerbEdit}
             pending={save.isPending}

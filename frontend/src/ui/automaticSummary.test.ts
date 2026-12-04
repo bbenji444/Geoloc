@@ -14,8 +14,11 @@ import {
   type FormState,
   friendlyDate,
   hoursSentence,
+  intervalTally,
   missingOf,
+  passedNotice,
   planSentence,
+  shortSlot,
 } from './automaticSummary';
 
 // Viernes 04/12/2026.
@@ -96,17 +99,55 @@ describe('la frase de la tarjeta', () => {
     );
   });
 
-  it('cuenta las consultas y dice la primera', () => {
-    expect(countSentence(8, { date: TODAY, minute: 710 }, TODAY)).toBe(
-      'Son 8 consultas; la primera, hoy a las 11:50.',
+  it('cuenta las consultas en una línea con la primera y la última', () => {
+    const today = { date: TODAY, minute: 710 };
+    const friday = { date: '2026-12-11', minute: 710 };
+    expect(countSentence({ total: 8, first: today, last: friday }, TODAY)).toBe(
+      '8 consultas en total · primera: hoy 11:50 · última: vie 11 dic 11:50',
     );
-    expect(countSentence(1, { date: '2026-12-05', minute: 420 }, TODAY)).toBe(
-      'Es 1 consulta: mañana a las 07:00.',
+    const tomorrow = { date: '2026-12-05', minute: 420 };
+    expect(countSentence({ total: 1, first: tomorrow, last: tomorrow }, TODAY)).toBe(
+      '1 consulta en total · mañana 07:00',
     );
-    expect(countSentence(3, { date: '2026-12-07', minute: 420 }, TODAY)).toBe(
-      'Son 3 consultas; la primera, el lun 7 de diciembre a las 07:00.',
+    expect(countSentence({ total: 0, first: null, last: null }, TODAY)).toBeNull();
+  });
+
+  it('una corrida, corta', () => {
+    expect(shortSlot({ date: TODAY, minute: 840 }, TODAY)).toBe('hoy 14:00');
+    expect(shortSlot({ date: '2026-12-05', minute: 420 }, TODAY)).toBe('mañana 07:00');
+    expect(shortSlot({ date: '2026-12-07', minute: 420 }, TODAY)).toBe('lun 7 dic 07:00');
+  });
+});
+
+describe('los avisos que no impiden guardar', () => {
+  it('las horas de hoy que ya pasaron y cuándo será la primera', () => {
+    const tomorrow = { date: '2026-12-05', minute: 540 };
+    expect(passedNotice([540], tomorrow, TODAY)).toBe(
+      'Las 09:00 de hoy ya pasaron; la primera será mañana a las 09:00.',
     );
-    expect(countSentence(0, null, TODAY)).toBeNull();
+    expect(passedNotice([420, 540], { date: TODAY, minute: 900 }, TODAY)).toBe(
+      'Las 07:00 y 09:00 de hoy ya pasaron; la primera será hoy a las 15:00.',
+    );
+    // Muchas: solo cuántas.
+    expect(passedNotice([540, 570, 600, 630], { date: TODAY, minute: 660 }, TODAY)).toBe(
+      '4 horas de hoy ya pasaron; la primera será hoy a las 11:00.',
+    );
+    expect(passedNotice([], tomorrow, TODAY)).toBeNull();
+    // Sin ninguna por delante lo dice «Todas las horas de hoy ya pasaron».
+    expect(passedNotice([540], null, TODAY)).toBeNull();
+  });
+
+  it('cada X minutos: cuántas al día y en total', () => {
+    const every30: PlanRule = {
+      ...DAILY,
+      mode: 'interval',
+      times: [],
+      interval: { start: '09:00', everyMinutes: 30, count: null, until: '18:00' },
+    };
+    expect(intervalTally(every30, 38)).toBe(
+      'Cada 30 min de 09:00 a 18:00 → 19 al día · 38 en total',
+    );
+    expect(intervalTally(DAILY, 8)).toBeNull();
   });
 });
 
@@ -136,5 +177,9 @@ describe('qué falta para guardar', () => {
 
   it('sin consultas por delante gana a todo lo demás', () => {
     expect(missingOf({ ...READY, hasQuery: false, noneLeft: true })).toBe('noneLeft');
+  });
+
+  it('si no queda ninguna porque las de hoy ya pasaron, lo dice así', () => {
+    expect(missingOf({ ...READY, noneLeft: true, allPassed: true })).toBe('allPassed');
   });
 });

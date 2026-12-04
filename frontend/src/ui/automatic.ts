@@ -28,10 +28,23 @@ export const MAX_DAYS_AHEAD = 30;
 /** Largo máximo de la nota (especificación, sección 6). */
 export const NOTE_MAX_CHARS = 80;
 /**
- * Fecha de fin que se propone en una búsqueda nueva: una semana, lo que suele
- * durar seguir un número en un caso; se cambia en el calendario.
+ * Fecha de fin que propone «Seguir este número» de las carpetas
+ * (Cases/FollowModal): una semana, lo que suele durar seguir un número en un
+ * caso. Una búsqueda automática nueva propone hoy (Benji, 04/12/2026: así no
+ * se queda corriendo una que se olvidó).
  */
 export const DEFAULT_DAYS_AHEAD = 7;
+/**
+ * Desde cuántas consultas al día de una sola búsqueda el formulario avisa
+ * «son muchas» (Benji, 04/12/2026): cada media hora todo el día (48) ya es el
+ * tope del superusuario; la mitad ya merece pensarlo dos veces.
+ */
+export const MANY_RUNS_PER_DAY = 24;
+/**
+ * Desde cuántas consultas en total el formulario avisa «son muchas»: unas 3
+ * semanas a 5 al día, más de lo que suele seguirse un número en un caso.
+ */
+export const MANY_RUNS_TOTAL = 100;
 
 /** Los topes en la forma que pide `scheduleProblem` del monitor. */
 export const SCHEDULE_LIMITS = { max_runs_per_day: MAX_TIMES, min_gap_minutes: MIN_GAP_MINUTES };

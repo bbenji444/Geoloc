@@ -9,8 +9,14 @@
  * - «y termina»: «Tras N consultas» (un número) o «Hora de fin» (otra hora; si
  *   es antes que la de inicio, es del día siguiente).
  *
+ * Abajo, ya completa, la cuenta: «Cada 30 min de 09:00 a 18:00 → 19 al día ·
+ * 38 en total» (Benji, 04/12/2026: que se vea cuántas son de verdad), con los
+ * avisos que no impiden guardar («Son muchas…») y, si ya no queda ninguna
+ * hoy, por qué.
+ *
  * Lo usa `AutomaticForm` cuando se eligió «Cada X minutos». No hace: no revisa
- * la regla (recibe el problema en `problem`, de `intervalProblem`) ni guarda.
+ * la regla (recibe el problema en `problem`, de `intervalProblem`, y la
+ * cuenta hecha en `tally`) ni guarda.
  */
 import {
   everyLabel,
@@ -40,9 +46,23 @@ interface IntervalFieldsProps {
   problem: PlanProblem | null;
   /** Lo que dijo el servidor, por campo. */
   errors: Partial<Record<string, string[]>>;
+  /** «Cada 30 min de 09:00 a 18:00 → 19 al día · 38 en total», o `null` si falta algo. */
+  tally?: string | null;
+  /** Lo que impide guardar y no es de un campo («Todas las horas de hoy ya pasaron»). */
+  blocking?: string | null;
+  /** Avisos que no impiden guardar. */
+  notices?: readonly string[];
 }
 
-export function IntervalFields({ value, onChange, problem, errors }: IntervalFieldsProps) {
+export function IntervalFields({
+  value,
+  onChange,
+  problem,
+  errors,
+  tally = null,
+  blocking = null,
+  notices,
+}: IntervalFieldsProps) {
   const set = (change: Partial<IntervalDraft>) => {
     onChange({ ...value, ...change });
   };
@@ -153,6 +173,13 @@ export function IntervalFields({ value, onChange, problem, errors }: IntervalFie
         </div>
         {messages('intervalCount')}
         {messages('intervalUntil')}
+        {tally !== null && (
+          // Con `key`, cada cuenta nueva entra con su destello.
+          <p key={tally} className="automatica-cuenta">
+            {tally}
+          </p>
+        )}
+        <FieldMessages warning={blocking} notices={notices} />
         <p className="automatica-nota">
           {TEXTS.automaticIntervalHint(MIN_INTERVAL_MINUTES, MAX_INTERVAL_MINUTES)}
         </p>

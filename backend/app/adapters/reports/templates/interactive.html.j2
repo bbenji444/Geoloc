@@ -218,6 +218,20 @@
   <div class="equipos" id="devices"></div>
 </section>
 
+{# El visor de la foto del equipo (Benji, 03/12/2026: «que al darle clic a
+   la imagen se abra en grande»). Va en el archivo, sin scripts de fuera: lo
+   abre el botón de la foto (interactive.js, openViewer) y se cierra con la
+   X, con Esc o con clic fuera de la foto. Al imprimir no sale. #}
+<div class="visor" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-caption" hidden>
+  <figure class="visor-marco">
+    <button type="button" class="visor-cerrar" id="viewer-close" aria-label="Cerrar la foto ampliada" data-tip="Cerrar (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <img id="viewer-img" alt="">
+    <figcaption class="visor-pie" id="viewer-caption"></figcaption>
+  </figure>
+</div>
+
 <section class="panel ancho" id="follows-panel" aria-label="Búsquedas automáticas" hidden>
   <h2 class="panel-titulo">Búsquedas automáticas</h2>
   <div id="follows" class="seguimientos"></div>

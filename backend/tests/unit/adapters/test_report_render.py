@@ -402,6 +402,116 @@ def test_classic_worker_quita_el_export_y_rechaza_imports() -> None:
         classic_worker("self.u=import.meta.url;export{u};")
 
 
+def _css_block(page: str, opening: str) -> str:
+    """Devuelve el bloque CSS que abre ``opening`` hasta su llave de cierre.
+
+    Args:
+        page: El HTML con la hoja de estilo en línea.
+        opening: El inicio exacto del bloque, con su llave (``"@media print {"``).
+
+    Returns:
+        El texto entre la llave que abre y la que la cierra (llaves anidadas
+        incluidas).
+
+    Raises:
+        AssertionError: Si el bloque no se cierra.
+    """
+    start = page.index(opening) + len(opening)
+    depth = 1
+    for index in range(start, len(page)):
+        if page[index] == "{":
+            depth += 1
+        elif page[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return page[start:index]
+    raise AssertionError(f"bloque sin cerrar: {opening}")
+
+
+async def test_la_foto_del_equipo_se_abre_en_un_visor_accesible(
+    renderer: ReportRenderer,
+) -> None:
+    # Benji, 03/12/2026: al darle clic a la foto del equipo se ve en grande.
+    page = renderer.html(await _case_data())
+
+    viewer = re.search(r'<div class="visor" id="viewer"[^>]*>', page)
+    assert viewer is not None
+    tag = viewer.group(0)
+    assert 'role="dialog"' in tag
+    assert 'aria-modal="true"' in tag
+    assert 'aria-labelledby="viewer-caption"' in tag
+    # Cerrado al abrir la página; la X tiene nombre para el lector.
+    assert tag.endswith(" hidden>")
+    assert re.search(r'id="viewer-close"[^>]*aria-label="Cerrar la foto ampliada"', page)
+    assert 'id="viewer-img"' in page
+    # Lo abre el botón de la foto y se cierra con Esc o con clic en el velo,
+    # sin nada de fuera (el archivo sigue sin scripts externos).
+    assert '"equipo-foto"' in page
+    assert "Ampliar la foto de " in page
+    assert 'event.key === "Escape"' in page
+    assert "event.target === viewer" in page
+    assert "<script src" not in page
+    # Impreso no sale.
+    assert ".visor," in _css_block(page, "@media print {")
+
+
+async def test_las_cifras_son_una_banda_delgada(renderer: ReportRenderer) -> None:
+    # Benji, 03/12/2026: las seis cifras de arriba eran muy grandes; ahora
+    # una banda de chips con rayas finas, la cifra en Orbitron.
+    page = renderer.html(await _case_data())
+
+    kpis = _css_block(page, "\n.kpis {")
+    assert "display: flex" in kpis
+    assert "grid-template-columns" not in kpis
+    assert "--kpi-alto: 52px" in kpis
+    assert "border-left: 1px solid" in _css_block(page, ".kpi + .kpi {")
+    value = _css_block(page, ".kpi-valor {")
+    assert "var(--head)" in value
+    assert "1.45rem" not in value
+
+
+async def test_las_animaciones_respetan_reducir_movimiento_y_la_impresion(
+    renderer: ReportRenderer,
+) -> None:
+    page = renderer.html(await _case_data())
+
+    # Las entradas y barridos solo con movimiento permitido…
+    allowed = _css_block(page, "@media (prefers-reduced-motion: no-preference) {")
+    assert "animation: entra " in allowed
+    assert "animation: barre " in allowed
+    assert "transform: scale(0.96)" in allowed
+    # …con «Reducir movimiento» nada se anima ni transiciona…
+    reduced = _css_block(page, "@media (prefers-reduced-motion: reduce) {")
+    assert "animation: none !important" in reduced
+    assert "transition: none !important" in reduced
+    # …y en papel tampoco.
+    printed = _css_block(page, "@media print {")
+    assert "animation: none !important" in printed
+    # Sobrio, como pidió Benji: ningún brillo de neón en el texto.
+    assert re.findall(r"text-shadow:\s*([^;]+);", page) == ["none"]
+
+
+async def test_elegir_un_lugar_o_una_consulta_lleva_el_mapa_a_nivel_de_calle(
+    renderer: ReportRenderer,
+) -> None:
+    # Benji, 03/12/2026: como en «Casos», al tocar un lugar del calor, un
+    # pin o una fila, el mapa vuela a esa zona a nivel de calle; con
+    # «Reducir movimiento» salta sin animar.
+    page = renderer.html(await _case_data())
+
+    assert "var STREET_ZOOM = 16;" in page
+    helper = _css_block(page, "function flyToZone(lng, lat) {")
+    assert "STREET_ZOOM" in helper
+    assert "if (reduceMotion) map.jumpTo(target);" in helper
+    assert "map.flyTo(" in helper
+    # La lista de lugares, el pin del calor, el clic en el mapa de calor y
+    # la consulta elegida (fila, barra o pin) pasan por ahí.
+    assert page.count("flyToZone(place.lng, place.lat);") == 3
+    assert "flyToZone(stop.lng, stop.lat);" in page
+    # Ninguna otra ruta se queda en el zoom de antes.
+    assert "FOCUS_ZOOM" not in page
+
+
 async def test_sin_coordenadas_no_hay_mapa() -> None:
     data = await _case_data()
     empty = replace(

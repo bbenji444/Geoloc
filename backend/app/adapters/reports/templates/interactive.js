@@ -1701,6 +1701,81 @@
     });
   }
 
+  // ------------------------------------------------------------ Coincidencias
+
+  // Las «Coincidencias» (app/domain/coincidences.py: menos de 500 m y de
+  // 30 min, la regla del trayecto de «Casos»), ya calculadas en el JSON.
+  // Cada renglón: los dos números con su color, etiqueta, compañía, hora y
+  // lugar; la distancia y la diferencia. Tocarlo lleva la reproducción a la
+  // consulta que llegó al último y el mapa al punto medio, a nivel de calle
+  // (flyToZone: jumpTo con «Reducir movimiento»), como un renglón de la tabla.
+  function coincidenceStop(side) {
+    var number = data.numbers[side.number];
+    if (!number) return null;
+    return (
+      number.stops.find(function (stop) {
+        return stop.lookupId === side.lookupId;
+      }) || null
+    );
+  }
+
+  function coincidenceSide(side) {
+    var number = data.numbers[side.number];
+    var box = el("span", "coincidencia-lado");
+    box.style.setProperty("--c", number ? number.color : CYAN);
+    var who = el("span", "coincidencia-numero");
+    who.append(el("span", "coincidencia-punto"), el("strong", null, number ? numberName(number) : "—"));
+    if (number && number.label) who.append(el("span", "coincidencia-etiqueta", number.label));
+    var when = el("span", "coincidencia-cuando");
+    var tag = el("span", "etiqueta", side.tag);
+    tag.style.setProperty("--c", number ? number.color : CYAN);
+    when.append(tag, el("span", "fecha", side.atText), carrierLogo(side.source, side.sourceName));
+    var where = el("span", "coincidencia-donde", side.coords + (side.antenna ? " · " + side.antenna : ""));
+    box.append(who, when, where);
+    return box;
+  }
+
+  function renderCoincidences() {
+    if (data.kind !== "case" || !data.coincidences) return;
+    var info = data.coincidences;
+    var items = info.items || [];
+    document.getElementById("coincidences-panel").hidden = false;
+    document.getElementById("coincidences-rule").textContent = info.rule;
+    document.getElementById("coincidences-count").textContent =
+      "· " + items.length + (items.length === 1 ? " coincidencia" : " coincidencias");
+    var list = document.getElementById("coincidences");
+    list.replaceChildren();
+    if (!items.length) {
+      list.append(el("li", "vacio-aviso", "Sin coincidencias."));
+      return;
+    }
+    items.forEach(function (item, i) {
+      var row = el("li", "coincidencia");
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      var cifras = el("span", "coincidencia-cifras");
+      cifras.append(el("b", null, item.distanceText), el("span", null, item.minutes + " min"));
+      row.append(el("span", "coincidencia-rango", i + 1), coincidenceSide(item.a), coincidenceSide(item.b), cifras);
+      var go = function () {
+        var stop = coincidenceStop(item.latest === "b" ? item.b : item.a);
+        setFollow(false);
+        if (stop) select(stop, { seek: true });
+        if (!map) return;
+        if (state.mode !== "route") setMode("route");
+        flyToZone(item.lng, item.lat);
+        scene.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+      };
+      row.addEventListener("click", go);
+      row.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          go();
+        }
+      });
+      list.append(row);
+    });
+  }
+
   function renderNotes() {
     if (!data.case || !data.case.notes) return;
     document.getElementById("notes-panel").hidden = false;
@@ -2895,6 +2970,7 @@
   renderDevices();
   renderFollows();
   renderNotes();
+  renderCoincidences();
   buildTimeline();
   initMap();
   refresh(false);

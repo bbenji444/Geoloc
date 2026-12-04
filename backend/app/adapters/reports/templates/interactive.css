@@ -2936,6 +2936,153 @@ body.con-visor {
 
 /* ------------------------------------------------------------ Celular y tableta */
 
+/* ------------------------------------------------------------ Coincidencias */
+
+/* «Coincidencias» (03/12/2026): un renglón por coincidencia, como .lugar
+   (tinte y raya cian al pasar el mouse); los dos números lado a lado y la
+   distancia y la diferencia a la derecha. Tocarlo va a ese momento. */
+.coincidencias-regla {
+  margin: 0 0 10px;
+  color: var(--gris);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.coincidencias {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coincidencia {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 10px 10px 10px 12px;
+  border-radius: var(--radio-panel);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.coincidencia + .coincidencia {
+  border-top: 1px solid rgb(0 210 255 / 0.07);
+}
+
+.coincidencia::before {
+  content: "";
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  left: 0;
+  width: 2px;
+  background: var(--cian);
+  transform: scaleY(0);
+  transition: transform 0.25s var(--curva);
+}
+
+.coincidencia:hover,
+.coincidencia:focus-visible {
+  background: rgb(0 210 255 / 0.06);
+}
+
+.coincidencia:hover::before,
+.coincidencia:focus-visible::before {
+  transform: scaleY(1);
+}
+
+.coincidencia-rango {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid rgb(0 210 255 / 0.35);
+  border-radius: var(--radio);
+  color: var(--tinta);
+  font: 700 11px/1 var(--head);
+}
+
+.coincidencia-lado {
+  --c: var(--cian);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.coincidencia-numero {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--tinta);
+  font: 700 12px/1.2 var(--head);
+}
+
+.coincidencia-punto {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.coincidencia-etiqueta {
+  overflow: hidden;
+  color: var(--gris);
+  font: 400 11px/1.2 var(--head);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coincidencia-cuando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--tinta);
+  font: 400 11.5px/1.2 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.coincidencia-donde {
+  overflow: hidden;
+  color: var(--gris);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coincidencia-cifras {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  color: var(--tinta);
+  font: 400 12px/1 var(--head);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .coincidencia {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+  }
+
+  .coincidencia-lado + .coincidencia-lado {
+    grid-column: 2;
+  }
+
+  .coincidencia-cifras {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
 @media (max-width: 1180px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);

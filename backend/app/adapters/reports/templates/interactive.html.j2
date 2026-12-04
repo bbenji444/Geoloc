@@ -177,6 +177,18 @@
   </aside>
 </main>
 
+{# «Coincidencias» (Benji, 03/12/2026): dos números a menos de 500 m y 30 min
+   (app/domain/coincidences.py), como el registro del trayecto de «Casos».
+   Solo en la carpeta; el script lo llena y lo muestra. Tocar un renglón
+   lleva la reproducción a ese momento y el mapa a ese lugar. #}
+<section class="panel ancho" id="coincidences-panel" aria-label="Coincidencias" hidden>
+  <div class="panel-cabeza">
+    <h2 class="panel-titulo">Coincidencias <span class="cuenta" id="coincidences-count"></span></h2>
+  </div>
+  <p class="coincidencias-regla" id="coincidences-rule"></p>
+  <ol id="coincidences" class="coincidencias"></ol>
+</section>
+
 <section class="panel ancho" aria-label="Consultas">
   <div class="panel-cabeza">
     <h2 class="panel-titulo">Consultas <span class="cuenta" id="stops-count"></span></h2>

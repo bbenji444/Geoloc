@@ -645,6 +645,17 @@ export const CASE_TEXTS = {
     `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
   coincidenceHint: (meters: number, minutes: number) =>
     `Los dos marcadores están a menos de ${String(meters)} m y sus consultas se hicieron con menos de ${String(minutes)} minutos de diferencia.`,
+  // El registro de «Coincidencias» junto a la línea de tiempo (03/12/2026).
+  coincidenceLogTitle: 'Coincidencias',
+  coincidenceLogLabel: 'Registro de coincidencias del trayecto',
+  coincidenceLogCount: (reached: number, total: number) => `${String(reached)} de ${String(total)}`,
+  coincidenceLogEmpty: 'Sin coincidencias',
+  coincidenceLogHint: (meters: number, minutes: number) =>
+    `Dos números a menos de ${String(meters)} m entre sus antenas y con menos de ${String(minutes)} min entre sus consultas. Tocar una lleva la reproducción a ese momento y el mapa a ese lugar; las que aún no ocurren se ven tenues.`,
+  coincidenceLogJump: (a: string, b: string, when: string) =>
+    `Ir a la coincidencia de ${a} y ${b} (${when})`,
+  coincidenceLogGap: (minutes: number) => `${String(minutes)} min`,
+  coincidenceLogCell: (cellId: string) => `Antena ${cellId}`,
 } as const;
 
 /**

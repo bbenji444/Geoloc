@@ -10,8 +10,9 @@ locales y el PDF con WeasyPrint sin acceso a internet. Lo que cambia:
   número lleva su hoja (``sheet.py``: ubicación de la antena con QR, red,
   mapas y equipo) y sus «Consultas»; la carpeta, el trayecto de todos
   (``track_map.track_svg``), «¿Dónde pasó más tiempo?»
-  (``track_map.heat_svg`` con los sitios de ``dwell.py``) y las
-  coincidencias entre números (``coincidences.py``).
+  (``track_map.heat_svg`` con los sitios de ``dwell.py``),
+  las «Coincidencias» (500 m y 30 min, ``app.domain.coincidences``) y las
+  «Antenas compartidas» (``coincidences.py``).
 - **HTML interactivo** (el monitor no tiene uno así): ``interactive.html.j2``
   con su CSS y su script, MapLibre adentro (``vendor/``) y los datos en
   JSON (``interactive.py``). Un solo archivo que se abre sin servidor.
@@ -39,7 +40,11 @@ from weasyprint.urls import URLFetcher
 
 from app.adapters.reports.basemap import Basemap
 from app.adapters.reports.carrier_logos import logo_uri, oraculo_icon_uri
-from app.adapters.reports.coincidences import shared_sites
+from app.adapters.reports.coincidences import (
+    MAX_COINCIDENCE_ROWS,
+    coincidence_rows,
+    shared_sites,
+)
 from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
 from app.adapters.reports.embedded_tiles import embed_basemap
 from app.adapters.reports.interactive import (
@@ -68,6 +73,7 @@ from app.adapters.reports.track_map import heat_svg, track_svg
 from app.adapters.reports.view import device_title, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.cases import TrackSummary
+from app.domain.coincidences import COINCIDENCE_M, COINCIDENCE_MINUTES
 from app.domain.devices import DeviceImage
 from app.domain.lookup import LookupSource
 from app.domain.reports import ReportKind
@@ -231,6 +237,7 @@ class ReportRenderer:
         views = number_views(data)
         is_case = data.kind is ReportKind.CASE
         ranked = places(views)
+        found = coincidence_rows(views) if is_case else ()
         # El trayecto de todos y el calor van con la carpeta. En una consulta
         # la hoja del número ya trae su mapa, y el «calor» de un solo punto
         # no dice nada.
@@ -242,6 +249,10 @@ class ReportRenderer:
             sheets=number_sheets(views, data.devices, self._basemap),
             top_places=ranked[:TOP_PLACES],
             shared=shared_sites(views),
+            coincidences=found[:MAX_COINCIDENCE_ROWS],
+            coincidence_total=len(found),
+            coincidence_m=distance_text(COINCIDENCE_M),
+            coincidence_minutes=COINCIDENCE_MINUTES,
             followed=[view for view in views if view.number.follow],
             dwell_cap=hours_text(MAX_DWELL_HOURS),
             subtitle=subtitle(data),

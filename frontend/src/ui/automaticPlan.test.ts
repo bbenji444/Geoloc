@@ -242,7 +242,7 @@ describe('validaciones (los mismos mensajes que el servidor)', () => {
   it.each([0, 5, MIN_INTERVAL_MINUTES - 1, 721])('el intervalo va de 10 a 720 (%i)', (minutes) => {
     const problem = interval('14:00', minutes, { count: 3 });
     expect(problem?.field).toBe('intervalEvery');
-    expect(problem?.message).toContain('de 10 a 720 minutos');
+    expect(problem?.message).toBe('Elige entre 10 minutos y 12 horas.');
   });
 
   it('las opciones de la pantalla valen todas', () => {
@@ -250,14 +250,7 @@ describe('validaciones (los mismos mensajes que el servidor)', () => {
       expect(interval('00:00', minutes, { count: 1 })).toBeNull();
     }
     expect(Math.min(...INTERVAL_CHOICES)).toBe(MIN_INTERVAL_MINUTES);
-    expect(INTERVAL_CHOICES.map(everyLabel)).toEqual([
-      '10 min',
-      '15 min',
-      '20 min',
-      '30 min',
-      '45 min',
-      '1 h',
-    ]);
+    expect(INTERVAL_CHOICES.map(everyLabel)).toEqual(['10 min', '20 min', '30 min', '1 h']);
     // Los botones llegan hasta una hora; más, con «Otro» (Benji, 04/12/2026).
     expect(Math.max(...INTERVAL_CHOICES)).toBe(60);
   });

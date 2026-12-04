@@ -3,6 +3,10 @@
  * (CLAUDE.md §6.2). Las que ya existen en el monitor para la misma situación
  * («Buscando…», «Buscar») se reutilizan tal cual en cada componente.
  */
+
+/** Para decir el intervalo máximo en horas («12 horas», no «720 minutos»). */
+const MINUTES_PER_HOUR = 60;
+
 export const TEXTS = {
   queryLabel: 'Números',
   sourceLabel: 'Compañía',
@@ -204,7 +208,7 @@ export const TEXTS = {
   // Sin el «hasta 48 consultas al día» (Benji, 04/12/2026: nada de topes a
   // la vista); si se pasa, lo dice el aviso del horario.
   automaticIntervalHint: (min: number, max: number) =>
-    `De ${String(min)} a ${String(max)} minutos entre consultas. Una hora de fin antes que la de inicio es del día siguiente.`,
+    `Mínimo ${String(min)} minutos, máximo ${String(max / MINUTES_PER_HOUR)} horas. Si la hora de fin es antes que la de inicio, termina al día siguiente.`,
   automaticRangeHint: (maxDays: number) =>
     `Fuera de esas fechas no corre. Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
   // La tarjeta de resumen, arriba de «Programar búsqueda»: dos frases que se
@@ -212,14 +216,16 @@ export const TEXTS = {
   automaticSummary: 'Resumen',
   automaticSummaryWho: (phone: string | null, company: string) =>
     phone === null ? `el número que escribas (${company})` : `el ${phone} (${company})`,
-  automaticSummaryPlan: (who: string, days: string, hours: string, dates: string) =>
-    `Se consultará ${who} ${days} ${hours}, ${dates}.`,
+  // Primero cuándo (las fechas), luego qué días si son varios, al final la
+  // hora (Benji, 04/12/2026: decía «todos los días… solo hoy»).
+  automaticSummaryPlan: (who: string, dates: string, days: string | null, hours: string) =>
+    `Se consultará ${who} ${dates}${days === null ? '' : `, ${days}`}, ${hours}.`,
   automaticSummaryAt: (list: string) => `a las ${list}`,
   automaticSummaryEvery: (every: number, from: string, to: string, nextDay: boolean) =>
     `cada ${String(every)} minutos, de ${from} a ${to}${nextDay ? ' del día siguiente' : ''}`,
   automaticSummaryFromToday: (end: string) => `desde hoy hasta el ${end}`,
-  automaticSummaryOnlyToday: 'solo hoy',
-  automaticSummaryOnlyDay: (day: string) => `solo el ${day}`,
+  automaticSummaryOnlyToday: 'hoy',
+  automaticSummaryOnlyDay: (day: string) => `el ${day}`,
   automaticSummaryRange: (from: string, to: string) => `del ${from} al ${to}`,
   automaticSummaryToday: 'hoy',
   automaticSummaryOn: (date: string) => `el ${date}`,
@@ -269,7 +275,7 @@ export const TEXTS = {
   // Los mismos mensajes que el servidor (domain/automatic_plan.py).
   automaticIntervalStartMissing: 'Elige la hora de inicio.',
   automaticIntervalEveryRange: (min: number, max: number) =>
-    `El intervalo va de ${String(min)} a ${String(max)} minutos. Con menos de ${String(min)} no da tiempo: una consulta tarda hasta 4 minutos y el reloj revisa con 10 de margen.`,
+    `Elige entre ${String(min)} minutos y ${String(max / MINUTES_PER_HOUR)} horas.`,
   automaticIntervalBoth: 'Elige cuántas consultas hacer o a qué hora terminar, no las dos.',
   automaticIntervalEndMissing: 'Elige cuántas consultas hacer o a qué hora terminar.',
   automaticIntervalUntilMissing: 'Elige la hora de fin.',

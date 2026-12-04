@@ -6,7 +6,7 @@
  * Arma lo que dice la tarjeta de resumen que va arriba de «Programar
  * búsqueda»:
  * - una frase de qué se va a hacer: «Se consultará el 55 5000 7777 (Telcel)
- *   todos los días a las 11:50, del vie 4 al vie 11 de diciembre.»;
+ *   del vie 4 al vie 11 de diciembre, todos los días, a las 11:50.»;
  * - una línea de cuánto cuesta: «8 consultas en total · primera: hoy 13:00 ·
  *   última: vie 11 dic 11:50» (`countSentence`);
  * - los avisos que no impiden guardar: las horas de hoy que ya pasaron
@@ -205,7 +205,7 @@ export function friendlyDate(date: string): string {
 
 /**
  * Las fechas de la regla en palabras: «desde hoy hasta el vie 11 de
- * diciembre», «del vie 4 al vie 11 de diciembre», «solo hoy».
+ * diciembre», «del vie 4 al vie 11 de diciembre», «hoy».
  *
  * Args:
  *   rule: La regla, con `endsOn` ya elegido.
@@ -269,7 +269,7 @@ export function hoursSentence(rule: PlanRule): string | null {
  *
  * Example:
  *   planSentence('55 5000 7777', 'Telcel', rule, '2026-12-04')
- *   // 'Se consultará el 55 5000 7777 (Telcel) todos los días a las 11:50, desde hoy hasta el vie 11 de diciembre.'
+ *   // 'Se consultará el 55 5000 7777 (Telcel) desde hoy hasta el vie 11 de diciembre, todos los días, a las 11:50.'
  */
 export function planSentence(
   phone: string | null,
@@ -279,11 +279,14 @@ export function planSentence(
 ): string | null {
   const hours = hoursSentence(rule);
   if (hours === null) return null;
+  // Un solo día: decir «todos los días» o «lunes» junto a «hoy» confunde.
+  const firstDay = rule.startsOn === null || rule.startsOn < today ? today : rule.startsOn;
+  const oneDay = rule.endsOn === firstDay;
   return TEXTS.automaticSummaryPlan(
     TEXTS.automaticSummaryWho(phone, company),
-    daysText(rule.days),
-    hours,
     datesSentence(rule, today),
+    oneDay ? null : daysText(rule.days),
+    hours,
   );
 }
 

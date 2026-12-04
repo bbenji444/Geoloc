@@ -577,7 +577,9 @@ legend.automatica-paso-titulo + * {
 
 /* Una pista corta bajo un campo. */
 .automatica-nota {
-  color: var(--hud-muted);
+  /* En tinta, no en gris tenue: Benji no la leía («está muy claro»). */
+  color: var(--hud-ink);
+  opacity: 0.8;
   font-size: 0.85rem;
   line-height: 1.4;
 }

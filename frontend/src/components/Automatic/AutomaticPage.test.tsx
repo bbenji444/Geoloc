@@ -435,10 +435,8 @@ describe('el formulario', () => {
     expect(save.textContent).toBe('Programar búsqueda');
     expect(within(dialog).queryByText(/^Falta/)).toBeNull();
     const shown = within(preview(dialog));
-    // El último día es hoy: «solo hoy».
-    const plan = shown.getByText(
-      'Se consultará el 55 5000 7777 (Telcel) todos los días a las 13:00, solo hoy.',
-    );
+    // El último día es hoy: «hoy», sin «todos los días» (Benji, 04/12/2026).
+    const plan = shown.getByText('Se consultará el 55 5000 7777 (Telcel) hoy, a las 13:00.');
     expect(shown.getByText('1 consulta en total · hoy 13:00')).toBeTruthy();
     // Ya listo, el botón apunta al resumen.
     expect(save.getAttribute('aria-describedby')).toBe(plan.parentElement?.id);
@@ -467,7 +465,7 @@ describe('el formulario', () => {
     addTime('15:25');
     expect(within(dialog).getByRole('button', { name: 'Quitar las 15:25' })).toBeTruthy();
     expect(save.disabled).toBe(false);
-    expect(within(preview(dialog)).getByText(/a las 15:25, solo hoy/)).toBeTruthy();
+    expect(within(preview(dialog)).getByText(/hoy, a las 15:25/)).toBeTruthy();
     expect(within(dialog).queryByText(/^Falta/)).toBeNull();
   });
 
@@ -513,7 +511,7 @@ describe('el formulario', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
     expect(monday.getAttribute('aria-pressed')).toBe('true');
     expect(save.disabled).toBe(false);
-    expect(within(preview(dialog)).getByText(/los lunes y jueves a las 13:00/)).toBeTruthy();
+    expect(within(preview(dialog)).getByText(/los lunes y jueves, a las 13:00/)).toBeTruthy();
 
     // De vuelta a «Todos los días» se manda la lista vacía, como el monitor.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Todos los días' }));
@@ -605,7 +603,7 @@ describe('el formulario', () => {
     // Junto a las horas, corto.
     expect(within(whenStep(dialog)).getByText('Todas las horas de hoy ya pasaron.')).toBeTruthy();
     // La regla se sigue diciendo; lo que no hay es cuántas faltan.
-    expect(within(preview(dialog)).getByText(/a las 07:00, solo hoy\.$/)).toBeTruthy();
+    expect(within(preview(dialog)).getByText(/hoy, a las 07:00\.$/)).toBeTruthy();
     expect(within(preview(dialog)).queryByText(/consultas? en total/)).toBeNull();
     // No suma a las del día: solo la otra (3).
     expect(within(dialog).getByText(/Llevas 3 consultas al día programadas/)).toBeTruthy();
@@ -737,7 +735,7 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     ).toBeTruthy();
     expect(
       shown.getByText(
-        'Se consultará el 55 5000 9999 (Telcel) los jueves cada 30 minutos, de 14:00 a 16:30, desde hoy hasta el mar 8 de diciembre.',
+        'Se consultará el 55 5000 9999 (Telcel) desde hoy hasta el mar 8 de diciembre, los jueves, cada 30 minutos, de 14:00 a 16:30.',
       ),
     ).toBeTruthy();
     // Del martes 01/12 al martes 08/12 hay un jueves.
@@ -785,7 +783,7 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     const shown = within(preview(dialog));
     expect(
       shown.getByText(
-        'Se consultará el 55 5000 9999 (Telcel) todos los días cada 20 minutos, de 09:00 a 13:00, del vie 4 al mar 8 de diciembre.',
+        'Se consultará el 55 5000 9999 (Telcel) del vie 4 al mar 8 de diciembre, todos los días, cada 20 minutos, de 09:00 a 13:00.',
       ),
     ).toBeTruthy();
     expect(
@@ -865,8 +863,8 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     fireEvent.change(within(dialog).getByLabelText('Minutos entre consultas'), {
       target: { value: '5' },
     });
-    expect(within(whenStep(dialog)).getByText(/El intervalo va de 10 a 720 minutos/)).toBeTruthy();
-    expect(within(preview(dialog)).getByText(/El intervalo va de 10 a 720 minutos/)).toBeTruthy();
+    expect(within(whenStep(dialog)).getByText(/Elige entre 10 minutos y 12 horas/)).toBeTruthy();
+    expect(within(preview(dialog)).getByText(/Elige entre 10 minutos y 12 horas/)).toBeTruthy();
     const save = within(dialog).getByRole<HTMLButtonElement>('button', {
       name: 'Corrige el horario para programar',
     });

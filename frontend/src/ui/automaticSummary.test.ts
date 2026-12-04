@@ -55,9 +55,9 @@ describe('las fechas como se dicen', () => {
     expect(friendlyDate('2026-11-30')).toBe('lun 30 de noviembre');
   });
 
-  it('desde hoy, solo hoy, un rango del mismo mes y uno entre dos meses', () => {
+  it('desde hoy, hoy, un rango del mismo mes y uno entre dos meses', () => {
     expect(datesSentence(DAILY, TODAY)).toBe('desde hoy hasta el vie 11 de diciembre');
-    expect(datesSentence({ ...DAILY, endsOn: TODAY }, TODAY)).toBe('solo hoy');
+    expect(datesSentence({ ...DAILY, endsOn: TODAY }, TODAY)).toBe('hoy');
     expect(datesSentence({ ...DAILY, startsOn: '2026-12-05' }, TODAY)).toBe(
       'del sáb 5 al vie 11 de diciembre',
     );
@@ -65,7 +65,7 @@ describe('las fechas como se dicen', () => {
       'del mié 30 de diciembre al sáb 2 de enero',
     );
     expect(datesSentence({ ...DAILY, startsOn: '2026-12-07', endsOn: '2026-12-07' }, TODAY)).toBe(
-      'solo el lun 7 de diciembre',
+      'el lun 7 de diciembre',
     );
   });
 });
@@ -95,10 +95,14 @@ describe('las horas como se dicen', () => {
 describe('la frase de la tarjeta', () => {
   it('dice el número, la compañía, los días, las horas y las fechas', () => {
     expect(planSentence('55 5000 7777', 'Telcel', DAILY, TODAY)).toBe(
-      'Se consultará el 55 5000 7777 (Telcel) todos los días a las 11:50, desde hoy hasta el vie 11 de diciembre.',
+      'Se consultará el 55 5000 7777 (Telcel) desde hoy hasta el vie 11 de diciembre, todos los días, a las 11:50.',
     );
     expect(planSentence(null, 'Altán', { ...DAILY, days: [1, 4] }, TODAY)).toBe(
-      'Se consultará el número que escribas (Altán) los lunes y jueves a las 11:50, desde hoy hasta el vie 11 de diciembre.',
+      'Se consultará el número que escribas (Altán) desde hoy hasta el vie 11 de diciembre, los lunes y jueves, a las 11:50.',
+    );
+    // Un solo día: sin «todos los días» que contradiga el «hoy».
+    expect(planSentence('55 5000 7777', 'Telcel', { ...DAILY, endsOn: TODAY }, TODAY)).toBe(
+      'Se consultará el 55 5000 7777 (Telcel) hoy, a las 11:50.',
     );
   });
 

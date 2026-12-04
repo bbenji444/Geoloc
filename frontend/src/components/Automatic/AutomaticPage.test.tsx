@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * La sección «Automáticas» (F6, especificación 9.7) contra una API falsa:
- * las tarjetas, el formulario con su contador «N de 12», la confirmación con
+ * las tarjetas, el formulario en tres pasos con su resumen en palabras, la confirmación con
  * el gasto, los errores junto al campo, pausar, borrar y «Automatizar».
  *
  * Nunca consulta a las compañías: `fetch` está simulado y los números son de
@@ -163,13 +163,12 @@ function pickDate(label: string, day: string) {
 async function newEvery() {
   fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
   const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
-  fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550000004' } });
+  fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550009999' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cada X minutos' }));
   return dialog;
 }
 
-const preview = (dialog: HTMLElement) =>
-  within(dialog).getByRole('region', { name: 'Vista previa' });
+const preview = (dialog: HTMLElement) => within(dialog).getByRole('region', { name: 'Resumen' });
 
 const saves = (calls: Call[]) => calls.filter((call) => call.method !== 'GET');
 
@@ -187,11 +186,13 @@ afterEach(() => {
 });
 
 describe('las tarjetas', () => {
-  it('muestran la próxima, la última corrida y el tope usado', async () => {
+  it('muestran la próxima, la última corrida y cuántas lleva al día', async () => {
     fakeApi({ items: [ACTIVE, PAUSED, ENDED] });
     show();
     expect(await screen.findByText('55 5000 0001')).toBeTruthy();
-    expect(screen.getByText(/Usas 3 de 12 consultas al día/)).toBeTruthy();
+    expect(screen.getByText(/Llevas 3 consultas al día programadas/)).toBeTruthy();
+    // Sin el tope (Benji, 04/12/2026): lo revisa el servidor.
+    expect(screen.queryByText(/ de 12/)).toBeNull();
     expect(screen.getByText(/Próxima: hoy 15:00/)).toBeTruthy();
     expect(screen.getByText('Caso 123')).toBeTruthy();
     expect(screen.getAllByText('Exitoso').length).toBeGreaterThan(0);
@@ -241,7 +242,7 @@ describe('las tarjetas', () => {
     const doneToday = {
       ...ACTIVE,
       id: 12,
-      query: '5550000004',
+      query: '5550009999',
       times: ['07:00', '11:00'],
       runsPerDay: 2,
       totalRuns: 12,
@@ -295,38 +296,38 @@ describe('las tarjetas', () => {
 });
 
 describe('el formulario', () => {
-  it('suma al tope en vivo, confirma el gasto y guarda', async () => {
+  it('suma las del día en vivo, confirma el gasto y guarda', async () => {
     const calls = fakeApi();
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
     removeDefaultTime();
     const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
     fireEvent.change(within(dialog).getByLabelText('Número'), {
-      target: { value: '55 5000 0004' },
+      target: { value: '55 5000 9999' },
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Altán' }));
     fireEvent.change(within(dialog).getByLabelText('Nota (opcional)'), {
       target: { value: 'Caso 456' },
     });
     // La otra búsqueda prendida ya suma 3.
-    expect(within(dialog).getByText(/3 de 12 consultas al día/)).toBeTruthy();
+    expect(within(dialog).getByText(/Llevas 3 consultas al día programadas/)).toBeTruthy();
     addTime('15:00');
     addTime('07:00');
     addTime('23:00');
-    expect(within(dialog).getByText(/6 de 12 consultas al día/)).toBeTruthy();
+    expect(within(dialog).getByText(/Llevas 6 consultas al día programadas/)).toBeTruthy();
     // El reporte PDF: un correo con Enter y otro escrito justo antes de guardar.
     const reportTo = within(dialog).getByLabelText('Enviar reporte a');
     fireEvent.change(reportTo, { target: { value: 'Equipo@Ejemplo.test' } });
     fireEvent.keyDown(reportTo, { key: 'Enter' });
     fireEvent.change(reportTo, { target: { value: 'jefa@ejemplo.test' } });
     fireEvent.blur(reportTo);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
 
     // Fecha de fin propuesta: una semana (08/12). Hoy faltan las 15:00 y las 23:00.
     const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
     expect(
       within(confirm).getByText(
-        'Se consultará 55 5000 0004 a Altán 3 veces al día hasta el 08/12/2026: 23 consultas en total.',
+        'Se consultará 55 5000 9999 a Altán 3 veces al día hasta el 08/12/2026: 23 consultas en total.',
       ),
     ).toBeTruthy();
     expect(saves(calls)).toHaveLength(0);
@@ -339,7 +340,7 @@ describe('el formulario', () => {
       expect.objectContaining({
         method: 'POST',
         body: {
-          query: '5550000004',
+          query: '5550009999',
           source: 'fuente_b',
           note: 'Caso 456',
           mode: 'times',
@@ -375,13 +376,19 @@ describe('el formulario', () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
     removeDefaultTime();
-    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550000004' } });
+    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550009999' } });
     addTime('07:00');
     addTime('07:30');
     expect(screen.getByText('Entre 07:00 y 07:30 debe haber al menos 60 minutos.')).toBeTruthy();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Programar' }).disabled).toBe(
-      true,
-    );
+    const save = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Corrige el horario para programar',
+    });
+    expect(save.disabled).toBe(true);
+    expect(
+      within(preview(screen.getByRole('dialog'))).getByText(
+        'Hay que corregir el horario: lee el aviso en amarillo.',
+      ),
+    ).toBeTruthy();
   });
 
   it('no deja pasar de 8 horas al día', async () => {
@@ -396,8 +403,8 @@ describe('el formulario', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Agregar hora/ }).disabled).toBe(
       true,
     );
-    // 3 de la otra búsqueda más estas 8: pasa del tope de 12.
-    expect(screen.getByText(/11 de 12 consultas al día/)).toBeTruthy();
+    // 3 de la otra búsqueda más estas 8.
+    expect(screen.getByText(/Llevas 11 consultas al día programadas/)).toBeTruthy();
   });
 
   it('una nueva se programa con solo escribir el número (trae hora y último día)', async () => {
@@ -405,16 +412,32 @@ describe('el formulario', () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
     const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
-    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Programar' });
-    // Sin número: apagado y dice por qué, junto al botón.
+    // Sin número: el botón apagado dice qué hacer y el resumen, qué falta.
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Escribe el número para programar',
+    });
     expect(save.disabled).toBe(true);
-    const reason = within(dialog).getByText('No se puede guardar: falta el número (10 dígitos).');
+    const reason = within(preview(dialog)).getByText('Falta el número: escribe sus 10 dígitos.');
     expect(save.getAttribute('aria-describedby')).toBe(reason.id);
+    // Aun sin número, el resumen ya dice la regla que trae.
+    expect(
+      within(preview(dialog)).getByText(
+        'Se consultará el número que escribas (Telcel) todos los días a las 13:00, desde hoy hasta el mar 8 de diciembre.',
+      ),
+    ).toBeTruthy();
 
     fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550007777' } });
     expect(within(dialog).getByRole('button', { name: 'Quitar las 13:00' })).toBeTruthy();
     expect(save.disabled).toBe(false);
-    expect(within(dialog).queryByText(/No se puede guardar/)).toBeNull();
+    expect(save.textContent).toBe('Programar búsqueda');
+    expect(within(dialog).queryByText(/^Falta/)).toBeNull();
+    const shown = within(preview(dialog));
+    const plan = shown.getByText(
+      'Se consultará el 55 5000 7777 (Telcel) todos los días a las 13:00, desde hoy hasta el mar 8 de diciembre.',
+    );
+    expect(shown.getByText('Son 8 consultas; la primera, hoy a las 13:00.')).toBeTruthy();
+    // Ya listo, el botón apunta al resumen.
+    expect(save.getAttribute('aria-describedby')).toBe(plan.parentElement?.id);
   });
 
   it('la hora elegida en el selector cuenta sin otro botón (Benji, 04/12/2026)', async () => {
@@ -424,43 +447,71 @@ describe('el formulario', () => {
     removeDefaultTime();
     const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
     fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550007777' } });
-    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Programar' });
-    // Sin horas: lo dice junto al campo y junto al botón.
+    // Sin horas: lo dicen el botón y el resumen.
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Elige una hora para programar',
+    });
     expect(save.disabled).toBe(true);
-    expect(within(dialog).getByText('Elige al menos una hora.')).toBeTruthy();
-    expect(within(dialog).getByText('No se puede guardar: elige al menos una hora.')).toBeTruthy();
-    expect(within(preview(dialog)).getByText(/Completa la regla/)).toBeTruthy();
+    expect(within(preview(dialog)).getByText('Falta la hora: elige al menos una.')).toBeTruthy();
 
     addTime('11:25');
     expect(within(dialog).getByRole('button', { name: 'Quitar las 11:25' })).toBeTruthy();
     expect(save.disabled).toBe(false);
-    expect(within(preview(dialog)).queryByText(/Completa la regla/)).toBeNull();
-    expect(within(dialog).queryByText(/No se puede guardar/)).toBeNull();
+    expect(within(preview(dialog)).getByText(/a las 11:25, desde hoy/)).toBeTruthy();
+    expect(within(dialog).queryByText(/^Falta/)).toBeNull();
   });
 
-  it('pone las horas primero, luego las fechas y al final los días', async () => {
+  it('va en tres pasos y «¿Cuándo?» se lee como frase: días, horario, fechas', async () => {
     fakeApi();
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
     const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
-    const text = dialog.textContent;
-    const hours = text.indexOf('¿A qué horas?');
-    const dates = text.indexOf('¿Qué fechas?');
-    const days = text.indexOf('¿Qué días?');
-    expect(hours).toBeGreaterThan(-1);
-    expect(hours).toBeLessThan(dates);
-    expect(dates).toBeLessThan(days);
+    expect(within(dialog).getByRole('group', { name: 'Paso 1: ¿A quién?' })).toBeTruthy();
+    const when = within(dialog).getByRole('group', { name: 'Paso 2: ¿Cuándo?' });
+    expect(when.getAttribute('aria-describedby')).toBeTruthy();
+    expect(within(dialog).getByText('Avisos')).toBeTruthy();
+    const text = when.textContent;
+    const days = text.indexOf('Todos los días');
+    const schedule = text.indexOf('A horas fijas');
+    const dates = text.indexOf('Desde hoy');
+    expect(days).toBeGreaterThan(-1);
+    expect(days).toBeLessThan(schedule);
+    expect(schedule).toBeLessThan(dates);
+    // Sin la tabla de 48: solo cuántas lleva.
+    expect(within(dialog).queryByText(/ de 12/)).toBeNull();
   });
 
-  it('marca los días L M X J V S D', async () => {
-    fakeApi();
+  it('los días L M X J V S D salen solo con «Algunos días»', async () => {
+    const calls = fakeApi();
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
-    expect(screen.getByText('Ninguno marcado = todos los días.')).toBeTruthy();
-    const monday = screen.getByRole('button', { name: 'lunes' });
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+    fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550008888' } });
+    expect(within(dialog).queryByRole('button', { name: 'lunes' })).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Algunos días' }));
+    // Ninguno marcado ya no es «todos»: falta marcarlos.
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Marca los días para programar',
+    });
+    expect(save.disabled).toBe(true);
+    expect(within(preview(dialog)).getByText('Faltan los días: marca al menos uno.')).toBeTruthy();
+    const monday = within(dialog).getByRole('button', { name: 'lunes' });
     fireEvent.click(monday);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
     expect(monday.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.queryByText('Ninguno marcado = todos los días.')).toBeNull();
+    expect(save.disabled).toBe(false);
+    expect(within(preview(dialog)).getByText(/los lunes y jueves a las 13:00/)).toBeTruthy();
+
+    // De vuelta a «Todos los días» se manda la lista vacía, como el monitor.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Todos los días' }));
+    expect(within(dialog).queryByRole('button', { name: 'lunes' })).toBeNull();
+    fireEvent.click(save);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => {
+      expect(saves(calls)).toHaveLength(1);
+    });
+    expect(saves(calls)[0]?.body).toMatchObject({ query: '5550008888', days: [] });
   });
 
   it('el 422 del servidor sale junto al campo', async () => {
@@ -480,9 +531,9 @@ describe('el formulario', () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
     removeDefaultTime();
-    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550000004' } });
+    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550009999' } });
     addTime('07:00');
-    fireEvent.click(screen.getByRole('button', { name: 'Programar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Programar búsqueda' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' });
@@ -490,7 +541,7 @@ describe('el formulario', () => {
       within(dialog).getByText('La fecha de fin ya pasó: elige hoy o un día después.'),
     ).toBeTruthy();
     // Lo escrito sigue ahí para corregirlo.
-    expect(within(dialog).getByLabelText<HTMLInputElement>('Número').value).toBe('55 5000 0004');
+    expect(within(dialog).getByLabelText<HTMLInputElement>('Número').value).toBe('55 5000 9999');
     // La hora sigue elegida (su etiqueta con «×»; la vista previa también la dice).
     expect(within(dialog).getByRole('button', { name: 'Quitar las 07:00' })).toBeTruthy();
   });
@@ -512,15 +563,15 @@ describe('el formulario', () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
     removeDefaultTime();
-    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550000004' } });
+    fireEvent.change(screen.getByLabelText('Número'), { target: { value: '5550009999' } });
     addTime('07:00');
-    fireEvent.click(screen.getByRole('button', { name: 'Programar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Programar búsqueda' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
     const message = 'La fecha de fin ya pasó: elige hoy o un día después.';
     expect(await screen.findByText(message)).toBeTruthy();
 
     // Se elige otra fecha de fin: el mensaje era de lo que se mandó.
-    pickDate('¿Hasta qué día?', '5 de diciembre de 2026');
+    pickDate('Último día', '5 de diciembre de 2026');
     expect(screen.queryByText(message)).toBeNull();
   });
 
@@ -530,29 +581,30 @@ describe('el formulario', () => {
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
     removeDefaultTime();
     const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
-    fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550000004' } });
+    fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550009999' } });
     // Son las 12:00: las 07:00 de hoy ya pasaron y hoy es el último día.
     addTime('07:00');
-    pickDate('¿Hasta qué día?', '1 de diciembre de 2026');
+    pickDate('Último día', '1 de diciembre de 2026');
 
-    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Programar' });
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Cambia las horas o las fechas para programar',
+    });
     expect(save.disabled).toBe(true);
-    expect(
-      within(preview(dialog)).getByText(/ya no queda ninguna consulta por hacer/),
-    ).toBeTruthy();
-    expect(within(preview(dialog)).getByText('0 consultas en total')).toBeTruthy();
-    const reason = within(dialog).getByText(/No se puede guardar: no le queda ninguna consulta/);
+    const reason = within(preview(dialog)).getByText(/ya no queda ninguna consulta por hacer/);
     expect(save.getAttribute('aria-describedby')).toBe(reason.id);
-    // No suma al tope: solo la otra (3).
-    expect(within(dialog).getByText(/3 de 12 consultas al día/)).toBeTruthy();
+    // La regla se sigue diciendo; lo que no hay es cuántas faltan.
+    expect(within(preview(dialog)).getByText(/a las 07:00, solo hoy\.$/)).toBeTruthy();
+    expect(within(preview(dialog)).queryByText(/^Son \d+ consultas/)).toBeNull();
+    // No suma a las del día: solo la otra (3).
+    expect(within(dialog).getByText(/Llevas 3 consultas al día programadas/)).toBeTruthy();
     fireEvent.click(save);
     expect(screen.queryByRole('dialog', { name: 'Confirmar búsqueda automática' })).toBeNull();
 
     // Con un día más ya tiene una (mañana a las 07:00).
-    pickDate('¿Hasta qué día?', '2 de diciembre de 2026');
+    pickDate('Último día', '2 de diciembre de 2026');
     expect(save.disabled).toBe(false);
-    expect(within(dialog).queryByText(/No se puede guardar/)).toBeNull();
-    expect(save.getAttribute('aria-describedby')).toBeNull();
+    expect(within(dialog).queryByText(/ya no queda ninguna/)).toBeNull();
+    expect(within(preview(dialog)).getByText('Es 1 consulta: mañana a las 07:00.')).toBeTruthy();
     expect(saves(calls)).toHaveLength(0);
   });
 
@@ -570,20 +622,22 @@ describe('el formulario', () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
     const dialog = screen.getByRole('dialog', { name: 'Editar búsqueda automática' });
+    // Al editar, el botón apagado habla de guardar, no de programar.
     const save = within(dialog).getByRole<HTMLButtonElement>('button', {
-      name: 'Guardar cambios',
+      name: 'Cambia las horas o las fechas para guardar',
     });
     fireEvent.change(within(dialog).getByLabelText('Nota (opcional)'), {
       target: { value: 'Otra nota' },
     });
     expect(save.disabled).toBe(true);
-    expect(within(dialog).getByText(/No se puede guardar/)).toBeTruthy();
+    expect(within(preview(dialog)).getByText(/ya no queda ninguna consulta/)).toBeTruthy();
 
-    pickDate('¿Hasta qué día?', '3 de diciembre de 2026');
+    pickDate('Último día', '3 de diciembre de 2026');
     expect(save.disabled).toBe(false);
+    expect(save.textContent).toBe('Guardar cambios');
   });
 
-  it('las que ya no tienen consultas por hacer no suman al tope del formulario', async () => {
+  it('las que ya no tienen consultas por hacer no suman a las del día del formulario', async () => {
     const done = {
       ...ACTIVE,
       times: ['07:00', '11:00'],
@@ -598,7 +652,7 @@ describe('el formulario', () => {
     removeDefaultTime();
     const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
 
-    expect(within(dialog).getByText(/0 de 12 consultas al día/)).toBeTruthy();
+    expect(within(dialog).getByText(/Llevas 0 consultas al día programadas/)).toBeTruthy();
   });
 
   it('«Editar» abre la búsqueda y guarda con PUT', async () => {
@@ -607,8 +661,8 @@ describe('el formulario', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
     const dialog = screen.getByRole('dialog', { name: 'Editar búsqueda automática' });
     expect(within(dialog).getByLabelText<HTMLInputElement>('Número').value).toBe('55 5000 0001');
-    // Sin contarse a sí misma: 3 de 12, no 6.
-    expect(within(dialog).getByText(/3 de 12 consultas al día/)).toBeTruthy();
+    // Sin contarse a sí misma: 3, no 6.
+    expect(within(dialog).getByText(/Llevas 3 consultas al día programadas/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Quitar las 23:00' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
@@ -627,7 +681,14 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     const calls = fakeApi();
     show();
     const dialog = await newEvery();
-    expect(within(preview(dialog)).getByText(/Completa la regla/)).toBeTruthy();
+    expect(
+      within(preview(dialog)).getByText(
+        'Falta completar el horario: la hora de inicio y cuántas consultas (o la hora de fin).',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByRole('button', { name: 'Completa el horario para programar' }),
+    ).toBeTruthy();
     pickTime('Desde las', '14:00');
     fireEvent.change(within(dialog).getByLabelText('Número de consultas'), {
       target: { value: '6' },
@@ -636,26 +697,27 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     expect(
       within(dialog).getByRole('button', { name: 'Cada 30 minutos' }).getAttribute('aria-pressed'),
     ).toBe('true');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Algunos días' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
 
     const shown = within(preview(dialog));
     expect(
       shown.getByText(
-        'Los jueves, cada 30 minutos de 14:00 a 16:30 (6 consultas), hasta el 08/12/2026.',
+        'Se consultará el 55 5000 9999 (Telcel) los jueves cada 30 minutos, de 14:00 a 16:30, desde hoy hasta el mar 8 de diciembre.',
       ),
     ).toBeTruthy();
-    // Un renglón: las tres primeras y «…» porque siguen más.
-    expect(shown.getByText('Próximas: jue 03/12 14:00, 14:30, 15:00…')).toBeTruthy();
     // Del martes 01/12 al martes 08/12 hay un jueves.
-    expect(shown.getByText('6 consultas en total')).toBeTruthy();
+    expect(
+      shown.getByText('Son 6 consultas; la primera, el jue 3 de diciembre a las 14:00.'),
+    ).toBeTruthy();
     // La otra suma 3 y el jueves 03/12 esta suma 6.
-    expect(shown.getByText(/9 de 12 consultas al día/)).toBeTruthy();
+    expect(shown.getByText(/Llevas 9 consultas al día programadas/)).toBeTruthy();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
     const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
     expect(
       within(confirm).getByText(
-        'Se consultará 55 5000 0004 a Telcel 6 veces al día hasta el 08/12/2026: 6 consultas en total.',
+        'Se consultará 55 5000 9999 a Telcel 6 veces al día hasta el 08/12/2026: 6 consultas en total.',
       ),
     ).toBeTruthy();
     fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }));
@@ -680,25 +742,29 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cada 20 minutos' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hora de fin' }));
     pickTime('Hasta las', '13:00');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Rango de fechas' }));
-    expect(within(dialog).getByText('Elige el primer día del rango.')).toBeTruthy();
-    pickDate('Desde', '4 de diciembre de 2026');
-    pickDate('Hasta', '8 de diciembre de 2026');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Entre dos fechas' }));
+    expect(within(preview(dialog)).getByText('Falta el primer día.')).toBeTruthy();
+    expect(
+      within(dialog).getByRole('button', { name: 'Elige el primer día para programar' }),
+    ).toBeTruthy();
+    pickDate('Primer día', '4 de diciembre de 2026');
+    pickDate('Último día', '8 de diciembre de 2026');
 
     const shown = within(preview(dialog));
     expect(
       shown.getByText(
-        'Todos los días, cada 20 minutos de 09:00 a 13:00 (13 consultas), del 04/12/2026 al 08/12/2026.',
+        'Se consultará el 55 5000 9999 (Telcel) todos los días cada 20 minutos, de 09:00 a 13:00, del vie 4 al mar 8 de diciembre.',
       ),
     ).toBeTruthy();
-    expect(shown.getByText('Próximas: vie 04/12 09:00, 09:20, 09:40…')).toBeTruthy();
-    expect(shown.getByText('65 consultas en total')).toBeTruthy();
-    expect(shown.getByText(/13 de 48 consultas al día/)).toBeTruthy();
+    expect(
+      shown.getByText('Son 65 consultas; la primera, el vie 4 de diciembre a las 09:00.'),
+    ).toBeTruthy();
+    expect(shown.getByText(/Llevas 13 consultas al día programadas/)).toBeTruthy();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
     expect(
       screen.getByText(
-        'Se consultará 55 5000 0004 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
+        'Se consultará 55 5000 9999 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
       ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
@@ -713,16 +779,37 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     });
   });
 
-  it('pasar del tope diario se avisa antes de guardar', async () => {
-    fakeApi({ items: [] });
+  it('el tope diario no se muestra: si el servidor lo rechaza, sale su mensaje', async () => {
+    // Benji, 04/12/2026: sin «de 12» ni medidor; el tope lo revisa el servidor.
+    const message =
+      'Puedes tener hasta 12 consultas automáticas al día sumando todas tus búsquedas (con esta serían 13). Cada corrida es una consulta real.';
+    fakeApi({
+      items: [],
+      saveError: {
+        error: {
+          code: 'invalid_schedule',
+          message: 'Revisa el horario.',
+          details: { problemas: [{ campo: 'intervalCount', mensaje: message }] },
+        },
+      },
+    });
     show();
     const dialog = await newEvery();
     pickTime('Desde las', '09:00');
     fireEvent.change(within(dialog).getByLabelText('Número de consultas'), {
       target: { value: '13' },
     });
-    expect(within(dialog).getByText(/13 de 12 consultas al día/)).toBeTruthy();
-    expect(within(dialog).getByText(/Pasa de tu tope diario/)).toBeTruthy();
+    expect(within(dialog).getByText('Llevas 13 consultas al día programadas.')).toBeTruthy();
+    expect(within(dialog).queryByText(/ de 12|tope/i)).toBeNull();
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Programar búsqueda',
+    });
+    expect(save.disabled).toBe(false);
+
+    fireEvent.click(save);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    const reopened = await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' });
+    expect(within(reopened).getByText(message)).toBeTruthy();
   });
 
   it('no deja guardar un intervalo de menos de 10 minutos ni un rango sin los días', async () => {
@@ -738,7 +825,9 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
       target: { value: '5' },
     });
     expect(within(dialog).getByText(/El intervalo va de 10 a 720 minutos/)).toBeTruthy();
-    const save = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Programar' });
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Corrige el horario para programar',
+    });
     expect(save.disabled).toBe(true);
 
     fireEvent.change(within(dialog).getByLabelText('Minutos entre consultas'), {
@@ -746,12 +835,14 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     });
     expect(save.disabled).toBe(false);
     // Solo los jueves, del viernes 4 al domingo 6: ninguno.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Algunos días' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Rango de fechas' }));
-    pickDate('Desde', '4 de diciembre de 2026');
-    pickDate('Hasta', '6 de diciembre de 2026');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Entre dos fechas' }));
+    pickDate('Primer día', '4 de diciembre de 2026');
+    pickDate('Último día', '6 de diciembre de 2026');
     expect(within(dialog).getByText(/no cae ninguno de los días elegidos/)).toBeTruthy();
     expect(save.disabled).toBe(true);
+    expect(save.textContent).toBe('Corrige las fechas para programar');
   });
 
   it('«Editar» abre la regla como se guardó y la vuelve a mandar igual', async () => {
@@ -765,7 +856,7 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     expect(within(dialog).getByRole('button', { name: 'Desde las: 14:00' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Hasta las: 16:30' })).toBeTruthy();
     expect(
-      within(dialog).getByRole('button', { name: 'Rango de fechas' }).getAttribute('aria-pressed'),
+      within(dialog).getByRole('button', { name: 'Entre dos fechas' }).getAttribute('aria-pressed'),
     ).toBe('true');
     fireEvent.change(within(dialog).getByLabelText('Nota (opcional)'), {
       target: { value: 'Jueves por la tarde' },

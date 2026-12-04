@@ -1,12 +1,15 @@
 /**
- * «¿Qué fechas?» del formulario de una búsqueda automática (ADR-0006; Benji,
+ * Las fechas del formulario de una búsqueda automática (ADR-0006; Benji,
  * 02/12/2026: «que pongamos un intervalo de fechas, por ejemplo, desde el 4
- * de diciembre hasta el 8 de diciembre»):
- * - «Desde hoy»: como en la F6, solo el último día;
- * - «Rango de fechas»: «Desde» y «Hasta», con la banda entre las dos en el
- *   calendario. Fuera del rango no corre ninguna.
+ * de diciembre hasta el 8 de diciembre»), como renglones de la frase
+ * «¿Cuándo?» (Benji, 04/12/2026):
+ * - «Fechas»: «Desde hoy» o «Entre dos fechas»;
+ * - «Desde hoy»: «hasta el [último día]»;
+ * - «Entre dos fechas»: «del [primer día]» y «al [último día]», con la banda
+ *   entre las dos en el calendario. Fuera del rango no corre ninguna.
  *
- * El último día es a 30 días o menos de hoy, igual que antes.
+ * El último día es a 30 días o menos de hoy, igual que antes. A la vista va
+ * la palabra de la frase; al lector de pantalla, «Primer día» y «Último día».
  *
  * Lo usa `AutomaticForm`. No hace: no revisa el rango (recibe los avisos) ni
  * guarda.
@@ -19,6 +22,7 @@ import { TEXTS } from '../../ui/texts';
 import { HudDatePicker } from '../ui/HudDatePicker';
 import { HudSegmented } from '../ui/HudSegmented';
 import { FieldMessages } from './FieldMessages';
+import { SentenceRow } from './SentenceRow';
 
 /** «Desde hoy» o un rango con su primer día. */
 export type DatesMode = 'today' | 'range';
@@ -37,9 +41,9 @@ interface DateRangeFieldsProps {
   onEndsOn: (value: string | undefined) => void;
   /** Hoy en la Ciudad de México. */
   today: string;
-  /** El primer día que se puede elegir como «Desde» (hoy, o el guardado si ya pasó). */
+  /** El primer día que se puede elegir como «del» (hoy, o el guardado si ya pasó). */
   firstStart: string;
-  /** Aviso de la pantalla: «Desde» después de «Hasta», o falta elegirlo. */
+  /** Aviso de la pantalla sobre el primer día («del» después de «al»), o `null`. */
   startsWarning: string | null;
   /** Lo que dijo el servidor, por campo. */
   errors: Partial<Record<string, string[]>>;
@@ -63,23 +67,24 @@ export function DateRangeFields({
   const endsMin = ranged && startsOn && startsOn > today ? startsOn : today;
 
   return (
-    <fieldset>
-      <legend className="hud-label">{TEXTS.automaticDates}</legend>
-      <HudSegmented
-        label={TEXTS.automaticDatesLabel}
-        options={DATES_OPTIONS}
-        value={mode}
-        onChange={onMode}
-      />
-      <div className={`mt-2 grid gap-3 ${ranged ? 'sm:grid-cols-2' : ''}`}>
-        {ranged && (
-          <div>
-            <label htmlFor={`${id}-starts`} className="hud-label">
-              {TEXTS.automaticStartsOn}
-            </label>
+    <>
+      <SentenceRow word={TEXTS.automaticDatesLabel}>
+        <HudSegmented
+          label={TEXTS.automaticDatesLabel}
+          options={DATES_OPTIONS}
+          value={mode}
+          onChange={onMode}
+        />
+      </SentenceRow>
+      {ranged && (
+        <SentenceRow word={TEXTS.automaticWordRangeFrom}>
+          <label htmlFor={`${id}-starts`} className="sr-only">
+            {TEXTS.automaticFirstDay}
+          </label>
+          <div className="automatica-fecha">
             <HudDatePicker
               id={`${id}-starts`}
-              label={TEXTS.automaticStartsOn}
+              label={TEXTS.automaticFirstDay}
               value={startsOn}
               onChange={onStartsOn}
               min={firstStart}
@@ -87,16 +92,18 @@ export function DateRangeFields({
               rangeFrom={startsOn}
               rangeTo={endsOn}
             />
-            <FieldMessages messages={errors.startsOn} warning={startsWarning} />
           </div>
-        )}
-        <div>
-          <label htmlFor={`${id}-ends`} className="hud-label">
-            {ranged ? TEXTS.automaticEndsOnShort : TEXTS.automaticEndsOn}
-          </label>
+          <FieldMessages messages={errors.startsOn} warning={startsWarning} />
+        </SentenceRow>
+      )}
+      <SentenceRow word={ranged ? TEXTS.automaticWordRangeTo : TEXTS.automaticWordUntil}>
+        <label htmlFor={`${id}-ends`} className="sr-only">
+          {TEXTS.automaticLastDay}
+        </label>
+        <div className="automatica-fecha">
           <HudDatePicker
             id={`${id}-ends`}
-            label={ranged ? TEXTS.automaticEndsOnShort : TEXTS.automaticEndsOn}
+            label={TEXTS.automaticLastDay}
             value={endsOn}
             onChange={onEndsOn}
             min={endsMin}
@@ -104,14 +111,14 @@ export function DateRangeFields({
             rangeFrom={ranged ? startsOn : undefined}
             rangeTo={ranged ? endsOn : undefined}
           />
-          <FieldMessages messages={errors.endsOn} />
         </div>
-      </div>
-      <p className="mt-1 text-xs text-slate-400">
-        {ranged
-          ? TEXTS.automaticRangeHint(MAX_DAYS_AHEAD)
-          : TEXTS.automaticEndsOnHint(MAX_DAYS_AHEAD)}
-      </p>
-    </fieldset>
+        <FieldMessages messages={errors.endsOn} />
+        <p className="automatica-nota">
+          {ranged
+            ? TEXTS.automaticRangeHint(MAX_DAYS_AHEAD)
+            : TEXTS.automaticEndsOnHint(MAX_DAYS_AHEAD)}
+        </p>
+      </SentenceRow>
+    </>
   );
 }

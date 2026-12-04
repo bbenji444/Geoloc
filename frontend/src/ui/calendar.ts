@@ -19,7 +19,8 @@ const MS_PER_DAY = 86_400_000;
 /** Encabezados de la semana, de lunes a domingo (como en México). */
 export const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'] as const;
 
-const MONTHS = [
+/** Los meses en minúsculas, como se escriben dentro de una frase. */
+export const MONTHS = [
   'enero',
   'febrero',
   'marzo',

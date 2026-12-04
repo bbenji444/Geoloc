@@ -57,15 +57,12 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
 
   return (
     <div>
-      <label htmlFor={`${id}-email`} className="hud-label">
+      <label htmlFor={`${id}-email`} className="automatica-etiqueta">
         {TEXTS.automaticReportTo}
       </label>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="automatica-fichas">
         {value.map((email) => (
-          <span
-            key={email}
-            className="flex max-w-full items-center gap-1 rounded-md border border-cyan-300/40 bg-cyan-400/10 px-2 py-1 text-xs text-cyan-100"
-          >
+          <span key={email} className="automatica-ficha">
             <span className="truncate">{email}</span>
             <button
               type="button"
@@ -73,8 +70,8 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
               onClick={() => {
                 onChange(value.filter((item) => item !== email));
               }}
-              // 44 px para el dedo en el celular, como el «×» de las horas.
-              className="-my-3 -mr-2 grid size-11 shrink-0 place-items-center text-slate-400 hover:text-rose-300 sm:m-0 sm:size-auto"
+              // 44 px para el dedo, como el «×» de las horas (automaticas.css).
+              className="automatica-ficha-quitar"
             >
               <Icon name="close" />
             </button>
@@ -98,7 +95,7 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
           }}
           onKeyDown={onKeyDown}
           onBlur={commit}
-          className="hud-input min-w-0 flex-1 sm:max-w-xs"
+          className="hud-input automatica-correo"
         />
         <HudButton
           size="sm"
@@ -110,13 +107,13 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
         </HudButton>
       </div>
       {problem && (
-        <p role="alert" className="mt-1 text-xs text-amber-200">
+        <p role="alert" className="automatica-aviso">
           {problem}
         </p>
       )}
       {full && <p className="automatica-nota">{TEXTS.automaticReportFull(MAX_REPORT_EMAILS)}</p>}
       {errors.map((message) => (
-        <p key={message} className="mt-1 text-xs text-rose-300">
+        <p key={message} className="automatica-error">
           {message}
         </p>
       ))}

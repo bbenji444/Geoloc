@@ -1,22 +1,23 @@
 /**
- * Formulario de una búsqueda automática (F6, especificación 9.7; ADR-0006):
- * número, compañía, nota opcional, cuándo corre, aviso por correo y los
- * correos a los que va el reporte PDF de cada corrida (`ReportEmailsField`).
+ * Formulario de una búsqueda automática (F6, especificación 9.7; ADR-0006),
+ * en tres pasos numerados (Benji, 04/12/2026: «se sigue viendo feo… mucho
+ * más pro, más entendible, algo que hasta un anciano podría entender»):
  *
- * «Cuándo corre» va en un panel, en este orden (Benji, 04/12/2026):
- * - «Horas fijas» (`FixedTimesField`, las reglas del monitor: hasta 8 al día
- *   con al menos 60 minutos entre ellas) o «Cada X minutos»
- *   (`IntervalFields`), con un control segmentado;
- * - las fechas: «Desde hoy» o un rango (`DateRangeFields`);
- * - los días (`DaysField`);
- * - la vista previa (`PlanPreview`): la regla en palabras, las próximas
- *   consultas, el total y cuánto suma al tope diario.
+ * 1. «¿A quién?»: número, compañía y una nota opcional.
+ * 2. «¿Cuándo?»: una frase que se arma renglón por renglón (`SentenceRow`):
+ *    «Días» (todos o algunos, `DaysField`), «Horario» (a horas fijas,
+ *    `FixedTimesField`, o cada X minutos, `IntervalFields`) y «Fechas»
+ *    (desde hoy o entre dos fechas, `DateRangeFields`).
+ * 3. «Avisos»: el correo de aviso y los correos del reporte PDF
+ *    (`ReportEmailsField`), plegados en un renglón que dice cómo van.
+ *
+ * Abajo, la tarjeta de resumen (`PlanSummary`) dice en palabras qué se va a
+ * consultar, cuántas consultas son y cuántas lleva al día; si falta algo, dice
+ * qué, y el botón apagado también («Escribe el número para programar»).
  *
  * Revisar aquí solo sirve para avisar (`ui/automaticPlan.ts`, el espejo del
  * servidor): quien decide es el servidor, y sus mensajes (422
  * `invalid_schedule`) salen junto a cada campo hasta que se cambia algo.
- * Mientras «Programar» esté apagado, junto a él se dice por qué
- * (`saveBlocker`).
  *
  * Lo usa `AutomaticPage`, dentro de la ventana de «Nueva» o «Editar». No
  * hace: no guarda ni confirma el gasto (avisa con `onSubmit`).
@@ -28,7 +29,7 @@ import {
   automaticFieldErrors,
   type ScheduleMode,
 } from '../../services/automaticLookups';
-import { type LookupSource } from '../../services/lookups';
+import { type LookupSource, sourceName } from '../../services/lookups';
 import { NOTE_MAX_CHARS, SCHEDULE_LIMITS } from '../../ui/automatic';
 import {
   dailyRunsByDate,
@@ -38,11 +39,11 @@ import {
   intervalProblem,
   offsetsOf,
   type PlanRule,
-  previewDays,
   rangeProblem,
   remainingRuns,
-  ruleSummary,
+  upcomingSlots,
 } from '../../ui/automaticPlan';
+import { countSentence, missingOf, planSentence } from '../../ui/automaticSummary';
 import { todayInMexico } from '../../ui/calendar';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
@@ -52,68 +53,50 @@ import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSwitch } from '../ui/HudSwitch';
 import { DateRangeFields, type DatesMode } from './DateRangeFields';
-import { DaysField } from './DaysField';
+import { DaysField, type DaysMode } from './DaysField';
 import { FieldMessages } from './FieldMessages';
 import { FixedTimesField } from './FixedTimesField';
 import { IntervalFields } from './IntervalFields';
-import { PlanPreview } from './PlanPreview';
+import { PlanSummary } from './PlanSummary';
 import { ReportEmailsField } from './ReportEmailsField';
+import { SentenceRow } from './SentenceRow';
 
 const MODE_OPTIONS = [
   { value: 'times', label: TEXTS.automaticModeTimes },
   { value: 'interval', label: TEXTS.automaticModeInterval },
 ] as const;
 
-/** Lo que el formulario sabe de sí para decir por qué no se puede guardar. */
-interface BlockerState {
-  hasQuery: boolean;
-  mode: ScheduleMode;
-  hasTimes: boolean;
-  /** «Cada X minutos» lleno y válido como borrador. */
-  intervalReady: boolean;
-  /** Hay un aviso en las horas o en el intervalo. */
-  rulesProblem: boolean;
-  hasEndsOn: boolean;
-  startsMissing: boolean;
-  /** Hay un aviso en las fechas o los días. */
-  datesProblem: boolean;
-  noneLeft: boolean;
-}
+// Los pasos del formulario, en el orden en que se llenan.
+const STEP_WHO = 1;
+const STEP_WHEN = 2;
+const STEP_NOTICES = 3;
 
 /**
- * Por qué «Programar» está apagado, en una frase que va junto al botón
- * (Benji, 04/12/2026: salía el cursor de bloqueado sin decir por qué).
- *
- * Sigue el orden del formulario: lo primero que falta es lo que se dice.
- *
- * Args:
- *   state: Qué tiene y qué le falta al formulario.
- *
- * Returns:
- *   La frase «No se puede guardar: …».
- *
- * Example:
- *   saveBlocker({ ...state, hasTimes: false }) // «No se puede guardar: elige al menos una hora.»
+ * El título de un paso: su número en un círculo y la pregunta. El lector de
+ * pantalla oye «Paso 1: ¿A quién?».
  */
-function saveBlocker(state: BlockerState): string {
-  if (state.noneLeft) return TEXTS.automaticNoRunsBlocked;
-  let reason: string = TEXTS.automaticBlockedDates;
-  if (!state.hasQuery) reason = TEXTS.automaticBlockedPhone;
-  else if (state.mode === 'times' && !state.hasTimes) reason = TEXTS.automaticBlockedTimes;
-  else if (state.mode === 'interval' && !state.intervalReady)
-    reason = TEXTS.automaticBlockedInterval;
-  else if (state.rulesProblem) reason = TEXTS.automaticBlockedTimesProblem;
-  else if (!state.hasEndsOn) reason = TEXTS.automaticBlockedEndsOn;
-  else if (state.startsMissing) reason = TEXTS.automaticBlockedStartsOn;
-  return TEXTS.automaticBlocked(reason);
+function StepTitle({ step, title }: { step: number; title: string }) {
+  return (
+    <>
+      <span className="automatica-paso-num" aria-hidden="true">
+        {step}
+      </span>
+      {/* La frase entera en un solo texto: partida en dos, el nombre
+          accesible perdía el espacio («Paso 1:¿A quién?»). */}
+      <span className="sr-only">{`${TEXTS.automaticStep(step)} ${title}`}</span>
+      <span aria-hidden="true">{title}</span>
+    </>
+  );
 }
 
 interface AutomaticFormProps {
   initial: AutomaticInput;
-  /** Las demás búsquedas prendidas de la persona (para el tope diario). */
+  /** Las demás búsquedas prendidas de la persona (para «Llevas N al día»). */
   others: readonly PlanRule[];
-  dailyLimit: number;
+  /** El botón cuando ya se puede: «Programar búsqueda» o «Guardar cambios». */
   submitLabel: string;
+  /** El verbo del botón apagado: «Escribe el número para *programar*». */
+  submitVerb: string;
   pending: boolean;
   error: Error | null;
   onSubmit: (input: AutomaticInput) => void;
@@ -123,8 +106,8 @@ interface AutomaticFormProps {
 export function AutomaticForm({
   initial,
   others,
-  dailyLimit,
   submitLabel,
+  submitVerb,
   pending,
   error,
   onSubmit,
@@ -137,6 +120,7 @@ export function AutomaticForm({
   const [mode, setMode] = useState<ScheduleMode>(initial.mode);
   const [times, setTimes] = useState(initial.times);
   const [draft, setDraft] = useState(() => intervalDraftOf(initial.interval));
+  const [daysMode, setDaysMode] = useState<DaysMode>(initial.days.length > 0 ? 'some' : 'all');
   const [days, setDays] = useState(initial.days);
   const [datesMode, setDatesMode] = useState<DatesMode>(initial.startsOn ? 'range' : 'today');
   const [startsOn, setStartsOn] = useState<string | undefined>(initial.startsOn ?? undefined);
@@ -153,6 +137,7 @@ export function AutomaticForm({
     mode,
     times,
     draft,
+    daysMode,
     days,
     datesMode,
     startsOn ?? null,
@@ -168,22 +153,23 @@ export function AutomaticForm({
 
   const interval = mode === 'interval' ? intervalFromDraft(draft) : null;
   const ranged = datesMode === 'range';
+  // Con «Todos los días» se manda la lista vacía (como el monitor); los días
+  // marcados se guardan aparte por si se vuelve a «Algunos días».
+  const ruleDays = daysMode === 'some' ? days : [];
   const rule: PlanRule = {
     mode,
     times,
     interval,
-    days,
+    days: ruleDays,
     startsOn: ranged ? (startsOn ?? null) : null,
     endsOn: endsOn ?? '',
   };
   const timesProblem =
     mode === 'times' && times.length > 0 ? scheduleProblem(times, SCHEDULE_LIMITS) : null;
-  // Mientras falte algo por llenar no se regaña: la vista previa lo dice.
+  // Mientras falte algo por llenar no se regaña: el resumen dice qué falta.
   const ruleProblem = interval && !draftIncomplete(draft) ? intervalProblem(interval) : null;
   const startsMissing = ranged && startsOn === undefined;
   const datesProblem = endsOn === undefined ? null : rangeProblem(rule);
-  let startsWarning: string | null = startsMissing ? TEXTS.automaticStartsOnMissing : null;
-  if (datesProblem?.field === 'startsOn') startsWarning = datesProblem.message;
   const complete =
     endsOn !== undefined && !startsMissing && offsetsOf(rule).length > 0 && timesProblem === null;
   const total = complete ? remainingRuns(rule) : 0;
@@ -192,37 +178,52 @@ export function AutomaticForm({
   // así se pausa una que ya terminó.
   const noneLeft = complete && datesProblem === null && initial.isActive && total === 0;
   // La que se edita cuenta si va a correr; pausada o sin consultas por hacer
-  // no suma al tope.
+  // no suma a las del día.
   const counted = initial.isActive && endsOn !== undefined && !noneLeft ? [rule] : [];
   const dailyRuns = dailyRunsByDate([...others, ...counted], today);
-  const ready =
-    query !== null && complete && ruleProblem === null && datesProblem === null && !noneLeft;
-  const blocked = ready
-    ? null
-    : saveBlocker({
-        hasQuery: query !== null,
-        mode,
-        hasTimes: times.length > 0,
-        intervalReady: interval !== null && !draftIncomplete(draft),
-        rulesProblem: timesProblem !== null || ruleProblem !== null,
-        hasEndsOn: endsOn !== undefined,
-        startsMissing,
-        datesProblem: datesProblem !== null,
-        noneLeft,
-      });
+  const noDaysPicked = daysMode === 'some' && days.length === 0;
+  // Si nada de lo de la lista falla pero la regla aún no da ninguna hora, se
+  // trata como un horario por corregir: nunca se guarda una regla vacía.
+  const missing =
+    missingOf({
+      hasQuery: query !== null,
+      noDaysPicked,
+      mode,
+      hasTimes: times.length > 0,
+      intervalReady: interval !== null && !draftIncomplete(draft),
+      rulesProblem: timesProblem !== null || ruleProblem !== null,
+      startsMissing,
+      hasEndsOn: endsOn !== undefined,
+      datesProblem: datesProblem !== null,
+      noneLeft,
+    }) ?? (complete ? null : 'rules');
+  const ready = missing === null;
+  const company = sourceName(source);
+  const plan =
+    endsOn !== undefined && !startsMissing && !noDaysPicked
+      ? planSentence(query === null ? null : formatPhone(query), company, rule, today)
+      : null;
+  const count = complete ? countSentence(total, upcomingSlots(rule, 1)[0] ?? null, today) : null;
   const mailOpen =
     initial.notifyEmail ||
     initial.reportEmails.length > 0 ||
     fields.notifyEmail !== undefined ||
     fields.reportEmails !== undefined;
   const firstStart = initial.startsOn && initial.startsOn < today ? initial.startsOn : today;
+  const summaryId = `${id}-resumen`;
+  const missingId = `${id}-falta`;
+  let buttonText = submitLabel;
+  if (pending) buttonText = TEXTS.automaticSaving;
+  else if (missing !== null) {
+    buttonText = TEXTS.automaticSubmitBlocked(TEXTS.automaticMissingAction[missing], submitVerb);
+  }
 
   return (
     <form
-      className="space-y-3"
+      className="automatica-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!ready) return;
+        if (!ready || query === null) return;
         onSubmit({
           query,
           source,
@@ -230,7 +231,7 @@ export function AutomaticForm({
           mode,
           times: mode === 'times' ? times : [],
           interval,
-          days,
+          days: ruleDays,
           startsOn: rule.startsOn,
           endsOn: rule.endsOn,
           notifyEmail,
@@ -239,69 +240,83 @@ export function AutomaticForm({
         });
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor={`${id}-phone`} className="hud-label">
-            {TEXTS.automaticPhone}
-          </label>
-          {/* Una nueva empieza por el número: el cursor ya está ahí. Al editar
-              (o desde «Automatizar») el número ya viene y el foco queda en la
-              ventana (`Modal`). */}
-          <input
-            id={`${id}-phone`}
-            value={phone}
-            inputMode="tel"
-            autoComplete="off"
-            autoFocus={initial.query === ''}
-            placeholder={TEXTS.queryPlaceholder}
-            onChange={(event) => {
-              setPhone(event.target.value);
-            }}
-            className="hud-input font-mono"
-          />
-          {phone.trim() !== '' && query === null && (
-            <p className="mt-1 text-xs text-amber-200">{TEXTS.invalidPhone}</p>
-          )}
-          <FieldMessages messages={fields.query} />
+      <fieldset className="automatica-paso">
+        <legend className="automatica-paso-titulo">
+          <StepTitle step={STEP_WHO} title={TEXTS.automaticStepWho} />
+        </legend>
+        <div className="automatica-quien">
+          <div>
+            <label htmlFor={`${id}-phone`} className="automatica-etiqueta">
+              {TEXTS.automaticPhone}
+            </label>
+            {/* Una nueva empieza por el número: el cursor ya está ahí. Al
+                editar (o desde «Automatizar») el número ya viene y el foco
+                queda en la ventana (`Modal`). */}
+            <input
+              id={`${id}-phone`}
+              value={phone}
+              inputMode="tel"
+              autoComplete="off"
+              autoFocus={initial.query === ''}
+              placeholder={TEXTS.queryPlaceholder}
+              onChange={(event) => {
+                setPhone(event.target.value);
+              }}
+              className="hud-input automatica-numero"
+            />
+            {phone.trim() !== '' && query === null && (
+              <p className="automatica-aviso">{TEXTS.invalidPhone}</p>
+            )}
+            <FieldMessages messages={fields.query} />
+          </div>
+          <div>
+            <span className="automatica-etiqueta">{TEXTS.sourceLabel}</span>
+            <CarrierPicker value={source} onChange={setSource} />
+            <FieldMessages messages={fields.source} />
+          </div>
+          <div className="automatica-quien-nota">
+            <label htmlFor={`${id}-note`} className="automatica-etiqueta">
+              {TEXTS.automaticNote}
+            </label>
+            <input
+              id={`${id}-note`}
+              value={note}
+              maxLength={NOTE_MAX_CHARS}
+              placeholder={TEXTS.automaticNotePlaceholder}
+              onChange={(event) => {
+                setNote(event.target.value);
+              }}
+              className="hud-input"
+            />
+            <FieldMessages messages={fields.note} />
+          </div>
         </div>
-        <div>
-          <span className="hud-label">{TEXTS.sourceLabel}</span>
-          <CarrierPicker value={source} onChange={setSource} />
-          <FieldMessages messages={fields.source} />
-        </div>
-      </div>
+      </fieldset>
 
-      <div>
-        {/* La etiqueta queda para el lector de pantalla; a la vista basta el
-            texto de ejemplo (menos texto, Benji 04/12/2026). */}
-        <label htmlFor={`${id}-note`} className="sr-only">
-          {TEXTS.automaticNote}
-        </label>
-        <input
-          id={`${id}-note`}
-          value={note}
-          maxLength={NOTE_MAX_CHARS}
-          placeholder={TEXTS.automaticNotePlaceholder}
-          title={TEXTS.automaticNote}
-          onChange={(event) => {
-            setNote(event.target.value);
-          }}
-          className="hud-input"
-        />
-        <FieldMessages messages={fields.note} />
-      </div>
-
-      {/* Cuándo corre: horas, fechas y al final los días (Benji, 04/12/2026),
-          juntos en un panel. */}
-      <div className="automatica-cuando">
-        <fieldset className="space-y-2">
-          <legend className="hud-label">{TEXTS.automaticTimes}</legend>
-          <HudSegmented
-            label={TEXTS.automaticModeLabel}
-            options={MODE_OPTIONS}
-            value={mode}
-            onChange={setMode}
+      <fieldset className="automatica-paso" aria-describedby={`${id}-cdmx`}>
+        <legend className="automatica-paso-titulo">
+          <StepTitle step={STEP_WHEN} title={TEXTS.automaticStepWhen} />
+        </legend>
+        <p id={`${id}-cdmx`} className="automatica-paso-pista">
+          {TEXTS.automaticStepWhenHint}
+        </p>
+        <div className="automatica-frase">
+          <DaysField
+            mode={daysMode}
+            onMode={setDaysMode}
+            days={days}
+            onChange={setDays}
+            warning={datesProblem?.field === 'days' ? datesProblem.message : null}
+            errors={fields.days}
           />
+          <SentenceRow word={TEXTS.automaticWordSchedule}>
+            <HudSegmented
+              label={TEXTS.automaticModeLabel}
+              options={MODE_OPTIONS}
+              value={mode}
+              onChange={setMode}
+            />
+          </SentenceRow>
           {mode === 'times' ? (
             <FixedTimesField
               times={times}
@@ -317,50 +332,36 @@ export function AutomaticForm({
               errors={fields}
             />
           )}
-        </fieldset>
-
-        <DateRangeFields
-          mode={datesMode}
-          onMode={setDatesMode}
-          startsOn={startsOn}
-          onStartsOn={setStartsOn}
-          endsOn={endsOn}
-          onEndsOn={setEndsOn}
-          today={today}
-          firstStart={firstStart}
-          startsWarning={startsWarning}
-          errors={fields}
-        />
-
-        <DaysField
-          days={days}
-          onChange={setDays}
-          warning={datesProblem?.field === 'days' ? datesProblem.message : null}
-          errors={fields.days}
-        />
-      </div>
-
-      <PlanPreview
-        summary={complete ? ruleSummary(rule) : null}
-        days={complete ? previewDays(rule) : []}
-        total={total}
-        dailyRuns={dailyRuns}
-        dailyLimit={dailyLimit}
-        warning={noneLeft ? TEXTS.automaticNoRunsLeft : null}
-      />
+          <DateRangeFields
+            mode={datesMode}
+            onMode={setDatesMode}
+            startsOn={startsOn}
+            onStartsOn={setStartsOn}
+            endsOn={endsOn}
+            onEndsOn={setEndsOn}
+            today={today}
+            firstStart={firstStart}
+            startsWarning={datesProblem?.field === 'startsOn' ? datesProblem.message : null}
+            errors={fields}
+          />
+        </div>
+      </fieldset>
 
       {/* Correo y reporte, plegados en un renglón que dice cómo van; se abre
           solo si ya traen algo o el servidor dijo algo de ellos. */}
-      <details className="automatica-plegable" open={mailOpen}>
-        <summary>
-          <span className="hud-label">{TEXTS.automaticMail}</span>
-          <span className="automatica-nota">
+      <details className="automatica-paso automatica-avisos" open={mailOpen}>
+        <summary className="automatica-paso-titulo">
+          <StepTitle step={STEP_NOTICES} title={TEXTS.automaticStepNotices} />
+          <span className="automatica-avisos-estado">
             {TEXTS.automaticMailSummary(notifyEmail, reportEmails.length)}
           </span>
         </summary>
-        <div className="mt-2 space-y-3">
-          <div className="flex items-center justify-between gap-3" title={TEXTS.automaticEmailHint}>
-            <span className="text-sm text-slate-200">{TEXTS.automaticEmail}</span>
+        <div className="automatica-avisos-cuerpo">
+          <div className="automatica-interruptor">
+            <div>
+              <span className="automatica-etiqueta">{TEXTS.automaticEmail}</span>
+              <p className="automatica-nota">{TEXTS.automaticEmailHint}</p>
+            </div>
             <HudSwitch
               checked={notifyEmail}
               onChange={setNotifyEmail}
@@ -376,29 +377,33 @@ export function AutomaticForm({
         </div>
       </details>
 
+      <PlanSummary
+        id={summaryId}
+        missingId={missingId}
+        plan={plan}
+        count={count}
+        missing={missing === null ? null : TEXTS.automaticMissing[missing]}
+        dailyRuns={dailyRuns}
+      />
+
       {serverError && Object.keys(fields).length === 0 && (
-        <p role="alert" className="text-xs text-rose-300">
+        <p role="alert" className="automatica-error">
           {serverError.message}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="automatica-acciones">
         <HudButton
           type="submit"
           variant="solid"
-          size="sm"
           disabled={pending || !ready}
-          aria-describedby={blocked ? `${id}-blocked` : undefined}
+          aria-describedby={missing === null ? summaryId : missingId}
+          className="automatica-programar"
         >
-          {pending ? TEXTS.automaticSaving : submitLabel}
+          {buttonText}
         </HudButton>
-        <HudButton size="sm" variant="ghost" onClick={onCancel}>
+        <button type="button" onClick={onCancel} className="automatica-cancelar">
           {TEXTS.cancel}
-        </HudButton>
-        {blocked && (
-          <p id={`${id}-blocked`} className="text-xs text-amber-200">
-            {blocked}
-          </p>
-        )}
+        </button>
       </div>
     </form>
   );

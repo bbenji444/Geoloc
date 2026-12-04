@@ -128,20 +128,47 @@ export const TEXTS = {
   automaticNew: '+ Nueva búsqueda',
   automaticNewTitle: 'Nueva búsqueda automática',
   automaticEditTitle: 'Editar búsqueda automática',
-  automaticUsage: (runs: number, limit: number) =>
-    `Usas ${String(runs)} de ${String(limit)} consultas al día.`,
+  // Cuántas lleva programadas, sin decir el tope (Benji, 04/12/2026: el tope
+  // lo sigue revisando el servidor y, si se pasa, sale su mensaje).
+  automaticUsage: (runs: number) =>
+    runs === 1
+      ? 'Llevas 1 consulta al día programada.'
+      : `Llevas ${String(runs)} consultas al día programadas.`,
   automaticLoading: 'Cargando tus búsquedas automáticas…',
   automaticEmpty:
     'Todavía no tienes búsquedas automáticas. Crea la primera con «+ Nueva búsqueda» o con «Automatizar» en la ficha de un resultado.',
   automaticPhone: 'Número',
   automaticNote: 'Nota (opcional)',
   automaticNotePlaceholder: 'Por ejemplo: Caso 123',
-  automaticTimes: '¿A qué horas? (hora de CDMX)',
+  // El formulario en tres pasos numerados y en palabras (Benji, 04/12/2026:
+  // «mucho más pro, más entendible, algo que hasta un anciano podría
+  // entender»). Cada renglón de «¿Cuándo?» empieza con la palabra que lo une
+  // a la frase («a las», «cada», «hasta el»).
+  automaticStep: (step: number) => `Paso ${String(step)}:`,
+  automaticStepWho: '¿A quién?',
+  automaticStepWhen: '¿Cuándo?',
+  automaticStepWhenHint: 'Horas de la Ciudad de México.',
+  automaticStepNotices: 'Avisos',
+  automaticWordDays: 'Días',
+  automaticDaysAll: 'Todos los días',
+  automaticDaysSome: 'Algunos días',
+  automaticDaysPick: 'Qué días de la semana',
+  automaticWordSchedule: 'Horario',
+  automaticWordAt: 'a las',
+  automaticWordEvery: 'cada',
+  automaticWordFrom: 'desde las',
+  automaticWordEnds: 'y termina',
+  automaticWordDates: 'Fechas',
+  automaticWordUntil: 'hasta el',
+  automaticWordRangeFrom: 'del',
+  automaticWordRangeTo: 'al',
+  automaticFirstDay: 'Primer día',
+  automaticLastDay: 'Último día',
   // El selector ya agrega la hora al elegirla (Benji, 04/12/2026).
   automaticAddTime: 'Agregar hora',
-  automaticAddTimeShort: '+ Hora',
+  automaticAddTimeShort: '+ Elegir hora',
+  automaticAddAnotherTime: '+ Otra hora',
   automaticAddTimeDone: 'Agregar',
-  automaticTimesEmpty: 'Elige al menos una hora.',
   // El selector de hora de la consola (`HudTimePicker`, F7).
   timePickerDialog: (label: string) => `Elegir hora: ${label}`,
   timePickerHours: 'Horas',
@@ -150,8 +177,7 @@ export const TEXTS = {
   timePickerEmpty: '--:--',
   automaticRemoveTime: (time: string) => `Quitar las ${time}`,
   automaticMaxTimes: (max: number) => `Máximo ${String(max)} horas al día.`,
-  automaticDays: '¿Qué días?',
-  automaticAllDays: 'Ninguno marcado = todos los días.',
+  // Lo usa «Seguir este número» de las carpetas (Cases/FollowModal).
   automaticEndsOn: '¿Hasta qué día?',
   automaticEndsOnHint: (maxDays: number) =>
     `Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
@@ -159,7 +185,7 @@ export const TEXTS = {
   // también opciones como intervalo de cada 20 minutos, cada 30, etcétera, y
   // que pongamos un intervalo de fechas»).
   automaticModeLabel: 'Cómo elegir las horas',
-  automaticModeTimes: 'Horas fijas',
+  automaticModeTimes: 'A horas fijas',
   automaticModeInterval: 'Cada X minutos',
   automaticIntervalStart: 'Desde las',
   automaticIntervalEvery: 'Cada cuánto',
@@ -170,28 +196,74 @@ export const TEXTS = {
   automaticEveryAria: (minutes: number) => `Cada ${String(minutes)} minutos`,
   automaticIntervalOther: 'Otro',
   automaticIntervalCustom: 'Minutos entre consultas',
-  automaticIntervalEnd: '¿Hasta cuándo?',
-  automaticIntervalByCount: 'Cuántas',
+  automaticIntervalEnd: 'Cómo termina',
+  automaticIntervalByCount: 'Tras N consultas',
   automaticIntervalByUntil: 'Hora de fin',
   automaticIntervalCount: 'Número de consultas',
-  // «Número de consultas» no cabe en el campo de media columna.
   automaticIntervalCountPlaceholder: 'Por ejemplo, 6',
   automaticIntervalUntil: 'Hasta las',
-  automaticIntervalHint: (min: number, max: number, runs: number) =>
-    `De ${String(min)} a ${String(max)} minutos y hasta ${String(runs)} consultas al día. Una hora de fin antes que la de inicio es del día siguiente.`,
-  automaticDates: '¿Qué fechas?',
+  // Sin el «hasta 48 consultas al día» (Benji, 04/12/2026: nada de topes a
+  // la vista); si se pasa, lo dice el aviso del horario.
+  automaticIntervalHint: (min: number, max: number) =>
+    `De ${String(min)} a ${String(max)} minutos entre consultas. Una hora de fin antes que la de inicio es del día siguiente.`,
   automaticDatesLabel: 'Fechas',
   automaticDatesFromToday: 'Desde hoy',
-  automaticDatesRange: 'Rango de fechas',
-  automaticStartsOn: 'Desde',
-  automaticEndsOnShort: 'Hasta',
+  automaticDatesRange: 'Entre dos fechas',
   automaticRangeHint: (maxDays: number) =>
-    `Fuera del rango no corre. Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
-  automaticPreview: 'Vista previa',
-  automaticPreviewNext: 'Próximas',
-  automaticPreviewTotal: (total: number) =>
-    total === 1 ? '1 consulta en total' : `${String(total)} consultas en total`,
-  automaticPreviewIncomplete: 'Completa la regla para ver las próximas consultas.',
+    `Fuera de esas fechas no corre. Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
+  // La tarjeta de resumen, arriba de «Programar búsqueda»: dos frases que se
+  // leen en voz alta tal cual (Benji, 04/12/2026).
+  automaticSummary: 'Resumen',
+  automaticSummaryWho: (phone: string | null, company: string) =>
+    phone === null ? `el número que escribas (${company})` : `el ${phone} (${company})`,
+  automaticSummaryPlan: (who: string, days: string, hours: string, dates: string) =>
+    `Se consultará ${who} ${days} ${hours}, ${dates}.`,
+  automaticSummaryAt: (list: string) => `a las ${list}`,
+  automaticSummaryEvery: (every: number, from: string, to: string, nextDay: boolean) =>
+    `cada ${String(every)} minutos, de ${from} a ${to}${nextDay ? ' del día siguiente' : ''}`,
+  automaticSummaryFromToday: (end: string) => `desde hoy hasta el ${end}`,
+  automaticSummaryOnlyToday: 'solo hoy',
+  automaticSummaryOnlyDay: (day: string) => `solo el ${day}`,
+  automaticSummaryRange: (from: string, to: string) => `del ${from} al ${to}`,
+  automaticSummaryToday: 'hoy',
+  automaticSummaryOn: (date: string) => `el ${date}`,
+  automaticSummaryWhen: (day: string, time: string) => `${day} a las ${time}`,
+  automaticSummaryCount: (total: number, first: string) =>
+    total === 1
+      ? `Es 1 consulta: ${first}.`
+      : `Son ${String(total)} consultas; la primera, ${first}.`,
+  automaticSummaryEmpty: 'Aquí verás en palabras qué se va a consultar y cuándo.',
+  automaticDailyHint:
+    'El día con más consultas, sumando todas tus búsquedas automáticas prendidas.',
+  // Qué falta para guardar: la frase de la tarjeta y lo que dice el botón
+  // apagado («Escribe el número para programar»), en el orden del formulario.
+  automaticMissing: {
+    phone: 'Falta el número: escribe sus 10 dígitos.',
+    days: 'Faltan los días: marca al menos uno.',
+    times: 'Falta la hora: elige al menos una.',
+    interval:
+      'Falta completar el horario: la hora de inicio y cuántas consultas (o la hora de fin).',
+    rules: 'Hay que corregir el horario: lee el aviso en amarillo.',
+    startsOn: 'Falta el primer día.',
+    endsOn: 'Falta el último día.',
+    dates: 'Hay que corregir las fechas: lee el aviso en amarillo.',
+    noneLeft:
+      'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
+  },
+  automaticMissingAction: {
+    phone: 'Escribe el número',
+    days: 'Marca los días',
+    times: 'Elige una hora',
+    interval: 'Completa el horario',
+    rules: 'Corrige el horario',
+    startsOn: 'Elige el primer día',
+    endsOn: 'Elige el último día',
+    dates: 'Corrige las fechas',
+    noneLeft: 'Cambia las horas o las fechas',
+  },
+  automaticSubmitBlocked: (action: string, verb: string) => `${action} para ${verb}`,
+  automaticVerbNew: 'programar',
+  automaticVerbEdit: 'guardar',
   automaticStarts: (date: string) => `Empieza el ${date}`,
   // Los mismos mensajes que el servidor (domain/automatic_plan.py).
   automaticIntervalStartMissing: 'Elige la hora de inicio.',
@@ -206,26 +278,15 @@ export const TEXTS = {
     `Una búsqueda hace hasta ${String(max)} consultas al día (con esta regla serían ${String(runs)}).`,
   automaticIntervalTooLong: (every: number, fit: number, runs: number) =>
     `Cada ${String(every)} minutos caben hasta ${String(fit)} consultas en un día (con esta regla serían ${String(runs)}): más se encimarían con las del día siguiente.`,
-  automaticStartsOnMissing: 'Elige el primer día del rango.',
   automaticRangeOrder: (from: string, to: string) =>
     `La fecha de inicio (${from}) es después de la de fin (${to}): elige el rango en orden.`,
   automaticRangeNoDays: (from: string, to: string) =>
     `Del ${from} al ${to} no cae ninguno de los días elegidos: agrega días o cambia las fechas.`,
-  automaticNoRunsLeft:
-    'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
-  // Junto al botón de guardar, cuando lo apaga `automaticNoRunsLeft`.
-  automaticNoRunsBlocked:
-    'No se puede guardar: no le queda ninguna consulta por hacer (ve la vista previa).',
-  // Junto al botón de guardar, cuando falta algo (Benji, 04/12/2026: el botón
-  // salía apagado, con el cursor de bloqueado, sin decir por qué).
+  // Junto al botón de «Seguir este número» de las carpetas (Cases/FollowModal),
+  // cuando falta algo.
   automaticBlocked: (reason: string) => `No se puede guardar: ${reason}.`,
-  automaticBlockedPhone: 'falta el número (10 dígitos)',
   automaticBlockedTimes: 'elige al menos una hora',
-  automaticBlockedInterval: 'completa «Cada X minutos»',
-  automaticBlockedTimesProblem: 'revisa el aviso de las horas',
   automaticBlockedEndsOn: 'elige hasta qué día',
-  automaticBlockedStartsOn: 'elige el primer día del rango',
-  automaticBlockedDates: 'revisa el aviso de las fechas',
   // La regla en palabras: «Los jueves, cada 30 minutos de 14:00 a 16:30 (6
   // consultas), hasta el 31/12/2026.»
   automaticRuleEveryDay: 'todos los días',
@@ -243,8 +304,7 @@ export const TEXTS = {
     `cada ${String(every)} minutos de ${from} a ${to}${nextDay ? ' del día siguiente' : ''} (${String(runs)} consultas)`,
   automaticRuleRange: (from: string, to: string) => `del ${from} al ${to}`,
   automaticEmail: 'Avisarme por correo',
-  // El renglón plegado de correo y reporte (Benji, 04/12/2026: menos a la vista).
-  automaticMail: 'Correo',
+  // Cómo van los avisos, en el renglón plegado del paso «3 · Avisos».
   automaticMailSummary: (notify: boolean, reports: number) => {
     let report = `reporte a ${String(reports)} correos`;
     if (reports === 0) report = 'sin reporte';
@@ -264,10 +324,7 @@ export const TEXTS = {
   automaticReportFull: (max: number) => `Máximo ${String(max)} correos.`,
   automaticReportChip: (count: number) =>
     count === 1 ? 'Reporte a 1 correo' : `Reporte a ${String(count)} correos`,
-  automaticDaily: (runs: number, limit: number) =>
-    `Tope: ${String(runs)} de ${String(limit)} consultas al día (todas tus búsquedas).`,
-  automaticOverLimit: 'Pasa de tu tope diario: quita horas o pausa otra búsqueda.',
-  automaticSave: 'Programar',
+  automaticSave: 'Programar búsqueda',
   automaticSaveChanges: 'Guardar cambios',
   automaticSaving: 'Guardando…',
   automaticConfirmTitle: 'Confirmar búsqueda automática',

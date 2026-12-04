@@ -1,10 +1,12 @@
 /**
- * Las cuentas de «Casos»: horas del seguimiento, cuántas caben y el filtro.
+ * Las cuentas de «Casos»: horas del seguimiento, cuántas caben, el filtro y
+ * las compañías de cada número.
  */
 import { describe, expect, it } from 'vitest';
 
 import type { CaseSummary } from '../services/cases';
 import {
+  carriersOf,
   filterCases,
   followGap,
   followPreview,
@@ -68,5 +70,20 @@ describe('filtro de la lista', () => {
     expect(filterCases(items, 'open').map((item) => item.id)).toEqual([1]);
     expect(filterCases(items, 'closed').map((item) => item.id)).toEqual([2]);
     expect(filterCases(items, 'all')).toHaveLength(2);
+  });
+});
+
+describe('las compañías de un número', () => {
+  const at = (source: 'fuente_a' | 'fuente_b') => ({ source });
+
+  it('sin trayecto o sin consultas, ninguna', () => {
+    expect(carriersOf(undefined)).toEqual([]);
+    expect(carriersOf({ points: [] })).toEqual([]);
+  });
+
+  it('cada compañía una vez, Telcel antes que Altán', () => {
+    const points = [at('fuente_b'), at('fuente_a'), at('fuente_b')];
+    expect(carriersOf({ points })).toEqual(['fuente_a', 'fuente_b']);
+    expect(carriersOf({ points: [at('fuente_b')] })).toEqual(['fuente_b']);
   });
 });

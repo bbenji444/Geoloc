@@ -381,6 +381,9 @@ main[data-seccion='casos'] {
 .caso-numeros {
   overflow: visible;
 }
+/* La cabeza del panel con una franja de consola: tinte cian que se
+   desvanece y raya inferior más marcada (rediseño del 03/12/2026, Benji:
+   «le falta un poquito de diseño»). */
 .caso-numeros-cabeza {
   display: flex;
   flex-wrap: wrap;
@@ -388,7 +391,8 @@ main[data-seccion='casos'] {
   justify-content: space-between;
   gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+  border-bottom: 1px solid rgb(0 210 255 / 0.18);
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.07), transparent 70%);
 }
 .caso-numeros-vacio {
   padding: 10px 12px 0;
@@ -422,9 +426,9 @@ main[data-seccion='casos'] {
   top: 6px;
   bottom: 6px;
   left: 0;
-  width: 2px;
-  border-radius: 2px;
+  width: 3px;
   background: var(--carril-color, var(--hud-cyan));
+  box-shadow: 0 0 8px var(--carril-color, var(--hud-cyan));
   opacity: 0;
 }
 .caso-numero[data-watching='true'] {
@@ -496,15 +500,38 @@ main[data-seccion='casos'] {
   grid-area: 3 / 1 / auto / -1;
   justify-content: flex-start;
 }
+/* Las tres acciones, cuadradas con borde cian tenue (nada redondo: Benji
+   pidió formas rectangulares, «que se vea menos IA»). */
 .caso-numero-acciones .hud-icon-btn {
   width: 28px;
   height: 28px;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
   font-size: 14px;
+}
+.caso-numero-acciones .hud-icon-btn:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.5);
+  text-shadow: none;
+  transform: none;
+}
+/* Con seguimiento activo: encendido en verde y quieto (no abre otro). */
+.caso-numero-acciones .caso-numero-seguir[data-active='true'] {
+  background: rgb(0 255 157 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(0 255 157 / 0.4);
+  color: var(--hud-green);
+  cursor: default;
+}
+.caso-numero-acciones .caso-numero-seguir[data-active='true']:hover {
+  background: rgb(0 255 157 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(0 255 157 / 0.4);
+  color: var(--hud-green);
 }
 .caso-numero-quitar {
   display: inline-flex;
 }
 .caso-numero-quitar .confirmar-icono:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgb(255 51 51 / 0.5);
   background: rgb(255 51 51 / 0.12);
   color: var(--hud-rose);
   text-shadow: none;
@@ -519,7 +546,8 @@ main[data-seccion='casos'] {
   display: flex;
   flex-wrap: wrap;
   grid-area: 2 / 1;
-  gap: 0 8px;
+  align-items: center;
+  gap: 3px 8px;
   min-width: 0;
   color: #94a3b8;
   font-size: 10.5px;
@@ -533,10 +561,31 @@ main[data-seccion='casos'] {
   margin-right: 8px;
   color: #475569;
 }
+/* La compañía: su logo (o los dos), rectangular como el resto del panel. */
+.caso-numero-companias {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.caso-numero-companias .operador-logo {
+  border-radius: 2px;
+}
+/* El seguimiento, como etiqueta rectangular de su estado (verde activo,
+   gris en pausa) en vez de texto suelto tras un punto. */
+.caso-numero-datos > .caso-numero-seguimiento::before {
+  content: none;
+}
 .caso-numero-seguimiento {
+  padding: 0 6px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(148 163 184 / 0.35);
   color: #cbd5e1;
+  font-size: 9.5px;
+  letter-spacing: 0.5px;
 }
 .caso-numero-seguimiento[data-active='true'] {
+  background: rgb(0 255 157 / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(0 255 157 / 0.35);
   color: var(--hud-green);
 }
 /* «Agregar número»: el filtro de las consultas y los campos. */

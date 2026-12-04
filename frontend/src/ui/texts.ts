@@ -589,6 +589,12 @@ export const CASE_TEXTS = {
     count === 1 ? '1 consulta elegida' : `${String(count)} consultas elegidas`,
   historyRow: (when: string, company: string, located: boolean) =>
     `${when}, ${company}, ${located ? 'con ubicación' : 'sin ubicación'}`,
+  // Las tres acciones de cada número, siempre las tres (Benji, 03/12/2026:
+  // no entendía por qué un número tenía «Seguir» y otro no).
+  followAction: 'Seguir cada cierto tiempo',
+  followActive: (every: string) => `Seguimiento activo ${every}`,
+  followActiveHint: 'Ya se consulta solo; se cambia o se pausa en «Automáticas».',
+  carriersLabel: (names: string) => `Compañía: ${names}`,
   linkFromHistory: 'Consultas del historial',
   linkFromHistoryHint: 'Agregar al caso consultas que ya habías hecho de este número',
   linkFromHistoryTitle: 'Agregar consultas del historial',

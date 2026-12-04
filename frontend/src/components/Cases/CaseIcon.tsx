@@ -14,7 +14,9 @@
  * compacto de «Casos» (02/12/2026) se revisaron `arrow_back`,
  * `chevron_right`, `history` y `update` (volver, abrir una carpeta, las
  * consultas del historial y el seguimiento de un número). `view_column`
- * («Vista dividida» del trayecto) se revisó el 03/12/2026.
+ * («Vista dividida» del trayecto) se revisó el 03/12/2026, igual que
+ * `track_changes` (el seguimiento de un número, para no confundirlo con el
+ * reloj del historial).
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
@@ -46,6 +48,7 @@ export type CaseIconName =
   | 'speed'
   | 'straighten'
   | 'timeline'
+  | 'track_changes'
   | 'unfold_less'
   | 'unfold_more'
   | 'update'

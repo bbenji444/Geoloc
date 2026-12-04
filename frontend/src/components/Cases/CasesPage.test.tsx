@@ -355,6 +355,60 @@ describe('una carpeta abierta', () => {
   });
 });
 
+describe('el panel de números', () => {
+  it('cada número lleva las mismas tres acciones; con seguimiento activo, la suya se queda encendida y no abre otro', async () => {
+    const followed = {
+      ...OTHER_ENTRY,
+      follow: {
+        automaticLookupId: 5,
+        times: ['10:00', '11:00'],
+        endsOn: '2026-12-31',
+        isActive: true,
+      },
+    };
+    fakeApi(undefined, [ENTRY, followed]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    const rows = await within(panel).findAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    const [plain, followedRow] = rows;
+    if (!plain || !followedRow) throw new Error('faltan renglones');
+    // Sin seguimiento: «Seguir cada cierto tiempo» abre la ventana.
+    const follow = within(plain).getByRole('button', { name: 'Seguir cada cierto tiempo' });
+    expect(follow.getAttribute('aria-disabled')).toBe('false');
+    expect(within(plain).getByRole('button', { name: 'Consultas del historial' })).toBeTruthy();
+    expect(within(plain).getByRole('button', { name: /^Quitar / })).toBeTruthy();
+    // Con seguimiento activo: el mismo botón, encendido y desactivado, que dice cuál es.
+    const active = within(followedRow).getByRole('button', {
+      name: 'Seguimiento activo cada 1 hora',
+    });
+    expect(active.getAttribute('aria-disabled')).toBe('true');
+    expect(active.title).toContain('Automáticas');
+    expect(
+      within(followedRow).getByRole('button', { name: 'Consultas del historial' }),
+    ).toBeTruthy();
+    expect(within(followedRow).getByRole('button', { name: /^Quitar / })).toBeTruthy();
+    fireEvent.click(active);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(follow);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('cada número muestra el logo de la compañía de sus consultas', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    // El trayecto de prueba es de Telcel (fuente_a).
+    expect(await within(panel).findByRole('img', { name: 'Telcel' })).toBeTruthy();
+    expect(within(panel).queryByRole('img', { name: 'Altán' })).toBeNull();
+  });
+});
+
 describe('agregar un número con su historial', () => {
   it('el desplegable sugiere al escribir y se maneja con el teclado; se ligan las elegidas', async () => {
     const calls = fakeApi();
@@ -525,8 +579,11 @@ describe('varios números en el trayecto', () => {
     await waitFor(() => {
       expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
     });
-    const tracks = calls.filter((call) => call.url.endsWith('/track'));
-    expect(tracks.map((call) => (call.body as { query: string }).query)).toContain(OTHER);
+    // Su trayecto llegó al reproductor: una pista con sus marcas por número.
+    // (Que se pidió ya no basta: el panel de números pide todos para saber
+    // su compañía.)
+    await lanesReady(2);
+    expect(calls.some((call) => call.url.endsWith('/track'))).toBe(true);
 
     // Quitarlo deja solo el principal.
     fireEvent.click(other);

@@ -304,6 +304,8 @@ export const TEXTS = {
   // Avisos del formulario junto a su campo y en el resumen (Benji,
   // 04/12/2026: «claros, lógicos, cortos»).
   automaticRangeNoDays: 'Ningún día marcado cae entre esas fechas.',
+  automaticDaysOutside: (outside: string, kept: string) =>
+    `${outside.charAt(0).toUpperCase()}${outside.slice(1)} no caen entre esas fechas; solo corre ${kept}.`,
   automaticEndsTooFar: (maxDays: number) =>
     `El último día puede ser a lo más ${String(maxDays)} días desde hoy.`,
   automaticPassedToday: (times: string, count: number, first: string) =>

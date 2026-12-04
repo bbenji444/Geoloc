@@ -11,12 +11,14 @@ import type { PlanRule } from './automaticPlan';
 import {
   countSentence,
   datesSentence,
+  daysInRange,
   type FormState,
   friendlyDate,
   hoursSentence,
   intervalTally,
   isBlockingProblem,
   missingOf,
+  outsideDaysNotice,
   passedNotice,
   planSentence,
   shortSlot,
@@ -104,6 +106,29 @@ describe('la frase de la tarjeta', () => {
     expect(planSentence('55 5000 7777', 'Telcel', { ...DAILY, endsOn: TODAY }, TODAY)).toBe(
       'Se consultará el 55 5000 7777 (Telcel) hoy, a las 11:50.',
     );
+  });
+
+  it('solo nombra los días que caen entre las fechas y avisa de los demás', () => {
+    // Martes, jueves y domingo del sáb 5 al dom 6 de diciembre (Benji, 04/12/2026).
+    const weekend: PlanRule = {
+      ...DAILY,
+      times: ['10:00'],
+      days: [2, 4, 7],
+      startsOn: '2026-12-05',
+      endsOn: '2026-12-06',
+    };
+    expect(daysInRange(weekend, TODAY)).toEqual({ kept: [7], outside: [2, 4] });
+    expect(planSentence('55 5000 6666', 'Telcel', weekend, TODAY)).toBe(
+      'Se consultará el 55 5000 6666 (Telcel) del sáb 5 al dom 6 de diciembre, los domingos, a las 10:00.',
+    );
+    expect(outsideDaysNotice(weekend, TODAY)).toBe(
+      'Los martes y jueves no caen entre esas fechas; solo corre los domingos.',
+    );
+    // Todos caen, o ninguno (eso ya no deja guardar): sin aviso.
+    expect(outsideDaysNotice({ ...weekend, days: [6, 7] }, TODAY)).toBeNull();
+    expect(outsideDaysNotice({ ...weekend, days: [2] }, TODAY)).toBeNull();
+    // Una semana o más: cae cualquier día.
+    expect(outsideDaysNotice({ ...DAILY, days: [2] }, TODAY)).toBeNull();
   });
 
   it('cuenta las consultas en una línea con la primera y la última', () => {

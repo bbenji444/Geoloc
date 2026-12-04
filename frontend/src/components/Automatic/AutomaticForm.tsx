@@ -75,6 +75,7 @@ import {
   intervalTally,
   isBlockingProblem,
   missingOf,
+  outsideDaysNotice,
   passedNotice,
   planSentence,
   stepsDone,
@@ -264,6 +265,7 @@ export function AutomaticForm({
   const notices =
     complete && datesProblem === null && total > 0
       ? [
+          outsideDaysNotice(rule, today),
           passedNotice(passed, span.first, today),
           many,
           dailyLimit !== null && counted.length > 0 && dailyRuns > dailyLimit

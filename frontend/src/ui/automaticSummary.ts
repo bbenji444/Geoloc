@@ -295,12 +295,70 @@ export function planSentence(
   // Un solo día: decir «todos los días» o «lunes» junto a «hoy» confunde.
   const firstDay = rule.startsOn === null || rule.startsOn < today ? today : rule.startsOn;
   const oneDay = rule.endsOn === firstDay;
+  // Solo los días que sí caen entre las fechas: «los martes» en un rango de
+  // sábado a domingo no corre nunca (Benji, 04/12/2026).
+  const { kept } = daysInRange(rule, today);
   return TEXTS.automaticSummaryPlan(
     TEXTS.automaticSummaryWho(phone, company),
     datesSentence(rule, today),
-    oneDay ? null : daysText(rule.days),
+    oneDay ? null : daysText(kept),
     hours,
   );
+}
+
+// Una semana completa: en un rango de 7 días o más cae cualquier día.
+const DAYS_PER_WEEK = 7;
+
+/**
+ * Separa los días marcados en los que sí caen entre el primer y el último
+ * día y los que no.
+ *
+ * Args:
+ *   rule: La regla (sus días, de 1 = lunes a 7 = domingo).
+ *   today: Hoy en la Ciudad de México (el primer día si empieza «desde hoy»).
+ *
+ * Returns:
+ *   `kept` y `outside`; los dos vacíos si no se marcaron días (todos).
+ *
+ * Example:
+ *   // Martes, jueves y domingo del sáb 5 al dom 6 de diciembre.
+ *   daysInRange({ ...rule, days: [2, 4, 7], startsOn: '2026-12-05', endsOn: '2026-12-06' }, today)
+ *   // { kept: [7], outside: [2, 4] }
+ */
+export function daysInRange(
+  rule: PlanRule,
+  today: string,
+): { kept: readonly number[]; outside: readonly number[] } {
+  const first = rule.startsOn === null || rule.startsOn < today ? today : rule.startsOn;
+  if (rule.days.length === 0 || rule.endsOn === '' || first > rule.endsOn) {
+    return { kept: rule.days, outside: [] };
+  }
+  const present = new Set<number>();
+  for (
+    let day = first, seen = 0;
+    day <= rule.endsOn && seen < DAYS_PER_WEEK;
+    day = addDays(day, 1), seen += 1
+  ) {
+    present.add(isoWeekday(day));
+  }
+  return {
+    kept: rule.days.filter((day) => present.has(day)),
+    outside: rule.days.filter((day) => !present.has(day)),
+  };
+}
+
+/**
+ * El aviso de los días marcados que no caen entre las fechas: «Los martes y
+ * jueves no caen entre esas fechas; solo corre los domingos.».
+ *
+ * Returns:
+ *   El aviso, o `null` si todos caen o ninguno cae (eso último ya lo dice
+ *   «Ningún día marcado cae entre esas fechas», que no deja guardar).
+ */
+export function outsideDaysNotice(rule: PlanRule, today: string): string | null {
+  const { kept, outside } = daysInRange(rule, today);
+  if (outside.length === 0 || kept.length === 0) return null;
+  return TEXTS.automaticDaysOutside(daysText(outside), daysText(kept));
 }
 
 // «dic» de «diciembre»: en la línea corta del resumen basta el principio.

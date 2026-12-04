@@ -152,6 +152,15 @@ def test_el_principio_de_un_numero_para_buscar_en_el_historial() -> None:
     assert _campo(long) == "prefix"
 
 
+def test_el_numero_completo_con_52_sin_mas_se_busca_como_al_agregarlo() -> None:
+    # «Agregar número» acepta «52 55 5000 0001» (``case_phone``); el
+    # desplegable del historial no debe rechazar lo mismo con un 422.
+    pasted = "52 55 5000 0001"
+
+    assert case_phone(pasted) == "5550000001"
+    assert history_prefix(pasted) == "5550000001"
+
+
 def test_las_consultas_a_ligar_sin_repetir_y_con_tope() -> None:
     assert link_ids([9, 4, 9, 1]) == (9, 4, 1)
     assert link_ids(range(1, MAX_LINK_LOOKUPS + 1))[-1] == MAX_LINK_LOOKUPS

@@ -40,12 +40,9 @@ export const TEXTS = {
   noCoordinates: 'Sin coordenadas',
   noCoordinatesDetail: 'La compañía respondió, pero sin ubicación: el globo no se mueve.',
   openExternal: 'Abrir en Google Maps',
-  copyResults: 'Copiar resultados',
-  copyChosen: (count: number) => `Copiar selección (${String(count)})`,
   selectAll: 'Seleccionar todos',
   deselectAll: 'Deseleccionar todos',
   historyActions: 'Acciones del historial',
-  colSeq: 'N.º',
   colWhen: 'Fecha y hora',
   colPhone: 'Número',
   colSource: 'Compañía',
@@ -107,9 +104,24 @@ export const TEXTS = {
   shortcutHint: 'para escribir un número',
   // El historial: todas las consultas guardadas en el servidor, en una sola
   // lista (Benji, 29/11/2026).
-  historyAllLocated: 'Solo con ubicación',
   historyAllEmpty: 'Aún no hay consultas. Cada número que consultes queda aquí.',
-  historyAllEmptyLocated: 'Ninguna de tus consultas trajo ubicación todavía.',
+  // El menú «Filtrar» del historial, en lugar de «Copiar resultados» (Benji,
+  // 04/12/2026: «poder definir si queremos ver solamente los Altán o los
+  // Telcel, o los exitosos, no exitosos»). «Exitosos» son los del número en
+  // verde: los que trajeron ubicación (antes, «Solo con ubicación»).
+  historyFilters: 'Filtrar',
+  historyFiltersLabel: 'Filtros del historial',
+  historyFiltersActive: (count: number) =>
+    count === 1 ? '1 filtro activo' : `${String(count)} filtros activos`,
+  historyFilterCompany: 'Compañía',
+  historyFilterAllCompanies: 'Todas',
+  historyFilterOutcome: 'Resultado',
+  historyFilterAllOutcomes: 'Todos',
+  historyFilterSuccess: 'Exitosos',
+  historyFilterFailure: 'Sin éxito',
+  historyFilterSuccessHint: 'Exitosos: los que trajeron ubicación (número en verde).',
+  historyFiltersClear: 'Quitar filtros',
+  historyAllEmptyFiltered: 'Ninguna consulta coincide con los filtros.',
   historyAllLoading: 'Cargando tus consultas…',
   historyAllFailed: 'No se pudieron cargar tus consultas.',
   historyAllStale: 'No se pudo actualizar el historial.',

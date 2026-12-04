@@ -68,9 +68,10 @@ const JUST_NOW = {
 };
 
 interface HistoryBody {
-  located: boolean;
   digits: string | null;
   before: number | null;
+  source: string | null;
+  outcome: string | null;
 }
 
 /**
@@ -105,11 +106,14 @@ function fakeHistory() {
     }
     const request = body as HistoryBody;
     bodies.push(request);
-    const { before, located, digits } = request;
-    const all =
-      before === 29 ? [OLDER] : located ? firstPage.filter((item) => item.lat) : firstPage;
-    const items = all.filter((item) => digits === null || item.query.includes(digits));
-    const nextBefore = before === null && !located && digits === null ? 29 : null;
+    const { before, digits, source, outcome } = request;
+    const all = before === 29 ? [OLDER] : firstPage;
+    const items = all
+      .filter((item) => digits === null || item.query.includes(digits))
+      .filter((item) => source === null || item.source === source)
+      .filter((item) => outcome === null || (item.status === 'found') === (outcome === 'success'));
+    const filtered = digits !== null || source !== null || outcome !== null;
+    const nextBefore = before === null && !filtered ? 29 : null;
     return json({ items, nextBefore });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -256,24 +260,131 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(useSessionStore.getState().pending.map((item) => item.query)).toEqual(['5550000004']);
   });
 
-  it('«Solo con ubicación» filtra en el servidor y «Cargar más» pide la página siguiente', async () => {
+  it('«Exitosos» (antes «Solo con ubicación») filtra en el servidor y «Cargar más» pide la página siguiente', async () => {
     const { urls, bodies } = fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }));
     expect(await screen.findByText('55 6000 0001')).toBeTruthy();
-    expect(bodies).toContainEqual({ located: false, digits: null, before: 29 });
+    expect(bodies).toContainEqual({ digits: null, before: 29, source: null, outcome: null });
+    // Ya no hay interruptor: es la opción «Exitosos» del menú.
+    expect(screen.queryByRole('switch', { name: 'Solo con ubicación' })).toBeNull();
 
-    const onlyLocated = screen.getByRole('switch', { name: 'Solo con ubicación' });
-    fireEvent.click(onlyLocated);
-    expect(onlyLocated.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Exitosos' }));
     await waitFor(() => {
-      expect(bodies).toContainEqual({ located: true, digits: null, before: null });
+      expect(bodies).toContainEqual({
+        digits: null,
+        before: null,
+        source: null,
+        outcome: 'success',
+      });
     });
     await waitFor(() => {
       expect(screen.queryByText('55 5000 0004')).toBeNull();
     });
     expect(urls.every((url) => url.endsWith('/lookups/history'))).toBe(true);
+  });
+
+  it('el menú «Filtrar» elige compañía y resultado, se combina con el buscador y se quita', async () => {
+    const { bodies } = fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    await screen.findByText('55 5000 0004');
+    const toggle = screen.getByRole('button', { name: 'Filtrar' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('dialog', { name: 'Filtros del historial' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const menu = within(screen.getByRole('dialog', { name: 'Filtros del historial' }));
+    expect(toggle.getAttribute('aria-controls')).toBe(
+      screen.getByRole('dialog', { name: 'Filtros del historial' }).id,
+    );
+    // Sin filtros, no hay nada que quitar.
+    expect(menu.getByRole<HTMLButtonElement>('button', { name: 'Quitar filtros' }).disabled).toBe(
+      true,
+    );
+
+    fireEvent.click(menu.getByRole('button', { name: 'Telcel' }));
+    fireEvent.click(menu.getByRole('button', { name: 'Sin éxito' }));
+    await waitFor(() => {
+      expect(bodies).toContainEqual({
+        digits: null,
+        before: null,
+        source: 'fuente_a',
+        outcome: 'failure',
+      });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText('55 5000 0001')).toBeNull();
+    });
+    expect(screen.getByText('55 5000 0004')).toBeTruthy();
+    // El globito dice cuántos filtros hay puestos.
+    expect(screen.getByRole('button', { name: /Filtrar.*2 filtros activos/ })).toBe(toggle);
+    expect(menu.getByRole('button', { name: 'Telcel' }).getAttribute('aria-pressed')).toBe('true');
+
+    // Con el buscador, los dos filtros viajan juntos.
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filtrar por número' }), {
+      target: { value: '0004' },
+    });
+    await waitFor(() => {
+      expect(bodies).toContainEqual({
+        digits: '0004',
+        before: null,
+        source: 'fuente_a',
+        outcome: 'failure',
+      });
+    });
+
+    fireEvent.click(menu.getByRole('button', { name: 'Quitar filtros' }));
+    await waitFor(() => {
+      expect(bodies).toContainEqual({ digits: '0004', before: null, source: null, outcome: null });
+    });
+    expect(screen.getByRole('button', { name: 'Filtrar' })).toBe(toggle);
+  });
+
+  it('el menú «Filtrar» se cierra con Esc (el foco vuelve al botón) y al tocar fuera', async () => {
+    fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    await screen.findByText('55 5000 0004');
+    const toggle = screen.getByRole('button', { name: 'Filtrar' });
+
+    fireEvent.click(toggle);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Filtros del historial' })).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+
+    fireEvent.click(toggle);
+    // Un toque dentro del menú no lo cierra.
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Altán' }));
+    expect(screen.getByRole('dialog', { name: 'Filtros del historial' })).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('dialog', { name: 'Filtros del historial' })).toBeNull();
+  });
+
+  it('si el filtro deja la lista vacía lo dice y deja quitarlo; los avisos en vivo siguen', async () => {
+    const api = fakeHistory();
+    render(withClient(<HistoryDrawer onClose={() => undefined} />));
+    await screen.findByText('55 5000 0004');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Altán' }));
+    expect(await screen.findByText('Ninguna consulta coincide con los filtros.')).toBeTruthy();
+    // «Filtrar» sigue a la mano aunque no haya nada que seleccionar.
+    expect(screen.queryByRole('button', { name: 'Seleccionar todos' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Filtrar/ })).toBeTruthy();
+
+    // Llega una de Altán: entra en la lista filtrada sin tocar nada.
+    api.arrive({ ...JUST_NOW, source: 'fuente_b' });
+    act(() => {
+      historyChanged();
+    });
+    expect(await screen.findByText('55 5000 0009')).toBeTruthy();
+
+    // El menú sigue abierto: de ahí mismo se quitan.
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+    expect(await screen.findByText('55 5000 0004')).toBeTruthy();
   });
 
   it('el buscador pregunta al servidor por los dígitos, en el cuerpo y no en la URL', async () => {
@@ -289,7 +400,12 @@ describe('historial: todas mis consultas en una sola lista', () => {
       expect(screen.queryByText('55 5000 0001')).toBeNull();
     });
     expect(screen.getByText('55 5000 0004')).toBeTruthy();
-    expect(bodies).toContainEqual({ located: false, digits: '5550000004', before: null });
+    expect(bodies).toContainEqual({
+      digits: '5550000004',
+      before: null,
+      source: null,
+      outcome: null,
+    });
     // Ni lo escrito ni un número entero viajan en la URL.
     expect(urls.some((url) => /\d{4}/.test(url))).toBe(false);
   });
@@ -338,31 +454,6 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(state.history.find((item) => item.lookupId === 30)?.seq).toBe(2);
   });
 
-  it('«Copiar resultados» copia las que trajeron datos, con fecha y hora', async () => {
-    let copiedText = '';
-    Object.defineProperty(document, 'execCommand', {
-      value: vi.fn(() => {
-        copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
-        return true;
-      }),
-      configurable: true,
-    });
-    fakeHistory();
-    render(withClient(<HistoryDrawer onClose={() => undefined} />));
-    await screen.findByText('55 5000 0004');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar resultados' }));
-
-    await waitFor(() => {
-      expect(copiedText).not.toBe('');
-    });
-    const [header, ...rows] = copiedText.split('\n').map((line) => line.split('\t'));
-    expect(header?.slice(0, 3)).toEqual(['N.º', 'Número', 'Fecha y hora']);
-    // La que quedó fuera de alcance no trae datos que copiar.
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.slice(0, 3)).toEqual(['', '55 5000 0001', '29/11/2026 12:05']);
-  });
-
   it('al pasar el ratón su zona se asoma, y no se queda si el renglón se va', async () => {
     fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
@@ -393,9 +484,9 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(
       screen.getByRole('button', { name: 'Consultar de nuevo 55 5000 0001' }).className,
     ).toContain('size-11');
-    // El interruptor también se toca con el dedo: 44 px de alto.
-    expect(screen.getByText('Solo con ubicación').closest('label')?.className).toContain(
-      'min-h-11',
+    // La barra de acciones (con «Filtrar») también se toca con el dedo.
+    expect(screen.getByRole('group', { name: 'Acciones del historial' }).className).toContain(
+      'historial-acciones--touch',
     );
     // Sin la duración: a 375 px cortaba el número y se encimaba con «Exitoso».
     expect(openRow('55 5000 0001')?.textContent).not.toContain(formatElapsed(83000));
@@ -430,73 +521,6 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(actions).toContain('[@media(hover:none)]:pointer-events-auto');
   });
 
-  it('«Copiar resultados» lleva el radio ajustado con la barrita, como la ficha', async () => {
-    let copiedText = '';
-    Object.defineProperty(document, 'execCommand', {
-      value: vi.fn(() => {
-        copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
-        return true;
-      }),
-      configurable: true,
-    });
-    fakeHistory();
-    render(withClient(<HistoryDrawer onClose={() => undefined} />));
-    await screen.findByText('55 5000 0004');
-    const row = openRow('55 5000 0001');
-    if (!row) throw new Error('Sin el renglón');
-    fireEvent.click(row);
-    useSessionStore.getState().setRadius(30, 3000);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar resultados' }));
-
-    await waitFor(() => {
-      expect(copiedText).toContain('≈ 3 km (ajustado)');
-    });
-  });
-
-  it('con varias marcadas, los dos botones actúan solo sobre ellas; con una, sobre toda la lista', async () => {
-    let copiedText = '';
-    Object.defineProperty(document, 'execCommand', {
-      value: vi.fn(() => {
-        copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
-        return true;
-      }),
-      configurable: true,
-    });
-    const api = fakeHistory();
-    render(withClient(<HistoryDrawer onClose={() => undefined} />));
-    await screen.findByText('55 5000 0004');
-    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
-    await screen.findByText('55 6000 0001');
-
-    // Una sola marcada (el renglón que se tocó): todo sigue siendo «todos».
-    const row = openRow('55 5000 0001');
-    if (!row) throw new Error('Sin el renglón');
-    fireEvent.click(row);
-    expect(screen.getByRole('button', { name: 'Copiar resultados' })).toBeTruthy();
-
-    // Dos marcadas, y llega una tercera con datos que no se marca.
-    fireEvent.click(
-      screen.getByRole('checkbox', { name: /Ver también en el globo: 55 6000 0001/ }),
-    );
-    api.arrive(JUST_NOW);
-    act(() => {
-      historyChanged();
-    });
-    await screen.findByText('55 5000 0009');
-    expect([...useSessionStore.getState().selectedIds].sort()).toEqual([12, 30]);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar selección (2)' }));
-    await waitFor(() => {
-      expect(copiedText).not.toBe('');
-    });
-    const numbers = copiedText
-      .split('\n')
-      .slice(1)
-      .map((line) => line.split('\t')[1]);
-    expect(numbers.sort()).toEqual(['55 5000 0001', '55 6000 0001']);
-  });
-
   it('«Seleccionar todos» marca las que trajeron datos y cambia a «Deseleccionar todos» (F7)', async () => {
     fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
@@ -519,7 +543,6 @@ describe('historial: todas mis consultas en una sola lista', () => {
         .getAllByRole<HTMLInputElement>('checkbox', { name: /Ver también en el globo/ })
         .every((box) => box.checked),
     ).toBe(true);
-    expect(screen.getByRole('button', { name: 'Copiar selección (2)' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Seleccionar todos' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Deseleccionar todos' }));
@@ -534,7 +557,9 @@ describe('historial: todas mis consultas en una sola lista', () => {
         .some((box) => box.checked),
     ).toBe(false);
     expect(screen.getByRole('button', { name: 'Seleccionar todos' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Copiar resultados' })).toBeTruthy();
+    // «Copiar resultados» ya no está: en su lugar, «Filtrar» (04/12/2026).
+    expect(screen.queryByRole('button', { name: /Copiar/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Filtrar' })).toBeTruthy();
   });
 
   it('con una sola con datos, marcarla la deja lista para desmarcar', async () => {

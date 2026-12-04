@@ -1,9 +1,8 @@
 /**
- * Cómo se leen los campos de un resultado: el radio, la red, y la ficha y la
- * tabla de resultados en texto que se copian para un informe.
+ * Cómo se leen los campos de un resultado: el radio, la red y la ficha en
+ * texto que se copia para un informe.
  *
- * Lo usan la tarjeta (`components/Locate/LookupCard.tsx`), la tabla de
- * resultados (`AllLookups.tsx`, el historial) y sus pruebas.
+ * Lo usan la tarjeta (`components/Locate/LookupCard.tsx`) y sus pruebas.
  *
  * No hace: no revisa la respuesta (`services/lookups.ts`) ni pinta nada.
  */
@@ -15,7 +14,7 @@ import {
   sourceName,
 } from '../services/lookups';
 import { formatCoordinates } from './coordinates';
-import { cellSiteText, formatWhen } from './history';
+import { cellSiteText } from './history';
 import { formatPhone } from './phone';
 import { FIELD_LABELS, TEXTS } from './texts';
 
@@ -103,45 +102,4 @@ export function summaryText(result: LookupResult): string {
   const link = safeExternalUrl(result.externalUrl);
   if (link) lines.push(link);
   return lines.join('\n');
-}
-
-/** Cuándo llegó, en milisegundos; sin hora, al principio. */
-function arrivedMs(result: LookupResult): number {
-  return result.receivedAt ? Date.parse(result.receivedAt) : 0;
-}
-
-/**
- * Los resultados como tabla de texto (separada por tabuladores, con
- * encabezado), de la consulta más vieja a la más nueva (con el mismo
- * momento, en el orden de sus números), para pegarla en una hoja de cálculo
- * o en un informe. Lleva la fecha y la hora: el historial junta consultas de
- * varios días. El N.º (el de su punto en el globo) va vacío si la consulta
- * no se ha abierto en esta pestaña.
- */
-export function resultsTable(results: readonly LookupResult[]): string {
-  const ordered = [...results].sort(
-    (a, b) => arrivedMs(a) - arrivedMs(b) || (a.seq ?? 0) - (b.seq ?? 0),
-  );
-  const [first] = ordered;
-  if (!first) return '';
-  const header = [
-    TEXTS.colSeq,
-    FIELD_LABELS.query,
-    TEXTS.colWhen,
-    ...cardGroups(first).flatMap((group) => group.fields.map(([label]) => label)),
-    TEXTS.openExternal,
-  ];
-  const rows = ordered.map((result) => [
-    String(result.seq ?? ''),
-    formatPhone(result.query),
-    result.receivedAt ? formatWhen(result.receivedAt) : '—',
-    ...cardGroups(result).flatMap((group) =>
-      group.fields.map(
-        ([label, value]) =>
-          value ?? (label === FIELD_LABELS.coordinates ? TEXTS.noCoordinates : '—'),
-      ),
-    ),
-    safeExternalUrl(result.externalUrl) ?? '—',
-  ]);
-  return [header, ...rows].map((row) => row.join('\t')).join('\n');
 }

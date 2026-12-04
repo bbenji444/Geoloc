@@ -1089,14 +1089,15 @@ body {
 }
 
 /* Acciones del historial (Benji, 02/12/2026: «haz un poco más pro esos
-   botones»): «Seleccionar / Deseleccionar todos» y «Copiar» en una sola barra
+   botones»): «Seleccionar / Deseleccionar todos» y «Filtrar» en una sola barra
    segmentada, con ícono. Al pasar el ratón, el segmento se ilumina, una línea
    cian crece por abajo y el ícono da un pequeño salto. Con ratón o dedo
-   ocupan todo el ancho del panel. */
+   ocupan todo el ancho del panel. Sin overflow: hidden, para que el menú de
+   «Filtrar» salga por debajo de la barra; las esquinas las redondea cada
+   segmento. */
 .historial-acciones {
   display: flex;
   flex: 1 1 100%;
-  overflow: hidden;
   border: 1px solid var(--hud-cyan-line);
   border-radius: 6px;
   background: rgb(0 210 255 / 0.04);
@@ -1184,6 +1185,119 @@ body {
 }
 .historial-acciones--touch .historial-accion {
   min-height: 44px;
+}
+/* Las esquinas de la barra (ya no la recorta overflow: hidden). */
+.historial-acciones > :first-child,
+.historial-acciones > :first-child > .historial-accion {
+  border-top-left-radius: 5px;
+  border-bottom-left-radius: 5px;
+}
+.historial-acciones > :last-child,
+.historial-acciones > :last-child > .historial-accion {
+  border-top-right-radius: 5px;
+  border-bottom-right-radius: 5px;
+}
+
+/* «Filtrar» (Benji, 04/12/2026): un segmento más de la barra, con su menú
+   desplegable debajo, alineado a la derecha. */
+.historial-filtro {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.historial-accion + .historial-filtro {
+  border-left: 1px solid var(--hud-cyan-line);
+}
+/* Con filtros puestos la línea cian se queda, como «Deseleccionar». */
+.historial-accion[data-active='true']::after,
+.historial-accion[aria-expanded='true']::after {
+  transform: scaleX(1);
+}
+/* El globito con cuántos filtros hay puestos. */
+.historial-filtro-cuenta {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  padding: 0 4px;
+  background: var(--hud-cyan);
+  color: #02121a;
+  font: 700 0.6rem/1 var(--font-display);
+  box-shadow: 0 0 8px rgb(0 210 255 / 0.55);
+}
+.historial-filtro-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 6px;
+  width: min(280px, calc(100vw - 32px));
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 6px;
+  padding: 10px;
+  background: rgb(4 16 24 / 0.97);
+  box-shadow:
+    0 10px 30px rgb(0 0 0 / 0.55),
+    inset 0 0 14px rgb(0 210 255 / 0.06);
+  animation: historial-filtro-abre 0.18s var(--hud-ease);
+}
+.historial-filtro-titulo {
+  margin: 2px 0 0;
+  color: var(--hud-muted);
+  font: 600 0.6rem/1.2 var(--font-display);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.historial-filtro-menu .hud-seg > button {
+  padding: 0.45rem 0.3rem;
+  font-size: 0.68rem;
+}
+.historial-filtro-ayuda {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.66rem;
+  line-height: 1.35;
+}
+.historial-filtro-quitar {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  border: 0;
+  border-radius: 4px;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--hud-rose);
+  font: 400 0.66rem/1.2 var(--font-display);
+  cursor: pointer;
+}
+.historial-filtro-quitar:hover,
+.historial-filtro-quitar:focus-visible {
+  background: rgb(255 51 51 / 0.1);
+}
+.historial-filtro-quitar:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
+}
+.historial-filtro-quitar:disabled {
+  color: var(--hud-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+@keyframes historial-filtro-abre {
+  from {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .historial-filtro-menu {
+    animation: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .historial-accion,

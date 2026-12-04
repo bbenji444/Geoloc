@@ -15,11 +15,16 @@
  *   las marcas A1/B1 son rectángulos con esquinas mínimas); tablas limpias
  *   con líneas horizontales y zebra tenue;
  * - letras del sistema (las mismas de la interfaz, frontend/src/styles/
- *   index.css): Roboto en el texto y Orbitron solo en rótulos, títulos y
- *   cifras grandes.
- *   Noto Sans queda de respaldo para cualquier letra que les falte. Roboto
- *   viene en 400 y 500: lo «negrito» del reporte es 500, para que Pango no
- *   invente una negrita.
+ *   index.css): desde el 03/12/2026 TODO el texto va en Orbitron, como en
+ *   la pantalla (Benji: «el texto del reporte está muy de Arial, muy de
+ *   Word… a TODO el texto en general, no solo a los títulos»). Orbitron
+ *   solo viene en 400 y 700: el texto corrido va en 400, más chico y con
+ *   más interlineado para que se lea en carta, y lo «negrito» es 700 (nunca
+ *   500, que Pango resolvería a 400). Orbitron trae los acentos, la ñ, ¿ y
+ *   ¡; Noto Sans queda de respaldo solo para lo que le falta (·, «, », ©).
+ *   Roboto queda nada más en las etiquetas de los mapas (track_map.py y
+ *   street_svg.py), que acomodan los nombres de las calles con el ancho de
+ *   Roboto.
  *
  * Ya no usa report.css del monitor (portada oscura y fuentes Barlow).
  *
@@ -38,6 +43,14 @@
   font-family: "Roboto Reporte";
   src: url("roboto-500.woff2") format("woff2");
   font-weight: 500;
+}
+
+/* Roboto: solo para las etiquetas de los mapas (SVG de track_map.py). */
+
+@font-face {
+  font-family: "Orbitron Reporte";
+  src: url("orbitron-400.woff2") format("woff2");
+  font-weight: 400;
 }
 
 @font-face {
@@ -72,7 +85,9 @@
   --navy-soft: #edf1f6;
   --ink: #2c3440;
   --label: #3d4654;
-  --muted: #6b7380;
+  /* Un poco más oscuro que el gris de antes (#6b7380): Orbitron 400 es
+     delgada y en gris claro se perdía en papel. */
+  --muted: #5a626e;
   --line: #e3e6eb;
   --line-strong: #cfd5dd;
   --row: #f4f5f7;
@@ -85,8 +100,10 @@
   --corner: 1pt;
   /* Los rótulos chicos en mayúsculas espaciadas. */
   --caps-spacing: 0.1em;
-  --text: "Roboto Reporte", "Noto Sans Reporte", sans-serif;
-  --title: "Orbitron Reporte", "Roboto Reporte", "Noto Sans Reporte", sans-serif;
+  /* Todo el texto en Orbitron, como la interfaz; Noto Sans solo para las
+     letras que Orbitron no trae (·, «, », ©). */
+  --text: "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+  --title: var(--text);
   /* La pastilla del logo de la compañía (los mismos valores de
      frontend/src/styles/operadores.css, commit 1532b53): fondo blanco
      apenas frío y anillo gris medio al 45 %; la de Telcel, su azul de marca
@@ -124,29 +141,37 @@
     border-bottom: 1.2pt solid #00d2ff;
   }
 
-  /* El logo de Oráculo va como fondo de esta caja, a la izquierda del
-     número (la imagen la pone la plantilla, que tiene el data:). */
+  /* La izquierda lleva solo el título (la carpeta o el número). */
   @top-left {
     content: string(band, first);
     width: 72%;
-    padding-left: 19pt;
-    background: #18283e no-repeat left center / 14pt 14pt;
+    background: #18283e;
     border-bottom: 1.2pt solid #00d2ff;
     vertical-align: middle;
-    font: 500 10.5pt "Roboto Reporte", "Noto Sans Reporte", sans-serif;
+    font: 700 9.5pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    letter-spacing: 0.02em;
     color: #ffffff;
   }
 
+  /* La marca a la derecha, con el logo de Oráculo pegado a su lado (Benji,
+     03/12/2026: «debería estar al lado de lo que dice ORÁCULO ·
+     LOCALIZADOR»). El logo es el fondo de esta caja, en la orilla derecha;
+     el relleno de la derecha le deja su lugar más un respiro, así el texto
+     termina justo antes del logo. La imagen la pone la plantilla, que tiene
+     el data:. Mide 18 pt: la figura ocupa poco más de la mitad de su
+     cuadro, así se ve como de dos renglones de la marca; el relleno es el
+     logo más 3 pt de respiro. */
   @top-right {
     content: "ORÁCULO · LOCALIZADOR";
     width: 28%;
-    background: #18283e;
+    padding-right: 21pt;
+    background: #18283e no-repeat right center / 18pt 18pt;
     border-bottom: 1.2pt solid #00d2ff;
     text-align: right;
     vertical-align: middle;
-    font: 700 6.5pt "Orbitron Reporte", "Roboto Reporte", sans-serif;
+    font: 700 6.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
     letter-spacing: 0.12em;
-    color: #9fb2c8;
+    color: #c5d3e3;
   }
 
   @top-right-corner {
@@ -156,19 +181,22 @@
   }
 
   @bottom-left {
-    font: 400 6.3pt "Roboto Reporte", "Noto Sans Reporte", sans-serif;
+    font: 400 5.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
     color: #8a93a0;
   }
 
   @bottom-right {
     content: "Página " counter(page) " de " counter(pages);
-    font: 400 6.3pt "Roboto Reporte", "Noto Sans Reporte", sans-serif;
+    font: 400 5.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
     color: #8a93a0;
   }
 }
 
 html {
-  font: 400 7pt/1.35 var(--text);
+  /* Orbitron 400 es delgada y ancha: 7 pt con interlineado amplio se lee
+     en carta. Con 7.5 pt los datos de la carpeta ya se partían en dos
+     renglones y la hoja de cada número quedaba justa. */
+  font: 400 7pt/1.45 var(--text);
   color: var(--ink);
 }
 
@@ -179,7 +207,7 @@ body {
 b,
 strong,
 th {
-  font-weight: 500;
+  font-weight: 700;
 }
 
 p {
@@ -232,7 +260,7 @@ body > section:first-child {
   padding: 0.4pt 2.5pt;
   border: 0.6pt solid var(--navy);
   border-radius: var(--corner);
-  font: 500 6.3pt var(--text);
+  font: 700 6.3pt var(--text);
   text-align: center;
   color: var(--navy);
   vertical-align: 0.5pt;
@@ -241,7 +269,7 @@ body > section:first-child {
 .phone {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .coords {
@@ -291,7 +319,8 @@ body > section:first-child {
 
 .page-sub {
   margin: 0 0 8pt;
-  font-size: 7.2pt;
+  font-size: 7pt;
+  line-height: 1.5;
   text-align: center;
   color: var(--muted);
 }
@@ -309,6 +338,7 @@ body > section:first-child {
 
 .block-sub {
   margin: 0 0 5pt;
+  line-height: 1.5;
   color: var(--muted);
 }
 
@@ -320,7 +350,7 @@ body > section:first-child {
 .notes p {
   margin: 0 0 4pt;
   font-size: 7.5pt;
-  line-height: 1.45;
+  line-height: 1.6;
   white-space: pre-line;
 }
 
@@ -474,7 +504,7 @@ td.side {
 
 .carrier {
   margin-right: 6pt;
-  font: 500 13pt var(--text);
+  font: 700 13pt var(--text);
   color: var(--navy);
 }
 
@@ -597,7 +627,7 @@ table.kv tr.qr-row td {
   padding: 4pt 8pt;
   border-left: 2pt solid transparent;
   font-size: 7.4pt;
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .strip-ok {
@@ -701,7 +731,7 @@ table.device td.device-body {
   padding: 3.5pt 6pt 3pt;
   border-left: 2pt solid var(--accent);
   font-size: 8pt;
-  font-weight: 500;
+  font-weight: 700;
   color: var(--navy);
 }
 
@@ -807,7 +837,7 @@ table.history-table tr.unlocated td {
   border: 0.6pt solid var(--line-strong);
   border-radius: var(--corner);
   font-size: 6.2pt;
-  font-weight: 500;
+  font-weight: 700;
   text-align: center;
   color: var(--label);
   background: #ffffff;
@@ -815,7 +845,8 @@ table.history-table tr.unlocated td {
 
 .table-note {
   margin-top: 5pt;
-  font-size: 6.3pt;
+  font-size: 6.6pt;
+  line-height: 1.5;
   color: var(--muted);
 }
 
@@ -845,7 +876,7 @@ table.shared .visit {
   margin: 0 0 6pt;
   padding-left: 12pt;
   font-size: 7pt;
-  line-height: 1.45;
+  line-height: 1.6;
 }
 
 .howto li {
@@ -857,5 +888,6 @@ table.shared .visit {
   border-left: 2pt solid var(--accent);
   background: var(--row);
   font-size: 6.8pt;
+  line-height: 1.55;
   color: var(--label);
 }

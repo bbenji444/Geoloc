@@ -13,6 +13,7 @@ palomitas y taches, mapas) y el texto del PDF de verdad.
 
 import io
 import re
+from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,7 +24,7 @@ from pypdf import PdfReader
 from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
 from app.adapters.reports.carrier_logos import oraculo_icon_uri
 from app.adapters.reports.coincidences import shared_sites
-from app.adapters.reports.render import ReportRenderer
+from app.adapters.reports.render import CASE_STYLESHEET, ReportRenderer
 from app.adapters.reports.sheet import (
     maps_url,
     network_code,
@@ -70,6 +71,16 @@ _COPIED_LABELS = re.compile(
     re.IGNORECASE,
 )
 _ROW = re.compile(r"<tr class=\"([^\"]*)\">")
+# Un renglón de «Cómo leer este reporte»: texto corrido, no rótulo.
+_BODY_SENTENCE = (
+    "Cada consulta es una pregunta a la compañía (Telcel o Altán) por la antena"
+    " a la que estaba conectado el teléfono en ese momento."
+)
+# Trozos de texto más cortos (un «·» suelto, una coma) pueden venir de Noto.
+_MIN_CHUNK = 12
+# Lo que no es Orbitron: las etiquetas de los mapas (Roboto) y los «·», «»»
+# de respaldo (Noto Sans). En la carpeta de prueba no llegan al 10 %.
+_MIN_ORBITRON_SHARE = 0.9
 
 
 @pytest.fixture(scope="module")
@@ -134,6 +145,37 @@ def _pages(content: bytes) -> list[str]:
     return [page.extract_text() for page in PdfReader(io.BytesIO(content)).pages]
 
 
+def _margin_box(css: str, name: str) -> str:
+    """El cuerpo de una caja del margen de la hoja (``@top-left``…) en ``case-report.css``."""
+    found = re.search(rf"@{name} \{{(.*?)\n  \}}", css, re.DOTALL)
+    assert found is not None
+    return found.group(1)
+
+
+def _text_fonts(content: bytes, sentence: str) -> tuple[Counter[str], set[str]]:
+    """Cuántas letras escribe cada fuente del PDF y con cuáles va ``sentence``.
+
+    Returns:
+        Las letras (sin espacios) por nombre de fuente incrustada, y las
+        fuentes de los trozos de texto que forman parte de ``sentence``.
+    """
+    by_font: Counter[str] = Counter()
+    sentence_fonts: set[str] = set()
+
+    def visit(text: str, _cm: object, _tm: object, font: object, _size: object) -> None:
+        letters = "".join(text.split())
+        if not letters or not isinstance(font, dict):
+            return
+        name = str(font.get("/BaseFont", ""))
+        by_font[name] += len(letters)
+        if len(letters) >= _MIN_CHUNK and text.strip() in sentence:
+            sentence_fonts.add(name)
+
+    for page in PdfReader(io.BytesIO(content)).pages:
+        page.extract_text(visitor_text=visit)
+    return by_font, sentence_fonts
+
+
 def _shows(page: str, label: str) -> bool:
     """Si el texto del PDF trae ``label``, sin importar mayúsculas.
 
@@ -164,7 +206,51 @@ async def test_cada_numero_lleva_su_hoja_y_su_historico(renderer: ReportRenderer
     # Letras del sistema, nada de las del monitor.
     assert "Barlow" not in markup
     # El logo de Oráculo va en la banda de cada hoja, el mismo de la interfaz.
-    assert f'@top-left {{ background-image: url("{oraculo_icon_uri()}"); }}' in markup
+    assert f'@top-right {{ background-image: url("{oraculo_icon_uri()}"); }}' in markup
+
+
+async def test_el_logo_va_junto_a_la_marca_y_el_titulo_queda_solo(
+    renderer: ReportRenderer,
+) -> None:
+    """Benji (03/12/2026): el logo va al lado de «ORÁCULO · LOCALIZADOR», no del título."""
+    data = await _case_data()
+
+    markup = renderer.pdf_markup(data)
+    css = CASE_STYLESHEET.read_text(encoding="utf-8")
+    left = _margin_box(css, "top-left")
+    right = _margin_box(css, "top-right")
+
+    # La plantilla pone la imagen en la caja de la marca y en ninguna otra.
+    assert "@top-right { background-image:" in markup
+    assert "@top-left { background-image:" not in markup
+    assert 'content: "ORÁCULO · LOCALIZADOR";' in right
+    # El logo en la orilla derecha, con su lugar reservado junto al texto.
+    assert "no-repeat right center" in right
+    assert "padding-right" in right
+    # La izquierda solo lleva el título: sin hueco para un logo.
+    assert "content: string(band, first);" in left
+    assert "padding-left" not in left
+    assert "/ " not in left
+
+
+async def test_todo_el_texto_del_pdf_va_en_orbitron(renderer: ReportRenderer) -> None:
+    """Benji (03/12/2026): «a TODO el texto en general, no solo a los títulos».
+
+    Se cuentan las letras del PDF de verdad por fuente: Orbitron (400 y 700)
+    lleva casi todo; Roboto solo queda en las etiquetas de los mapas y Noto
+    Sans en las pocas letras que Orbitron no trae (·, «, »).
+    """
+    data = await _case_data()
+
+    by_font, body_fonts = _text_fonts(renderer.pdf(data), _BODY_SENTENCE)
+
+    orbitron = sum(count for font, count in by_font.items() if "Orbitron" in font)
+    assert orbitron / sum(by_font.values()) >= _MIN_ORBITRON_SHARE
+    assert any(font.endswith("+Orbitron-Reporte") for font in by_font)
+    assert any(font.endswith("+Orbitron-Reporte-Bold") for font in by_font)
+    # El párrafo de «Cómo leer este reporte» va en Orbitron regular.
+    assert body_fonts
+    assert all(font.endswith("+Orbitron-Reporte") for font in body_fonts)
 
 
 async def test_el_pdf_tiene_las_secciones_en_su_orden(renderer: ReportRenderer) -> None:

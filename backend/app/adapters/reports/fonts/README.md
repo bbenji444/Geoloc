@@ -24,7 +24,7 @@ SIL Open Font License 1.1 (`OFL.txt`): permite usarlas, incrustarlas en document
 
 ## Orbitron (títulos del reporte Oráculo, F12.10)
 
-Para homologar el reporte con Oráculo, los títulos, las cifras y el número de expediente van en **Orbitron**, la misma fuente técnica de OSINT Oráculo. Es un subconjunto en WOFF2 que se tomó de `/opt/osint/app/static/osint/fonts/` en el servidor de Oráculo (solo lectura) el 26/10/2026. WeasyPrint lo lee gracias a `brotli`. Si a un texto le falta una letra en Orbitron, el PDF usa Noto Sans para esa letra.
+Para homologar el reporte con Oráculo, los títulos, las cifras y el número de expediente van en **Orbitron**, la misma fuente técnica de OSINT Oráculo. Desde el 03/12/2026 el PDF de casos (`case-report.css`) la usa en todo el texto: 400 en el texto corrido y 700 en títulos, rótulos y lo negrito. Es un subconjunto en WOFF2 que se tomó de `/opt/osint/app/static/osint/fonts/` en el servidor de Oráculo (solo lectura) el 26/10/2026. WeasyPrint lo lee gracias a `brotli`. Si a un texto le falta una letra en Orbitron, el PDF usa Noto Sans para esa letra.
 
 | Archivo | Origen | SHA-256 |
 |---|---|---|

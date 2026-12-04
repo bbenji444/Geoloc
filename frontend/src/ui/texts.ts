@@ -88,6 +88,9 @@ export const TEXTS = {
   // Historial en el panel izquierdo y ayudas de la ficha (Benji, 27/11/2026).
   historyNav: 'Historial',
   historyNavLabel: 'Historial de consultas',
+  // El globito del botón «Historial» (Benji, 03/12/2026: «no veo algo nuevo»).
+  historyUnseen: (count: number) =>
+    count === 1 ? '1 resultado nuevo sin ver' : `${String(count)} resultados nuevos sin ver`,
   historyClose: 'Cerrar el historial',
   historyFilter: 'Filtrar por número',
   historyNoMatch: 'Ningún número coincide.',

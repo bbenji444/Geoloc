@@ -8,6 +8,7 @@ import {
   runningCount,
   selectedLookup,
   selectedLookups,
+  unseenArrivals,
   useSessionStore,
 } from './session';
 
@@ -91,6 +92,21 @@ describe('historial de la sesión', () => {
     expect(useSessionStore.getState().arrived).toBe(HISTORY_LIMIT + 5);
     useSessionStore.getState().clear();
     expect(useSessionStore.getState().arrived).toBe(0);
+  });
+
+  it('lo visto en el historial deja de contar como nuevo', () => {
+    useSessionStore.getState().add(result(1));
+    useSessionStore.getState().add(result(2));
+    expect(unseenArrivals(useSessionStore.getState())).toBe(2);
+
+    useSessionStore.getState().markArrivedSeen();
+    expect(unseenArrivals(useSessionStore.getState())).toBe(0);
+
+    useSessionStore.getState().add(result(3));
+    expect(unseenArrivals(useSessionStore.getState())).toBe(1);
+    useSessionStore.getState().clear();
+    expect(unseenArrivals(useSessionStore.getState())).toBe(0);
+    expect(useSessionStore.getState().seenArrived).toBe(0);
   });
 
   it('al cambiar de persona se vacía', () => {

@@ -29,7 +29,8 @@
  *   cuenta al día (`dailyLimit`, que no se muestra);
  * - impiden guardar: todas las horas de hoy ya pasaron y hoy es el último
  *   día, fechas al revés o a más de 30 días, ningún día marcado entre las
- *   fechas, o ninguna consulta por delante.
+ *   fechas, ninguna consulta por delante, o algo que no es correo en la caja
+ *   del reporte (antes se programaba sin ese correo y sin avisar).
  *
  * Revisar aquí solo sirve para avisar (`ui/automaticPlan.ts`, el espejo del
  * servidor): quien decide es el servidor, y sus mensajes (422
@@ -184,6 +185,9 @@ export function AutomaticForm({
   const [endsOn, setEndsOn] = useState<string | undefined>(initial.endsOn || undefined);
   const [notifyEmail, setNotifyEmail] = useState(initial.notifyEmail);
   const [reportEmails, setReportEmails] = useState(initial.reportEmails);
+  // Algo que no es correo se quedó en la caja del reporte: no se programa
+  // sin él ni sin avisar.
+  const [reportEmailInvalid, setReportEmailInvalid] = useState(false);
   // Tras un 422 el formulario vuelve a abrirse con lo que se mandó. Los
   // mensajes del servidor hablan de eso: en cuanto se cambia cualquier campo
   // ya no valen y se quitan (si se deja todo como se mandó, regresan).
@@ -281,6 +285,7 @@ export function AutomaticForm({
     datesProblem: datesProblem !== null,
     noneLeft,
     allPassed,
+    reportEmailInvalid,
   };
   const missing = missingOf(formState) ?? (complete ? null : 'rules');
   const ready = missing === null;
@@ -499,6 +504,7 @@ export function AutomaticForm({
             value={reportEmails}
             onChange={setReportEmails}
             errors={fields.reportEmails}
+            onInvalidChange={setReportEmailInvalid}
           />
         </div>
       </details>

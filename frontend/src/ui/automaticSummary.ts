@@ -44,7 +44,8 @@ export type Missing =
   | 'endsOn'
   | 'dates'
   | 'allPassed'
-  | 'noneLeft';
+  | 'noneLeft'
+  | 'reportEmail';
 
 /** Lo que el formulario sabe de sí para decir qué falta. */
 export interface FormState {
@@ -65,6 +66,8 @@ export interface FormState {
   noneLeft: boolean;
   /** Sin consultas por delante porque todas las de hoy (su único día) ya pasaron. */
   allPassed?: boolean;
+  /** En la caja del reporte se quedó algo que no es correo. */
+  reportEmailInvalid?: boolean;
 }
 
 /**
@@ -94,6 +97,7 @@ export function missingOf(state: FormState): Missing | null {
   if (state.startsMissing) return 'startsOn';
   if (!state.hasEndsOn) return 'endsOn';
   if (state.datesProblem) return 'dates';
+  if (state.reportEmailInvalid === true) return 'reportEmail';
   return null;
 }
 
@@ -101,7 +105,13 @@ export function missingOf(state: FormState): Missing | null {
  * Lo que falta que es algo por corregir (no algo por llenar): sale en el rojo
  * de los errores de la consola, no en la tarjeta neutra de lo que falta.
  */
-const BLOCKING_MISSING: ReadonlySet<Missing> = new Set(['rules', 'dates', 'allPassed', 'noneLeft']);
+const BLOCKING_MISSING: ReadonlySet<Missing> = new Set([
+  'rules',
+  'dates',
+  'allPassed',
+  'noneLeft',
+  'reportEmail',
+]);
 
 /**
  * Si lo que falta es un problema por corregir (horario o fechas que no
@@ -127,7 +137,10 @@ export interface StepsDone {
   who: boolean;
   /** 2 · ¿Cuándo?: horario y fechas completos y sin nada por corregir. */
   when: boolean;
-  /** 3 · Avisos (opcional): lleva el correo de aviso o algún correo del reporte. */
+  /**
+   * 3 · Avisos (opcional): lleva el correo de aviso o algún correo del
+   * reporte, sin nada mal escrito en la caja.
+   */
   notices: boolean;
 }
 
@@ -151,8 +164,8 @@ export interface StepsDone {
 export function stepsDone(state: FormState, complete: boolean, mailSet: boolean): StepsDone {
   return {
     who: state.hasQuery,
-    when: complete && missingOf({ ...state, hasQuery: true }) === null,
-    notices: mailSet,
+    when: complete && missingOf({ ...state, hasQuery: true, reportEmailInvalid: false }) === null,
+    notices: mailSet && state.reportEmailInvalid !== true,
   };
 }
 

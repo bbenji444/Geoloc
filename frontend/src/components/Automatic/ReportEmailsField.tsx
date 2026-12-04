@@ -6,7 +6,9 @@
  * del formulario. Se agrega con Enter, coma, el botón «+ Agregar» o al salir
  * de la caja (así no se pierde uno escrito justo antes de «Programar»). Se
  * pueden pegar varios de golpe. Lo que no parece correo se queda en la caja
- * con su aviso; las reglas están en `ui/reportEmails.ts`.
+ * con su aviso; las reglas están en `ui/reportEmails.ts`. Mientras se quede
+ * ahí, el formulario no deja programar (`onInvalidChange`): antes se
+ * guardaba sin ese correo y sin avisar (QA, 04/12/2026).
  *
  * Lo usa `AutomaticForm`. No hace: no guarda (avisa con `onChange`).
  */
@@ -22,9 +24,19 @@ interface ReportEmailsFieldProps {
   onChange: (emails: string[]) => void;
   /** Los mensajes del servidor para este campo (422 `reportEmails`). */
   errors?: readonly string[];
+  /**
+   * Avisa si en la caja se quedó algo que no es correo (`true`) o si ya se
+   * corrigió o se borró (`false`).
+   */
+  onInvalidChange?: (invalid: boolean) => void;
 }
 
-export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmailsFieldProps) {
+export function ReportEmailsField({
+  value,
+  onChange,
+  errors = [],
+  onInvalidChange,
+}: ReportEmailsFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -36,6 +48,7 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
     if (result.emails.length !== value.length) onChange(result.emails);
     // Lo que no es correo se queda para corregirlo; lo bueno ya se fue a chip.
     setDraft(result.invalid.join(', '));
+    onInvalidChange?.(result.invalid.length > 0);
     if (result.invalid.length > 0) {
       setProblem(TEXTS.automaticReportInvalid(result.invalid[0] ?? ''));
     } else if (result.overLimit) {
@@ -92,6 +105,8 @@ export function ReportEmailsField({ value, onChange, errors = [] }: ReportEmails
           onChange={(event) => {
             setDraft(event.target.value);
             setProblem(null);
+            // Lo que se escribe se revisa al agregarlo o al salir de la caja.
+            onInvalidChange?.(false);
           }}
           onKeyDown={onKeyDown}
           onBlur={commit}

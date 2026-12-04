@@ -8,7 +8,8 @@
  * con el mismo estilo que «Seleccionar todos», y lleva un globito con cuántos
  * filtros hay puestos. Al tocarlo se despliega un menú con dos controles
  * segmentados del HUD (`HudSegmented`): «Compañía» (Todas · Telcel · Altán) y
- * «Resultado» (Todos · Exitosos · Sin éxito), más «Quitar filtros». Se cierra
+ * «Resultado» (Todos · Exitosos · Sin éxito), más «Quitar filtros». Telcel y
+ * Altán van con su logo, como en todo el sistema (Benji, 04/12/2026). Se cierra
  * con Esc (el foco vuelve al botón) o al tocar fuera.
  *
  * «Exitosos» son los del número en verde: los que trajeron ubicación. Por eso
@@ -30,6 +31,7 @@ import {
 } from '../../services/lookups';
 import { activeFilterCount } from '../../ui/history';
 import { TEXTS } from '../../ui/texts';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 
@@ -115,6 +117,9 @@ export function HistoryFilterMenu({ filters, onChange }: HistoryFilterMenuProps)
             label={TEXTS.historyFilterCompany}
             options={COMPANY_OPTIONS}
             value={filters.source ?? ANY}
+            renderOption={(option) =>
+              option.value === ANY ? option.label : <CarrierLogo source={option.value} />
+            }
             onChange={(value) => {
               onChange({ ...filters, source: value === ANY ? null : value });
             }}

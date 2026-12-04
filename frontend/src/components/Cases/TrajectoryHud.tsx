@@ -11,7 +11,13 @@
  * por una búsqueda automática. Con varios números, también de cuál es la
  * parada (su nombre con su color); el reloj es el común y las cifras de
  * abajo son las del número que sigue la cámara, con «Siguiendo a …» de su
- * color encima, para saber de quién son.
+ * color encima, para saber de quién son. La parada de arriba también es la
+ * del número seguido («Parada 2 de 5» de sus propias consultas); si a esa
+ * hora todavía no tiene ninguna, dice «Empieza el 02/12 09:00» y su marcador
+ * espera en su primera ubicación (Benji, 03/12/2026).
+ *
+ * En la «Vista dividida» cada panel lleva su HUD compacto (`compact`): solo
+ * el lugar y lo recorrido; la hora es común y se dice una sola vez arriba.
  *
  * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
  */
@@ -21,7 +27,13 @@ import { sourceName } from '../../services/lookups';
 import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
-import { formatHudClock, formatSpeed, type Frame, type Timeline } from '../../ui/trajectory';
+import {
+  formatHudClock,
+  formatSpeed,
+  formatStartAt,
+  type Frame,
+  type Timeline,
+} from '../../ui/trajectory';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
 
 interface GaugeProps {
@@ -56,6 +68,18 @@ interface TrajectoryHudProps {
   place: string | null;
 }
 
+/** La parada de arriba: de qué número y en cuál va. */
+interface StopChipsProps {
+  timeline: Timeline;
+  /** La parada en la que va (índice en `timeline.stops`), o `null` si aún no empieza. */
+  index: number | null;
+  moving: boolean;
+  /** Con varios números: de quién es la parada (su nombre y su color). */
+  lane?: { name: string; color: string };
+  /** Su marcador espera su primera consulta: a qué hora empieza. */
+  startsAt?: number | null;
+}
+
 /**
  * Arriba: la parada en la que va y lo que la distingue. Solo cambia al
  * cambiar de parada (o al arrancar o frenar): no se repinta en cada cuadro.
@@ -63,29 +87,25 @@ interface TrajectoryHudProps {
 export const TrajectoryStopChips = memo(StopChips, (before, after) => {
   return (
     before.timeline === after.timeline &&
-    before.frame.index === after.frame.index &&
-    before.frame.moving === after.frame.moving &&
+    before.index === after.index &&
+    before.moving === after.moving &&
+    before.startsAt === after.startsAt &&
     before.lane?.name === after.lane?.name &&
     before.lane?.color === after.lane?.color
   );
 });
 
-function StopChips({
-  timeline,
-  frame,
-  lane,
-}: Omit<TrajectoryHudProps, 'place'> & {
-  /** Con varios números: de cuál es la parada (su nombre y su color). */
-  lane?: { name: string; color: string };
-}) {
-  const stop = timeline.stops[frame.index];
-  if (!stop) return null;
+function StopChips({ timeline, index, moving, lane, startsAt = null }: StopChipsProps) {
+  const stop = index === null ? undefined : timeline.stops[index];
+  if (!stop && startsAt === null) return null;
   // Una sola tira con separadores (antes, un chip de color por dato).
   return (
-    <div className="trayecto-parada" data-moving={frame.moving}>
-      <span className="trayecto-parada-n">
-        {CASE_TEXTS.hudStop(frame.index + 1, timeline.stops.length)}
-      </span>
+    <div className="trayecto-parada" data-moving={moving}>
+      {stop && (
+        <span className="trayecto-parada-n">
+          {CASE_TEXTS.hudStop(stop.index + 1, timeline.stops.length)}
+        </span>
+      )}
       {lane && (
         <span
           className="trayecto-parada-quien"
@@ -95,43 +115,59 @@ function StopChips({
           {lane.name}
         </span>
       )}
-      <span className="trayecto-parada-fuente" data-source={stop.point.source}>
-        {sourceName(stop.point.source)}
-      </span>
-      {!stop.position && (
+      {startsAt !== null && (
+        <span className="trayecto-parada-espera" title={CASE_TEXTS.hudStartsAtHint}>
+          {CASE_TEXTS.hudStartsAt(formatStartAt(startsAt))}
+        </span>
+      )}
+      {stop && (
+        <span className="trayecto-parada-fuente" data-source={stop.point.source}>
+          {sourceName(stop.point.source)}
+        </span>
+      )}
+      {stop && !stop.position && (
         <span className="trayecto-parada-aviso" title={CASE_TEXTS.hudNoCoordinatesHint}>
           {CASE_TEXTS.hudNoCoordinates}
         </span>
       )}
-      {!stop.point.inCase && <span>{CASE_TEXTS.hudOutsideCase}</span>}
-      {stop.point.automatic && <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>}
+      {stop && !stop.point.inCase && <span>{CASE_TEXTS.hudOutsideCase}</span>}
+      {stop?.point.automatic && <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>}
     </div>
   );
 }
 
-/** Abajo: hora, lugar, recorrido y velocidad. */
+/**
+ * Abajo: hora, lugar, recorrido y velocidad (compacto: lugar y recorrido).
+ * El lugar es el del marcador; si espera su primera consulta, el de su
+ * primera ubicación (`spot`).
+ */
 export function TrajectoryHud({
   timeline,
   frame,
   place,
   hudRef,
   lane,
+  spot = null,
+  compact = false,
 }: TrajectoryHudProps & {
   /** Para que el globo sepa cuánto tapa el HUD (encuadra arriba de él). */
   hudRef?: Ref<HTMLDivElement>;
   /** Con varios números: el que se sigue (las cifras son las suyas). */
   lane?: { name: string; color: string };
+  /** Dónde está su marcador (también esperando), si `frame` aún no lo dice. */
+  spot?: readonly [number, number] | null;
+  /** Panel de la vista dividida: sin hora ni velocidad. */
+  compact?: boolean;
 }) {
   const clock = formatHudClock(frame.clock);
-  const where = frame.position
-    ? (place ?? formatCoordinates(frame.position[1], frame.position[0]) ?? '—')
-    : '—';
+  const position = frame.position ?? spot;
+  const where = position ? (place ?? formatCoordinates(position[1], position[0]) ?? '—') : '—';
   const stop = timeline.stops[frame.arrivedIndex ?? -1];
   const radius = stop?.point.radiusM;
   return (
     <div
       ref={hudRef}
-      className="trayecto-hud"
+      className={`trayecto-hud${compact ? ' trayecto-hud--panel' : ''}`}
       style={lane ? ({ '--carril-color': lane.color } as CSSProperties) : undefined}
     >
       {lane && (
@@ -140,13 +176,15 @@ export function TrajectoryHud({
           {CASE_TEXTS.hudFollowing(lane.name)}
         </p>
       )}
-      <Gauge
-        icon="schedule"
-        label={CASE_TEXTS.hudTime}
-        value={clock.time}
-        detail={clock.date}
-        live
-      />
+      {!compact && (
+        <Gauge
+          icon="schedule"
+          label={CASE_TEXTS.hudTime}
+          value={clock.time}
+          detail={clock.date}
+          live
+        />
+      )}
       <Gauge
         icon="place"
         label={CASE_TEXTS.hudPlace}
@@ -164,14 +202,16 @@ export function TrajectoryHud({
         detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
         live
       />
-      <Gauge
-        icon="speed"
-        label={CASE_TEXTS.hudSpeed}
-        value={formatSpeed(frame.speedKmh)}
-        detail={CASE_TEXTS.hudSpeedEstimated}
-        title={CASE_TEXTS.hudSpeedHint}
-        live
-      />
+      {!compact && (
+        <Gauge
+          icon="speed"
+          label={CASE_TEXTS.hudSpeed}
+          value={formatSpeed(frame.speedKmh)}
+          detail={CASE_TEXTS.hudSpeedEstimated}
+          title={CASE_TEXTS.hudSpeedHint}
+          live
+        />
+      )}
     </div>
   );
 }

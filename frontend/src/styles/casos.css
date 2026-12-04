@@ -2021,3 +2021,154 @@ main[data-seccion='casos'] {
     backdrop-filter: none;
   }
 }
+
+/* ── «Vista dividida» (Benji, 03/12/2026) ──────────────────────────────── */
+/* Un mapa por número a la vista, con la hora común arriba una sola vez.
+   Rejilla según el ancho del reproductor (container query `trayecto`):
+   - angosto (celular, < 640 px): apilados, cada uno de --panel-alto-celular.
+     Lado a lado medirían ~170 px de ancho, donde no caben la ruta ni su HUD;
+     apilados, la carpeta baja como el resto de la página en el celular;
+   - desde 640 px: 2 → lado a lado; 3 → 2 arriba y 1 a lo ancho; 4 → 2×2;
+     5 y 6 → 3 columnas (en 2 columnas serían 3 renglones muy bajos);
+   - desde 1000 px (escritorio ancho): 3 → 3 columnas.
+   En escritorio la escena conserva su alto (sin barra de desplazamiento): los
+   paneles se reparten ese alto. */
+.trayecto-escena--dividida {
+  --panel-alto-celular: 260px;
+  --panel-hueco: 6px;
+  border: 0;
+  background: none;
+}
+.trayecto-escena--dividida::after {
+  content: none;
+}
+.trayecto-dividida {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-hueco);
+  height: 100%;
+}
+.trayecto-dividida-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.trayecto-dividida-cabeza:empty {
+  display: none;
+}
+.trayecto-dividida-reloj {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.85);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+  font-variant-numeric: tabular-nums;
+}
+.trayecto-dividida-hora {
+  color: var(--hud-ink);
+  font-size: 0.78rem;
+  letter-spacing: 0.5px;
+}
+.trayecto-dividida-fecha {
+  color: #94a3b8;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+}
+.trayecto-dividida-tope {
+  margin: 0;
+  color: var(--hud-amber);
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+.trayecto-dividida-rejilla {
+  --paneles-columnas: 1;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(var(--paneles-columnas), minmax(0, 1fr));
+  grid-auto-rows: var(--panel-alto-celular);
+  gap: var(--panel-hueco);
+  min-height: 0;
+}
+@container trayecto (max-width: 639px) {
+  .trayecto-escena.trayecto-escena--dividida {
+    height: auto;
+    overflow: visible;
+  }
+  /* A pantalla completa la escena tiene alto fijo: los paneles bajan dentro. */
+  .trayecto--pantalla .trayecto-escena.trayecto-escena--dividida {
+    overflow-y: auto;
+  }
+}
+@container trayecto (min-width: 640px) {
+  .trayecto-dividida-rejilla {
+    --paneles-columnas: 2;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .trayecto-dividida:is([data-paneles='5'], [data-paneles='6']) .trayecto-dividida-rejilla {
+    --paneles-columnas: 3;
+  }
+  .trayecto-dividida[data-paneles='3'] .trayecto-panel:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@container trayecto (min-width: 1000px) {
+  .trayecto-dividida[data-paneles='3'] .trayecto-dividida-rejilla {
+    --paneles-columnas: 3;
+  }
+  .trayecto-dividida[data-paneles='3'] .trayecto-panel:last-child {
+    grid-column: auto;
+  }
+}
+/* Cada panel: el borde y el nombre de su número, de su color. */
+.trayecto-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--carril-color) 40%, transparent);
+  border-radius: 4px;
+  background: #02070b;
+}
+.trayecto-panel-nombre {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--carril-color) 30%, transparent);
+  background: color-mix(in srgb, var(--carril-color) 12%, #02070b);
+  color: var(--hud-ink);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+.trayecto-panel-nombre-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trayecto-panel-mapa {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* «Empieza el 02/12 09:00»: el número seguido aún no tiene consulta a esta
+   hora (su marcador espera, tenue, en su primera ubicación). */
+.trayecto-parada-espera {
+  color: var(--hud-amber);
+}
+/* Un mando que ahora no aplica (la vista dividida con un solo número): se
+   ve apagado y su title explica por qué. */
+.trayecto-camara[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.trayecto-camara[aria-disabled='true']:hover {
+  background: rgb(0 210 255 / 0.06);
+  color: #a5f3fc;
+}

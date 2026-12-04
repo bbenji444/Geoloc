@@ -7,7 +7,9 @@
  *
  * Nunca consulta a las compañías: `fetch` está simulado, los números son de
  * prueba y las coordenadas, ficticias alrededor del Zócalo. El globo
- * (`TrajectoryMap`) se reemplaza por una caja: jsdom no tiene WebGL.
+ * (`TrajectoryMap`) se reemplaza por una caja: jsdom no tiene WebGL. La
+ * caja dice en qué instante del reloj va cada mapa (`data-t`), para probar
+ * que los paneles de la «Vista dividida» comparten el reloj.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -25,10 +27,12 @@ vi.mock('./TrajectoryMap', () => ({
   // Cada marcador es un botón, para probar que tocarlo sigue a su número.
   TrajectoryMap: ({
     lanes,
+    frames,
     primary,
     onPickLane,
   }: {
     lanes: { query: string; color: string }[];
+    frames: { t: number }[];
     primary: number;
     onPickLane?: (query: string) => void;
   }) => (
@@ -36,6 +40,7 @@ vi.mock('./TrajectoryMap', () => ({
       data-testid="globo-del-trayecto"
       data-lanes={lanes.length}
       data-primary={lanes[primary]?.query}
+      data-t={frames.map((frame) => frame.t).join(',')}
       data-colors={lanes.map((lane) => lane.color).join(',')}
     >
       {lanes.map((lane) => (
@@ -115,6 +120,27 @@ interface Call {
 // Otro número de prueba que ya se había consultado antes de agregarlo.
 const OTHER = '5550000004';
 const OTHER_ENTRY = { ...ENTRY, query: OTHER, label: 'Testigo', linked: 0, lastAt: null };
+// Un tercero de prueba, para la vista dividida en tres.
+const THIRD = '5550000002';
+const THIRD_ENTRY = { ...ENTRY, query: THIRD, label: 'Vecino', linked: 0, lastAt: null };
+
+/** Espera a que lleguen los trayectos de `count` números (una pista cada uno). */
+async function lanesReady(count: number) {
+  await waitFor(() => {
+    const tracks = screen.getAllByTestId('pista-del-numero');
+    expect(tracks).toHaveLength(count);
+    // Cada una ya con sus marcas: su trayecto llegó.
+    for (const track of tracks) {
+      expect(track.querySelectorAll('.trayecto-marca').length).toBeGreaterThan(0);
+    }
+  });
+}
+
+/** El instante del reloj común, en la barra que se arrastra. */
+function sliderValue(): string {
+  return screen.getByRole<HTMLInputElement>('slider', { name: 'Línea de tiempo del trayecto' })
+    .value;
+}
 
 // Lo que el historial propio sabe de OTHER: una consulta con ubicación y
 // otra sin ella, ninguna en el caso todavía.
@@ -478,7 +504,9 @@ describe('varios números en el trayecto', () => {
 
     const group = screen.getByRole('group', { name: 'Números en el trayecto' });
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
-    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+    await lanesReady(2);
+    // La parada es la del seguido, con sus propias consultas.
+    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
 
     const tracks = screen.getAllByTestId('pista-del-numero');
     expect(tracks).toHaveLength(2);
@@ -496,7 +524,7 @@ describe('varios números en el trayecto', () => {
     expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
     const group = screen.getByRole('group', { name: 'Números en el trayecto' });
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
-    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+    await lanesReady(2);
 
     const player = () => screen.getByRole('region', { name: /55 5000 0001/ });
     fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
@@ -526,7 +554,11 @@ describe('varios números en el trayecto', () => {
     expect(leadChip.textContent).toContain('Principal');
     // Seguir a un número que no se veía lo suma.
     fireEvent.click(otherChip);
-    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+    await lanesReady(2);
+    // A la hora del reloj el Testigo aún no consulta (va un turno después
+    // del Sospechoso): su parada dice cuándo empieza, no la del otro.
+    expect(screen.getByText('Empieza el 01/12 10:10')).toBeTruthy();
+    expect(screen.queryByText(/^Parada /)).toBeNull();
     expect(otherChip.getAttribute('aria-pressed')).toBe('true');
     expect(otherChip.textContent).toContain('Principal');
     expect(leadChip.getAttribute('aria-pressed')).toBe('false');
@@ -544,14 +576,18 @@ describe('varios números en el trayecto', () => {
     expect((hideOther as HTMLButtonElement).disabled).toBe(false);
     expect((hideLead as HTMLButtonElement).disabled).toBe(false);
 
-    // Avanza dos paradas y vuelve a seguir al primero: sigue en la misma.
+    // Avanza dos paradas de la línea común: el Testigo ya va en su primera.
     fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
     fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
-    expect(screen.getByText('Parada 3 de 4')).toBeTruthy();
+    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
+    expect(screen.queryByText(/^Empieza el/)).toBeNull();
+    // Vuelve a seguir al primero: el reloj sigue donde iba y la parada es la suya.
+    const at = sliderValue();
     fireEvent.click(leadChip);
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(NUMBER);
     expect(screen.getByText('Siguiendo a Sospechoso')).toBeTruthy();
-    expect(screen.getByText('Parada 3 de 4')).toBeTruthy();
+    expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
+    expect(sliderValue()).toBe(at);
     expect(screen.getByRole('region', { name: /55 5000 0001/ })).toBeTruthy();
 
     // Ocultar al que sigue la cámara: se quita de todo y la cámara pasa al otro.
@@ -573,10 +609,14 @@ describe('varios números en el trayecto', () => {
 
     const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
-    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+    await lanesReady(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    const at = sliderValue();
     fireEvent.click(screen.getByRole('button', { name: `Marcador ${OTHER}` }));
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
-    expect(screen.getByText('Parada 1 de 4')).toBeTruthy();
+    expect(screen.getByText('Siguiendo a Testigo')).toBeTruthy();
+    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
+    expect(sliderValue()).toBe(at);
   });
 
   it('tocar la tarjeta de un número en la carpeta lo vuelve el principal', async () => {
@@ -611,7 +651,9 @@ describe('varios números en el trayecto', () => {
     await waitFor(() => {
       expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
     });
-    expect(await screen.findByText('Parada 1 de 4')).toBeTruthy();
+    await lanesReady(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    const at = sliderValue();
 
     fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
     const palette = within(group).getByRole('group', { name: 'Color de Testigo' });
@@ -626,13 +668,125 @@ describe('varios números en el trayecto', () => {
     expect(screen.getByTestId('globo-del-trayecto').dataset.colors?.split(',')[1]).toBe('#fb923c');
     const track = screen.getAllByTestId('pista-del-numero')[1];
     expect(track?.style.getPropertyValue('--carril-color')).toBe('#fb923c');
-    expect(screen.getByText('Parada 1 de 4')).toBeTruthy();
+    expect(sliderValue()).toBe(at);
     expect(useCasesStore.getState().laneColors).toEqual({ [`3:${OTHER}`]: '#fb923c' });
     // Nada del número en el navegador.
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const key = window.localStorage.key(i) ?? '';
       expect(`${key}${window.localStorage.getItem(key) ?? ''}`).not.toContain(OTHER);
     }
+  });
+});
+
+describe('la vista dividida', () => {
+  it('con un solo número a la vista el botón está desactivado y explica por qué', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const button = await screen.findByRole('button', { name: /^Vista dividida: muestra al menos/ });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    expect(screen.getAllByTestId('globo-del-trayecto')).toHaveLength(1);
+    expect(screen.queryAllByTestId('panel-dividido')).toHaveLength(0);
+  });
+
+  it('un mapa por número con su nombre, movidos por un solo reloj, y vuelve a uno', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+
+    // Se alterna varias veces: cada vez, tantos mapas como números.
+    for (let round = 0; round < 3; round += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));
+      const panels = screen.getAllByTestId('panel-dividido');
+      expect(panels).toHaveLength(2);
+      expect(panels.map((panel) => panel.getAttribute('aria-label'))).toEqual([
+        'Trayecto de Sospechoso',
+        'Trayecto de Testigo',
+      ]);
+      const maps = screen.getAllByTestId('globo-del-trayecto');
+      expect(maps.map((map) => map.dataset.lanes)).toEqual(['1', '1']);
+      // Una sola barra, una sola hora común y un Play para todos.
+      expect(screen.getAllByRole('slider', { name: 'Línea de tiempo del trayecto' })).toHaveLength(
+        1,
+      );
+      expect(screen.getAllByLabelText('Hora')).toHaveLength(1);
+      // Cada panel con su parada: el Testigo aún no empieza.
+      const [first, second] = panels as [HTMLElement, HTMLElement];
+      expect(within(first).getByText('Parada 1 de 2')).toBeTruthy();
+      expect(within(second).getByText('Empieza el 01/12 10:10')).toBeTruthy();
+
+      // La barra mueve a los dos al mismo instante.
+      fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+      const at = sliderValue();
+      expect(screen.getAllByTestId('globo-del-trayecto').map((map) => map.dataset.t)).toEqual([
+        at,
+        at,
+      ]);
+      expect(within(second).getByText('Parada 1 de 2')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Vista de un solo mapa' }));
+      const single = screen.getAllByTestId('globo-del-trayecto');
+      expect(single).toHaveLength(1);
+      expect(single[0]?.dataset.lanes).toBe('2');
+      expect(screen.queryAllByTestId('panel-dividido')).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Parada anterior' }));
+    }
+  });
+
+  it('con tres números, tres paneles; al ocultar con el ojo quedan menos', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY, THIRD_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await lanesReady(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));
+    expect(screen.getAllByTestId('panel-dividido')).toHaveLength(3);
+    expect(screen.getAllByTestId('globo-del-trayecto')).toHaveLength(3);
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
+    await waitFor(() => {
+      expect(screen.getAllByTestId('panel-dividido')).toHaveLength(2);
+    });
+    // Con uno solo a la vista, vuelve a un mapa y el botón se desactiva.
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await waitFor(() => {
+      expect(screen.queryAllByTestId('panel-dividido')).toHaveLength(0);
+    });
+    expect(
+      screen
+        .getByRole('button', { name: /^Vista dividida: muestra al menos/ })
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+
+  it('en «Mapa de calor» y en «Vista en globo» también se divide', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    expect(screen.getAllByTestId('globo-del-trayecto')).toHaveLength(2);
+    expect(screen.queryByText(/^Parada /)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    const player = screen.getByRole('region', { name: /55 5000 0001/ });
+    expect(player.classList.contains('trayecto--pantalla')).toBe(true);
+    expect(within(player).getAllByTestId('panel-dividido')).toHaveLength(2);
+    fireEvent.click(within(player).getByRole('button', { name: 'Salir del globo' }));
+    expect(screen.getAllByTestId('panel-dividido')).toHaveLength(2);
   });
 });
 

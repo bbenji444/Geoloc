@@ -15,7 +15,10 @@
  *   los colores… según el número»): `tintLanes` aplica lo elegido sin
  *   rearmar la reproducción.
  * - **A quién sigue la cámara** (`followedIndex`): el número elegido entre
- *   los que se ven; el HUD dice sus cifras.
+ *   los que se ven; el HUD dice sus cifras. La cámara va solo a él
+ *   (`cameraTarget`): si aún no empieza, espera en su primera antena, nunca
+ *   salta a otro. Su parada y su «Empieza el…» salen de sus propias
+ *   consultas (`followStatus`).
  * - **Coincidencias** (`coincidencesAt`): dos números cuyos marcadores están
  *   a menos de `COINCIDENCE_M` y cuyas últimas consultas se hicieron con menos
  *   de `COINCIDENCE_MS` de diferencia. El globo las une con una línea tenue y
@@ -30,7 +33,15 @@ import type { TrackPoint } from '../services/cases';
 import { distanceM } from './geo';
 import { maskPhone } from './notify';
 import { formatPhone } from './phone';
-import { buildTimeline, type Frame, type Position, type Timeline } from './trajectory';
+import {
+  buildTimeline,
+  type Frame,
+  markerSpot,
+  type MarkerSpot,
+  type Position,
+  STEP_MS,
+  type Timeline,
+} from './trajectory';
 
 /**
  * Los colores de los números: los de fábrica, en el orden de la carpeta, y la
@@ -251,6 +262,73 @@ export function followedIndex(
 ): number {
   const index = lanes.findIndex((lane) => lane.query === followed);
   return Math.max(0, index);
+}
+
+/** A dónde mira la cámara: el número seguido y el lugar de su marcador. */
+export interface CameraTarget {
+  /** El número seguido (índice en `lanes`). */
+  index: number;
+  spot: MarkerSpot;
+}
+
+/**
+ * A dónde va la cámara: **siempre** al número seguido. Si su primera
+ * consulta todavía no llega, a su primera antena, esperando (la cámara se
+ * queda quieta ahí); tras su última consulta, a la última. Antes, mientras
+ * el seguido no empezaba, la cámara saltaba al primer número que ya
+ * anduviera (Benji, 03/12/2026: «tengo la vista del Demo Galaxy S23… en el
+ * mapa me aparece la vista del azul»).
+ *
+ * @param lanes Los números que se ven.
+ * @param frames El cuadro de cada uno (mismo orden que `lanes`).
+ * @param primary El seguido (índice en `lanes`).
+ * @returns `null` si el seguido no tiene ninguna antena con coordenadas: la
+ *   cámara no se mueve (nunca pasa a otro número).
+ * @example cameraTarget(set.lanes, frames, 1) // { index: 1, spot: { position, waiting: true } }
+ */
+export function cameraTarget(
+  lanes: readonly { timeline: Timeline }[],
+  frames: readonly Frame[],
+  primary: number,
+): CameraTarget | null {
+  const lane = lanes[primary];
+  const frame = frames[primary];
+  if (!lane || !frame) return null;
+  const spot = markerSpot(lane.timeline, frame);
+  return spot ? { index: primary, spot } : null;
+}
+
+/** En qué va el número seguido: su parada y, si aún no anda, cuándo empieza. */
+export interface FollowStatus {
+  /** Su última parada a la que llegó el reloj (índice en sus paradas), o `null` si ninguna. */
+  stop: number | null;
+  /** Cuántas paradas tiene. */
+  total: number;
+  /**
+   * La hora de su primera consulta con coordenadas si su marcador todavía
+   * la espera (para «Empieza el…»); `null` si ya anda o terminó.
+   */
+  startsAt: number | null;
+}
+
+/**
+ * La parada («Parada N de M») y el aviso de espera del número seguido, con
+ * sus propias paradas, no las de la línea común.
+ *
+ * @param timeline La línea de tiempo del número.
+ * @param frame Su cuadro en el instante actual.
+ * @example followStatus(timeline, frameAt(timeline, 0)) // { stop: null, total: 3, startsAt: … }
+ */
+export function followStatus(timeline: Timeline, frame: Frame): FollowStatus {
+  const slot = Math.floor(frame.t / STEP_MS);
+  const started = timeline.stops.filter((stop) => stop.slot <= slot);
+  const spot = markerSpot(timeline, frame);
+  const first = timeline.firstLocated === null ? undefined : timeline.stops[timeline.firstLocated];
+  return {
+    stop: started.at(-1)?.index ?? null,
+    total: timeline.stops.length,
+    startsAt: spot?.waiting && first ? first.at : null,
+  };
 }
 
 /** Dos números que coinciden en este cuadro. */

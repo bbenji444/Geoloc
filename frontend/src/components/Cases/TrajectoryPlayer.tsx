@@ -25,6 +25,19 @@
  *   de cada chip lo muestra u oculta: cualquiera, mientras quede uno a la
  *   vista; si se oculta el principal, la cámara pasa sola al siguiente
  *   (`toggleShown`).
+ * - **La cámara no salta a otro número** (Benji, 03/12/2026): si el seguido
+ *   todavía no tiene consulta a la hora del reloj, la cámara se queda quieta
+ *   en su primera ubicación, su marcador espera atenuado y la parada de
+ *   arriba dice «Empieza el 02/12 09:00»; al llegar su primera consulta
+ *   arranca, y tras la última se queda en ella (`cameraTarget`). La parada
+ *   («Parada N de M»), el lugar y lo recorrido son los del seguido, contados
+ *   con sus propias consultas (`followStatus`).
+ * - **«Vista dividida»** (Benji, 03/12/2026): junto a las cámaras. Parte la
+ *   escena en un mapa por número a la vista (`TrajectorySplit`, tope
+ *   `SPLIT_MAX_PANELS` con aviso), cada uno siguiendo a su número, con la
+ *   misma barra, Play y velocidades moviendo a todos. Con un solo número a
+ *   la vista el botón se desactiva y explica por qué. Funciona igual en
+ *   recorrido, en calor y en «Vista en globo».
  * - Los mandos (recorrido o calor, a quién sigue la cámara y las cámaras)
  *   van en una barra fuera del mapa, compacta o con etiquetas cortas
  *   (preferencia de vista en `localStorage`, con `try/catch`).
@@ -79,7 +92,7 @@ import { formatDistance } from '../../ui/geo';
 import { prefersReducedMotion } from '../../ui/motion';
 import { formatPhone } from '../../ui/phone';
 import { CASE_TEXTS } from '../../ui/texts';
-import { formatHudClock, type Frame, frameAt } from '../../ui/trajectory';
+import { formatHudClock, type Frame, frameAt, markerSpot } from '../../ui/trajectory';
 import { HEAT_LEGEND } from '../../ui/trajectoryHeat';
 import {
   buildLanesFor,
@@ -87,6 +100,7 @@ import {
   COINCIDENCE_MS,
   coincidencesAt,
   followedIndex,
+  followStatus,
   laneColor,
   laneColorKey,
   laneName,
@@ -94,6 +108,7 @@ import {
   tintLanes,
   toggleShown,
 } from '../../ui/trajectoryLanes';
+import { canSplit, splitPanels } from '../../ui/trajectorySplit';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { HudChip } from '../ui/HudChip';
 import { HudSegmented } from '../ui/HudSegmented';
@@ -103,6 +118,7 @@ import { CaseIcon, type CaseIconName } from './CaseIcon';
 import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
+import { TrajectorySplit } from './TrajectorySplit';
 import { type TimelineLane, TrajectoryTimeline } from './TrajectoryTimeline';
 
 interface TrajectoryPlayerProps {
@@ -258,6 +274,12 @@ interface CameraControlsProps {
   compact: boolean;
   /** Sin coordenadas no hay a dónde mover la cámara: solo el modo. */
   located: boolean;
+  /**
+   * La «Vista dividida»: si se ofrece (carpeta con varios números), si se
+   * puede (dos o más a la vista) y si está puesta.
+   */
+  split?: { can: boolean; on: boolean };
+  onToggleSplit: () => void;
   onFollow: (query: string) => void;
   onToggleFollow: () => void;
   onOverview: () => void;
@@ -275,6 +297,7 @@ function CameraButton({
   pressed,
   onClick,
   className,
+  disabled = false,
 }: {
   icon: CaseIconName;
   label: string;
@@ -284,15 +307,24 @@ function CameraButton({
   onClick: () => void;
   /** Clase extra (p. ej. la salida del globo, que resalta). */
   className?: string;
+  /**
+   * No se puede usar ahora: se queda a la vista con su explicación en el
+   * `title` (un `disabled` de verdad no enseña el `title` en todos los
+   * navegadores), y tocarlo no hace nada.
+   */
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       className={`trayecto-camara${className ? ` ${className}` : ''}`}
       aria-pressed={pressed}
+      aria-disabled={disabled || undefined}
       aria-label={label}
       title={label}
-      onClick={onClick}
+      onClick={() => {
+        if (!disabled) onClick();
+      }}
     >
       <CaseIcon name={icon} />
       {!compact && <span className="trayecto-camara-texto">{short}</span>}
@@ -314,13 +346,16 @@ const CameraControls = memo(function CameraControls({
   mode,
   compact,
   located,
+  split,
   onFollow,
   onToggleFollow,
   onOverview,
   onToggleGlobe,
   onMode,
   onToggleCompact,
+  onToggleSplit,
 }: CameraControlsProps) {
+  const splitOn = split?.on === true && split.can;
   return (
     <div className="trayecto-mandos-camara" data-compact={compact}>
       <HudSegmented
@@ -331,7 +366,7 @@ const CameraControls = memo(function CameraControls({
       />
       {/* Con varios números, a cuál sigue la cámara, a la vista y para
           cambiarlo (también con su chip o su marcador). */}
-      {located && lead && (
+      {located && lead && !splitOn && (
         <span
           className="trayecto-camara-quien"
           style={{ '--carril-color': lead.color } as CSSProperties}
@@ -363,6 +398,23 @@ const CameraControls = memo(function CameraControls({
           short={CASE_TEXTS.overviewShort}
           compact={compact}
           onClick={onOverview}
+        />
+      )}
+      {split && (
+        <CameraButton
+          icon="view_column"
+          label={
+            !split.can
+              ? CASE_TEXTS.splitViewNeedsTwo
+              : splitOn
+                ? CASE_TEXTS.splitViewExit
+                : CASE_TEXTS.splitView
+          }
+          short={CASE_TEXTS.splitViewShort}
+          compact={compact}
+          pressed={splitOn}
+          disabled={!split.can}
+          onClick={onToggleSplit}
         />
       )}
       <CameraButton
@@ -436,7 +488,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const tracks = useTracks(caseId, visible, includeAll);
   const data = useSameItems<Track | undefined>(tracks.data);
   const laneSet = useMemo(() => buildLanesFor(entries, visible, data), [entries, visible, data]);
-  const { master, stopLane } = laneSet;
+  const { master } = laneSet;
   // Los colores elegidos se aplican aparte: no rearman la reproducción.
   const laneColors = useCasesStore((state) => state.laneColors);
   const chosenColor = useCallback(
@@ -456,9 +508,13 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     () => (multi ? baseLanes.map((lane) => frameAt(lane.timeline, playback.t)) : [frame]),
     [multi, baseLanes, playback.t, frame],
   );
+  // «Vista dividida»: un mapa por número a la vista (con tope).
+  const [split, setSplit] = useState(false);
+  const splitting = split && canSplit(lanes.length);
+  // En la vista dividida no se unen coincidencias (cada mapa ve a uno solo).
   const coincidences = useMemo(
-    () => (multi ? coincidencesAt(baseLanes, laneFrames) : []),
-    [multi, baseLanes, laneFrames],
+    () => (multi && !splitting ? coincidencesAt(baseLanes, laneFrames) : []),
+    [multi, splitting, baseLanes, laneFrames],
   );
   // En una carpeta de varios números, cada uno va siempre de su color,
   // aunque se vea solo: si no, al ocultar el azul el rosa se pintaba con el
@@ -490,7 +546,10 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const leadFrame = laneFrames[primary] ?? frame;
   const hudTimeline = multi && leadLane ? leadLane.timeline : master;
   const hudFrame = multi ? { ...leadFrame, clock: frame.clock } : frame;
-  const stopOwner = multi ? lanes[stopLane[frame.index] ?? 0] : undefined;
+  // La parada y el aviso de espera del seguido, con sus propias consultas.
+  const leadTimeline = leadLane?.timeline ?? master;
+  const leadStatus = followStatus(leadTimeline, leadFrame);
+  const leadSpot = markerSpot(leadTimeline, leadFrame);
   const leadEntry = entries.find((item) => item.query === leadLane?.query) ?? entry;
 
   const [follow, setFollow] = useState(false);
@@ -550,6 +609,9 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     setFollow(false);
     setOverviewKey((key) => key + 1);
   }, []);
+  const toggleSplit = useCallback(() => {
+    setSplit((current) => !current);
+  }, []);
   const toggleGlobe = useCallback(() => {
     setFollow(false);
     setGlobe((current) => !current);
@@ -562,14 +624,27 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       if (value === 'heat') {
         pause();
         setFollow(false);
+        // En la vista dividida cada panel venía pegado a su marcador: se
+        // abre para que se vea todo el calor de su número.
+        if (splitting) setOverviewKey((key) => key + 1);
       }
     },
-    [pause],
+    [pause, splitting],
   );
   const cameraLead = useMemo(
     () => (multi && leadLane ? { query: leadLane.query, color: leadLane.color } : undefined),
     [multi, leadLane],
   );
+  // El botón de la vista dividida sale en carpetas con varios números.
+  const splitCan = canSplit(lanes.length);
+  const splitState = useMemo(
+    () => (entries.length > 1 ? { can: splitCan, on: split } : undefined),
+    [entries.length, splitCan, split],
+  );
+  const panels = useMemo(() => {
+    const { queries, hidden } = splitPanels(mapLanes.map((lane) => lane.query));
+    return { lanes: mapLanes.filter((lane) => queries.includes(lane.query)), hidden };
+  }, [mapLanes]);
   const cameraOptions = useMemo(
     () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane) })),
     [lanes],
@@ -673,6 +748,8 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
         mode={mode}
         compact={compact}
         located={located}
+        split={splitState}
+        onToggleSplit={toggleSplit}
         onFollow={followLane}
         onToggleFollow={toggleFollow}
         onOverview={showOverview}
@@ -681,52 +758,81 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
         onToggleCompact={toggleCompact}
       />
 
-      <div className="trayecto-escena" data-moving={frame.moving || leadFrame.moving}>
-        <GraphicsBoundary fallback={null}>
-          <TrajectoryMap
-            lanes={mapLanes}
-            frames={laneFrames}
-            primary={primary}
-            onPickLane={followLane}
-            relations={coincidences}
+      <div
+        className={`trayecto-escena${splitting ? ' trayecto-escena--dividida' : ''}`}
+        data-moving={frame.moving || leadFrame.moving}
+      >
+        {splitting && (
+          <TrajectorySplit
+            lanes={panels.lanes}
+            frames={laneFrames.slice(0, panels.lanes.length)}
+            clock={frame.clock}
+            hidden={panels.hidden}
             follow={follow}
             globe={globe}
             reduced={reduced}
             overviewKey={overviewKey}
-            onUserMove={onUserMove}
-            onPlace={onPlace}
-            covers={covers}
             heat={mode === 'heat'}
           />
-        </GraphicsBoundary>
-        <div ref={topRef} className="trayecto-arriba">
-          {/* La parada y las coincidencias son del recorrido: en calor no
-              hay parada en la que vaya. */}
-          {mode === 'route' && (
-            <TrajectoryStopChips
-              timeline={master}
-              frame={frame}
-              lane={stopOwner ? { name: laneName(stopOwner), color: stopOwner.color } : undefined}
+        )}
+        {/* Un solo mapa: no se monta junto con los paneles (cada mapa es un
+            contexto WebGL). */}
+        {!splitting && (
+          <GraphicsBoundary fallback={null}>
+            <TrajectoryMap
+              lanes={mapLanes}
+              frames={laneFrames}
+              primary={primary}
+              onPickLane={followLane}
+              relations={coincidences}
+              follow={follow}
+              globe={globe}
+              reduced={reduced}
+              overviewKey={overviewKey}
+              onUserMove={onUserMove}
+              onPlace={onPlace}
+              covers={covers}
+              heat={mode === 'heat'}
             />
-          )}
-          {mode === 'route' && coincidences.length > 0 && (
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              title={CASE_TEXTS.coincidenceHint(COINCIDENCE_M, COINCIDENCE_MS / MS_PER_MINUTE)}
-            >
-              {coincidences.map((pair) => (
-                <HudChip key={`${String(pair.a)}-${String(pair.b)}`} tone="rose" dot live>
-                  {CASE_TEXTS.coincidence(
-                    laneName(lanes[pair.a]),
-                    laneName(lanes[pair.b]),
-                    formatDistance(pair.meters),
-                    pair.minutes,
-                  )}
-                </HudChip>
-              ))}
-            </div>
-          )}
-        </div>
+          </GraphicsBoundary>
+        )}
+        {!splitting && (
+          <div ref={topRef} className="trayecto-arriba">
+            {/* La parada y las coincidencias son del recorrido: en calor no
+                hay parada en la que vaya. La parada es la del seguido, con
+                sus propias consultas; si aún no empieza, cuándo empieza. */}
+            {mode === 'route' && (
+              <TrajectoryStopChips
+                timeline={leadTimeline}
+                index={multi ? leadStatus.stop : frame.index}
+                moving={leadFrame.moving}
+                startsAt={multi ? leadStatus.startsAt : null}
+                lane={
+                  multi && leadLane
+                    ? { name: laneName(leadLane), color: leadLane.color }
+                    : undefined
+                }
+              />
+            )}
+            {mode === 'route' && coincidences.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                title={CASE_TEXTS.coincidenceHint(COINCIDENCE_M, COINCIDENCE_MS / MS_PER_MINUTE)}
+              >
+                {coincidences.map((pair) => (
+                  <HudChip key={`${String(pair.a)}-${String(pair.b)}`} tone="rose" dot live>
+                    {CASE_TEXTS.coincidence(
+                      laneName(lanes[pair.a]),
+                      laneName(lanes[pair.b]),
+                      formatDistance(pair.meters),
+                      pair.minutes,
+                    )}
+                  </HudChip>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {mode === 'heat' && located && <HeatLegend />}
         {waiting && !tracks.error && <p className="trayecto-aviso">{CASE_TEXTS.trackLoading}</p>}
         {tracks.error && (
@@ -745,11 +851,12 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
         {!empty && !waiting && !located && (
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}
-        {master.stops.length > 0 && mode === 'route' && (
+        {!splitting && master.stops.length > 0 && mode === 'route' && (
           <TrajectoryHud
             timeline={hudTimeline}
             frame={hudFrame}
             place={place}
+            spot={multi ? (leadSpot?.position ?? null) : null}
             hudRef={hudRef}
             lane={
               multi && leadLane ? { name: laneName(leadLane), color: leadLane.color } : undefined

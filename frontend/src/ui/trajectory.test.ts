@@ -14,6 +14,7 @@ import {
   DWELL_MS,
   easeInOutCubic,
   formatHudClock,
+  formatStartAt,
   formatSpeed,
   frameAt,
   legAt,
@@ -182,6 +183,10 @@ describe('pasos y textos', () => {
       date: '01/12/2026',
       time: '14:34:10',
     });
+  });
+
+  it('cuándo empieza un número que espera, corto y en la Ciudad de México', () => {
+    expect(formatStartAt(Date.parse('2026-12-02T15:00:00Z'))).toBe('02/12 09:00');
   });
 
   it('la velocidad para leerla', () => {

@@ -10,8 +10,10 @@ import { buildTimeline, DWELL_MS, frameAt, markerSpot, STEP_MS } from './traject
 import {
   buildLanes,
   buildLanesFor,
+  cameraTarget,
   coincidencesAt,
   followedIndex,
+  followStatus,
   LANE_COLOR_NAMES,
   LANE_COLORS,
   laneColor,
@@ -258,5 +260,67 @@ describe('dos números cuyas horas no se enciman (Benji, 02/12/2026)', () => {
     const blind = set.lanes[1];
     if (!blind) throw new Error('falta el número');
     expect(markerSpot(blind.timeline, frameAt(blind.timeline, 0))).toBeNull();
+  });
+});
+
+describe('la cámara sigue solo al número elegido (Benji, 03/12/2026)', () => {
+  // El azul consulta desde temprano; el rosa empieza una hora después.
+  const blue = [point(0, ZOCALO, 1), point(5, BELLAS_ARTES, 2)];
+  const pink = [point(60, null, 3), point(90, CATEDRAL, 4), point(120, BELLAS_ARTES, 5)];
+  const set = lanes(blue, pink);
+  const frames = (t: number) => set.lanes.map((lane) => frameAt(lane.timeline, t));
+  const pinkTimeline = set.lanes[1]?.timeline;
+  if (!pinkTimeline) throw new Error('falta el rosa');
+  const slotOf = (index: number) => (pinkTimeline.stops[index]?.slot ?? 0) * STEP_MS;
+  const pinkStart = Date.parse(pink[1]?.at ?? '');
+
+  it('antes de su primera consulta encuadra la primera antena del seguido, no al otro', () => {
+    // Al inicio solo el azul tiene dónde estar: antes la cámara saltaba a él.
+    expect(cameraTarget(set.lanes, frames(0), 1)).toEqual({
+      index: 1,
+      spot: { position: CATEDRAL, waiting: true },
+    });
+  });
+
+  it('al llegar su primera antena arranca y tras la última se queda en ella', () => {
+    expect(cameraTarget(set.lanes, frames(slotOf(1)), 1)?.spot).toEqual({
+      position: CATEDRAL,
+      waiting: false,
+    });
+    expect(cameraTarget(set.lanes, frames(set.master.durationMs), 1)?.spot).toEqual({
+      position: BELLAS_ARTES,
+      waiting: false,
+    });
+  });
+
+  it('un seguido sin ninguna coordenada deja la cámara quieta (no salta al otro)', () => {
+    const blind = lanes(blue, [point(60, null, 6)]);
+    const blindFrames = blind.lanes.map((lane) => frameAt(lane.timeline, 0));
+    expect(cameraTarget(blind.lanes, blindFrames, 1)).toBeNull();
+  });
+
+  it('su parada y su aviso son los suyos: «Empieza el…» antes, su última al terminar', () => {
+    expect(followStatus(pinkTimeline, frameAt(pinkTimeline, 0))).toEqual({
+      stop: null,
+      total: 3,
+      startsAt: pinkStart,
+    });
+    // Ya pasó su consulta sin coordenadas: va en su parada 1, pero el
+    // marcador aún espera su primera antena.
+    expect(followStatus(pinkTimeline, frameAt(pinkTimeline, slotOf(0)))).toEqual({
+      stop: 0,
+      total: 3,
+      startsAt: pinkStart,
+    });
+    expect(followStatus(pinkTimeline, frameAt(pinkTimeline, slotOf(1)))).toEqual({
+      stop: 1,
+      total: 3,
+      startsAt: null,
+    });
+    expect(followStatus(pinkTimeline, frameAt(pinkTimeline, set.master.durationMs))).toEqual({
+      stop: 2,
+      total: 3,
+      startsAt: null,
+    });
   });
 });

@@ -431,6 +431,28 @@ export function formatHudClock(ms: number): { date: string; time: string } {
   return { date: HUD_DATE.format(date), time: HUD_TIME.format(date) };
 }
 
+const START_AT = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Mexico_City',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * Cuándo empieza un número que aún espera su primera consulta, corto, para
+ * «Empieza el …» (Ciudad de México).
+ *
+ * @example formatStartAt(Date.parse('2026-12-02T15:00:00Z')) // '02/12 09:00'
+ */
+export function formatStartAt(ms: number): string {
+  const parts = START_AT.formatToParts(new Date(ms));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('day')}/${part('month')} ${part('hour')}:${part('minute')}`;
+}
+
 /** Dónde va la parada `index` en la barra de tiempo, de 0 a 1. */
 export function stopShare(timeline: Timeline, index: number): number {
   const slot = timeline.stops[index]?.slot ?? index;

@@ -8,8 +8,9 @@ como trazos SVG, igual que ``track_map.py`` dibuja la ruta:
 - agua, parques, hospitales, escuelas y zonas industriales como rellenos;
 - las calles por jerarquía (autopista, avenida, calle, andador) con su borde,
   con los anchos del estilo de Protomaps según la escala del mapa;
-- los nombres de colonias y de calles en Roboto (las letras del sistema), con
-  un halo blanco, sin encimarse entre sí;
+- los nombres de colonias y de calles en Orbitron 400 (la letra de todo el
+  PDF, ``map_text.py``), con un halo blanco, sin encimarse entre sí y
+  medidos con el ancho real de cada letra;
 - los colores de la variante **clara** del globo (``flavors.light`` de
   ``templates/basemap-style.json``): el PDF es blanco.
 
@@ -39,6 +40,7 @@ from app.adapters.reports.basemap import (
     tile_lat,
     tile_lng,
 )
+from app.adapters.reports.map_text import Weight, text_width
 from app.adapters.reports.vector_tile import Feature, GeometryType, Layer
 
 # Pixeles de tesela por unidad del lienzo: un poco más de uno para que el
@@ -66,16 +68,15 @@ WIDTH_BASE = 1.6
 CASING = 0.9
 # Abajo de este ancho la calle no lleva borde (sería una raya gris gruesa).
 MIN_CASED_WIDTH = 1.0
-# Las letras: tamaño en unidades del lienzo (~0.58 pt cada una), halo
-# blanco, y cuánto ocupa en promedio cada letra de Roboto (medido: «Avenida
-# Juárez» a 9 unidades mide ~62).
+# Las letras, en Orbitron 400 (``map_text.py``): tamaño en unidades del
+# lienzo (~0.58 pt cada una). El ancho de cada nombre se mide letra por
+# letra (``map_text.text_width``): Orbitron es ~30 % más ancha que Roboto,
+# la letra de antes, y con un promedio por letra se salían de las cuadras.
 STREET_FONT = 9.0
 PLACE_FONT = 9.5
-CHAR_WIDTH_EM = 0.55
-# Las mayúsculas de las colonias son más anchas que el promedio.
-UPPERCASE_EXTRA_EM = 0.08
-PLACE_LETTER_SPACING = 0.8
-PLACE_FONT_WEIGHT = 500
+# Las colonias van en mayúsculas espaciadas; Orbitron ya es ancha, así que
+# llevan la mitad del espacio extra que llevaban en Roboto (0.8).
+PLACE_LETTER_SPACING = 0.4
 HALO_COLOR = "#ffffff"
 HALO_WIDTH = 2.6
 HALO_OPACITY = 0.9
@@ -180,6 +181,32 @@ Point = tuple[float, float]
 
 
 @dataclass(frozen=True, slots=True)
+class Box:
+    """Un rectángulo del lienzo que ocupa un nombre (o que se deja libre).
+
+    Attributes:
+        left: Orilla izquierda, en unidades del lienzo.
+        top: Orilla de arriba.
+        right: Orilla derecha.
+        bottom: Orilla de abajo.
+    """
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    def hits(self, other: "Box") -> bool:
+        """Si los dos rectángulos se tocan, contando la holgura ``LABEL_GAP``."""
+        return not (
+            self.right + LABEL_GAP < other.left
+            or other.right + LABEL_GAP < self.left
+            or self.bottom + LABEL_GAP < other.top
+            or other.bottom + LABEL_GAP < self.top
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class Canvas:
     """El lienzo de un mapa y cómo se pasa de grados a sus unidades.
 
@@ -191,6 +218,10 @@ class Canvas:
         south: Orilla de abajo.
         west: Orilla izquierda.
         east: Orilla derecha.
+        keep_clear: Lo que el mapa pinta encima de los nombres (escala,
+            norte, crédito, leyenda): ahí no se escribe ninguna calle ni
+            colonia. Con Orbitron, más ancha, los nombres alcanzaban a
+            meterse debajo de «500 m» y del norte.
     """
 
     width: float
@@ -200,6 +231,7 @@ class Canvas:
     south: float
     west: float
     east: float
+    keep_clear: tuple[Box, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -480,27 +512,11 @@ def _shapes(found: _Collected, zoom: float) -> list[str]:
     return shapes
 
 
-@dataclass(frozen=True, slots=True)
-class _Box:
-    left: float
-    top: float
-    right: float
-    bottom: float
-
-    def hits(self, other: "_Box") -> bool:
-        return not (
-            self.right + LABEL_GAP < other.left
-            or other.right + LABEL_GAP < self.left
-            or self.bottom + LABEL_GAP < other.top
-            or other.bottom + LABEL_GAP < self.top
-        )
-
-
-def _rotated_box(cx: float, cy: float, width: float, height: float, angle: float) -> _Box:
+def _rotated_box(cx: float, cy: float, width: float, height: float, angle: float) -> Box:
     rad = math.radians(angle)
     half_w = (abs(width * math.cos(rad)) + abs(height * math.sin(rad))) / 2
     half_h = (abs(width * math.sin(rad)) + abs(height * math.cos(rad))) / 2
-    return _Box(cx - half_w, cy - half_h, cx + half_w, cy + half_h)
+    return Box(cx - half_w, cy - half_h, cx + half_w, cy + half_h)
 
 
 def _upright(angle: float) -> float:
@@ -575,7 +591,7 @@ def _stretches(line: Sequence[Point]) -> Iterable[tuple[float, Point, Point]]:
 
 
 def _place_street(
-    width: float, lines: Iterable[Sequence[Point]], canvas: Canvas, placed: list[_Box]
+    width: float, lines: Iterable[Sequence[Point]], canvas: Canvas, placed: list[Box]
 ) -> tuple[Point, float] | None:
     """Dónde va el nombre de una calle: el centro y el ángulo, o ``None`` si no cabe.
 
@@ -620,7 +636,7 @@ def _label(x: float, y: float, text: str, attrs: str, transform: str = "") -> st
     )
 
 
-def _inside(box: _Box, canvas: Canvas) -> bool:
+def _inside(box: Box, canvas: Canvas) -> bool:
     return (
         box.left >= LABEL_EDGE
         and box.top >= LABEL_EDGE
@@ -632,7 +648,8 @@ def _inside(box: _Box, canvas: Canvas) -> bool:
 def _labels(found: _Collected, canvas: Canvas, zoom: float) -> list[str]:
     colors = _palette()
     budget = max(1, round(canvas.width * canvas.height / LABEL_AREA_UNIT * LABELS_PER_AREA))
-    placed: list[_Box] = []
+    # Lo que va encima del mapa (escala, norte…) cuenta como ya ocupado.
+    placed: list[Box] = list(canvas.keep_clear)
     labels: list[str] = []
     # Primero las colonias (dicen dónde está cada punto), luego las calles,
     # de la más importante a la menos.
@@ -643,9 +660,8 @@ def _labels(found: _Collected, canvas: Canvas, zoom: float) -> list[str]:
             if name in written:
                 continue
             text = name.upper()
-            letter = PLACE_FONT * (CHAR_WIDTH_EM + UPPERCASE_EXTRA_EM) + PLACE_LETTER_SPACING
-            width = len(text) * letter
-            box = _Box(
+            width = text_width(text, PLACE_FONT, Weight.REGULAR, PLACE_LETTER_SPACING)
+            box = Box(
                 x - width / 2, y - PLACE_FONT, x + width / 2, y + PLACE_FONT * PLACE_DESCENT_EM
             )
             if len(labels) >= budget * PLACE_LABEL_SHARE or not _inside(box, canvas):
@@ -659,7 +675,7 @@ def _labels(found: _Collected, canvas: Canvas, zoom: float) -> list[str]:
                     x,
                     y,
                     text,
-                    f'font-size="{PLACE_FONT}" font-weight="{PLACE_FONT_WEIGHT}" '
+                    f'font-size="{PLACE_FONT}" font-weight="{Weight.REGULAR:d}" '
                     f'letter-spacing="{PLACE_LETTER_SPACING}" fill="{colors["subplace_label"]}"',
                 )
             )
@@ -670,7 +686,7 @@ def _labels(found: _Collected, canvas: Canvas, zoom: float) -> list[str]:
     for name, (_rank, lines) in streets:
         if len(labels) >= budget:
             break
-        spot = _place_street(len(name) * STREET_FONT * CHAR_WIDTH_EM, lines, canvas, placed)
+        spot = _place_street(text_width(name, STREET_FONT), lines, canvas, placed)
         if spot is None:
             continue
         (cx, cy), angle = spot
@@ -679,7 +695,8 @@ def _labels(found: _Collected, canvas: Canvas, zoom: float) -> list[str]:
                 cx,
                 cy + STREET_FONT * STREET_BASELINE_EM,
                 name,
-                f'font-size="{STREET_FONT}" fill="{colors["roads_label_minor"]}"',
+                f'font-size="{STREET_FONT}" font-weight="{Weight.REGULAR:d}" '
+                f'fill="{colors["roads_label_minor"]}"',
                 f' transform="rotate({angle:.1f} {cx:.1f} {cy:.1f})"',
             )
         )

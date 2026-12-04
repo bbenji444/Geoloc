@@ -129,6 +129,13 @@ warn_redundant_casts = true
 module = ["weasyprint", "weasyprint.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# fontTools llega con WeasyPrint (con él lee y recorta las fuentes del PDF)
+# y tampoco trae py.typed. map_text.py lo usa solo para leer el ancho de
+# cada letra de Orbitron y anota lo que devuelve (números).
+module = ["fontTools", "fontTools.*"]
+ignore_missing_imports = true
+
 # --- pytest --------------------------------------------------------------------
 
 [tool.pytest.ini_options]

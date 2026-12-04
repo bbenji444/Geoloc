@@ -22,9 +22,9 @@
  *   más interlineado para que se lea en carta, y lo «negrito» es 700 (nunca
  *   500, que Pango resolvería a 400). Orbitron trae los acentos, la ñ, ¿ y
  *   ¡; Noto Sans queda de respaldo solo para lo que le falta (·, «, », ©).
- *   Roboto queda nada más en las etiquetas de los mapas (track_map.py y
- *   street_svg.py), que acomodan los nombres de las calles con el ancho de
- *   Roboto.
+ *   Las etiquetas de los mapas (track_map.py y street_svg.py) también van
+ *   en Orbitron, medidas con su ancho real (map_text.py): el PDF ya no
+ *   lleva Roboto.
  *
  * Ya no usa report.css del monitor (portada oscura y fuentes Barlow).
  *
@@ -32,20 +32,6 @@
  * radialGradient ni linearGradient en SVG (sí en CSS) y sus cajas de margen
  * de la hoja no saben de flex: por eso todo va en tablas.
  */
-
-@font-face {
-  font-family: "Roboto Reporte";
-  src: url("roboto-400.woff2") format("woff2");
-  font-weight: 400;
-}
-
-@font-face {
-  font-family: "Roboto Reporte";
-  src: url("roboto-500.woff2") format("woff2");
-  font-weight: 500;
-}
-
-/* Roboto: solo para las etiquetas de los mapas (SVG de track_map.py). */
 
 @font-face {
   font-family: "Orbitron Reporte";

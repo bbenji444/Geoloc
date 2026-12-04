@@ -12,7 +12,8 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `sheet.py` | La hoja de cada número en el PDF: renglones de «Ubicación de la antena», «Red» y «Dispositivo» (rótulos propios del PDF, con las palabras de la pantalla), el QR al enlace de Google Maps (con `segno`), sus dos mapas y la ficha del equipo. |
 | `coincidences.py` | «Coincidencias entre números»: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos. |
 | `track_map.py` | Los mapas claros del PDF en SVG, dibujados en Python (sin PostGIS) sobre las calles con un velo blanco: el trayecto de todos (`track_svg`), la última ubicación con su radio en rojo (`location_svg`), las otras ubicaciones de un número (`route_svg`) y el mapa de calor (`heat_svg`). Sin mapa base, un plano gris con cuadrícula. |
-| `street_svg.py` | Las calles de esos mapas: lee las teselas vectoriales del mapa base y las dibuja como trazos SVG con los colores claros del globo (agua, parques, calles por jerarquía, nombres de colonias y calles con halo, sin encimarse). Sin edificios. |
+| `street_svg.py` | Las calles de esos mapas: lee las teselas vectoriales del mapa base y las dibuja como trazos SVG con los colores claros del globo (agua, parques, calles por jerarquía, nombres de colonias y calles con halo, sin encimarse entre sí ni con la escala, el norte, el crédito o la leyenda). Sin edificios. |
+| `map_text.py` | Las letras de los mapas del PDF: Orbitron (400 en calles, colonias, escala, crédito y leyenda; 700 en las marcas A1/B1, los lugares del calor y la «N») y `text_width`, el ancho real de un texto leído de los WOFF2 de `fonts/` con fontTools (llega con WeasyPrint), para acomodar los nombres y medir las marcas. |
 | `pmtiles_file.py` | Lector mínimo de PMTiles v3: encabezado, metadatos y los bytes de una tesela `z/x/y` del `basemap_mexico.pmtiles`. Sin librerías nuevas. |
 | `vector_tile.py` | Lector mínimo de Mapbox Vector Tile 2.1: capas, propiedades y geometrías de una tesela, y los nombres que trae. |
 | `basemap.py` | `Basemap`: el mapa base propio en disco (`REPORT_BASEMAP_DIR`): teselas (con memoria), letras e íconos, el estilo del globo (`basemap_style`), el crédito y el paso de grados a teselas. Si la carpeta no existe, `Basemap.open` devuelve `None` y los reportes salen sin calles. |
@@ -25,9 +26,9 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `templates/case-report.css`, `case_report.html.j2` | Todo el PDF: hoja carta, banda azul marino con el número en cada hoja, pie con expediente y página, resumen del caso, hoja y «Consultas» por número, mapa de calor, coincidencias, búsquedas automáticas y «Cómo leer este reporte». Todo el texto en Orbitron (400 y 700), como la pantalla, con el logo de Oráculo junto a «ORÁCULO · LOCALIZADOR»; azul marino con el cian de Oráculo como acento discreto, esquinas rectas y tablas con zebra tenue (03/12/2026). |
 | `templates/interactive.*` | La página interactiva con el estilo y los mandos del trayecto de «Casos»: chips por número, escena con la tira de la parada y la del HUD, cámara que sigue, línea de tiempo por número, modo «Mapa de calor», detalle, lugares, gráfica de velocidad, tabla con filtros (selector del sistema, fechas por día) y equipos. Todo el texto entra con `textContent`. |
 | `vendor/` | MapLibre GL 6.14.0 (BSD-3) sin cambios, con su manifiesto. |
-| `fonts/` | Del monitor, sin cambios: Noto Sans, Barlow y Orbitron (OFL) con su manifiesto. Más `roboto-400.woff2` y `roboto-500.woff2`, copiadas de `frontend/src/assets/fonts/` (las mismas de la interfaz). El PDF usa Orbitron 400 y 700 en todo el texto, Roboto 400 y 500 solo en las etiquetas de los mapas y Noto Sans de respaldo (·, «, »); Barlow ya no. |
+| `fonts/` | Del monitor, sin cambios: Noto Sans, Barlow y Orbitron (OFL) con su manifiesto. Más `roboto-400.woff2` y `roboto-500.woff2`, copiadas de `frontend/src/assets/fonts/` (las mismas de la interfaz). El PDF usa Orbitron 400 y 700 en todo el texto, también en las etiquetas de los mapas (desde el 03/12/2026), y Noto Sans de respaldo (·, «, », ©); Roboto solo la usa el HTML y Barlow ya no la usa nadie. |
 
-Fuentes Roboto del HTML y del PDF (no son del monitor; por eso no van en el manifiesto de `fonts/`):
+Fuentes Roboto del HTML (el PDF ya no las usa). No son del monitor; por eso no van en el manifiesto de `fonts/`:
 
 | Archivo | SHA-256 | Licencia |
 | --- | --- | --- |
@@ -61,3 +62,4 @@ Para ver cómo queda con datos de prueba (todas usan un mapa base falso que arma
 - `test_report_carrier_logos.py` revisa los logos: huellas, dónde salen en el PDF, que el nombre siga siendo texto del PDF, el JSON del HTML y su CSP;
 - `test_report_embedded_tiles.py` revisa qué teselas, letras e íconos entran en el HTML y los topes;
 - `test_report_pmtiles.py`, `test_report_vector_tile.py`, `test_report_basemap.py` y `test_report_street_svg.py` revisan los lectores, el mapa base y el dibujo de las calles del PDF.
+- `test_report_map_text.py` revisa el ancho de las letras de los mapas (Orbitron, con Noto Sans para las que no trae); `test_report_pdf_layout.py` comprueba que los cuatro mapas van en Orbitron, que las marcas caben en su recuadro y que el PDF ya no incrusta Roboto.

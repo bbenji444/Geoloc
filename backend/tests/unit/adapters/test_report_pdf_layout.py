@@ -20,10 +20,13 @@ from pathlib import Path
 
 import pytest
 from pypdf import PdfReader
+from pypdf.generic import PdfObject
 
 from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
 from app.adapters.reports.carrier_logos import oraculo_icon_uri
 from app.adapters.reports.coincidences import shared_sites
+from app.adapters.reports.dwell import places
+from app.adapters.reports.map_text import MAP_FONT_FAMILY, Weight, text_width
 from app.adapters.reports.render import CASE_STYLESHEET, ReportRenderer
 from app.adapters.reports.sheet import (
     maps_url,
@@ -32,8 +35,13 @@ from app.adapters.reports.sheet import (
     qr_svg,
 )
 from app.adapters.reports.track_map import (
+    INK,
+    LABEL_FONT,
     LOCATED_RED,
     MARKER_CORNER,
+    MARKER_HEIGHT,
+    MARKER_PADDING,
+    heat_svg,
     location_svg,
     route_svg,
     track_svg,
@@ -78,9 +86,14 @@ _BODY_SENTENCE = (
 )
 # Trozos de texto más cortos (un «·» suelto, una coma) pueden venir de Noto.
 _MIN_CHUNK = 12
-# Lo que no es Orbitron: las etiquetas de los mapas (Roboto) y los «·», «»»
-# de respaldo (Noto Sans). En la carpeta de prueba no llegan al 10 %.
+# Lo que no es Orbitron: los «·», «», «©» y otras letras que Orbitron no
+# trae (Noto Sans de respaldo). En la carpeta de prueba no llegan al 10 %.
 _MIN_ORBITRON_SHARE = 0.9
+# Una marca «A1» de los mapas: su recuadro y su etiqueta (``track_map._marker``).
+_MARKER = re.compile(
+    rf'<rect [^>]*width="([\d.]+)" height="{MARKER_HEIGHT}" rx="{MARKER_CORNER}"[^>]*/>'
+    r"<text [^>]*>([^<]+)</text>"
+)
 
 
 @pytest.fixture(scope="module")
@@ -176,6 +189,51 @@ def _text_fonts(content: bytes, sentence: str) -> tuple[Counter[str], set[str]]:
     return by_font, sentence_fonts
 
 
+def _embedded_fonts(content: bytes) -> set[str]:
+    """Las fuentes incrustadas en el PDF, como las lista ``pdffonts``.
+
+    Recorre los recursos de cada página y de sus dibujos (los SVG de los
+    mapas van como ``XObject``), sin el prefijo del subconjunto
+    («ABCDEF+»).
+    """
+    found: set[str] = set()
+
+    def resolve(value: object) -> object:
+        # pypdf deja las referencias (``5 0 R``) sin seguir hasta pedirlas.
+        return value.get_object() if isinstance(value, PdfObject) else value
+
+    def visit(resources: object, seen: set[int]) -> None:
+        resources = resolve(resources)
+        if not isinstance(resources, dict) or id(resources) in seen:
+            return
+        seen.add(id(resources))
+        fonts = resolve(resources.get("/Font"))
+        if isinstance(fonts, dict):
+            for font in fonts.values():
+                described = resolve(font)
+                if isinstance(described, dict):
+                    name = str(described.get("/BaseFont", ""))
+                    found.add(name.split("+", 1)[-1])
+        xobjects = resolve(resources.get("/XObject"))
+        if isinstance(xobjects, dict):
+            for xobject in xobjects.values():
+                drawing = resolve(xobject)
+                if isinstance(drawing, dict):
+                    visit(drawing.get("/Resources"), seen)
+
+    for page in PdfReader(io.BytesIO(content)).pages:
+        visit(page.get("/Resources"), set())
+    return found
+
+
+def _marker_fits(svg: str) -> list[tuple[str, float, float]]:
+    """Cada marca «A1» del mapa: su etiqueta, el ancho de su recuadro y lo que mide en Orbitron."""
+    return [
+        (label, float(width), text_width(label, LABEL_FONT, Weight.BOLD))
+        for width, label in _MARKER.findall(svg)
+    ]
+
+
 def _shows(page: str, label: str) -> bool:
     """Si el texto del PDF trae ``label``, sin importar mayúsculas.
 
@@ -237,8 +295,8 @@ async def test_todo_el_texto_del_pdf_va_en_orbitron(renderer: ReportRenderer) ->
     """Benji (03/12/2026): «a TODO el texto en general, no solo a los títulos».
 
     Se cuentan las letras del PDF de verdad por fuente: Orbitron (400 y 700)
-    lleva casi todo; Roboto solo queda en las etiquetas de los mapas y Noto
-    Sans en las pocas letras que Orbitron no trae (·, «, »).
+    lleva casi todo, también las etiquetas de los mapas, y Noto Sans solo
+    las pocas letras que Orbitron no trae (·, «, »).
     """
     data = await _case_data()
 
@@ -566,6 +624,65 @@ async def test_el_pdf_con_calles_se_arma(tmp_path: Path) -> None:
     assert content.startswith(b"%PDF")
     text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(content)).pages)
     assert BASEMAP_CREDIT in text
+    assert AVENUE in text
+    # Benji (03/12/2026): «ponle también Orbitron a las etiquetas de los
+    # mapas». Con calles y sus nombres en el PDF, ya no se incrusta Roboto
+    # (lo que diría ``pdffonts``): solo Orbitron y Noto Sans de respaldo.
+    fonts = _embedded_fonts(content)
+    assert {"Orbitron-Reporte", "Orbitron-Reporte-Bold"} <= fonts
+    assert not any("Roboto" in font for font in fonts)
+    assert all(font.startswith(("Orbitron-", "Noto-Sans-")) for font in fonts)
+    # Ni se declara: la hoja del PDF no trae la @font-face de Roboto.
+    assert "roboto-" not in CASE_STYLESHEET.read_text(encoding="utf-8")
+
+
+async def test_las_etiquetas_de_los_mapas_van_en_orbitron(tmp_path: Path) -> None:
+    data = await _case_data()
+    views = number_views(data)
+    located = [
+        (stop.point.lat, stop.point.lng)
+        for view in views
+        for stop in view.stops
+        if stop.point.lat is not None and stop.point.lng is not None
+    ]
+    basemap = Basemap.open(make_basemap_dir(tmp_path, town_tiles(located)))
+    assert basemap is not None
+
+    maps = [
+        track_svg(views, basemap),
+        heat_svg(views, places(views), basemap),
+        location_svg(views[0].stops[-1], basemap),
+        route_svg(views[0], views[0].stops[-1], basemap),
+    ]
+    basemap.close()
+
+    for svg in maps:
+        assert svg is not None
+        assert f'font-family="{MAP_FONT_FAMILY}"' in svg
+        assert MAP_FONT_FAMILY.startswith("Orbitron Reporte,")
+        assert "Roboto" not in svg
+        # Ni un grueso que Orbitron no trae (Pango lo cambiaría a 400).
+        assert 'font-weight="500"' not in svg
+        # La escala y los nombres de calles en 400; la «N», en 700.
+        assert 'font-weight="400"' in svg
+        assert f'font-weight="700" fill="{INK}">N</text>' in svg
+    track = maps[0]
+    assert track is not None
+    assert AVENUE in track
+
+
+async def test_las_marcas_caben_en_su_recuadro_con_orbitron() -> None:
+    data = await _case_data()
+
+    svg = track_svg(number_views(data))
+
+    assert svg is not None
+    fits = _marker_fits(svg)
+    assert fits
+    for label, width, needed in fits:
+        # La etiqueta en Orbitron 700 más su margen: no toca el borde (el
+        # SVG escribe el ancho con un decimal).
+        assert width >= round(needed + MARKER_PADDING, 1), label
 
 
 async def test_el_mapa_de_otras_ubicaciones_necesita_mas_de_una() -> None:

@@ -24,6 +24,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Cambiado
 
+- **Letras de los mapas del PDF (F7, ADR-0005):** los nombres de calles y colonias, la escala, la leyenda del calor, las marcas A1/B1 y la «N» del norte van en Orbitron, como el resto del PDF. Los nombres se acomodan con el ancho real de la letra (no se salen de su calle ni se meten bajo la escala o el norte) y las marcas crecen lo justo para su etiqueta.
 - **Logo de Oráculo en el PDF (F7, ADR-0005):** la banda azul marino de cada hoja lleva el logo de Oráculo (el mismo vector de la interfaz) a la izquierda del número.
 - **Diseño del PDF (F7, ADR-0005):** con el formato del ejemplo pero la identidad del sistema: azul marino con el cian de Oráculo como acento discreto, rótulos chicos en mayúsculas espaciadas, esquinas rectas (marcas A1/B1 rectangulares, también en los mapas) y tablas con líneas horizontales y zebra tenue.
 - **Textos del PDF (F7, ADR-0005):** los rótulos del reporte en PDF ya son los del sistema y no los del reporte de ejemplo: «Número 55 …» en la banda, «Ubicación de la antena» (coordenadas y radio), «Red» (MCC-MNC, LAC, Cell ID, resultado), «Dispositivo» (modelo, IMEI), «Trayecto del número» y la tabla «Consultas» (N.º, fecha y hora, compañía, coordenadas, radio, tramo).

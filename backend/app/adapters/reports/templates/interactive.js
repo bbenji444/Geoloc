@@ -1517,6 +1517,28 @@
 
   // ------------------------------------------------------------ Equipos, seguimientos y notas
 
+  // A qué número(s) pertenece el equipo (Benji, 03/12/2026): un rótulo
+  // rectangular por número, con la letra y el color de su carril, el número
+  // con espacios y su etiqueta. Si varios números lo usaron, salen todos.
+  function deviceOwners(numbers) {
+    var list = el("ul", "equipo-numeros");
+    list.setAttribute("aria-label", "Números que usaron este equipo");
+    if (!numbers.length) {
+      list.append(el("li", "equipo-numero sin-numero", "Sin número en este reporte"));
+      return list;
+    }
+    numbers.forEach(function (number) {
+      var item = el("li", "equipo-numero");
+      item.style.setProperty("--carril", number.color);
+      item.title = "Número " + (number.letter ? number.letter + " · " : "") + number.phone + (number.label ? " · " + number.label : "");
+      if (number.letter) item.append(el("span", "carril-letra", number.letter));
+      item.append(el("span", "carril-cifra", number.phone));
+      if (number.label) item.append(el("span", "carril-etiqueta", number.label));
+      list.append(item);
+    });
+    return list;
+  }
+
   function renderDevices() {
     if (!data.devices.length) return;
     document.getElementById("devices-panel").hidden = false;
@@ -1532,6 +1554,7 @@
       var body = el("div");
       body.append(el("p", "equipo-kicker", "TAC " + device.tac + (device.modelCode ? " · " + device.modelCode : "") + (device.year ? " · " + device.year : "")));
       body.append(el("h3", null, device.title));
+      body.append(deviceOwners(device.numbers || []));
       if (!device.found) body.append(el("p", "muted", "El TAC no está en las listas públicas: no se sabe el modelo."));
       device.sections.forEach(function (section, index) {
         var details = el("details");

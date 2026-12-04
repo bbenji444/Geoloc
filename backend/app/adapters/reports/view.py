@@ -111,6 +111,22 @@ def number_views(data: ReportData) -> tuple[NumberView, ...]:
     return tuple(views)
 
 
+def device_numbers(views: tuple[NumberView, ...], tac: str) -> tuple[NumberView, ...]:
+    """Los números del reporte que usaron el equipo de ese TAC, en el orden del reporte.
+
+    Benji, 03/12/2026: cada ficha de equipo dice a qué número(s) pertenece;
+    si varios números lo usaron, salen todos.
+
+    Args:
+        views: Los números del reporte (``number_views``).
+        tac: El TAC de la ficha.
+
+    Returns:
+        Los números con al menos una consulta de ese TAC.
+    """
+    return tuple(view for view in views if any(stop.tac == tac for stop in view.stops))
+
+
 def device_title(device: ReportDevice) -> str:
     """El nombre del equipo para la ficha («Samsung Galaxy S25 Ultra»)."""
     profile = device.profile

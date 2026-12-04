@@ -14,6 +14,8 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
   - PDF como el del monitor: portada, resumen, números, mapa del trayecto, tabla de consultas con antena e IMEI, fichas del equipo, búsquedas automáticas y anexo.
   - HTML interactivo de un solo archivo: mapa con calles guardadas dentro del archivo (se ve sin internet y con doble clic), reproducción del trayecto 1× a 8×, filtros por número, compañía y fecha, detalle de cada consulta, gráfica de velocidad y fichas del equipo.
   - Cada reporte queda en la bitácora (quién, de qué y en qué formato), sin el número completo.
+  - En el HTML, cada ficha de equipo dice a qué número(s) pertenece: un rótulo por número con su letra, su color, el número con espacios y su etiqueta (todos, si varios números usaron el mismo equipo).
+  - «make demo-final» arma también la ficha de cada equipo (foto y características) y ya no quita los números que se agregaron a mano a la carpeta «Demo final». El 5550008888 pasa de Moto G84 (sin artículo en Wikipedia, salía sin foto ni datos) a Moto G54 5G.
 - **Automáticas cada X minutos y con rango de fechas (F7, ADR-0006)**
   - Además de horas fijas, «Cada X minutos»: hora de inicio, cada 10, 15, 20, 30, 45, 60, 90 o 120 minutos (u otro de 10 a 720) y hasta cuándo, por cantidad o por hora de fin. Ejemplo: los jueves, cada 30 minutos desde las 14:00, 6 consultas.
   - Rango de fechas opcional («Desde … hasta …»): fuera de él no corre ninguna y al terminar se apaga sola.

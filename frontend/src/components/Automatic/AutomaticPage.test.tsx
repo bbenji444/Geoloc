@@ -391,6 +391,35 @@ describe('el formulario', () => {
     expect(save.getAttribute('aria-describedby')).toBe(reason.id);
   });
 
+  // QA, 04/12/2026: «qa-sin-arroba» en la caja y «Programar» pasaba a la
+  // confirmación sin ese correo y sin avisar.
+  it('con algo que no es correo en la caja del reporte no deja programar', async () => {
+    const calls = fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+    fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550009999' } });
+    addTime('23:00');
+    const reportTo = within(dialog).getByLabelText('Enviar reporte a');
+    fireEvent.change(reportTo, { target: { value: 'qa-sin-arroba' } });
+    fireEvent.blur(reportTo);
+
+    const save = within(dialog).getByRole<HTMLButtonElement>('button', {
+      name: 'Corrige el correo del reporte para programar',
+    });
+    expect(save.disabled).toBe(true);
+    expect(within(preview(dialog)).getByText(/Hay un correo del reporte mal escrito/)).toBeTruthy();
+    fireEvent.click(save);
+    expect(screen.queryByRole('dialog', { name: 'Confirmar búsqueda automática' })).toBeNull();
+
+    // Corregido, ya se puede.
+    fireEvent.change(reportTo, { target: { value: 'qa@ejemplo.test' } });
+    fireEvent.blur(reportTo);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
+    expect(screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' })).toBeTruthy();
+    expect(saves(calls)).toHaveLength(0);
+  });
+
   it('no deja pasar de 8 horas al día', async () => {
     fakeApi();
     show();

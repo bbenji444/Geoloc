@@ -255,6 +255,7 @@ export const TEXTS = {
     allPassed: 'Todas las horas de hoy ya pasaron: elige una más tarde o alarga la fecha de fin.',
     noneLeft:
       'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
+    reportEmail: 'Hay un correo del reporte mal escrito: corrígelo o bórralo.',
   },
   automaticMissingAction: {
     phone: 'Escribe el número',
@@ -267,6 +268,7 @@ export const TEXTS = {
     dates: 'Corrige las fechas',
     allPassed: 'Elige una hora más tarde',
     noneLeft: 'Cambia las horas o las fechas',
+    reportEmail: 'Corrige el correo del reporte',
   },
   automaticSubmitBlocked: (action: string, verb: string) => `${action} para ${verb}`,
   automaticVerbNew: 'programar',

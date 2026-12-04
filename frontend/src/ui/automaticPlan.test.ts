@@ -257,9 +257,9 @@ describe('validaciones (los mismos mensajes que el servidor)', () => {
       '30 min',
       '45 min',
       '1 h',
-      '1 h 30',
-      '2 h',
     ]);
+    // Los botones llegan hasta una hora; más, con «Otro» (Benji, 04/12/2026).
+    expect(Math.max(...INTERVAL_CHOICES)).toBe(60);
   });
 
   it('al menos una, hasta 48 y la serie cabe en un día', () => {

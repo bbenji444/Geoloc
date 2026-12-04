@@ -332,7 +332,14 @@ legend.automatica-paso-titulo + * {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgb(0 210 255 / 0.18) 50%, transparent 70%);
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(0 210 255 / 0.12) 40%,
+    rgb(160 240 255 / 0.55) 50%,
+    rgb(0 210 255 / 0.12) 60%,
+    transparent 70%
+  );
   opacity: 0;
   pointer-events: none;
 }
@@ -897,7 +904,14 @@ svg.automatica-resumen-icono {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgb(0 210 255 / 0.22) 50%, transparent 70%);
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(0 210 255 / 0.14) 40%,
+    rgb(160 240 255 / 0.5) 50%,
+    rgb(0 210 255 / 0.14) 60%,
+    transparent 70%
+  );
   opacity: 0;
   pointer-events: none;
 }
@@ -923,7 +937,14 @@ svg.automatica-resumen-icono {
 }
 
 .automatica-form .automatica-programar:enabled::after {
-  background: linear-gradient(100deg, transparent 30%, rgb(61 255 154 / 0.25) 50%, transparent 70%);
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(61 255 154 / 0.15) 40%,
+    rgb(190 255 220 / 0.6) 50%,
+    rgb(61 255 154 / 0.15) 60%,
+    transparent 70%
+  );
 }
 
 /* Apagado se ve apagado, con los colores de la consola: tinte cian tenue,

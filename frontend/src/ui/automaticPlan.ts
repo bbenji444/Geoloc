@@ -26,8 +26,12 @@ import { clockInMexico, datesText, isoWeekday, MAX_DAYS_AHEAD } from './automati
 import { addDays, shortDate, todayInMexico } from './calendar';
 import { TEXTS } from './texts';
 
-/** Las opciones de «Cada cuánto» (Benji: «cada 20 minutos, cada 30, etcétera»). */
-export const INTERVAL_CHOICES: readonly number[] = [10, 15, 20, 30, 45, 60, 90, 120];
+/**
+ * Las opciones de «Cada cuánto» (Benji: «cada 20 minutos, cada 30, etcétera»;
+ * 04/12/2026: «hasta 60 minutos»). Otra cantidad, hasta
+ * `MAX_INTERVAL_MINUTES`, se escribe con «Otro».
+ */
+export const INTERVAL_CHOICES: readonly number[] = [10, 15, 20, 30, 45, 60];
 /** El intervalo más corto: el margen del reloj del servidor (ADR-0006). */
 export const MIN_INTERVAL_MINUTES = 10;
 /** El más largo: 12 horas, como «Seguir cada X minutos» de los casos. */

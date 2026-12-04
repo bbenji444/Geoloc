@@ -43,9 +43,10 @@ import { AUTOMATIC_KEY } from './useAutomaticLookups';
 export const CASES_KEY = 'cases';
 
 // Con un seguimiento prendido llegan puntos nuevos solos (el reloj del
-// servidor consulta a su hora): la carpeta abierta y su trayecto se vuelven a
-// pedir cada minuto mientras están a la vista (el reloj revisa cada minuto,
-// ADR-0002).
+// servidor consulta a su hora): cada consulta manda un aviso en vivo que
+// vuelve a pedir las carpetas y sus trayectos (ADR-0007, `liveUpdates.ts`). Por
+// si los avisos no llegan, también se piden cada minuto mientras están a la
+// vista (el reloj revisa cada minuto, ADR-0002).
 const REFRESH_MS = 60_000;
 
 export function useCases() {

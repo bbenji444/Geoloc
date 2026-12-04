@@ -8,6 +8,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Agregado
 
+- **La pantalla se actualiza sola (F7, ADR-0007):** cuando una búsqueda automática corre en el servidor, o termina una consulta en otra pestaña, el historial, «Automáticas» (última y próxima corrida, «Ver corridas») y «Casos» (cuentas, última consulta, trayectos y coincidencias) se ponen al día en segundos, sin recargar. El globito del historial cuenta también las automáticas propias que trajeron ubicación. En «Accesos», el superusuario ve «Hay N búsquedas nuevas del equipo» con «Mostrar» (la lista no se pide sola porque cada revisión queda en la bitácora). Los avisos solo llevan ids, nunca números ni ubicaciones, y cada persona recibe solo los suyos (el superusuario, todos).
 - **Satélites en la pantalla inicial (F7):** con el globo en reposo, veinticuatro satélites oscuros dan vueltas a la Tierra de forma casual, pasan por delante y se esconden detrás del planeta. Al empezar una búsqueda se desvanecen y queda la animación de siempre; con resultados en pantalla o de cerca no se ven.
 - **Satélites durante la búsqueda (F7):** mientras se busca, cinco satélites orbitan sobre el globo y mandan haces de señal a antenas de tierra en distintas ciudades del mundo. Giran con el globo y se apagan junto con la esfera del radar al terminar.
 - **Reportes de carpetas y consultas (F7, ADR-0005)**

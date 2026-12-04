@@ -10,7 +10,8 @@ Es el flujo de «Localizar» (especificación, historias H1 a H4):
 4. normaliza lo que traiga (sin coordenadas válidas, ``lat`` y ``lng``
    quedan en ``None``; nunca 0, 0);
 5. guarda en la bitácora **cada pregunta a cada compañía**, también si falló
-   o se canceló (``cancelled``).
+   o se canceló (``cancelled``), y deja un aviso de cambio con su id para que
+   las pantallas abiertas se actualicen solas (ADR-0007).
 
 Los pasos 1 y 2 (``prepare``) van aparte del resto (``execute``) para que
 una consulta en segundo plano (``lookup_jobs.py``) avise de inmediato si el
@@ -27,12 +28,15 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+from app.application.ports.changes import ChangePublisherPort
 from app.application.ports.lookup_source import (
     LookupLimiterPort,
     LookupLogPort,
     LookupSourcePort,
 )
+from app.application.use_cases.changes import NO_CHANGES
 from app.domain.access import AuthUser
+from app.domain.changes import Change, ChangeKind
 from app.domain.lookup import (
     Location,
     LookupEntry,
@@ -99,6 +103,7 @@ class RunLookup:
         log: La bitácora de consultas.
         limiter: El freno por persona.
         clock: Reloj en segundos para medir la duración (``time.monotonic``).
+        changes: Dónde se deja el aviso de cada consulta guardada (ADR-0007).
     """
 
     def __init__(
@@ -107,11 +112,13 @@ class RunLookup:
         log: LookupLogPort,
         limiter: LookupLimiterPort,
         clock: Callable[[], float],
+        changes: ChangePublisherPort = NO_CHANGES,
     ) -> None:
         self._source = source
         self._log = log
         self._limiter = limiter
         self._clock = clock
+        self._changes = changes
 
     async def prepare(self, user: AuthUser, request: LookupRequest) -> str:
         """Limpia el número y revisa el freno, sin consultar a nadie.
@@ -228,4 +235,16 @@ class RunLookup:
 
     async def _save(self, entry: LookupEntry, started: float) -> int:
         duration_ms = max(0, round((self._clock() - started) * _MS_PER_SECOND))
-        return await self._log.record(replace(entry, duration_ms=duration_ms))
+        lookup_id = await self._log.record(replace(entry, duration_ms=duration_ms))
+        # Ya guardada: las pantallas abiertas (historial, carpetas,
+        # automáticas) la vuelven a pedir. Solo ids, nunca el número.
+        await self._changes.publish(
+            Change(
+                ChangeKind.LOOKUP,
+                lookup_id,
+                entry.user.user_id,
+                automatic=entry.automatic_lookup_id is not None,
+                located=entry.status is LookupStatus.FOUND,
+            )
+        )
+        return lookup_id

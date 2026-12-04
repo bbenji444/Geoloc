@@ -80,8 +80,9 @@ export interface SessionState {
   /** `lookupId` de los resultados de la tanda en curso. */
   batch: number[];
   /**
-   * Cuántos resultados con datos llegaron en la pestaña. No cuenta los que
-   * se abren del historial.
+   * Cuántos resultados con datos llegaron en la pestaña, más los de las
+   * búsquedas automáticas propias que avisó el servidor (ADR-0007). No
+   * cuenta los que se abren del historial.
    */
   arrived: number;
   /**
@@ -109,6 +110,12 @@ export interface SessionState {
   isPending: (jobId: string) => boolean;
   /** Da por visto todo lo que ha llegado (el globito del historial se borra). */
   markArrivedSeen: () => void;
+  /**
+   * Llegó el resultado de una búsqueda automática propia (aviso en vivo,
+   * ADR-0007): sube el globito del historial. No pasa por la tanda ni por el
+   * globo: la cámara no se mueve sola por algo que la persona no pidió.
+   */
+  noteAutomaticArrival: () => void;
   /** Agrega un resultado (con su `seq`) a la tanda y al historial. */
   add: (result: LookupResult) => LookupResult;
   /**
@@ -255,6 +262,9 @@ export const useSessionStore = create<SessionState>()((rawSet, get) => {
     },
     dismissAll: () => {
       set((state) => ({ pending: state.pending.filter((item) => item.outcome === null) }));
+    },
+    noteAutomaticArrival: () => {
+      set((state) => ({ arrived: state.arrived + 1 }));
     },
     markArrivedSeen: () => {
       // Sin cambio no se avisa a nadie: se llama cada vez que el historial se ve.

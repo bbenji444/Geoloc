@@ -16,6 +16,10 @@
  * Forma de Oráculo core (ADR-0108 del monitor): a la izquierda su logo,
  * «ORÁCULO» y la etiqueta del módulo; la sesión a la derecha. Fuera de
  * «Localizar», el fondo es la cuadrícula y la constelación de Oráculo.
+ *
+ * Con sesión, todo va dentro de `LiveUpdatesProvider` (ADR-0007): una sola
+ * conexión de avisos en vivo por pestaña mantiene al día el historial,
+ * «Automáticas» y «Casos» sin recargar.
  */
 import { type ReactNode, useEffect, useState } from 'react';
 
@@ -29,6 +33,7 @@ import { CasesPage } from './components/Cases/CasesPage';
 import { GraphicsBoundary } from './components/Explore/GraphicsBoundary';
 import { HistoryDockButton } from './components/Locate/HistoryDockButton';
 import { LocatePage } from './components/Locate/LocatePage';
+import { LiveUpdatesProvider } from './components/LiveUpdatesProvider';
 import { Constellation } from './components/Space/Constellation';
 import { SpaceBackground } from './components/Space/SpaceBackground';
 import { HudDock, type HudDockItem } from './components/ui/HudDock';
@@ -175,67 +180,71 @@ function Localizador({ me }: { me: Me }) {
   const outsideLocate = tab !== 'localizar';
   const earth = useGlobeStore((s) => s.earth);
   return (
-    <div className="relative h-dvh font-sans text-slate-100">
-      {/* En «Localizar», el universo que sigue al globo. */}
-      {locateVisited && (
-        <GraphicsBoundary fallback={null}>
-          <SpaceBackground mode="camera" />
-        </GraphicsBoundary>
-      )}
-      {/* Fuera de «Localizar», el fondo de Oráculo: la cuadrícula y la constelación. */}
-      <div
-        aria-hidden="true"
-        className={`fondo-oraculo pointer-events-none absolute inset-0 transition-opacity duration-700 ${
-          outsideLocate ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        {outsideLocate && <Constellation />}
-      </div>
-      {/* El encabezado de Oráculo, igual que en el monitor: la marca a la
+    // Avisos en vivo (ADR-0007): lo que cambia en el servidor (una automática
+    // que corrió, una consulta de otra pestaña) aparece sin recargar.
+    <LiveUpdatesProvider superuser={me.role === 'superuser'}>
+      <div className="relative h-dvh font-sans text-slate-100">
+        {/* En «Localizar», el universo que sigue al globo. */}
+        {locateVisited && (
+          <GraphicsBoundary fallback={null}>
+            <SpaceBackground mode="camera" />
+          </GraphicsBoundary>
+        )}
+        {/* Fuera de «Localizar», el fondo de Oráculo: la cuadrícula y la constelación. */}
+        <div
+          aria-hidden="true"
+          className={`fondo-oraculo pointer-events-none absolute inset-0 transition-opacity duration-700 ${
+            outsideLocate ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          {outsideLocate && <Constellation />}
+        </div>
+        {/* El encabezado de Oráculo, igual que en el monitor: la marca a la
           izquierda, la sesión a la derecha y el menú de secciones (HudDock).
           data-earth: en «Localizar» va sobre el mapa y, de día, la barra de
           secciones y la cápsula oscurecen su vidrio como los paneles
           (styles/vidrio.css); sin él quedaban casi ilegibles (QA, 03/12/2026). */}
-      <header
-        data-earth={outsideLocate ? undefined : earth}
-        className="encabezado entrada-encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5"
-      >
-        {/* Un solo renglón también en el celular (localizador.css): la marca,
+        <header
+          data-earth={outsideLocate ? undefined : earth}
+          className="encabezado entrada-encabezado pointer-events-none absolute inset-x-0 top-0 z-30 flex h-[var(--header-h)] items-center px-3 sm:px-5"
+        >
+          {/* Un solo renglón también en el celular (localizador.css): la marca,
             las secciones solo con su ícono y la sesión. */}
-        <div className="flex w-full min-w-0 items-center gap-2 sm:gap-5">
-          <div className="pointer-events-auto min-w-0 shrink">
-            <OraculoBrand />
+          <div className="flex w-full min-w-0 items-center gap-2 sm:gap-5">
+            <div className="pointer-events-auto min-w-0 shrink">
+              <OraculoBrand />
+            </div>
+            <div className="flex min-w-0 flex-1 justify-center *:pointer-events-auto">
+              <HudDock items={tabs} active={tab} label="Secciones" exitHref={oraculoUrl}>
+                {wide && tabs.some((t) => t.id === 'localizar') && (
+                  <HistoryDockButton onLocate={tab === 'localizar'} />
+                )}
+              </HudDock>
+            </div>
+            <div className="pointer-events-auto shrink-0">
+              <UserCapsule me={me} />
+            </div>
           </div>
-          <div className="flex min-w-0 flex-1 justify-center *:pointer-events-auto">
-            <HudDock items={tabs} active={tab} label="Secciones" exitHref={oraculoUrl}>
-              {wide && tabs.some((t) => t.id === 'localizar') && (
-                <HistoryDockButton onLocate={tab === 'localizar'} />
-              )}
-            </HudDock>
-          </div>
-          <div className="pointer-events-auto shrink-0">
-            <UserCapsule me={me} />
-          </div>
-        </div>
-      </header>
-      {/* «Localizar» empieza arriba de todo (el globo sigue detrás del
+        </header>
+        {/* «Localizar» empieza arriba de todo (el globo sigue detrás del
           encabezado); «Accesos», debajo del encabezado y a la derecha del menú. */}
-      <main
-        // Cada sección puede ajustar su margen de abajo (casos.css lo quita en «Casos»).
-        data-seccion={tab}
-        className={`absolute inset-x-0 bottom-0 overflow-auto ${
-          outsideLocate ? 'top-[var(--header-h)] pb-16 pl-[var(--dock-w)]' : 'top-0'
-        }`}
-      >
-        {locateVisited && (
-          <div hidden={outsideLocate} className="h-full">
-            <LocatePage active={!outsideLocate} />
-          </div>
-        )}
-        {tab === 'automaticas' && <AutomaticPage />}
-        {tab === 'casos' && <CasesPage />}
-        {tab === 'accesos' && <AccessPage />}
-      </main>
-    </div>
+        <main
+          // Cada sección puede ajustar su margen de abajo (casos.css lo quita en «Casos»).
+          data-seccion={tab}
+          className={`absolute inset-x-0 bottom-0 overflow-auto ${
+            outsideLocate ? 'top-[var(--header-h)] pb-16 pl-[var(--dock-w)]' : 'top-0'
+          }`}
+        >
+          {locateVisited && (
+            <div hidden={outsideLocate} className="h-full">
+              <LocatePage active={!outsideLocate} />
+            </div>
+          )}
+          {tab === 'automaticas' && <AutomaticPage />}
+          {tab === 'casos' && <CasesPage />}
+          {tab === 'accesos' && <AccessPage />}
+        </main>
+      </div>
+    </LiveUpdatesProvider>
   );
 }

@@ -19,6 +19,8 @@ Las dos listas se filtran por si traen ubicación (``located``; Benji,
 «Todas» liga solo las que pasan el filtro.
 Leer el historial no se anota en la bitácora (como ver un trayecto); ligar
 sí, con los ids de las consultas.
+Cada cambio a una carpeta deja un aviso de cambio con su id (ADR-0007), para
+que las otras pestañas y los superusuarios la vean al día sin recargar.
 
 No hace: no consulta a las compañías (eso lo hace el reloj de la F6 o la
 persona) ni sabe de HTTP.
@@ -36,11 +38,13 @@ from app.application.ports.cases import (
     HistoryNumber,
     LookupLinks,
 )
+from app.application.ports.changes import ChangePublisherPort
 from app.application.use_cases.automatic_lookups import (
     AutomaticLookupForm,
     AutomaticLookupView,
     ManageAutomaticLookups,
 )
+from app.application.use_cases.changes import NO_CHANGES
 from app.domain.access import AuthUser
 from app.domain.automatic_lookups import MAX_NOTE_CHARS, masked_phone
 from app.domain.cases import (
@@ -57,6 +61,7 @@ from app.domain.cases import (
     link_ids,
     summarize,
 )
+from app.domain.changes import Change, ChangeKind
 from app.domain.errors import CaseClosedError, CaseForbiddenError, CaseNotFoundError
 from app.domain.lookup import LookupSource
 
@@ -171,11 +176,18 @@ class ManageCases:
     Args:
         store: Dónde se guardan.
         automatic: Las búsquedas automáticas (para el seguimiento).
+        changes: Dónde se deja el aviso de cada cambio (ADR-0007).
     """
 
-    def __init__(self, store: CaseStorePort, automatic: ManageAutomaticLookups) -> None:
+    def __init__(
+        self,
+        store: CaseStorePort,
+        automatic: ManageAutomaticLookups,
+        changes: ChangePublisherPort = NO_CHANGES,
+    ) -> None:
         self._store = store
         self._automatic = automatic
+        self._changes = changes
 
     async def visible(self) -> list[CaseSummary]:
         """Las carpetas que puede ver quien pide: las suyas y, si es superusuario, todas.
@@ -206,6 +218,7 @@ class ManageCases:
         draft = CaseDraft.validated(form.name, form.notes, CaseStatus.OPEN)
         audit = AuditEntry(Actor(user.username, ip), ACTION_CREATED, _payload(draft))
         case_id = await self._store.create_case(draft, audit)
+        await self._changed(user, case_id)
         return await self.get(case_id)
 
     async def update(
@@ -227,6 +240,7 @@ class ManageCases:
         )
         if not await self._store.update_case(case_id, draft, audit):
             raise CaseNotFoundError(_NOT_FOUND)
+        await self._changed(user, case_id)
         return await self.get(case_id)
 
     async def delete(self, user: AuthUser, ip: str | None, case_id: int) -> None:
@@ -240,6 +254,7 @@ class ManageCases:
         audit = AuditEntry(Actor(user.username, ip), ACTION_DELETED, {})
         if not await self._store.delete_case(case_id, audit):
             raise CaseNotFoundError(_NOT_FOUND)
+        await self._changed(user, case_id)
 
     async def add_number(  # noqa: PLR0913 — persona, IP, carpeta y los datos del número.
         self,
@@ -289,6 +304,7 @@ class ManageCases:
         links = LookupLinks(chosen, link_all, every_located)
         if not await self._store.add_number(case_id, clean, clean_label, links, audit):
             raise CaseNotFoundError(_NOT_FOUND)
+        await self._changed(user, case_id)
         return await self.get(case_id)
 
     async def history_numbers(
@@ -363,6 +379,7 @@ class ManageCases:
         )
         if not await self._store.remove_number(case_id, clean, audit):
             raise CaseNotFoundError(_NOT_IN_CASE)
+        await self._changed(user, case_id)
         return await self.get(case_id)
 
     async def track(self, case_id: int, query: str, *, include_all: bool) -> CaseTrack:
@@ -426,7 +443,12 @@ class ManageCases:
             # Se quitó el número a la mitad: la búsqueda no se queda huérfana.
             await self._automatic.delete(user, ip, automatic_id)
             raise CaseNotFoundError(_NOT_IN_CASE)
+        await self._changed(user, case_id)
         return await self.get(case_id), automatic
+
+    async def _changed(self, user: AuthUser, case_id: int) -> None:
+        # Solo el dueño cambia una carpeta (``_own``): el aviso es suyo.
+        await self._changes.publish(Change(ChangeKind.CASE, case_id, user.user_id))
 
     async def _own(self, case_id: int) -> CaseDetail:
         detail = await self.get(case_id)

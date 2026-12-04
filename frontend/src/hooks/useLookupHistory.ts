@@ -5,7 +5,9 @@
  *
  * Se vuelve a pedir cada vez que se abre el historial y cada vez que termina
  * una consulta de esta pestaña (`historyChanged`, desde `useLookups.ts`), para
- * que lo recién terminado aparezca arriba sin cerrar ni abrir nada. Al cambiar
+ * que lo recién terminado aparezca arriba sin cerrar ni abrir nada. También
+ * con cada aviso en vivo del servidor (ADR-0007, `liveUpdates.ts`): una
+ * automática que corrió o una consulta de otra pestaña. Al cambiar
  * de persona, `useAuth` borra esta caché junto con todo lo demás.
  *
  * No hace: no guarda nada en el navegador (vive en la memoria de TanStack

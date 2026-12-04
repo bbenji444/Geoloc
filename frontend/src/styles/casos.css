@@ -2940,3 +2940,84 @@ main[data-seccion='casos'] {
     }
   }
 }
+
+/* ── Un mapa más grande ────────────────────────────────────────────────── */
+/* Benji, 04/12/2026: «que el mapa se vea un poco más grande, tanto en web
+   como en celular, sin perder el formato… ni que quede todo amontonado».
+   Con la carpeta llenando el alto, el mapa se lleva lo que sobra: aquí se
+   le quita aire a lo de alrededor (sin quitar nada) y se le sube el
+   mínimo:
+   - con el reproductor ancho, «Trayecto» y los chips de los números en un
+     renglón;
+   - las notas caben junto a las acciones con menos ancho;
+   - la línea de tiempo más delgada: pistas de 16 px, menos relleno y las
+     fechas pegadas (con pistas, las marcas van sobre su pista, no debajo);
+   - en el celular el mapa mide algo más de media pantalla. */
+@media (min-width: 640px) and (min-height: 600px) {
+  .caso-raiz[data-folder='true'] {
+    /* Antes 220 px (190 en la tableta): con el aire quitado sí cabe. */
+    --caso-mapa-min: 240px;
+    /* Separación entre las piezas del reproductor (antes 6 px). */
+    --caso-trayecto-hueco: 4px;
+  }
+  .caso-arriba {
+    /* Antes 200 px: en la tableta (las acciones miden ~630 px) las notas
+       bajaban a su propio renglón; con «…» y tocándolas se abren. */
+    --caso-notas-base: 100px;
+  }
+  .caso-arriba ~ .caso-cuerpo {
+    margin-top: 8px;
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-cabeza {
+    margin-bottom: var(--caso-trayecto-hueco);
+  }
+  /* Con el reproductor ancho, los chips junto a «Trayecto» (en la tableta
+     no caben dos por renglón a su lado: se quedan debajo). */
+  @container columna-trayecto (min-width: 860px) {
+    .caso-columna-trayecto > .trayecto > .trayecto-cabeza {
+      grid-template-areas: 'titulo numeros';
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-mandos-camara {
+    margin-bottom: var(--caso-trayecto-hueco);
+  }
+  /* Con dedo, las pistas siguen de 26 px (más arriba). */
+  @media (pointer: fine) {
+    .caso-columna-trayecto .trayecto-linea > .trayecto-barra--pistas {
+      --pista-alto: 16px;
+    }
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-linea {
+    row-gap: 4px;
+    margin-top: var(--caso-trayecto-hueco);
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-linea:has(> .trayecto-barra--pistas) {
+    > .trayecto-fechas {
+      padding-top: 2px;
+    }
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-coinc {
+    margin-top: var(--caso-trayecto-hueco);
+  }
+  @container columna-trayecto (max-width: 719px) {
+    .caso-columna-trayecto > .trayecto {
+      --caso-mapa-min: 220px;
+    }
+  }
+}
+/* Celular (la página baja): el mapa mide algo más de media pantalla, sin
+   importar cuánto midan los chips y los mandos de arriba (antes salía de
+   restarle a la ventana una reserva: unos 360 px en 375×812). */
+@media (max-width: 639px) {
+  .caso-columna-trayecto > .trayecto:not(.trayecto--pantalla) > .trayecto-escena {
+    --trayecto-escena-celular: 58svh;
+    height: clamp(
+      var(--trayecto-alto-min),
+      var(--trayecto-escena-celular),
+      var(--trayecto-alto-max)
+    );
+  }
+}

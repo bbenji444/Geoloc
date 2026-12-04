@@ -118,3 +118,85 @@ export function pointCardDock(width: number, height: number): PointCardDock {
     ? 'popup'
     : 'below';
 }
+
+/**
+ * El zoom al que se acerca el mapa al tocar una parada o un tramo: barrio,
+ * no calle (Benji, 04/12/2026: «ni tan alejado ni tan cerca»; antes bajaba
+ * a 16, el mismo nivel calle de las zonas de calor, y quedaba muy encima).
+ */
+export const POINT_CARD_ZOOM = 14.5;
+/** Lo que tarda el vuelo hasta lo tocado, en milisegundos. */
+export const POINT_CARD_FLY_MS = 900;
+/** Lo que tarda el vuelo de regreso al cerrar la ficha, en milisegundos. */
+export const POINT_CARD_RETURN_MS = 1100;
+
+/** Una vista del mapa: dónde estaba la cámara. */
+export interface MapView {
+  center: Position;
+  zoom: number;
+  bearing: number;
+  pitch: number;
+}
+
+/** A dónde va la cámara y en cuánto tiempo (`0`: salta, sin vuelo). */
+export interface PointCamera {
+  center: Position;
+  zoom: number;
+  duration: number;
+}
+
+/**
+ * La cámara para ver lo tocado: lo centra y se acerca a `POINT_CARD_ZOOM`.
+ * Si la persona ya estaba más cerca, no la aleja.
+ *
+ * @example pointCardCamera([-99.13, 19.43], 11, false)
+ * // { center: [-99.13, 19.43], zoom: 14.5, duration: 900 }
+ */
+export function pointCardCamera(
+  position: Position,
+  currentZoom: number,
+  reduced: boolean,
+): PointCamera {
+  return {
+    center: position,
+    zoom: Math.max(currentZoom, POINT_CARD_ZOOM),
+    duration: reduced ? 0 : POINT_CARD_FLY_MS,
+  };
+}
+
+/**
+ * Qué vista recordar al abrir (o cambiar) la ficha: la primera. Si ya había
+ * una guardada (se tocó otro punto, o se movió el mapa con la ficha
+ * abierta), se queda esa: al cerrar se regresa a donde se estaba antes de
+ * la primera ficha, no a un punto intermedio.
+ *
+ * @example rememberView(null, ahora) // ahora
+ * @example rememberView(antes, ahora) // antes
+ */
+export function rememberView(saved: MapView | null, current: MapView): MapView {
+  return saved ?? current;
+}
+
+/**
+ * A dónde regresa la cámara al cerrar la ficha con la ✕ o con Esc.
+ *
+ * Args:
+ *   saved: La vista de antes de la primera ficha (`null` si no hay).
+ *   following: La cámara persigue al marcador (Play con «Seguir»): no se
+ *     le pelea, se queda donde la ponga la persecución.
+ *   reduced: «Reducir movimiento»: salta en vez de volar.
+ *
+ * Returns:
+ *   La vista y la duración del vuelo, o `null` si no hay que moverse.
+ *
+ * @example returnCamera(antes, false, false) // { ...antes, duration: 1100 }
+ * @example returnCamera(antes, true, false) // null (va persiguiendo)
+ */
+export function returnCamera(
+  saved: MapView | null,
+  following: boolean,
+  reduced: boolean,
+): (MapView & { duration: number }) | null {
+  if (!saved || following) return null;
+  return { ...saved, duration: reduced ? 0 : POINT_CARD_RETURN_MS };
+}

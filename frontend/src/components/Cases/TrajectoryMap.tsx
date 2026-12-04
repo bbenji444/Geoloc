@@ -50,14 +50,17 @@
  * dividida» y en la «Vista en globo»: todos son este mismo mapa.
  *
  * **Ficha técnica** (Benji, 04/12/2026): en el recorrido, tocar una parada
- * numerada o la línea de un número acerca el mapa a esa zona a nivel calle
- * (el mismo `heatSiteCamera`: nunca se aleja si ya estaba más cerca) y abre
+ * numerada o la línea de un número acerca el mapa a esa zona a nivel barrio
+ * (`pointCardCamera`: nunca se aleja si ya estaba más cerca) y abre
  * su ficha (`TrackPointCard`, `ui/trajectoryPoint.ts`) junto al punto, en
  * un `Popup` como el del calor; en un mapa chico (paneles de la «Vista
  * dividida») va abajo, a lo ancho. Cada tramo es una línea invisible y ancha
  * (`LEG_HIT_LAYER`) para atinarle sin apuntar al pixel. Se cierra con su
  * equis, con Esc o tocando fuera; tocar deja de seguir con la cámara (si no,
- * el siguiente cuadro la regresaría al marcador). La manita del ratón sale
+ * el siguiente cuadro la regresaría al marcador). Con la equis o Esc la
+ * cámara regresa, suave, a la vista de antes de la primera ficha (aunque se
+ * hayan tocado otras o movido el mapa; no si ya va persiguiendo al
+ * marcador: `returnCamera`). La manita del ratón sale
  * sobre lo que se puede tocar.
  *
  * Con «Reducir movimiento» no hay vuelos ni suavizado: la cámara salta.
@@ -76,6 +79,7 @@ import {
   type MapMouseEvent,
   Marker,
   NavigationControl,
+  type PaddingOptions,
   Popup,
 } from 'maplibre-gl';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
@@ -139,8 +143,12 @@ import {
 import { cameraTarget } from '../../ui/trajectoryLanes';
 import {
   legDetail,
+  type MapView,
   pickAnchor,
+  pointCardCamera,
   pointCardDock,
+  rememberView,
+  returnCamera,
   stopDetail,
   type TrackPick,
 } from '../../ui/trajectoryPoint';
@@ -490,17 +498,21 @@ function overflowOf(
 }
 
 /**
- * Acerca el mapa a una zona de calor elegida, centrada en lo que no tapan
- * los mandos de arriba ni el HUD de abajo.
+ * Acerca el mapa a una zona de calor elegida (o a la parada o el tramo
+ * tocado), centrada en lo que no tapan los mandos de arriba ni el HUD de
+ * abajo.
  *
  * Args:
  *   map: El mapa (el del recuadro, el de un panel o el de pantalla completa).
- *   position: El centro de la zona.
+ *   camera: A dónde y en cuánto (`heatSiteCamera` o `pointCardCamera`);
+ *     `duration` 0 salta (`jumpTo`) en vez de volar.
  *   layout: Lo que tapan arriba y abajo (`Layout`).
- *   reduced: «Reducir movimiento»: salta (`jumpTo`) en vez de volar.
  */
-function flyToSite(map: MapLibreMap, position: Position, layout: Layout, reduced: boolean) {
-  const { center, zoom, duration } = heatSiteCamera(position, map.getZoom(), reduced);
+function flyToSite(
+  map: MapLibreMap,
+  { center, zoom, duration }: { center: Position; zoom: number; duration: number },
+  layout: Layout,
+) {
   // En un panel chico lo que tapa se achica: la zona siempre queda a la vista.
   const padding = fitPadding(layout.width, layout.height, {
     top: layout.top,
@@ -733,6 +745,42 @@ export function TrajectoryMap({
   const flownToPick = useRef<string | null>(null);
   // Si la ficha flota junto al punto o va abajo (mapa chico); se decide al tocar.
   const [pointDock, setPointDock] = useState<'popup' | 'below'>('popup');
+  // La vista de antes de abrir la primera ficha técnica (y si era la vista
+  // general): al cerrarla con la ✕ o con Esc, la cámara regresa ahí.
+  const savedView = useRef<MapView | null>(null);
+  const savedOverview = useRef(false);
+  // Y el relleno de la cámara de entonces: el vuelo a la ficha pone otro y,
+  // sin devolverlo, la vista regresaba corrida unos píxeles.
+  const savedPadding = useRef<PaddingOptions | null>(null);
+  const followRef = useRef(follow);
+  const reducedRef = useRef(reduced);
+  useEffect(() => {
+    followRef.current = follow;
+    reducedRef.current = reduced;
+  });
+  /**
+   * Cierra la ficha técnica. Con `goBack` (la ✕ o Esc) la cámara vuelve,
+   * suave, a la vista de antes de la primera ficha, salvo si va persiguiendo
+   * al marcador (`returnCamera`). Tocar fuera o cambiar de modo solo la cierra.
+   */
+  const closeTrack = (goBack: boolean) => {
+    const map = mapRef.current;
+    const back = goBack
+      ? returnCamera(savedView.current, followRef.current, reducedRef.current)
+      : null;
+    savedView.current = null;
+    setTrack(null);
+    if (!map || !back) return;
+    const { duration, ...view } = back;
+    const padding = savedPadding.current ?? undefined;
+    if (duration === 0) map.jumpTo({ ...view, padding });
+    else map.easeTo({ ...view, padding, duration, essential: true });
+    overviewRef.current = savedOverview.current;
+  };
+  const closeTrackRef = useRef(closeTrack);
+  useEffect(() => {
+    closeTrackRef.current = closeTrack;
+  });
 
   // --- Creación del mapa ---------------------------------------------------
   useEffect(() => {
@@ -831,7 +879,7 @@ export function TrajectoryMap({
       const touched: Position = [event.lngLat.lng, event.lngLat.lat];
       const at = pick && lane ? pickAnchor(lane.timeline, pick, touched) : null;
       if (!pick || !at) {
-        setTrack(null);
+        closeTrackRef.current(false);
         return;
       }
       // La cámara deja de perseguir: si no, el siguiente cuadro la
@@ -1027,7 +1075,7 @@ export function TrajectoryMap({
     }
     if (flownTo.current !== openAt) {
       flownTo.current = openAt;
-      flyToSite(map, openAt, layoutRef.current, reduced);
+      flyToSite(map, heatSiteCamera(openAt, map.getZoom(), reduced), layoutRef.current);
       // La cámara ya no está en la vista general: un cambio de tamaño no la
       // regresa a toda la ruta.
       overviewRef.current = false;
@@ -1044,12 +1092,27 @@ export function TrajectoryMap({
     if (!map || !ready) return undefined;
     if (!trackKey || !trackAt) {
       flownToPick.current = null;
+      // Cerrada sin regresar (tocar fuera, cambiar de modo o de trayectos).
+      savedView.current = null;
       pointPopupRef.current?.remove();
       return undefined;
     }
     if (flownToPick.current !== trackKey) {
       flownToPick.current = trackKey;
-      flyToSite(map, trackAt, layoutRef.current, reduced);
+      // La vista de antes de la primera ficha: a ella se regresa al cerrar.
+      const center = map.getCenter();
+      const view: MapView = {
+        center: [center.lng, center.lat],
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      };
+      if (!savedView.current) {
+        savedOverview.current = overviewRef.current;
+        savedPadding.current = map.getPadding();
+      }
+      savedView.current = rememberView(savedView.current, view);
+      flyToSite(map, pointCardCamera(trackAt, map.getZoom(), reduced), layoutRef.current);
       overviewRef.current = false;
     }
     // En un mapa chico la ficha va abajo, fuera del `Popup`.
@@ -1071,7 +1134,7 @@ export function TrajectoryMap({
       event.preventDefault();
       event.stopPropagation();
       setPicked(null);
-      setTrack(null);
+      closeTrackRef.current(true);
     };
     document.addEventListener('keydown', onEscape, true);
     return () => {
@@ -1229,7 +1292,7 @@ export function TrajectoryMap({
       detail={trackCard.detail}
       place={track?.place ?? null}
       onClose={() => {
-        setTrack(null);
+        closeTrack(true);
       }}
     />
   );

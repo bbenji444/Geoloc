@@ -11,6 +11,8 @@
  *   (vuelo suave, o salto con «Reducir movimiento»).
  * - Tocar una parada numerada o la línea de un número acerca el mapa y abre
  *   su ficha técnica; Esc y tocar fuera la cierran (Benji, 04/12/2026).
+ *   Se acerca a nivel barrio, no calle, y al cerrarla con la ✕ o con Esc la
+ *   cámara regresa a la vista de antes de la primera ficha.
  *
  * El número es el de prueba de la demo y las coordenadas, ficticias
  * alrededor del Zócalo.
@@ -21,6 +23,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { TrackPoint } from '../../services/cases';
 import { buildTimeline, frameAt, type Position } from '../../ui/trajectory';
 import { HEAT_SITE_FLY_MS, HEAT_SITE_ZOOM, siteKey } from '../../ui/trajectoryHeat';
+import { POINT_CARD_RETURN_MS, POINT_CARD_ZOOM } from '../../ui/trajectoryPoint';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
 
 // El MapLibre falso va en `vi.hoisted`: `vi.mock` se sube arriba de los imports.
@@ -73,6 +76,17 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
       return this.zoom;
     }
     getBearing() {
+      return 0;
+    }
+    /** Dónde está la cámara (lo que se recuerda antes de abrir una ficha). */
+    center = { lng: -99.2, lat: 19.4 };
+    getCenter() {
+      return this.center;
+    }
+    getPadding() {
+      return { top: 0, bottom: 0, left: 0, right: 0 };
+    }
+    getPitch() {
       return 0;
     }
     isMoving() {
@@ -329,12 +343,13 @@ describe('tocar una parada o un tramo del recorrido', () => {
     });
   };
 
-  it('vuela a la parada, a nivel calle, y abre su ficha técnica', () => {
+  it('vuela a la parada, a nivel barrio, y abre su ficha técnica', () => {
     const { map } = mount({ follow: false, overviewKey: 0, heat: false, reduced: false });
     touchStop(map);
     expect(map.easeTo).toHaveBeenCalledTimes(1);
     const [camera] = map.easeTo.mock.calls[0] as [{ center: Position; zoom: number }];
-    expect(camera.zoom).toBe(HEAT_SITE_ZOOM);
+    expect(camera.zoom).toBe(POINT_CARD_ZOOM);
+    expect(camera.zoom).toBeLessThan(HEAT_SITE_ZOOM);
     expect(camera.center).toEqual(BELLAS_ARTES);
     const card = screen.getByRole('region', { name: 'Ficha técnica de la parada' });
     expect(card.textContent).toContain('Parada 2 de 2');
@@ -347,12 +362,71 @@ describe('tocar una parada o un tramo del recorrido', () => {
     expect(card.textContent).toContain('Última consulta');
   });
 
-  it('nunca se aleja si ya estaba más cerca que nivel calle', () => {
+  it('nunca se aleja si ya estaba más cerca que nivel barrio', () => {
     const { map } = mount({ follow: false, overviewKey: 0, heat: false, reduced: false });
-    map.zoom = HEAT_SITE_ZOOM + 2;
+    map.zoom = POINT_CARD_ZOOM + 2;
     touchStop(map);
     const [camera] = map.easeTo.mock.calls[0] as [{ zoom: number }];
-    expect(camera.zoom).toBe(HEAT_SITE_ZOOM + 2);
+    expect(camera.zoom).toBe(POINT_CARD_ZOOM + 2);
+  });
+
+  it('la ✕ cierra la ficha y regresa, suave, a la vista de antes', () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: false, reduced: false });
+    map.zoom = 11;
+    touchStop(map);
+    map.easeTo.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar la ficha' }));
+    expect(screen.queryByRole('region', { name: 'Ficha técnica de la parada' })).toBeNull();
+    expect(map.easeTo).toHaveBeenCalledTimes(1);
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({
+      center: [-99.2, 19.4],
+      zoom: 11,
+      bearing: 0,
+      pitch: 0,
+      duration: POINT_CARD_RETURN_MS,
+    });
+  });
+
+  it('tocar otra parada con la ficha abierta regresa a la primera vista, no a la intermedia', () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: false, reduced: false });
+    map.zoom = 11;
+    touchStop(map);
+    // La persona se movió con la ficha abierta y tocó otra parada.
+    map.zoom = 15;
+    map.center = { lng: BELLAS_ARTES[0], lat: BELLAS_ARTES[1] };
+    map.stopFeatures = [{ properties: { lane: 0, index: 0 } }];
+    act(() => {
+      map.emit('click', { point: { x: 0, y: 0 }, lngLat: { lng: ZOCALO[0], lat: ZOCALO[1] } });
+    });
+    map.easeTo.mockClear();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({ center: [-99.2, 19.4], zoom: 11 });
+  });
+
+  it('con «Reducir movimiento» el regreso salta (jumpTo)', () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: false, reduced: true });
+    map.zoom = 11;
+    touchStop(map);
+    map.jumpTo.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar la ficha' }));
+    expect(map.easeTo).not.toHaveBeenCalled();
+    expect(map.jumpTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [-99.2, 19.4], zoom: 11 }),
+    );
+  });
+
+  it('si la cámara va persiguiendo al marcador, cerrar no la regresa', () => {
+    const { map, rerender } = mount({
+      follow: false,
+      overviewKey: 0,
+      heat: false,
+      reduced: false,
+    });
+    touchStop(map);
+    rerender(panel({ follow: true, overviewKey: 0, heat: false, reduced: false }));
+    map.easeTo.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar la ficha' }));
+    expect(map.easeTo).not.toHaveBeenCalled();
   });
 
   it('con «Reducir movimiento» salta (jumpTo) en vez de volar', () => {
@@ -419,6 +493,8 @@ describe('tocar una parada o un tramo del recorrido', () => {
       map.emit('click', { point: { x: 0, y: 0 }, lngLat: { lng: 0, lat: 0 } });
     });
     expect(screen.queryByRole('region', { name: 'Ficha técnica de la parada' })).toBeNull();
+    // Tocar fuera solo cierra: la cámara no regresa.
+    expect(map.easeTo).toHaveBeenCalledTimes(1);
   });
 
   it('la manita sale sobre una parada o un tramo y se quita fuera', () => {

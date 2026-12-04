@@ -8,6 +8,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Agregado
 
+- **Satélites en la pantalla inicial (F7):** con el globo en reposo, seis satélites oscuros dan vueltas a la Tierra de forma casual, pasan por delante y se esconden detrás del planeta. Al empezar una búsqueda se desvanecen y queda la animación de siempre; con resultados en pantalla o de cerca no se ven.
 - **Satélites durante la búsqueda (F7):** mientras se busca, cinco satélites orbitan sobre el globo y mandan haces de señal a antenas de tierra en distintas ciudades del mundo. Giran con el globo y se apagan junto con la esfera del radar al terminar.
 - **Reportes de carpetas y consultas (F7, ADR-0005)**
   - «Generar reporte» en cada carpeta (también las ajenas que ve el superusuario), en la ficha de un resultado y en cada renglón del historial.

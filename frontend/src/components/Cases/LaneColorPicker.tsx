@@ -18,7 +18,15 @@
  *
  * Lo usa `TrajectoryPlayer`. No hace: no guarda el color (avisa con `onPick`).
  */
-import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   HUE_TURN,
@@ -113,6 +121,9 @@ function FreePicker({ color, onUse }: FreePickerProps) {
   );
 }
 
+/** Aire mínimo, en px, entre la paleta y la orilla de la carpeta o la pantalla. */
+const PALETTE_EDGE_GAP_PX = 8;
+
 interface LaneColorPickerProps {
   /** El nombre corto del número (para el lector de pantalla). */
   name: string;
@@ -125,6 +136,11 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
   const paletteId = useId();
   const rootRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const paletteRef = useRef<HTMLSpanElement>(null);
+  // La paleta abre hacia la izquierda del cuadrito; en el primer chip se
+  // salía por la orilla y quedaba bajo la barra lateral (Benji, 03/12/2026).
+  // Si no cabe, abre hacia la derecha: se mide ya montada y se corrige la
+  // clase antes de pintar (sin un render más).
   const rows = useMemo(() => laneSwatchRows(), []);
   const pick = (option: string) => {
     onPick(option);
@@ -141,6 +157,17 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
     };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    const palette = paletteRef.current;
+    if (!open || !palette) return;
+    const folder = rootRef.current?.closest('.caso-cuerpo');
+    const edge = folder ? folder.getBoundingClientRect().left : 0;
+    palette.classList.toggle(
+      'trayecto-paleta--derecha',
+      palette.getBoundingClientRect().left < edge + PALETTE_EDGE_GAP_PX,
+    );
   }, [open]);
 
   return (
@@ -174,6 +201,7 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
           id={paletteId}
           role="group"
           aria-label={CASE_TEXTS.laneColorButton(name)}
+          ref={paletteRef}
           className="trayecto-paleta"
         >
           <span className="trayecto-paleta-subtitulo">{CASE_TEXTS.laneColorGrid}</span>

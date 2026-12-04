@@ -406,6 +406,12 @@ main[data-seccion='casos'] {
   min-width: 0;
 }
 .caso-columna-trayecto {
+  /* Encima de la columna de números: la paleta de colores del primer chip se
+     despliega sobre ella y quedaba tapada (Benji, 03/12/2026). La columna de
+     números es un contenedor de consultas, que crea su propio contexto de
+     apilamiento y, por ir después en el HTML, se pintaba encima. */
+  position: relative;
+  z-index: 1;
   grid-area: trayecto;
   min-width: 0;
 }
@@ -1960,6 +1966,12 @@ main[data-seccion='casos'] {
     width: 12px;
     height: 36px;
   }
+}
+/* Cuando hacia la izquierda no cabe (el primer chip), abre hacia la derecha
+   (LaneColorPicker lo decide al abrir). Va antes del celular, que manda. */
+.trayecto-paleta--derecha {
+  right: auto;
+  left: -4px;
 }
 /* Celular: el panel no cabe colgado del chip; sube como hoja al pie de la
    pantalla, a lo ancho. */

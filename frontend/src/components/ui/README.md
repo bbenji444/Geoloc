@@ -35,3 +35,10 @@ Son las piezas visuales que comparten todas las pantallas del monitor. Los estil
   - `.hud-empty` para el aviso «elige un elemento».
 - **Iconos con `Icon`, no con caracteres** (× › ▾ ✓ ↗) **ni SVG sueltos.** Los nombres permitidos están en `IconName`; para agregar uno se busca en https://fonts.google.com/icons.
 - **Con utilidades de Tailwind se ajusta cualquier pieza:** `hud.css` está en la capa `components`.
+
+## Propias del localizador
+
+| Pieza           | Para qué                                                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CarrierLogo`   | El logo de la compañía (Telcel, Altán) en una pastilla clara, en lugar de su nombre; el nombre queda como texto alternativo y, si no carga, se escribe (`styles/operadores.css`) |
+| `CarrierPicker` | El selector de compañía: `HudSegmented` con los logos                                                                                                                            |

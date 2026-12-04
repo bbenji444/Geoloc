@@ -58,6 +58,7 @@ import { CASE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudSegmented } from '../ui/HudSegmented';
+import { CarrierLogo } from '../ui/CarrierLogo';
 
 // Las primeras opciones entran escalonadas; las demás, juntas (como HudSelect).
 const MAX_STAGGER = 8;
@@ -377,9 +378,9 @@ export function HistoryLookupList({
                       className="size-4 cursor-pointer accent-cyan-400"
                     />
                     <span className="caso-historial-cuando">{when}</span>
-                    <HudChip tone={item.source === 'fuente_b' ? 'amber' : 'cyan'}>
-                      {sourceName(item.source)}
-                    </HudChip>
+                    <span className="text-xs">
+                      <CarrierLogo source={item.source} />
+                    </span>
                     <HudChip tone={located ? 'green' : 'slate'}>
                       {located ? CASE_TEXTS.historyLocated : CASE_TEXTS.historyNotLocated}
                     </HudChip>

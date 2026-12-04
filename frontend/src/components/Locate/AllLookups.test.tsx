@@ -389,7 +389,9 @@ describe('historial: todas mis consultas en una sola lista', () => {
     // todo el ancho y nada queda debajo de los botones (Benji, 02/12/2026).
     const row = openRow('55 5000 0001');
     if (!row) throw new Error('falta el renglón');
-    const statusLine = within(row).getAllByText(/Telcel/)[0]?.parentElement;
+    // La compañía va con su logo (03/12/2026); el renglón es el de su pastilla.
+    const statusLine = within(row).getByRole('img', { name: 'Telcel' }).parentElement
+      ?.parentElement;
     expect(statusLine?.textContent).toMatch(/^\d{2}:\d{2}/);
     expect(statusLine?.className).toContain('min-w-0');
   });

@@ -12,10 +12,11 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 
-import { type LookupSource, sourceName } from '../../services/lookups';
+import { type LookupSource } from '../../services/lookups';
 import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { HudButton } from '../ui/HudButton';
 
 // Cuántos números de una lista se muestran; del resto solo se dice cuántos.
@@ -84,8 +85,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
         </ul>
       )}
       <p className="text-xs text-slate-400">
-        {TEXTS.sourceLabel}: <span className="text-slate-200">{sourceName(source)}</span>.{' '}
-        {TEXTS.confirmHint}
+        {TEXTS.sourceLabel}: <CarrierLogo source={source} />. {TEXTS.confirmHint}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <HudButton size="sm" variant="ghost" className="buscador-boton" onClick={onCancel}>

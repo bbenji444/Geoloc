@@ -28,7 +28,7 @@ import { type CSSProperties, useState } from 'react';
 import { userPicked } from '../../hooks/arrivals';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useTeamLookups } from '../../hooks/useTeamLookups';
-import { hasCoordinates, sourceName } from '../../services/lookups';
+import { hasCoordinates } from '../../services/lookups';
 import { fetchAllTeamLookups, type TeamLookupEntry } from '../../services/teamLookups';
 import { useSessionStore } from '../../store/session';
 import { todayInMexico } from '../../ui/calendar';
@@ -48,6 +48,7 @@ import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon } from '../ui/Icon';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { TeamFilters } from './TeamFilters';
 import { TeamSummary } from './TeamSummary';
 
@@ -90,7 +91,9 @@ function TeamRow({ entry, index }: { entry: TeamLookupEntry; index: number }) {
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="font-mono text-sm text-slate-100">{formatPhone(entry.query)}</span>
           <span className="text-sm text-slate-200">{entry.displayName}</span>
-          <span className="text-xs text-slate-400">{sourceName(entry.source)}</span>
+          <span className="self-center text-xs text-slate-400">
+            <CarrierLogo source={entry.source} />
+          </span>
           <span
             className={`text-[11px] tracking-wider uppercase ${ok ? 'text-emerald-300' : 'text-rose-300'}`}
           >

@@ -4,9 +4,13 @@
  * Una pastilla de luz se desliza a la opción elegida (styles/hud.css, la mueve
  * CSS con --seg-i). Cada opción es un botón con `aria-pressed`.
  *
+ * Con `renderOption` cada botón dibuja otra cosa en lugar del texto (en el
+ * localizador, el logo de la compañía: CarrierPicker); el nombre accesible
+ * lo pone quien dibuja.
+ *
  * No hace: no guarda la opción (la recibe y avisa con `onChange`).
  */
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 interface Option<T extends string> {
   value: T;
@@ -19,6 +23,8 @@ interface HudSegmentedProps<T extends string> {
   onChange: (value: T) => void;
   /** Qué se elige, para el lector de pantalla. */
   label: string;
+  /** Lo que va dentro de cada botón; sin él, el texto de la opción. */
+  renderOption?: (option: Option<T>) => ReactNode;
 }
 
 export function HudSegmented<T extends string>({
@@ -26,6 +32,7 @@ export function HudSegmented<T extends string>({
   value,
   onChange,
   label,
+  renderOption,
 }: HudSegmentedProps<T>) {
   const index = Math.max(
     0,
@@ -43,7 +50,7 @@ export function HudSegmented<T extends string>({
             onChange(option.value);
           }}
         >
-          {option.label}
+          {renderOption ? renderOption(option) : option.label}
         </button>
       ))}
     </div>

@@ -306,7 +306,9 @@ describe('panel de «Localizar»', () => {
     // Sin radio de la compañía: el de referencia, marcado como tal.
     expect(within(where).getByText('≈ 1 km (referencia)')).toBeTruthy();
     const network = within(card).getByRole('region', { name: 'Red' });
-    for (const text of ['Telcel', '334-20', '101', '10000001']) {
+    // La compañía con su logo: su nombre es el texto alternativo.
+    expect(within(network).getByRole('img', { name: 'Telcel' })).toBeTruthy();
+    for (const text of ['334-20', '101', '10000001']) {
       expect(within(network).getByText(text)).toBeTruthy();
     }
     const device = within(card).getByRole('region', { name: 'Dispositivo' });
@@ -377,7 +379,8 @@ describe('panel de «Localizar»', () => {
     fireEvent.submit(screen.getByRole('search'));
     const dialog = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
     expect(dialog.textContent).toContain('¿Estás seguro de que el número es 55 5000 0001?');
-    expect(dialog.textContent).toContain('Compañía: Telcel');
+    expect(dialog.textContent).toContain('Compañía:');
+    expect(within(dialog).getByRole('img', { name: 'Telcel' })).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -405,10 +408,12 @@ describe('panel de «Localizar»', () => {
     const api = fakeApi({ '5560000001': ALTAN, '5550000001': FOUND });
     renderPanel();
     const company = within(screen.getByRole('group', { name: 'Compañía' }));
-    expect(company.getAllByRole('button').map((option) => option.textContent)).toEqual([
-      'Telcel',
-      'Altán',
-    ]);
+    // Cada botón lleva el logo; su nombre es el de la compañía.
+    expect(
+      company
+        .getAllByRole('button')
+        .map((option) => within(option).getByRole('img').getAttribute('alt')),
+    ).toEqual(['Telcel', 'Altán']);
     expect(company.getByRole('button', { name: 'Telcel' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -472,9 +477,10 @@ describe('panel de «Localizar»', () => {
     expect(decodeURIComponent(lastAsk?.url ?? '').split(',')).toHaveLength(3);
 
     const entries = await historyShows(3);
-    expect(entries.map((entry) => entry.textContent)).toEqual(
-      expect.arrayContaining([expect.stringContaining('Altán')]),
-    );
+    // La de Altán lleva su logo (su nombre es el texto alternativo).
+    expect(
+      entries.some((entry) => within(entry).queryByRole('img', { name: 'Altán' }) !== null),
+    ).toBe(true);
     // La que llegó sin punto lleva el led de «Error» y, al pasar el ratón, por qué.
     expect(within(historyRegion()).getByRole('img', { name: 'Error' }).title).toBe(
       'Sin coordenadas',
@@ -816,7 +822,7 @@ describe('panel de «Localizar»', () => {
     ask('5560000001');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
-    expect(within(card).getAllByText('Altán').length).toBeGreaterThan(0);
+    expect(within(card).getAllByRole('img', { name: 'Altán' }).length).toBeGreaterThan(0);
     expect(within(card).getByText('334-140')).toBeTruthy();
     const device = within(card).getByRole('region', { name: 'Dispositivo' });
     expect(within(device).getByText('iPhone (iOS 26.0.0)')).toBeTruthy();

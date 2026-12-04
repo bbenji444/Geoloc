@@ -55,7 +55,7 @@ import { userClearedSelection, userPicked, userShowedAll } from '../../hooks/arr
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useLookupHistory } from '../../hooks/useLookupHistory';
 import { startLookups } from '../../hooks/useLookups';
-import { type HistoryEntry, type LookupResult, sourceName } from '../../services/lookups';
+import { type HistoryEntry, type LookupResult } from '../../services/lookups';
 import { HISTORY_LIMIT, selectedLookups, useSessionStore } from '../../store/session';
 import { copyText } from '../../ui/copyText';
 import { formatElapsed } from '../../ui/elapsed';
@@ -76,6 +76,7 @@ import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudSwitch } from '../ui/HudSwitch';
 import { Icon } from '../ui/Icon';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { ConfirmLookups } from './ConfirmLookups';
 import { ShowCheckbox } from './ShowCheckbox';
 
@@ -161,7 +162,7 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
             title={historyStatusDetail(entry.status) ?? historyStatusText(entry.status)}
             className={`led-estado size-2 shrink-0 rounded-full ${tone.dot}`}
           />
-          <span className="truncate text-slate-400">{sourceName(entry.source)}</span>
+          <CarrierLogo source={entry.source} textClassName="truncate text-slate-400" />
         </span>
       </span>
       {/* En el celular no va la duración: a 375 px le quitaba ~40 px al

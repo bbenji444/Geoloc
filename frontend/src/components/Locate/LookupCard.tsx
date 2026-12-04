@@ -42,7 +42,7 @@ import {
   hasCoordinates,
   LOOKUP_SOURCES,
   type LookupResult,
-  sourceName,
+  type LookupSource,
 } from '../../services/lookups';
 import { AUTOMATIC_HASH, useAutomaticDraftStore } from '../../store/automaticDraft';
 import { useSessionStore } from '../../store/session';
@@ -58,6 +58,7 @@ import { AddToCaseButton } from '../Cases/AddToCase';
 import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { PANEL_TITLE } from '../Explore/ui';
 import { RadiusSlider } from './RadiusSlider';
 import { SeqBadge } from './SeqBadge';
@@ -66,10 +67,13 @@ function Field({
   label,
   value,
   onImeiClick,
+  carrier,
 }: {
   label: string;
   value: string | null;
   onImeiClick?: (imei: string) => void;
+  /** En el renglón «Compañía», la fuente para pintar su logo en vez del nombre. */
+  carrier?: LookupSource | null;
 }) {
   const missingPoint = value === null && label === FIELD_LABELS.coordinates;
   // El IMEI abre la ficha de su equipo, si hay quien la dibuje (deviceSheetSlot.tsx).
@@ -101,6 +105,8 @@ function Field({
           </button>
         ) : missingPoint ? (
           TEXTS.noCoordinates
+        ) : carrier !== undefined ? (
+          <CarrierLogo source={carrier} />
         ) : (
           (value ?? '—')
         )}
@@ -261,7 +267,7 @@ export function LookupCard({
         )}
       </div>
       <p className="text-xs text-slate-400 md:text-[11px]">
-        {sourceName(result.source)}
+        <CarrierLogo source={result.source} />
         {result.elapsedMs !== undefined &&
           ` · ${TEXTS.answeredIn} ${formatElapsed(result.elapsedMs)}`}
         {result.receivedAt && ` · ${TEXTS.queriedAt} ${formatMexicoCity(result.receivedAt)}`}
@@ -335,7 +341,13 @@ export function LookupCard({
             </h4>
             <dl className="mt-1 divide-y divide-sky-300/10 text-sm md:text-xs">
               {group.fields.map(([label, value]) => (
-                <Field key={label} label={label} value={value} onImeiClick={onImeiClick} />
+                <Field
+                  key={label}
+                  label={label}
+                  value={value}
+                  onImeiClick={onImeiClick}
+                  carrier={label === FIELD_LABELS.source ? result.source : undefined}
+                />
               ))}
             </dl>
           </section>

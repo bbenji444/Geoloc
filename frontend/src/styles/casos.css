@@ -300,6 +300,50 @@ main[data-seccion='casos'] {
   align-items: center;
   gap: 6px;
 }
+/* «Borrar» con su bote, como las demás acciones con su ícono. Va por CSS
+   porque el botón es de ConfirmDelete (copia del monitor, no se edita); la
+   letra y la ligadura son las de .hud-icon (hud.css). Solo el botón de la
+   barra: la confirmación («Sí, borrar») va dentro de su grupo. */
+.caso-acciones > .hud-btn--danger > span::before {
+  content: 'delete';
+  font-family: 'Material Icons';
+  font-size: 1.25em;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+/* El nombre con su lápiz al lado: cuadrado, con el borde tenue de las
+   acciones de los números; se enciende al pasar el mouse o con el foco. */
+.caso-titulo-fila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.caso-titulo-editar.hud-icon-btn {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+  font-size: 15px;
+}
+.caso-titulo-editar.hud-icon-btn:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.5);
+  text-shadow: none;
+  transform: none;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .caso-titulo-editar.hud-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+}
 .caso-notas {
   grid-column: 1 / -1;
   max-width: 90ch;

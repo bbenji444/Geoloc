@@ -15,6 +15,12 @@
  *   (Benji, 03/12/2026: «hazlo un poco más visible»), seguido de
  *   «› Carpeta 3». El título es solo el nombre guardado de la carpeta: una
  *   carpeta junta varios números y ninguno es «el principal» del caso.
+ * - Editar nombre y notas (Benji, 03/12/2026: «no la veo en ningún lado»):
+ *   el lápiz junto al título y «Editar carpeta» en la barra de acciones
+ *   abren la misma ventana (`CaseFormModal`, con el foco en el nombre). La
+ *   barra lleva un ícono por acción: reporte, lápiz, candado (cerrar o
+ *   reabrir) y bote (borrar, puesto por casos.css porque `ConfirmDelete`
+ *   es copia del monitor y no se edita).
  * - Cuando la carpeta mide 1000 px o más, los números van en una columna de
  *   320 a 380 px a la izquierda y el reproductor ocupa el resto; más angosta
  *   (celular, tableta), el reproductor primero y los números debajo
@@ -49,6 +55,9 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const watch = useCasesStore((s) => s.watch);
   const back = useCasesStore((s) => s.back);
   const [editing, setEditing] = useState(false);
+  const startEditing = () => {
+    setEditing(true);
+  };
   const [following, setFollowing] = useState<string | null>(null);
   const data = detail.data;
 
@@ -99,7 +108,22 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
       </nav>
       <header className="caso-encabezado hud-reveal">
         <div className="caso-encabezado-texto">
-          <h2 className="hud-title caso-titulo">{data.name}</h2>
+          <div className="caso-titulo-fila">
+            <h2 className="hud-title caso-titulo">{data.name}</h2>
+            {/* El lápiz junto al nombre: abre la misma ventana que «Editar
+                carpeta» (Benji no encontraba dónde cambiarle el nombre). */}
+            {data.own && (
+              <button
+                type="button"
+                className="hud-icon-btn caso-titulo-editar"
+                aria-label={CASE_TEXTS.editNameHint}
+                title={CASE_TEXTS.editNameHint}
+                onClick={startEditing}
+              >
+                <CaseIcon name="edit" />
+              </button>
+            )}
+          </div>
           <p className="caso-encabezado-meta">
             <span className="caso-estado" data-status={data.status}>
               {open ? CASE_TEXTS.open : CASE_TEXTS.closed}
@@ -117,12 +141,8 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
           <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />
           {data.own && (
             <>
-              <HudButton
-                size="sm"
-                onClick={() => {
-                  setEditing(true);
-                }}
-              >
+              <HudButton size="sm" title={CASE_TEXTS.editNameHint} onClick={startEditing}>
+                <CaseIcon name="edit" />
                 {CASE_TEXTS.edit}
               </HudButton>
               <HudButton
@@ -136,6 +156,7 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
                   });
                 }}
               >
+                <CaseIcon name={open ? 'lock' : 'lock_open'} />
                 {open ? CASE_TEXTS.close : CASE_TEXTS.reopen}
               </HudButton>
               <ConfirmDelete

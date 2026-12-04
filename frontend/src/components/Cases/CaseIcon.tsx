@@ -16,7 +16,8 @@
  * consultas del historial y el seguimiento de un número). `view_column`
  * («Vista dividida» del trayecto) se revisó el 03/12/2026, igual que
  * `track_changes` (el seguimiento de un número, para no confundirlo con el
- * reloj del historial).
+ * reloj del historial), y `edit` y `lock_open` (editar la carpeta y
+ * reabrirla).
  *
  * No hace: no carga la letra (eso es `@font-face` en `styles/index.css`).
  */
@@ -28,12 +29,14 @@ export type CaseIconName =
   | 'close'
   | 'create_new_folder'
   | 'description'
+  | 'edit'
   | 'fast_forward'
   | 'folder'
   | 'folder_open'
   | 'gps_fixed'
   | 'history'
   | 'lock'
+  | 'lock_open'
   | 'map'
   | 'navigation'
   | 'pause'

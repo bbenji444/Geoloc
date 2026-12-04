@@ -291,6 +291,25 @@ describe('una carpeta abierta', () => {
     expect(useCasesStore.getState().openId).toBeNull();
   });
 
+  it('el lápiz junto al nombre y «Editar carpeta» abren la edición con el foco en el nombre', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar nombre y notas' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar carpeta' });
+    const name = within(dialog).getByLabelText('Nombre del caso');
+    expect((name as HTMLInputElement).value).toBe('Robo en Centro');
+    expect(document.activeElement).toBe(name);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar carpeta' }));
+    expect(await screen.findByRole('dialog', { name: 'Editar carpeta' })).toBeTruthy();
+  });
+
   it('el trayecto usa solo las consultas del caso: no hay interruptor «Todo su historial»', async () => {
     const calls = fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);
@@ -349,7 +368,7 @@ describe('una carpeta abierta', () => {
     render(withClient(<CasesPage />));
 
     expect(await screen.findByText(/Esta carpeta es de Pepe/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Editar/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull();
     expect(screen.queryByText('Agregar número')).toBeNull();
   });

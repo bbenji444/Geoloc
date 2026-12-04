@@ -1,6 +1,6 @@
 /**
  * Sección «Automáticas» (F6, especificación 9.7; ADR-0002): las búsquedas
- * automáticas de la persona, con cuántas consultas al día suma de su tope.
+ * automáticas de la persona, con cuántas consultas al día lleva programadas.
  *
  * - «+ Nueva búsqueda» abre el formulario (`AutomaticForm`) en la ventana del
  *   monitor; «Automatizar» en la ficha de un resultado llega aquí con su
@@ -111,7 +111,7 @@ export function AutomaticPage() {
           description={
             <>
               {TEXTS.automaticDescription}
-              {list.data && ` ${TEXTS.automaticUsage(list.data.dailyRuns, list.data.dailyLimit)}`}
+              {list.data && ` ${TEXTS.automaticUsage(list.data.dailyRuns)}`}
             </>
           }
           actions={
@@ -160,8 +160,8 @@ export function AutomaticPage() {
           <AutomaticForm
             initial={editing.input}
             others={othersOf(items, editing.id)}
-            dailyLimit={list.data?.dailyLimit ?? 0}
             submitLabel={editing.id === null ? TEXTS.automaticSave : TEXTS.automaticSaveChanges}
+            submitVerb={editing.id === null ? TEXTS.automaticVerbNew : TEXTS.automaticVerbEdit}
             pending={save.isPending}
             error={save.error}
             onCancel={close}

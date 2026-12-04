@@ -1,97 +1,513 @@
-/* La vista previa del formulario de «Automáticas» (ADR-0006), en un renglón
-   (Benji, 04/12/2026): las próximas consultas, el total y el tope diario.
+/* El formulario de «Automáticas» (Nueva y Editar), en tres pasos y en
+   palabras (Benji, 04/12/2026: «se sigue viendo feo… mucho más pro, más
+   entendible, algo que hasta un anciano podría entender»).
 
    Se carga desde localizador.css (`@import` al inicio), después de las copias
-   del monitor, que no se tocan (ADR-0001). Usa los colores del HUD: un panel
-   tenue con la línea cian de los demás, las fechas en gris y las horas en cian
-   con cifras de ancho fijo para que se alineen de un día a otro.
+   del monitor, que no se tocan (ADR-0001): aquí solo se agranda y ordena lo
+   que va dentro del formulario.
 
-   No hace: no calcula nada (lo recibe hecho de ui/automaticPlan.ts). */
+   - Letra: los títulos de paso en Orbitron, como el resto de la consola; las
+     frases, etiquetas y opciones en Exo 2 (la otra letra de la consola, de
+     corte técnico pero que se lee de corrido), más grandes que el 12 px de
+     antes.
+   - Medidas: todo lo que se toca mide lo mismo (--automatica-alto, 44 px, lo
+     cómodo para el dedo) y los espacios van en la escala 4, 8, 12, 16, 24.
+   - «¿Cuándo?» es una frase: la palabra a la izquierda en una columna fija y
+     los controles alineados a la derecha; bajo 560 px la palabra va arriba.
+   - La tarjeta de resumen va con una línea cian a la izquierda (ámbar si
+     falta algo) y abajo cuántas consultas al día lleva programadas.
 
-.automatica-vista {
+   Qué NO hace: no calcula nada (lo recibe hecho de ui/automaticSummary.ts) ni
+   cambia las ventanas de otras secciones. */
+
+:root {
+  /* Lo que mide todo lo que se toca en el formulario. */
+  --automatica-alto: 44px;
+  /* La columna de la palabra de la frase («desde las» es la más larga). */
+  --automatica-palabra: 6.5rem;
+  --automatica-letra: 'Exo 2', 'Roboto', system-ui, sans-serif;
+  --automatica-ambar: #fcd34d;
+  --automatica-ambar-linea: rgb(252 211 77 / 0.55);
+}
+
+/* La ventana de Nueva y Editar, más ancha que las demás (30rem): a 600 px la
+   frase cabe en un renglón por idea. Las otras ventanas no cambian. */
+.mando-modal:has(.automatica-form) {
+  width: 38rem;
+  /* Fondo casi sólido: el vidrio dejaba leer el título y el texto de la
+     página detrás del formulario, encimados con las frases. Es el mismo tono
+     que pide la ventana (`bg-[#06121a]/[0.98]` en Modal), que otra regla
+     dejaba transparente. */
+  background-color: rgb(6 18 26 / 0.98);
+}
+
+.automatica-form {
   display: grid;
-  gap: 4px;
-  border: 1px solid var(--hud-cyan-line);
-  border-radius: 4px;
-  padding: 8px 12px;
-  background: rgb(0 210 255 / 0.03);
+  gap: 24px;
+  font-family: var(--automatica-letra);
+  letter-spacing: normal;
 }
 
-.automatica-vista .hud-label {
-  margin-bottom: 0;
+/* ── Pasos ──────────────────────────────────────────────────────────────── */
+
+.automatica-paso {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 
-.automatica-vista-nota {
-  color: var(--hud-muted);
-  font-size: 12px;
+/* Una raya tenue entre paso y paso, en lugar de un panel dentro de otro. Va
+   pintada como fondo y no como borde: el borde de un fieldset pasa por en
+   medio de su legend. */
+.automatica-paso + .automatica-paso {
+  padding-top: 24px;
+  background: linear-gradient(var(--hud-cyan-line), var(--hud-cyan-line)) top / 100% 1px no-repeat;
 }
 
-.automatica-vista-total {
+/* El legend flotando a lo ancho se porta como un renglón normal: respeta el
+   relleno del paso y su margen de abajo. */
+legend.automatica-paso-titulo {
+  float: left;
+  width: 100%;
+}
+
+legend.automatica-paso-titulo + * {
+  clear: both;
+}
+
+.automatica-paso-titulo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 0;
   color: var(--hud-ink);
+  font: 400 1rem/1.3 var(--font-display);
+  letter-spacing: 0.06em;
 }
 
-/* Un renglón: las próximas, el total; en el celular se parte por los «·». */
-.automatica-vista-renglon {
+.automatica-paso-num {
+  display: inline-grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--hud-cyan);
+  border-radius: 50%;
+  color: var(--hud-cyan);
+  font: 700 0.8rem/1 var(--font-display);
+}
+
+.automatica-paso-pista {
+  margin: -8px 0 16px 40px;
+  color: var(--hud-muted);
+  font-size: 0.9rem;
+}
+
+/* Etiqueta de un campo: en palabras normales, sin mayúsculas forzadas. */
+.automatica-etiqueta {
+  display: block;
+  margin-bottom: 8px;
+  color: #b8cdd1;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+/* Todos los controles del formulario con la misma altura y letra legible. */
+.automatica-form :is(.hud-input, .hud-select, .hud-seg > button) {
+  min-height: var(--automatica-alto);
+}
+
+.automatica-form .hud-input {
+  font: 400 1rem/1.3 var(--automatica-letra);
+}
+
+.automatica-form .hud-seg > button {
+  padding: 0 12px;
+  font: 500 0.95rem/1.2 var(--automatica-letra);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.automatica-form .hud-select {
+  font-size: 1rem;
+}
+
+/* ── Paso 1: ¿A quién? ─────────────────────────────────────────────────── */
+
+.automatica-quien {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 560px) {
+  .automatica-quien {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .automatica-quien-nota {
+    grid-column: 1 / -1;
+  }
+}
+
+/* El número con sus cifras en la letra de la consola, un poco más grande. */
+.automatica-form .automatica-numero {
+  font: 400 1.1rem/1.3 var(--font-display);
+  letter-spacing: 0.08em;
+}
+
+/* ── Paso 2: la frase «¿Cuándo?» ───────────────────────────────────────── */
+
+.automatica-frase {
+  display: grid;
+  gap: 16px;
+}
+
+.automatica-renglon {
+  display: grid;
+  grid-template-columns: var(--automatica-palabra) minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: start;
+}
+
+/* La palabra, centrada con la primera fila de controles (44 px). */
+.automatica-palabra {
+  color: #b8cdd1;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: var(--automatica-alto);
+  text-align: right;
+}
+
+.automatica-controles {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* Los segmentados ocupan lo justo, no toda la fila. */
+.automatica-controles > .hud-seg {
+  width: min(100%, 22rem);
+}
+
+@media (max-width: 559px) {
+  .automatica-paso-pista {
+    margin-left: 0;
+  }
+
+  .automatica-renglon {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .automatica-palabra {
+    line-height: 1.3;
+    text-align: left;
+  }
+
+  .automatica-controles > .hud-seg {
+    width: 100%;
+  }
+}
+
+/* Fichas (horas, correos) y opciones (días, «cada») en una fila que se parte. */
+.automatica-fichas {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 8px;
-  color: var(--hud-cyan);
-  font-size: 12px;
+  align-items: center;
+  gap: 8px;
+}
+
+.automatica-ficha {
+  display: inline-flex;
+  max-width: 100%;
+  height: var(--automatica-alto);
+  align-items: center;
+  border: 1px solid rgb(103 232 249 / 0.45);
+  border-radius: 4px;
+  padding-left: 12px;
+  background: rgb(0 210 255 / 0.1);
+  color: #cffafe;
+  font-size: 0.95rem;
+}
+
+.automatica-ficha--hora {
+  font: 400 1rem/1 var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 
-.automatica-vista-renglon > span:not(.sr-only) + span::before {
-  content: '· ';
-  color: var(--hud-muted);
-}
-
-/* «Cuándo corre» del formulario (Benji, 04/12/2026): horas, fechas y días
-   juntos en un panel tenue, más apretados que el resto del formulario, para
-   que se lean como una sola regla. */
-.automatica-cuando {
+.automatica-ficha-quitar {
   display: grid;
-  gap: 12px;
-  border: 1px solid var(--hud-cyan-line);
-  border-radius: 4px;
-  padding: 12px;
-}
-
-/* Una pista corta bajo un campo («Elige al menos una hora.»). */
-.automatica-nota {
-  margin-top: 4px;
+  flex: none;
+  width: 40px;
+  height: 100%;
+  place-items: center;
+  border: 0;
+  background: transparent;
   color: var(--hud-muted);
-  font-size: 12px;
+  cursor: pointer;
 }
 
-/* Correo y reporte plegados: el renglón dice cómo van («sin aviso · sin
-   reporte») y al tocarlo se abren el interruptor y los correos. */
-.automatica-plegable > summary {
+.automatica-ficha-quitar:hover,
+.automatica-ficha-quitar:focus-visible {
+  color: var(--color-rose-300);
+}
+
+.automatica-agregar {
+  width: auto;
+  min-width: 9.5rem;
+}
+
+.automatica-hora {
+  width: 9.5rem;
+}
+
+.automatica-corto {
+  width: 11rem;
+}
+
+.automatica-fecha {
+  width: min(100%, 14rem);
+}
+
+.automatica-dias {
+  display: grid;
+  width: min(100%, 22rem);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* Un botón que se prende y se apaga (días, «cada»). */
+.automatica-opcion {
+  min-width: var(--automatica-alto);
+  height: var(--automatica-alto);
+  border: 1px solid rgb(56 189 248 / 0.25);
+  border-radius: 4px;
+  padding: 0 10px;
+  background: transparent;
+  color: #cbd5e1;
+  font: 500 0.95rem/1 var(--automatica-letra);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.automatica-opcion:hover {
+  border-color: rgb(125 211 252 / 0.5);
+}
+
+.automatica-opcion[aria-pressed='true'] {
+  border-color: rgb(103 232 249 / 0.7);
+  background: rgb(0 210 255 / 0.16);
+  color: #cffafe;
+}
+
+.automatica-termina {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+}
+
+.automatica-termina > .hud-seg {
+  width: min(100%, 20rem);
+}
+
+/* Una pista corta bajo un campo. */
+.automatica-nota {
+  color: var(--hud-muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+/* Lo que la pantalla ve antes de guardar (ámbar) y lo que dijo el servidor
+   (rojo), bajo su campo. */
+.automatica-aviso,
+.automatica-error {
+  margin-top: 4px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.automatica-aviso {
+  color: var(--automatica-ambar);
+}
+
+.automatica-error {
+  color: var(--color-rose-300);
+}
+
+/* ── Paso 3: Avisos (plegado) ──────────────────────────────────────────── */
+
+.automatica-avisos > summary {
+  margin-bottom: 0;
+  min-height: var(--automatica-alto);
   cursor: pointer;
   list-style: none;
 }
 
-.automatica-plegable > summary::-webkit-details-marker {
+.automatica-avisos > summary::-webkit-details-marker {
   display: none;
 }
 
-.automatica-plegable > summary::before {
+/* La flecha que dice que se abre, al final del renglón. */
+.automatica-avisos > summary::after {
   content: '▸';
+  margin-left: auto;
   color: var(--hud-cyan);
   transition: transform 0.15s;
 }
 
-.automatica-plegable[open] > summary::before {
+.automatica-avisos[open] > summary::after {
   transform: rotate(90deg);
 }
 
-.automatica-plegable > summary .hud-label {
-  margin-bottom: 0;
+.automatica-avisos-estado {
+  color: var(--hud-muted);
+  font: 400 0.9rem/1.3 var(--automatica-letra);
+  letter-spacing: normal;
 }
 
-.automatica-plegable > summary .automatica-nota {
-  margin-top: 0;
+.automatica-avisos-cuerpo {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+  padding-left: 40px;
+}
+
+.automatica-interruptor {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.automatica-interruptor .automatica-etiqueta {
+  margin-bottom: 4px;
+}
+
+.automatica-correo {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
+@media (max-width: 559px) {
+  .automatica-avisos-cuerpo {
+    padding-left: 0;
+  }
+}
+
+/* ── Resumen ───────────────────────────────────────────────────────────── */
+
+.automatica-resumen {
+  display: grid;
+  gap: 12px;
+  border-left: 3px solid var(--hud-cyan);
+  border-radius: 4px;
+  padding: 16px;
+  background: rgb(0 210 255 / 0.06);
+}
+
+.automatica-resumen[data-falta] {
+  border-left-color: var(--automatica-ambar-linea);
+}
+
+.automatica-resumen-frases {
+  display: grid;
+  gap: 4px;
+}
+
+.automatica-resumen-plan {
+  color: var(--hud-ink);
+  font-size: 1.05rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.automatica-resumen-cuenta,
+.automatica-resumen-vacio {
+  color: #b8cdd1;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.automatica-resumen-falta {
+  color: var(--automatica-ambar);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/* «Llevas 9 consultas al día programadas.»: chico y en gris, sin tope. */
+.automatica-al-dia {
+  color: var(--hud-muted);
+  font-size: 0.85rem;
+}
+
+/* ── Botones ───────────────────────────────────────────────────────────── */
+
+/* El principal a la derecha y «Cancelar» como texto a su izquierda; en el
+   orden del teclado va primero el principal. */
+.automatica-acciones {
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.automatica-form .automatica-programar {
+  min-height: 48px;
+  padding: 0 24px;
+  font-size: 0.85rem;
+  white-space: normal;
+}
+
+/* Apagado no se ve «roto»: dice en ámbar qué falta («Escribe el número para
+   programar»). */
+.automatica-form .automatica-programar:disabled {
+  border: 1px dashed var(--automatica-ambar-linea);
+  background: transparent;
+  color: var(--automatica-ambar);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.automatica-cancelar {
+  min-height: var(--automatica-alto);
+  border: 0;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--hud-muted);
+  font: 500 0.95rem/1 var(--automatica-letra);
+  text-decoration: underline transparent;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    text-decoration-color 0.2s;
+}
+
+.automatica-cancelar:hover,
+.automatica-cancelar:focus-visible {
+  color: var(--hud-ink);
+  text-decoration-color: currentcolor;
+}
+
+@media (max-width: 559px) {
+  .automatica-acciones {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .automatica-opcion,
+  .automatica-cancelar,
+  .automatica-avisos > summary::after {
+    transition: none;
+  }
 }

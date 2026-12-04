@@ -16,11 +16,9 @@ interface FieldMessagesProps {
 export function FieldMessages({ messages = [], warning = null }: FieldMessagesProps) {
   return (
     <>
-      {warning && !messages.includes(warning) && (
-        <p className="mt-1 text-xs text-amber-200">{warning}</p>
-      )}
+      {warning && !messages.includes(warning) && <p className="automatica-aviso">{warning}</p>}
       {messages.map((message) => (
-        <p key={message} className="mt-1 text-xs text-rose-300">
+        <p key={message} className="automatica-error">
           {message}
         </p>
       ))}

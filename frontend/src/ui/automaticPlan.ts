@@ -43,12 +43,13 @@ export const PREVIEW_TIMES = 8;
 
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
-const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
+/** Minutos de un día: una serie que llega aquí ya es del día siguiente. */
+export const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
 // «03/12» de «03/12/2026»: en la vista previa no hace falta el año.
 const DAY_MONTH_CHARS = 5;
 const CLOCK_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
-// Lunes a domingo, como en el calendario de la consola.
-const WEEKDAY_SHORT = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'] as const;
+/** Lunes a domingo, abreviados, como en el calendario de la consola. */
+export const WEEKDAY_SHORT = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'] as const;
 
 /** Lo que hace falta para saber cuándo corre una búsqueda. */
 export interface PlanRule {
@@ -287,7 +288,12 @@ export function rangeProblem(rule: PlanRule): PlanProblem | null {
   return { field: 'days', message: TEXTS.automaticRangeNoDays(from, to) };
 }
 
-function joinWords(words: readonly string[]): string {
+/**
+ * Una lista como se dice en una frase.
+ *
+ * @example joinWords(['07:00', '15:00', '23:00']) // '07:00, 15:00 y 23:00'
+ */
+export function joinWords(words: readonly string[]): string {
   if (words.length <= 1) return words.join('');
   return `${words.slice(0, -1).join(', ')} y ${words.at(-1) ?? ''}`;
 }

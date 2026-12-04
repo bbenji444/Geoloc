@@ -153,6 +153,9 @@ ROUTE_CASING_WIDTH = 5.2
 ROUTE_CASING_OPACITY = 0.45
 MARKER_HEIGHT = 16
 MARKER_STROKE = 1.4
+# Las marcas «A1» son rectángulos con esquinas mínimas, como en el resto
+# del PDF (Benji, 03/12/2026: sin píldoras).
+MARKER_CORNER = 2
 # Ancho de la marca: un margen más lo que ocupa cada carácter de la etiqueta
 # a 10 unidades en negrita (medido con «A10»).
 MARKER_PADDING = 8
@@ -436,7 +439,7 @@ def _marker(x: float, y: float, label: str, fill: str) -> str:
     half_w, half_h = width / 2, MARKER_HEIGHT / 2
     return (
         f'<g><rect x="{x - half_w:.1f}" y="{y - half_h:.1f}" width="{width:.1f}" '
-        f'height="{MARKER_HEIGHT}" rx="{half_h}" fill="{fill}" stroke="{INK}" '
+        f'height="{MARKER_HEIGHT}" rx="{MARKER_CORNER}" fill="{fill}" stroke="{INK}" '
         f'stroke-width="{MARKER_STROKE}"/>'
         f'<text x="{x:.1f}" y="{y + 3.5:.1f}" text-anchor="middle" font-size="{LABEL_FONT}" '
         f'font-weight="500" fill="{INK}">{label}</text></g>'

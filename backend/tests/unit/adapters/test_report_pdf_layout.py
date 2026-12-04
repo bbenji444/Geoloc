@@ -32,6 +32,7 @@ from app.adapters.reports.sheet import (
 )
 from app.adapters.reports.track_map import (
     LOCATED_RED,
+    MARKER_CORNER,
     location_svg,
     route_svg,
     track_svg,
@@ -404,6 +405,17 @@ def test_la_liga_a_google_maps_lleva_las_coordenadas_escapadas() -> None:
     assert maps_url(19.4326, -99.1332) == (
         "https://www.google.com/maps/search/?api=1&query=19.432600%2C-99.133200"
     )
+
+
+async def test_las_marcas_de_los_mapas_son_rectangulos_sin_pildora() -> None:
+    data = await _case_data()
+
+    svg = track_svg(number_views(data))
+
+    assert svg is not None
+    assert f'rx="{MARKER_CORNER}"' in svg
+    # La píldora de antes tenía el radio de la mitad de su alto (8).
+    assert 'height="16" rx="8.0"' not in svg
 
 
 def test_el_qr_es_un_svg_escalable() -> None:

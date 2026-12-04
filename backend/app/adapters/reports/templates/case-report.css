@@ -1,16 +1,22 @@
 /*
  * El PDF de casos y consultas (ADR-0005), rediseñado el 02/12/2026 a partir
- * del reporte de ejemplo que mandó Benji («quiero algo así»):
+ * del reporte de ejemplo que mandó Benji («quiero algo así»). Del ejemplo
+ * queda el formato (carta, banda, hoja por número, QR, consultas, calor,
+ * coincidencias); desde el 03/12/2026 la identidad es la del sistema, sobria
+ * y formal (Benji: «dale un poquito más de diseño acorde a lo de nosotros
+ * sin perder el formato del ejemplo»):
  *
  * - hoja carta blanca; arriba de cada hoja, una barra azul marino de lado a
- *   lado con el teléfono en blanco (y una línea fina del cian de Oráculo,
- *   el único guiño de color del sistema);
- * - renglones rótulo / valor con fondo alterno y separadores finos, secciones
- *   «Ubicación» y «Antena» en lila muy claro, el título del mapa grande en
- *   verde menta («Localizado»);
- * - tablas finas en gris; la fila más reciente del histórico en verde menta;
+ *   lado con el logo de Oráculo, el número en blanco y una línea fina cian;
+ * - azul marino y cian como único acento, discreto: barras finas en los
+ *   títulos de sección, la fila más reciente y el título del mapa grande;
+ *   nada de neón ni de los lilas y mentas del ejemplo;
+ * - rótulos chicos en mayúsculas espaciadas; esquinas rectas (sin píldoras:
+ *   las marcas A1/B1 son rectángulos con esquinas mínimas); tablas limpias
+ *   con líneas horizontales y zebra tenue;
  * - letras del sistema (las mismas de la interfaz, frontend/src/styles/
- *   index.css): Roboto en el texto y Orbitron solo en los títulos grandes.
+ *   index.css): Roboto en el texto y Orbitron solo en rótulos, títulos y
+ *   cifras grandes.
  *   Noto Sans queda de respaldo para cualquier letra que les falte. Roboto
  *   viene en 400 y 500: lo «negrito» del reporte es 500, para que Pango no
  *   invente una negrita.
@@ -53,24 +59,32 @@
 }
 
 :root {
-  /* La barra del ejemplo y el texto fuerte. */
+  /* La barra y el texto fuerte. */
   --navy: #18283e;
-  /* El cian de Oráculo (--hud-cyan del sistema), solo en la línea de la barra. */
+  /* El cian de Oráculo (--hud-cyan del sistema): la línea de la barra. */
   --cyan: #00d2ff;
+  /* El mismo cian, más oscuro, para que en papel blanco se lea como acento
+     discreto y no como neón (el tono bajo del degradado del logo, #0090bb). */
+  --accent: #0090bb;
+  /* Fondo muy claro del acento: la fila más reciente y el mapa grande. */
+  --accent-soft: #e8f5fa;
+  /* Fondo de los títulos de sección: el azul marino casi blanco. */
+  --navy-soft: #edf1f6;
   --ink: #2c3440;
   --label: #3d4654;
   --muted: #6b7380;
   --line: #e3e6eb;
   --line-strong: #cfd5dd;
   --row: #f4f5f7;
-  /* Lila de las secciones y verde menta de «Localizado» (los del ejemplo). */
-  --lilac: #e3dffc;
-  --lilac-line: #cbc4f4;
-  --mint: #d7f2ed;
-  --mint-line: #8fd3c4;
+  /* La zebra de las tablas: apenas se nota. */
+  --zebra: #f7f9fb;
   --amber-soft: #fdf1d8;
   --red-soft: #fbe3e1;
-  --link: #1f5fbf;
+  --link: #0a6f8f;
+  /* Las esquinas: rectas, con lo mínimo para que no se vean cortadas. */
+  --corner: 1pt;
+  /* Los rótulos chicos en mayúsculas espaciadas. */
+  --caps-spacing: 0.1em;
   --text: "Roboto Reporte", "Noto Sans Reporte", sans-serif;
   --title: "Orbitron Reporte", "Roboto Reporte", "Noto Sans Reporte", sans-serif;
   /* La pastilla del logo de la compañía (los mismos valores de
@@ -217,7 +231,7 @@ body > section:first-child {
   margin-right: 4pt;
   padding: 0.4pt 2.5pt;
   border: 0.6pt solid var(--navy);
-  border-radius: 2pt;
+  border-radius: var(--corner);
   font: 500 6.3pt var(--text);
   text-align: center;
   color: var(--navy);
@@ -241,7 +255,7 @@ body > section:first-child {
   font: 700 6.5pt var(--title);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--accent);
 }
 
 .doc-title {
@@ -256,12 +270,23 @@ body > section:first-child {
   color: var(--muted);
 }
 
-/* «Histórico de ubicaciones»: centrado y grande, como el ejemplo. */
+/* Los títulos de página («Consultas», «¿Dónde pasó más tiempo?»):
+   centrados y grandes, como el formato del ejemplo, con una raya cian
+   corta debajo. */
 .page-title {
   margin: 10pt 0 3pt;
-  font: 700 15pt/1.2 var(--title);
+  font: 700 14pt/1.2 var(--title);
+  letter-spacing: 0.04em;
   text-align: center;
-  color: #3e4c63;
+  color: var(--navy);
+}
+
+.page-title::after {
+  content: "";
+  display: block;
+  width: 28pt;
+  margin: 4pt auto 0;
+  border-bottom: 1.2pt solid var(--accent);
 }
 
 .page-sub {
@@ -273,9 +298,12 @@ body > section:first-child {
 
 .block-title {
   margin: 12pt 0 4pt;
-  padding-bottom: 2pt;
-  border-bottom: 0.8pt solid var(--line-strong);
-  font: 500 9pt var(--text);
+  padding: 2pt 0 2pt 5pt;
+  border-left: 2pt solid var(--accent);
+  border-bottom: 0.6pt solid var(--line-strong);
+  font: 700 7.4pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
   color: var(--navy);
 }
 
@@ -317,9 +345,11 @@ table.facts td {
 
 table.facts th {
   width: 17%;
-  background: var(--row);
+  background: var(--navy-soft);
   color: var(--label);
-  font-size: 6.6pt;
+  font-size: 5.8pt;
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
 }
 
 
@@ -327,25 +357,30 @@ table.grid {
   width: 100%;
 }
 
+/* Solo líneas horizontales: la tabla se lee por renglón. */
 table.grid th,
 table.grid td {
   padding: 3pt 4pt;
-  border: 0.5pt solid var(--line);
+  border: 0;
+  border-bottom: 0.5pt solid var(--line);
   text-align: left;
   vertical-align: middle;
 }
 
 table.grid thead th {
   padding-top: 4pt;
-  padding-bottom: 4pt;
-  border-bottom: 0.8pt solid var(--line-strong);
-  font-size: 6.3pt;
-  color: var(--label);
+  padding-bottom: 3.5pt;
+  border-top: 0.6pt solid var(--line-strong);
+  border-bottom: 1pt solid var(--navy);
+  font: 700 5.4pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
   background: #ffffff;
 }
 
 table.grid tbody tr:nth-child(even) td {
-  background: #f7f8fa;
+  background: var(--zebra);
 }
 
 table.grid tr {
@@ -393,7 +428,7 @@ svg.map {
   height: 3pt;
   margin-right: 4pt;
   border: 0.8pt solid var(--navy);
-  border-radius: 2pt;
+  border-radius: 0;
   vertical-align: 1pt;
 }
 
@@ -507,26 +542,33 @@ table.kv td {
 }
 
 table.kv tr.k th {
-  background: var(--row);
-  font-size: 6.4pt;
-  color: var(--label);
+  padding-top: 1.8pt;
+  background: #ffffff;
+  font-size: 5.4pt;
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 table.kv tr.v td {
+  padding-bottom: 1.8pt;
   background: #ffffff;
   border-bottom: 0.5pt solid var(--line);
-  font-size: 6.8pt;
-  color: #4b5462;
+  font-size: 7pt;
+  color: var(--ink);
 }
 
+/* Los grupos de la ficha («Ubicación de la antena», «Red», «Dispositivo»). */
 table.kv tr.section th {
-  padding-top: 2.4pt;
+  padding-top: 2.6pt;
   padding-bottom: 2.4pt;
-  background: var(--lilac);
-  border-top: 0.5pt solid var(--lilac-line);
-  border-bottom: 0.5pt solid var(--lilac-line);
-  font-size: 6.8pt;
-  color: #2f2a5a;
+  background: var(--navy-soft);
+  border-left: 2pt solid var(--accent);
+  border-bottom: 0.5pt solid var(--line-strong);
+  font: 700 5.8pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
 }
 
 table.kv tr.qr-row td {
@@ -553,35 +595,42 @@ table.kv tr.qr-row td {
 
 .strip {
   padding: 4pt 8pt;
-  font-size: 7.6pt;
+  border-left: 2pt solid transparent;
+  font-size: 7.4pt;
   font-weight: 500;
 }
 
 .strip-ok {
-  background: var(--mint);
-  border-bottom: 0.6pt solid var(--mint-line);
-  color: #1f5248;
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  border-bottom: 0.6pt solid var(--line-strong);
+  color: var(--navy);
 }
 
 .strip-old {
   background: var(--amber-soft);
+  border-left-color: #d9a441;
   border-bottom: 0.6pt solid #f0cf8a;
   color: #6b4a0c;
 }
 
 .strip-none {
   background: var(--red-soft);
+  border-left-color: #d64541;
   border-bottom: 0.6pt solid #f0b7b1;
   color: #7a2620;
 }
 
 .strip-alt {
-  padding: 2.6pt 8pt;
-  background: var(--lilac);
-  border-top: 0.6pt solid var(--lilac-line);
-  border-bottom: 0.6pt solid var(--lilac-line);
-  font-size: 6.8pt;
-  color: #2f2a5a;
+  padding: 3pt 8pt 2.6pt;
+  background: var(--navy-soft);
+  border-left-color: var(--accent);
+  border-top: 0.6pt solid var(--line-strong);
+  border-bottom: 0.6pt solid var(--line-strong);
+  font: 700 5.8pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
 }
 
 .map-empty {
@@ -649,7 +698,8 @@ table.device td.device-body {
 }
 
 .device-title {
-  padding: 3pt 6pt;
+  padding: 3.5pt 6pt 3pt;
+  border-left: 2pt solid var(--accent);
   font-size: 8pt;
   font-weight: 500;
   color: var(--navy);
@@ -679,7 +729,10 @@ table.specs td {
    hoja. Los valores se reparten lo que queda. */
 table.specs th {
   width: 13%;
-  color: var(--label);
+  font-size: 5.4pt;
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 table.specs td {
@@ -688,7 +741,7 @@ table.specs td {
 
 table.specs tr:nth-child(odd) th,
 table.specs tr:nth-child(odd) td {
-  background: var(--row);
+  background: var(--zebra);
 }
 
 .credit {
@@ -698,7 +751,7 @@ table.specs tr:nth-child(odd) td {
   color: var(--muted);
 }
 
-/* -------------------------------------------------- Histórico de ubicaciones */
+/* ------------------------------------------------ Consultas de cada número */
 
 table.history-table td {
   font-size: 6.8pt;
@@ -732,22 +785,27 @@ table.history-table td.when {
   white-space: nowrap;
 }
 
+/* La más reciente: el fondo claro del acento con su raya cian a la izquierda. */
 table.history-table tr.latest td {
-  background: var(--mint);
-  border-top: 0.8pt solid var(--mint-line);
-  border-bottom: 0.8pt solid var(--mint-line);
+  background: var(--accent-soft);
+  border-bottom: 0.6pt solid var(--line-strong);
+}
+
+table.history-table tr.latest td:first-child {
+  border-left: 2pt solid var(--accent);
 }
 
 table.history-table tr.unlocated td {
   color: var(--muted);
 }
 
+/* La marca de la consulta («A1»): rectángulo con esquinas mínimas. */
 .tag {
   display: inline-block;
   min-width: 12pt;
   padding: 0.3pt 2pt;
   border: 0.6pt solid var(--line-strong);
-  border-radius: 6pt;
+  border-radius: var(--corner);
   font-size: 6.2pt;
   font-weight: 500;
   text-align: center;
@@ -768,8 +826,8 @@ table.places .rank {
   min-width: 10pt;
   padding: 0.3pt 2pt;
   border: 1.2pt solid var(--navy);
-  border-radius: 6pt;
-  font-weight: 500;
+  border-radius: var(--corner);
+  font: 700 6.4pt var(--title);
   text-align: center;
   color: var(--navy);
 }
@@ -796,7 +854,7 @@ table.shared .visit {
 
 .confidential {
   padding: 5pt 7pt;
-  border-left: 2pt solid var(--navy);
+  border-left: 2pt solid var(--accent);
   background: var(--row);
   font-size: 6.8pt;
   color: var(--label);

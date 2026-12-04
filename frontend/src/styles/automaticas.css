@@ -56,6 +56,8 @@
   --automatica-medio: 0.32s;
   /* Lo que dura un barrido de luz, el pulso del botón y el escaneo. */
   --automatica-barrido: 0.6s;
+  /* Cada cuánto barre el destello de los botones en reposo. */
+  --automatica-reposo: 10s;
   --automatica-pulso: 0.7s;
   --automatica-escaneo: 1.4s;
   /* Lo largo de los corchetes del botón principal. */
@@ -316,7 +318,19 @@ legend.automatica-paso-titulo + * {
 }
 
 .automatica-form .hud-seg {
+  position: relative;
+  overflow: hidden;
   transition: box-shadow var(--automatica-rapido);
+}
+
+/* La franja del destello en reposo de los segmentados (ver abajo). */
+.automatica-form .hud-seg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(0 210 255 / 0.18) 50%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
 }
 
 .automatica-form .hud-seg:hover {
@@ -1107,6 +1121,16 @@ svg.automatica-resumen-icono {
   .automatica-form .automatica-programar[data-cargando]::after {
     animation: automatica-carga 1.1s linear infinite;
   }
+
+  /* En reposo, un destello barre los botones cada 10 s (Benji, 04/12/2026:
+     «una animación como de destello barrido cada 10 segundos»). El barrido
+     ocupa el primer tramo del ciclo; el resto, la franja espera apagada. Al
+     pasar el mouse manda el barrido de arriba. */
+  .automatica-opcion:not(:hover)::after,
+  .automatica-form .hud-seg::after,
+  .automatica-form .automatica-programar:enabled:not(:hover, [data-cargando])::after {
+    animation: automatica-barre-reposo var(--automatica-reposo) var(--hud-ease) infinite;
+  }
 }
 
 /* ── Con «reducir movimiento» ─────────────────────────────────────────── */
@@ -1254,6 +1278,24 @@ svg.automatica-resumen-icono {
 }
 
 /* La franja de luz, de una orilla a la otra. */
+/* El destello en reposo: cruza en el primer 8 % del ciclo (unos 0.8 s de
+   10 s) y espera apagado el resto. */
+@keyframes automatica-barre-reposo {
+  0% {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  8% {
+    opacity: 1;
+    transform: translateX(100%);
+  }
+  8.01%,
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
 @keyframes automatica-barre {
   from {
     transform: translateX(-100%);

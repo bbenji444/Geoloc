@@ -30,7 +30,7 @@
  * consulta aún no llega, la cámara se queda quieta en su primera antena, y
  * tras la última, en la última (`cameraTarget`); cambiarlo no vuelve a
  * encuadrar. En la «Vista dividida» hay un mapa como este por número, cada
- * uno con un solo número.
+ * uno con un solo número y la cámara de cerca (`close`).
  * Entre dos marcadores que coinciden se dibuja una línea tenue
  * (`relations`). Con un solo número todo se ve como siempre (colores de la
  * compañía y la estela cian con degradado), salvo que la persona le haya
@@ -113,6 +113,7 @@ import {
 } from '../../ui/trajectory';
 import { type HeatLaneInput, heatPoints, type HeatSite, heatSites } from '../../ui/trajectoryHeat';
 import { cameraTarget } from '../../ui/trajectoryLanes';
+import { splitChaseZoom } from '../../ui/trajectorySplit';
 import { HeatSiteCard } from './HeatSiteCard';
 
 // La entrada: el globo completo sobre México, antes de bajar al trayecto.
@@ -288,6 +289,11 @@ interface TrajectoryMapProps {
   onPickLane?: (query: string) => void;
   /** Lo que tapa el mapa arriba y abajo: la cámara encuadra entre los dos. */
   covers: MapCovers;
+  /**
+   * Panel de la «Vista dividida»: al seguir, la cámara va de cerca (a nivel
+   * calle detenido, sin alejarse de la colonia viajando; `splitChaseZoom`).
+   */
+  close?: boolean;
   /** Modo «Mapa de calor»: el tiempo en cada antena en vez del recorrido. */
   heat?: boolean;
 }
@@ -455,6 +461,7 @@ export function TrajectoryMap({
   onPickLane,
   covers,
   heat = false,
+  close = false,
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -891,7 +898,8 @@ export function TrajectoryMap({
       const cam = camera.current;
       const leg = legAt(lead.timeline, frame.t);
       const layout = layoutRef.current;
-      const targetZoom = chaseZoom(leg?.distanceM ?? 0, position[1], layout.width);
+      const chase = chaseZoom(leg?.distanceM ?? 0, position[1], layout.width);
+      const targetZoom = close ? splitChaseZoom(chase, frame.moving) : chase;
       const targetBearing = frame.bearing ?? lead.timeline.legs[0]?.bearing ?? cam.bearing;
       // La primera vez (o con «Reducir movimiento»), directo; después, suave.
       const share =
@@ -936,7 +944,7 @@ export function TrajectoryMap({
       const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
       onPlace(layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null);
     }
-  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace]);
+  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace, close]);
 
   // MapLibre le pone `position: relative` a su contenedor: el que llena la
   // escena es el de afuera.

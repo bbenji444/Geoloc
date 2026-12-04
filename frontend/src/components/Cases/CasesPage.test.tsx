@@ -26,21 +26,32 @@ vi.mock('./TrajectoryMap', () => ({
   // Dice cuántos números dibujaría, a cuál sigue la cámara y de qué color va
   // cada uno, para probar los chips de los números.
   // Cada marcador es un botón, para probar que tocarlo sigue a su número.
+  // También si la cámara sigue, si va de cerca y cuántas veces se pidió la
+  // vista general, para probar la cámara de la vista dividida.
   TrajectoryMap: ({
     lanes,
     frames,
     primary,
     onPickLane,
+    follow,
+    close,
+    overviewKey,
   }: {
     lanes: { query: string; color: string }[];
     frames: { t: number }[];
     primary: number;
     onPickLane?: (query: string) => void;
+    follow: boolean;
+    close?: boolean;
+    overviewKey: number;
   }) => (
     <div
       data-testid="globo-del-trayecto"
       data-lanes={lanes.length}
       data-primary={lanes[primary]?.query}
+      data-follow={String(follow)}
+      data-close={String(close === true)}
+      data-overview={overviewKey}
       data-t={frames.map((frame) => frame.t).join(',')}
       data-colors={lanes.map((lane) => lane.color).join(',')}
     >
@@ -953,6 +964,77 @@ describe('la vista dividida', () => {
     });
     expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
     expect(clockText() >= clockBefore).toBe(true);
+  });
+
+  it('cada panel sigue de cerca a su número desde que se abre, y la vista general los abre', async () => {
+    // Benji, 03/12/2026: los paneles se veían de lejos y «Vista general» no
+    // hacía nada útil en la vista dividida.
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+    // En el mapa normal, antes de Play, la vista general (sin seguir).
+    expect(screen.getByTestId('globo-del-trayecto').dataset.follow).toBe('false');
+
+    // Sin dar Play: los dos siguen de cerca, también el que aún no empieza.
+    fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));
+    const maps = () => screen.getAllByTestId('globo-del-trayecto');
+    const followButton = () => screen.getByRole('button', { name: 'Cámara: seguir' });
+    expect(maps().map((map) => [map.dataset.follow, map.dataset.close])).toEqual([
+      ['true', 'true'],
+      ['true', 'true'],
+    ]);
+    expect(followButton().getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Empieza el 01/12 10:10')).toBeTruthy();
+
+    // «Vista general»: cada panel deja de seguir y encuadra su ruta.
+    const before = maps().map((map) => Number(map.dataset.overview));
+    fireEvent.click(screen.getByRole('button', { name: 'Vista general' }));
+    expect(maps().map((map) => map.dataset.follow)).toEqual(['false', 'false']);
+    expect(maps().map((map) => Number(map.dataset.overview))).toEqual(before.map((key) => key + 1));
+
+    // «Cámara: seguir» los vuelve a acercar.
+    fireEvent.click(followButton());
+    expect(maps().map((map) => map.dataset.follow)).toEqual(['true', 'true']);
+
+    // Del calor de vuelta al recorrido, siguen de cerca otra vez.
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    expect(maps().map((map) => map.dataset.follow)).toEqual(['false', 'false']);
+    fireEvent.click(screen.getByRole('button', { name: 'Recorrido' }));
+    expect(maps().map((map) => map.dataset.follow)).toEqual(['true', 'true']);
+
+    // En «Vista en globo», también.
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    expect(maps().map((map) => map.dataset.follow)).toEqual(['true', 'true']);
+    fireEvent.click(screen.getByRole('button', { name: 'Salir del globo' }));
+
+    // De vuelta a un solo mapa (sin reproducir): la vista general, sin acercar.
+    fireEvent.click(screen.getByRole('button', { name: 'Vista de un solo mapa' }));
+    expect(maps().map((map) => [map.dataset.follow, map.dataset.close])).toEqual([
+      ['false', 'false'],
+    ]);
+  });
+
+  it('la reproducción arranca a 2×, también en la vista dividida y en el globo', async () => {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const speed = () =>
+      within(screen.getByRole('group', { name: 'Velocidad' }))
+        .getAllByRole('button')
+        .find((button) => button.getAttribute('aria-pressed') === 'true')?.textContent;
+    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    expect(speed()).toBe('2×');
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));
+    expect(speed()).toBe('2×');
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    expect(speed()).toBe('2×');
   });
 
   it('en «Mapa de calor» y en «Vista en globo» también se divide', async () => {

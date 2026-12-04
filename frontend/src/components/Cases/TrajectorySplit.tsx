@@ -13,9 +13,12 @@
  *   o «Empieza el …» si aún no tiene consulta a esa hora, con el marcador
  *   esperando en su primera ubicación) y abajo un HUD compacto con el lugar
  *   y lo recorrido.
- * - La cámara de cada panel sigue a su número («Cámara: seguir»). Si la
- *   persona mueve un mapa con la mano, solo ese deja de seguir hasta que se
- *   vuelva a pedir.
+ * - La cámara de cada panel sigue a su número de cerca, a nivel calle
+ *   (`splitChaseZoom`): desde que se abre la vista, también mientras espera
+ *   en su primera antena («Empieza el …») y en cada parada. «Vista general»
+ *   abre cada panel a toda la ruta de su número; «Cámara: seguir» los
+ *   vuelve a acercar. Si la persona mueve un mapa con la mano, solo ese deja
+ *   de seguir hasta que se vuelva a pedir.
  * - En «Mapa de calor», cada panel enseña el calor de su número, y tocar una
  *   zona abre su ficha en ese panel.
  * - Al salir de la vista (o de la pantalla completa) React desmonta los
@@ -96,6 +99,7 @@ function SplitPanel({ lane, frame, follow, globe, reduced, overviewKey, heat }: 
             onPlace={setPlace}
             covers={covers}
             heat={heat}
+            close
           />
         </GraphicsBoundary>
         <div ref={topRef} className="trayecto-arriba">

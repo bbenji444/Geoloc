@@ -49,6 +49,8 @@ export type Speed = (typeof SPEEDS)[number];
 export const DEFAULT_SPEED: Speed = 2;
 
 const MS_PER_HOUR = 3_600_000;
+// Desde aquí la velocidad va sin decimal: «152 km/h», pero «4.2 km/h».
+const SPEED_WHOLE_FROM_KMH = 100;
 const M_PER_KM = 1000;
 // Un tramo largo (de una ciudad a otra) se dibuja como curva sobre el globo:
 // un vértice cada 20 km, con tope para no cargar la línea.
@@ -398,8 +400,10 @@ export function previousStopTime(t: number): number {
  */
 export function formatSpeed(kmh: number | null): string {
   if (kmh === null || !Number.isFinite(kmh)) return '—';
-  return kmh < 100
-    ? `${(Math.round(kmh * 10) / 10).toFixed(1)} km/h`
+  // Se compara ya redondeado: 99.96 no es «100.0 km/h», es «100 km/h».
+  const tenths = Math.round(kmh * 10) / 10;
+  return tenths < SPEED_WHOLE_FROM_KMH
+    ? `${tenths.toFixed(1)} km/h`
     : `${String(Math.round(kmh))} km/h`;
 }
 

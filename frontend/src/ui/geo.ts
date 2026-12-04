@@ -65,9 +65,12 @@ export function compassPoint(from: GeoPoint, to: GeoPoint): CompassPoint {
  * @example formatDistance(850) // '850 m'
  * @example formatDistance(3240) // '3.2 km'
  * @example formatDistance(152_400) // '152 km'
+ * @example formatDistance(999.6) // '1 km' (redondeado ya es un kilómetro)
  */
 export function formatDistance(meters: number): string {
-  if (meters < KM_FROM_M) return `${String(Math.round(meters))} m`;
+  // Se compara ya redondeado: 999.6 m no es «1000 m», es «1 km».
+  const roundedM = Math.round(meters);
+  if (roundedM < KM_FROM_M) return `${String(roundedM)} m`;
   const km = meters / KM_FROM_M;
   // Con decimales solo si ayudan: «3.2 km», pero «152 km».
   return km < 100 ? `${String(Math.round(km * 10) / 10)} km` : `${String(Math.round(km))} km`;

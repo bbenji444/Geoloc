@@ -195,6 +195,8 @@ describe('pasos y textos', () => {
   it('la velocidad para leerla', () => {
     expect(formatSpeed(4.24)).toBe('4.2 km/h');
     expect(formatSpeed(152.4)).toBe('152 km/h');
+    // Lo que redondea a 100 se escribe como de 100 en adelante, no «100.0 km/h».
+    expect(formatSpeed(99.96)).toBe('100 km/h');
     expect(formatSpeed(null)).toBe('—');
   });
 

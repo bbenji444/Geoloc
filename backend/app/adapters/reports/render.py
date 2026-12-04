@@ -6,9 +6,9 @@ locales y el PDF con WeasyPrint sin acceso a internet. Lo que cambia:
 
 - **PDF** (rediseñado el 02/12/2026 a partir del reporte de ejemplo de
   Benji): ``templates/case_report.html.j2`` con ``case-report.css`` (hoja
-  carta blanca, barra azul marino con el teléfono, Roboto y Orbitron). Cada
-  número lleva su hoja (``sheet.py``: última ubicación con QR, antena,
-  mapas y equipo) y su histórico; la carpeta, el trayecto de todos
+  carta blanca, barra azul marino con el número, Roboto y Orbitron). Cada
+  número lleva su hoja (``sheet.py``: ubicación de la antena con QR, red,
+  mapas y equipo) y sus «Consultas»; la carpeta, el trayecto de todos
   (``track_map.track_svg``), «¿Dónde pasó más tiempo?»
   (``track_map.heat_svg`` con los sitios de ``dwell.py``) y las
   coincidencias entre números (``coincidences.py``).

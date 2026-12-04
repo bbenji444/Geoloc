@@ -1,4 +1,4 @@
-"""El PDF rediseñado (02/12/2026): una hoja y un histórico por número, como el ejemplo de Benji.
+"""El PDF rediseñado (02/12/2026): una hoja y sus consultas por número, con el formato del ejemplo.
 
 Con la carpeta inventada de ``fake_reports`` (sin base, sin internet):
 
@@ -24,9 +24,8 @@ from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
 from app.adapters.reports.coincidences import shared_sites
 from app.adapters.reports.render import ReportRenderer
 from app.adapters.reports.sheet import (
-    international_phone,
-    lai_text,
     maps_url,
+    network_code,
     number_sheet,
     qr_svg,
 )
@@ -58,6 +57,16 @@ BLIND_NUMBER = "5550002222"
 _BLIND_START = datetime(2026, 12, 1, 15, 30, tzinfo=UTC)
 _SHEET = re.compile(r'<section class="sheet">')
 _HISTORY = re.compile(r'<section class="history">')
+_HISTORY_TITLE = '<h1 class="page-title">Consultas</h1>'
+# Rótulos que el primer rediseño copió tal cual del reporte de ejemplo de
+# Benji (03/12/2026: «corrígelo para que vaya acorde a los textos que estamos
+# ocupando»). Solo rótulos genéricos: ningún dato del ejemplo.
+_COPIED_LABELS = re.compile(
+    r"Histórico de ubicaciones|Teléfono \+52|\bLocalizado\b|Otras ubicaciones"
+    r"|Location Area|Mobile Country Code|Mobile Network Code|\bLAI\b|(?-i:\bCell Id\b)"
+    r"|\brango\b|Estado del teléfono|Fecha de inicio de búsqueda",
+    re.IGNORECASE,
+)
 _ROW = re.compile(r"<tr class=\"([^\"]*)\">")
 
 
@@ -133,9 +142,9 @@ async def test_cada_numero_lleva_su_hoja_y_su_historico(renderer: ReportRenderer
 
     assert len(_SHEET.findall(markup)) == len(data.numbers) == 2
     assert len(_HISTORY.findall(markup)) == 2
-    assert markup.count("Histórico de ubicaciones") == 2
-    assert "Teléfono +52 55 5000 6666 · Sospechoso 1" in markup
-    assert "Teléfono +52 55 5000 1111 · Acompañante" in markup
+    assert markup.count(_HISTORY_TITLE) == 2
+    assert "Número 55 5000 6666 · Sospechoso 1" in markup
+    assert "Número 55 5000 1111 · Acompañante" in markup
     # La carpeta: datos, números, trayecto de todos y el calor al cierre.
     assert 'class="summary"' in markup
     assert "Números del caso" in markup
@@ -152,11 +161,12 @@ async def test_el_pdf_tiene_las_secciones_en_su_orden(renderer: ReportRenderer) 
 
     # Carpeta, hoja y histórico de A, hoja y histórico de B, cierre.
     assert "Números del caso" in pages[0]
-    assert "Teléfono +52 55 5000 6666" in pages[1]
-    assert "Otras ubicaciones y trayecto" in pages[1]
-    assert "Histórico de ubicaciones" in pages[2]
-    assert "Teléfono +52 55 5000 1111" in pages[3]
-    assert "Histórico de ubicaciones" in pages[4]
+    assert "Número 55 5000 6666" in pages[1]
+    assert "Trayecto del número" in pages[1]
+    assert "Fecha y hora" in pages[2]
+    assert "Tramo" in pages[2]
+    assert "Número 55 5000 1111" in pages[3]
+    assert "Tramo" in pages[4]
     assert "¿Dónde pasó más tiempo?" in pages[5]
     assert all("Página" in page for page in pages)
     assert all("Uso interno · Confidencial" in page for page in pages)
@@ -169,10 +179,18 @@ async def test_la_hoja_del_numero_cabe_en_una_pagina_con_su_equipo(
 
     pages = _pages(renderer.pdf(data))
 
-    sheet_a = next(page for page in pages if "Teléfono +52 55 5000 6666" in page)
-    for text in ("Ubicación", "Antena", "Otras ubicaciones y trayecto", "X1 Pro", "LAI"):
+    sheet_a = next(page for page in pages if "Número 55 5000 6666" in page)
+    for text in (
+        "Ubicación de la antena",
+        "Red",
+        "Dispositivo",
+        "Trayecto del número",
+        "X1 Pro",
+        "MCC-MNC",
+        "Abrir en Google Maps",
+    ):
         assert text in sheet_a
-    sheet_b = next(page for page in pages if "Teléfono +52 55 5000 1111" in page)
+    sheet_b = next(page for page in pages if "Número 55 5000 1111" in page)
     assert "Otra Marca Modelo Z" in sheet_b
 
 
@@ -185,23 +203,25 @@ async def test_la_hoja_trae_ubicacion_qr_antena_y_equipo() -> None:
 
     sheet = number_sheet(view, data.devices)
 
-    assert sheet.phone == "+52 55 5000 6666"
+    assert sheet.phone == "55 5000 6666"
     assert sheet.carrier == "Telcel · Altán"
     assert sheet.located_now is True
     assert sheet.place is view.stops[-1]
-    assert sheet.status.startswith("Localizado · ")
+    assert sheet.status.startswith("Con ubicación · ")
     location = {field.label: field.value for field in sheet.location}
-    assert location["Latitud"] == "19.404000"
-    assert location["Longitud"] == "-99.170000"
-    assert location["Rango (radio de la antena)"] == "650 m"
+    assert location["Coordenadas"] == "19.404000, -99.170000"
+    assert location["Radio"] == "650 m"
     assert sheet.maps_url == maps_url(19.404, -99.17)
     assert sheet.qr_svg is not None
     assert sheet.qr_svg.startswith("<svg")
-    antenna = {field.label: field.value for field in sheet.antenna}
-    assert antenna["Cell Id"] == "330106"
-    assert antenna["LAI (Location Area Identity)"] == "334-020-1201"
-    assert antenna["IMEI"] == "35000011123456"
-    assert antenna["Estado de la consulta"] == "Exitoso"
+    network = {field.label: field.value for field in sheet.network}
+    assert list(network) == ["MCC-MNC", "LAC", "Cell ID", "Resultado"]
+    assert network["Cell ID"] == "330106"
+    assert network["LAC"] == "1201"
+    assert network["MCC-MNC"] == "334-020"
+    assert network["Resultado"] == "Exitoso"
+    handset = {field.label: field.value for field in sheet.handset}
+    assert handset["IMEI"] == "35000011123456"
     assert sheet.location_map is not None
     assert sheet.route_map is not None
     assert sheet.device is not None
@@ -234,7 +254,7 @@ async def test_sin_coordenadas_lleva_tache_y_ningun_punto(renderer: ReportRender
     assert ">C1<" not in combined
     assert ">C2<" not in combined
     markup = renderer.pdf_markup(data)
-    blind_part = markup[markup.index("Teléfono +52 55 5000 2222") :]
+    blind_part = markup[markup.index("Número 55 5000 2222") :]
     assert "strip-none" in blind_part
     assert "La compañía no devolvió coordenadas para este número" in blind_part
     history = blind_part[blind_part.index('<section class="history">') :]
@@ -322,7 +342,7 @@ async def test_una_carpeta_sin_numeros_sale_en_una_hoja(renderer: ReportRenderer
 
     assert "La carpeta todavía no tiene números." in markup
     assert _SHEET.search(markup) is None
-    assert "Histórico de ubicaciones" not in markup
+    assert _HISTORY.search(markup) is None
     assert "¿Dónde pasó más tiempo?" not in markup
     assert len(pages) == 1
     assert "Cómo leer este reporte" in pages[0]
@@ -339,7 +359,7 @@ async def test_la_consulta_suelta_no_lleva_hoja_de_carpeta(renderer: ReportRende
     assert 'class="summary"' not in markup
     assert len(_SHEET.findall(markup)) == 1
     assert "¿Dónde pasó más tiempo?" not in markup
-    assert "Teléfono +52 55 5000 6666" in pages[0]
+    assert "Número 55 5000 6666" in pages[0]
     assert "Datos del reporte" in pages[-1]
     assert data.code in pages[-1]
 
@@ -347,20 +367,31 @@ async def test_la_consulta_suelta_no_lleva_hoja_de_carpeta(renderer: ReportRende
 # ---------------------------------------------------------------- Piezas
 
 
-def test_el_telefono_lleva_la_lada_del_pais() -> None:
-    assert international_phone("5550006666") == "+52 55 5000 6666"
+async def test_el_pdf_usa_los_rotulos_del_sistema_y_no_los_del_ejemplo(
+    renderer: ReportRenderer,
+) -> None:
+    data = await _with_blind_number()
+
+    markup = renderer.pdf_markup(data)
+    text = "\n".join(_pages(renderer.pdf(data)))
+
+    assert _COPIED_LABELS.search(markup) is None
+    assert _COPIED_LABELS.search(text) is None
+    # Los de la ficha de un resultado en la pantalla (ui/texts.ts).
+    for label in ("Ubicación de la antena", "Coordenadas", "Radio", "Cell ID", "Fecha y hora"):
+        assert label in text
+
+
+def test_la_red_se_escribe_como_en_la_pantalla() -> None:
+    assert network_code("334", "20") == "334-20"
+    assert network_code("334", None) == "334-—"
+    assert network_code(None, None) is None
 
 
 def test_la_liga_a_google_maps_lleva_las_coordenadas_escapadas() -> None:
     assert maps_url(19.4326, -99.1332) == (
         "https://www.google.com/maps/search/?api=1&query=19.432600%2C-99.133200"
     )
-
-
-def test_el_lai_necesita_sus_tres_partes() -> None:
-    assert lai_text("334", "020", "1201") == "334-020-1201"
-    assert lai_text(None, "020", "1201") is None
-    assert lai_text("334", "020", None) is None
 
 
 def test_el_qr_es_un_svg_escalable() -> None:

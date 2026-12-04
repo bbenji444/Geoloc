@@ -21,6 +21,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Cambiado
 
+- **Textos del PDF (F7, ADR-0005):** los rótulos del reporte en PDF ya son los del sistema y no los del reporte de ejemplo: «Número 55 …» en la banda, «Ubicación de la antena» (coordenadas y radio), «Red» (MCC-MNC, LAC, Cell ID, resultado), «Dispositivo» (modelo, IMEI), «Trayecto del número» y la tabla «Consultas» (N.º, fecha y hora, compañía, coordenadas, radio, tramo).
 - **Tope diario de las automáticas (F7, ADR-0006):** se suma por fecha (la que tiene más consultas en los próximos 30 días), no por día de la semana: dos búsquedas en semanas distintas ya no se estorban.
 - **Torre celular en cada zona (F7):** en el centro de una zona encontrada ya no hay una columna de luz, sino una torre de celosía con tres paneles, plato de microondas, punta dorada que parpadea y ondas de señal que salen hacia la zona.
 - Con «Menos movimiento» del sistema, la torre y los satélites quedan quietos y no piden cuadros de más.

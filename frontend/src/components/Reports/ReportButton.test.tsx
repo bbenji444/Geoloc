@@ -55,7 +55,7 @@ function body(call = 0): unknown {
 }
 
 describe('ReportButton', () => {
-  it('baja el PDF de una carpeta con todo el historial', async () => {
+  it('baja el PDF de una carpeta, solo con lo agregado al caso', async () => {
     render(<ReportButton subject={{ kind: 'case', caseId: 3, name: 'Robo en Centro' }} />, {
       wrapper,
     });
@@ -63,14 +63,15 @@ describe('ReportButton', () => {
     fireEvent.click(screen.getByRole('button', { name: REPORT_TEXTS.generate }));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByText(/Robo en Centro/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('switch', { name: REPORT_TEXTS.includeAll }));
+    // Benji, 03/12/2026: ya no hay opción de todo el historial.
+    expect(screen.queryByRole('switch')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(REPORT_TEXTS.pdf) }));
 
     await waitFor(() => {
       expect(saved).toEqual(['reporte-caso-3-20261202-1530.pdf']);
     });
     expect(fetchSpy.mock.calls[0]?.[0] as string).toMatch(/reports\/case$/);
-    expect(body()).toEqual({ caseId: 3, format: 'pdf', includeAll: true });
+    expect(body()).toEqual({ caseId: 3, format: 'pdf', includeAll: false });
     expect(await screen.findByText(REPORT_TEXTS.done)).toBeTruthy();
   });
 

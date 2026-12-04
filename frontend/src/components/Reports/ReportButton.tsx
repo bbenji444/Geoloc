@@ -6,9 +6,10 @@
  * - `variant="button"`: un `HudButton` con texto (encabezado de la carpeta,
  *   ficha de un resultado); `variant="icon"`: el botoncito redondo de un
  *   renglón del historial.
- * - La ventana ofrece los dos formatos, cada uno con lo que trae. En una
- *   carpeta, además, si se incluye todo el historial de cada número o solo lo
- *   que cuenta para el caso.
+ * - La ventana ofrece los dos formatos, cada uno con lo que trae. El de una
+ *   carpeta trae solo las consultas agregadas al caso: Benji quitó el 03/12/2026
+ *   la opción «Todo el historial de cada número» («solo vamos a trabajar con lo
+ *   que agregamos al caso»), igual que en el trayecto.
  * - Mientras se genera, el botón elegido dice «Generando…»; al terminar, el
  *   navegador descarga el archivo y la ventana dice «Listo».
  *
@@ -26,7 +27,6 @@ import { REPORT_TEXTS, TEXTS } from '../../ui/texts';
 import { CaseIcon, type CaseIconName } from '../Cases/CaseIcon';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
-import { HudSwitch } from '../ui/HudSwitch';
 
 /** De qué es el reporte: una carpeta (con su nombre) o una consulta. */
 export type ReportSubject =
@@ -44,9 +44,9 @@ const FORMATS: readonly FormatOption[] = [
   { format: 'html', icon: 'map', label: REPORT_TEXTS.html, hint: REPORT_TEXTS.htmlHint },
 ];
 
-function targetOf(subject: ReportSubject, includeAll: boolean): ReportTarget {
+function targetOf(subject: ReportSubject): ReportTarget {
   return subject.kind === 'case'
-    ? { kind: 'case', caseId: subject.caseId, includeAll }
+    ? { kind: 'case', caseId: subject.caseId, includeAll: false }
     : { kind: 'lookup', lookupId: subject.lookupId };
 }
 
@@ -57,7 +57,6 @@ interface ReportDialogProps {
 
 function ReportDialog({ subject, onClose }: ReportDialogProps) {
   const download = useReportDownload();
-  const [includeAll, setIncludeAll] = useState(false);
   const isCase = subject.kind === 'case';
 
   return (
@@ -76,7 +75,7 @@ function ReportDialog({ subject, onClose }: ReportDialogProps) {
               disabled={download.running !== null}
               aria-busy={running}
               onClick={() => {
-                download.start(targetOf(subject, includeAll), option.format);
+                download.start(targetOf(subject), option.format);
               }}
             >
               <CaseIcon name={option.icon} className="reporte-formato-icono" />
@@ -88,20 +87,6 @@ function ReportDialog({ subject, onClose }: ReportDialogProps) {
           );
         })}
       </div>
-      {isCase && (
-        <div className="reporte-alcance">
-          <HudSwitch
-            checked={includeAll}
-            onChange={setIncludeAll}
-            label={REPORT_TEXTS.includeAll}
-            disabled={download.running !== null}
-          />
-          <div className="min-w-0">
-            <span className="block text-sm text-slate-200">{REPORT_TEXTS.includeAll}</span>
-            <span className="block text-xs text-slate-400">{REPORT_TEXTS.includeAllHint}</span>
-          </div>
-        </div>
-      )}
       {download.done && download.running === null && !download.error && (
         <p role="status" className="text-sm text-emerald-200">
           {REPORT_TEXTS.done}

@@ -658,7 +658,7 @@ export const REPORT_TEXTS = {
   caseTitle: 'Reporte de la carpeta',
   lookupTitle: 'Reporte de la consulta',
   caseIntro: (name: string) =>
-    `Trae los números de «${name}», cada consulta con su hora, compañía, coordenadas, antena e IMEI, la ficha del equipo, el trayecto con distancia y velocidad estimada, y las búsquedas automáticas.`,
+    `Trae los números de «${name}» con las consultas agregadas al caso, cada una con su hora, compañía, coordenadas, antena e IMEI, la ficha del equipo, el trayecto con distancia y velocidad estimada, y las búsquedas automáticas.`,
   lookupIntro:
     'Trae la consulta con su hora, compañía, coordenadas, antena e IMEI, y la ficha del equipo.',
   pdf: 'PDF',
@@ -666,8 +666,6 @@ export const REPORT_TEXTS = {
   html: 'HTML interactivo',
   htmlHint:
     'Un solo archivo que se abre en el navegador: mapa con calles, reproducción del trayecto, filtros y fichas.',
-  includeAll: 'Todo el historial de cada número',
-  includeAllHint: 'Si no, solo las consultas que cuentan para el caso.',
   generating: 'Generando…',
   done: 'Listo: revisa tus descargas.',
   audit: 'Cada reporte queda en la bitácora: quién, de qué y en qué formato.',

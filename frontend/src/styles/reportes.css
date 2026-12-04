@@ -93,16 +93,6 @@
   color: var(--hud-muted);
 }
 
-.reporte-alcance {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid rgb(0 210 255 / 0.14);
-  border-radius: 6px;
-}
-
 .reporte-nota {
   padding-left: 10px;
   border-left: 2px solid rgb(227 199 121 / 0.45);

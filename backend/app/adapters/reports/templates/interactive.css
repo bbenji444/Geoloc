@@ -56,6 +56,12 @@
  *   por día y tabla con alto fijo y encabezado pegado.
  * - Al imprimir: papel blanco, sin controles ni HUD, y la tabla completa.
  *
+ * Cuarta vuelta (Benji, 03/12/2026): las cifras de arriba son una banda
+ * delgada en vez de seis tarjetas; la foto del equipo se abre en grande
+ * (visor); y vuelve algo de movimiento, sobrio: entradas escalonadas de
+ * las secciones, raya que barre los bordes y respuesta al clic. Todo
+ * dentro de prefers-reduced-motion y nada de eso sale impreso.
+ *
  * No hace: no trae el estilo del PDF (report.css y case-report.css).
  */
 
@@ -426,71 +432,96 @@ h1 {
 
 /* ------------------------------------------------------------ Cifras */
 
+/* Cuarta vuelta (Benji, 03/12/2026: «muy grandes, feos»): ya no son seis
+   tarjetas, es una sola banda delgada. Cada cifra es un chip con el rótulo
+   chico arriba y la cifra en Orbitron abajo, separados por rayas finas.
+   Al pasar el mouse entra un tinte y una raya cian barre la base del chip. */
 .kpis {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 12px;
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 0 24px 18px;
+  --kpi-alto: 52px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  max-width: 1432px;
+  margin: 0 24px 18px;
+  overflow: hidden;
+  border: 1px solid rgb(0 210 255 / 0.14);
+  border-radius: var(--radio-panel);
+  background: var(--panel-claro);
 }
 
-/* Cada cifra es un .hud-panel: superficie de consola, borde cian tenue y
-   los corchetes de esquina, con la cifra como .hud-kpi-value. */
+/* Del ancho del contenido (.layout: 1480 px menos 24 px por lado). */
+@media (min-width: 1481px) {
+  .kpis {
+    margin-right: auto;
+    margin-left: auto;
+  }
+}
+
 .kpi {
   position: relative;
-  min-width: 0;
-  padding: 14px 16px 12px;
-  border: 1px solid rgb(0 210 255 / 0.16);
-  border-radius: var(--radio-panel);
-  background: var(--panel);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column-reverse;
+  justify-content: center;
+  gap: 3px;
+  min-width: 120px;
+  min-height: var(--kpi-alto);
+  padding: 8px 16px;
+  overflow: hidden;
   cursor: default;
-  transition:
-    border-color 0.2s var(--curva),
-    background-color 0.2s var(--curva);
+  transition: background-color 0.25s var(--curva);
 }
 
+/* La raya fina que separa una cifra de la siguiente. */
+.kpi + .kpi {
+  border-left: 1px solid rgb(0 210 255 / 0.12);
+}
+
+/* La raya que barre la base al pasar el mouse (escala en X, sin brillo). */
 .kpi::after {
-  --c: 14px;
-  --w: 2px;
   content: "";
   position: absolute;
-  inset: -1px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cian), transparent);
+  opacity: 0;
   pointer-events: none;
-  background:
-    linear-gradient(var(--cian), var(--cian)) top left / var(--c) var(--w),
-    linear-gradient(var(--cian), var(--cian)) top left / var(--w) var(--c),
-    linear-gradient(var(--cian), var(--cian)) bottom right / var(--c) var(--w),
-    linear-gradient(var(--cian), var(--cian)) bottom right / var(--w) var(--c);
-  background-repeat: no-repeat;
+  transform: scaleX(0);
+  transition:
+    opacity 0.25s var(--curva),
+    transform 0.45s var(--curva);
 }
 
-/* Como .hud-panel--interactive: el borde se enciende y entra un tinte. */
 .kpi:hover {
-  border-color: rgb(0 210 255 / 0.45);
-  background: linear-gradient(rgb(0 210 255 / 0.06), rgb(0 210 255 / 0.06)), var(--panel);
+  background: rgb(0 210 255 / 0.05);
+}
+
+.kpi:hover::after {
+  opacity: 0.8;
+  transform: scaleX(1);
 }
 
 .kpi-valor {
   display: block;
   overflow: hidden;
   color: var(--tinta);
-  font: 700 clamp(1.05rem, 1.7vw, 1.45rem) / 1.15 var(--head);
+  font: 700 clamp(0.88rem, 1.1vw, 1rem) / 1.15 var(--head);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* .hud-kpi-label del sistema. */
+/* .hud-kpi-label del sistema, más chico: va arriba de la cifra
+   (column-reverse en .kpi: el script pone la cifra primero). */
 .kpi-rotulo {
   display: block;
-  margin-top: 8px;
   overflow: hidden;
   color: var(--gris);
-  font: 400 9.5px/1.2 var(--head);
-  letter-spacing: 0.22em;
+  font: 400 8.5px/1.2 var(--head);
+  letter-spacing: 0.2em;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
@@ -2496,6 +2527,7 @@ table.consultas {
 /* La ficha de un equipo: un recuadro tenue; al pasar el mouse solo se
    enciende el borde (en el sistema las tarjetas no se elevan). */
 .equipo {
+  position: relative;
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
   gap: 16px;
@@ -2520,6 +2552,155 @@ table.consultas {
   object-fit: contain;
   border-radius: var(--radio);
   background: rgb(255 255 255 / 0.03);
+}
+
+/* La foto es un botón que abre el visor (Benji, 03/12/2026). Sin relleno
+   ni fondo propio: al pasar el mouse se enciende un marco cian tenue y
+   aparece la lupa en la esquina. */
+.equipo-foto {
+  position: relative;
+  align-self: start;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radio-panel);
+  background: none;
+  cursor: zoom-in;
+  transition:
+    border-color 0.2s var(--curva),
+    transform 0.15s var(--curva);
+}
+
+.equipo-foto img {
+  display: block;
+}
+
+.equipo-foto:hover,
+.equipo-foto:focus-visible {
+  border-color: rgb(0 210 255 / 0.45);
+}
+
+.equipo-foto:focus-visible {
+  outline: 2px solid var(--cian);
+  outline-offset: 2px;
+}
+
+/* La lupa: un aro con mango, en trazo, que solo sale al apuntar. */
+.equipo-foto-lupa {
+  --lupa: 18px;
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: var(--lupa);
+  height: var(--lupa);
+  border-radius: var(--radio);
+  background:
+    radial-gradient(circle at 42% 42%, transparent 4px, var(--cian) 4px 5.2px, transparent 5.5px),
+    linear-gradient(45deg, transparent 72%, var(--cian) 72% 80%, transparent 80%) bottom right / 50% 50% no-repeat,
+    rgb(0 14 22 / 0.85);
+  opacity: 0;
+  transition: opacity 0.2s var(--curva);
+}
+
+.equipo-foto:hover .equipo-foto-lupa,
+.equipo-foto:focus-visible .equipo-foto-lupa {
+  opacity: 1;
+}
+
+/* El visor: velo oscuro a toda la pantalla y la foto al centro en un marco
+   como .panel (borde cian tenue, sin brillo). Debajo del globo de ayuda
+   (.tip, z-index 50) para que la X muestre el suyo. */
+.visor {
+  --visor-margen: 24px;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--visor-margen);
+  background: rgb(0 4 8 / 0.82);
+  backdrop-filter: blur(3px);
+  cursor: zoom-out;
+}
+
+.visor[hidden] {
+  display: none;
+}
+
+.visor-marco {
+  --visor-reserva: 160px;
+  position: relative;
+  max-width: min(720px, 100%);
+  max-height: 100%;
+  margin: 0;
+  padding: 20px 20px 14px;
+  border: 1px solid rgb(0 210 255 / 0.3);
+  border-radius: var(--radio-panel);
+  background: var(--panel);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.6);
+  cursor: default;
+}
+
+/* La foto cabe en la pantalla dejando lugar al marco y al pie. */
+.visor-marco img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - var(--visor-reserva));
+  margin: 0 auto;
+  object-fit: contain;
+  border-radius: var(--radio);
+  background: rgb(255 255 255 / 0.03);
+}
+
+.visor-pie {
+  margin-top: 10px;
+  color: var(--tinta);
+  font: 500 13px/1.4 var(--body);
+  text-align: center;
+}
+
+.visor-cerrar {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-panel);
+  background: rgb(0 210 255 / 0.08);
+  color: var(--cian);
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    transform 0.15s var(--curva);
+}
+
+.visor-cerrar svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.visor-cerrar:hover,
+.visor-cerrar:focus-visible {
+  background: rgb(0 210 255 / 0.2);
+}
+
+.visor-cerrar:focus-visible {
+  outline: 2px solid var(--cian);
+  outline-offset: 2px;
+}
+
+/* Con el visor abierto la página de atrás no se desplaza. */
+body.con-visor {
+  overflow: hidden;
 }
 
 .equipo-kicker {
@@ -2767,8 +2948,8 @@ table.consultas {
     align-items: stretch;
   }
 
-  .kpis {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .kpi {
+    flex-basis: 30%;
   }
 }
 
@@ -2881,9 +3062,13 @@ table.consultas {
   }
 
   .kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    padding: 0 16px 14px;
+    margin-right: 16px;
+    margin-left: 16px;
+  }
+
+  .kpi {
+    flex-basis: 45%;
+    min-width: 0;
   }
 
   .layout {
@@ -2980,9 +3165,152 @@ table.consultas {
 
 /* Poco y con propósito (Benji, 03/12/2026: «ni cosas tan estrepitosas»):
    solo se mueve lo que informa (el marcador que anda y llega, el lugar que
-   se señala). Nada entra escalonado ni late solo. Con «Reducir movimiento»
-   no se mueve nada. */
+   se señala). Nada late solo. Con «Reducir movimiento» no se mueve nada.
+
+   Cuarta vuelta (Benji, 03/12/2026: «más animaciones futuristas», sin
+   volver al neón): las secciones entran una tras otra (suben y aparecen,
+   una sola vez), una raya cian fina barre el borde de los paneles, las
+   cifras y las fichas al pasar el mouse, la foto del equipo tiene una
+   línea de escaneo y los botones se hunden un poco al hacer clic. Todo en
+   cian tenue, sin halos ni text-shadow. */
+:root {
+  /* Cada sección entra 90 ms después de la anterior: con siete pasos la
+     página queda completa en menos de un segundo. */
+  --entrada-duracion: 0.6s;
+  --entrada-paso: 90ms;
+  /* Las cifras de la banda, una tras otra después del encabezado. */
+  --cifra-inicio: 150ms;
+  --cifra-paso: 50ms;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .top,
+  .kpis,
+  .layout,
+  .panel.ancho,
+  .pie {
+    animation: entra var(--entrada-duracion) var(--curva) backwards;
+    animation-delay: calc(var(--orden, 0) * var(--entrada-paso));
+  }
+
+  .kpis {
+    --orden: 1;
+  }
+
+  .layout {
+    --orden: 2;
+  }
+
+  .panel.ancho {
+    --orden: 3;
+  }
+
+  #devices-panel {
+    --orden: 4;
+  }
+
+  #follows-panel {
+    --orden: 5;
+  }
+
+  #notes-panel {
+    --orden: 6;
+  }
+
+  .pie {
+    --orden: 7;
+  }
+
+  .kpi {
+    animation: entra-cifra 0.5s var(--curva) backwards;
+    animation-delay: calc(var(--cifra-inicio) + var(--i, 0) * var(--cifra-paso));
+  }
+
+  .kpi:nth-child(2) {
+    --i: 1;
+  }
+
+  .kpi:nth-child(3) {
+    --i: 2;
+  }
+
+  .kpi:nth-child(4) {
+    --i: 3;
+  }
+
+  .kpi:nth-child(5) {
+    --i: 4;
+  }
+
+  .kpi:nth-child(6) {
+    --i: 5;
+  }
+
+  /* La raya que barre el borde de arriba de un panel o una ficha. */
+  .panel::after,
+  .equipo::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cian), transparent) -40% 0 / 40% 100% no-repeat;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .panel:hover::after,
+  .equipo:hover::after {
+    animation: barre 1.4s var(--curva) both;
+  }
+
+  /* Línea de escaneo que baja una vez por la foto al apuntarla. */
+  .equipo-foto::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 30%;
+    background: linear-gradient(transparent, rgb(0 210 255 / 0.14), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .equipo-foto:hover::after {
+    animation: escanea 1.1s var(--curva) both;
+  }
+
+  /* Las filas de la tabla: el tinte entra suave. */
+  .consultas tbody td {
+    transition:
+      background-color 0.2s var(--curva),
+      color 0.2s var(--curva);
+  }
+
+  /* Respuesta al clic: el botón se hunde un poco. */
+  .enlace:active,
+  .camara:active,
+  .modo:active,
+  .seg-btn:active,
+  .carril:active,
+  .icon-btn:active,
+  .play:active,
+  .equipo-foto:active,
+  .visor-cerrar:active,
+  .selector-boton:active {
+    transform: scale(0.96);
+  }
+
+  .visor:not([hidden]) {
+    animation: aparece 0.25s var(--curva);
+  }
+
+  .visor:not([hidden]) .visor-marco {
+    animation: acerca 0.35s var(--curva);
+  }
+
   .marcador-anillo {
     animation: gira 8s linear infinite;
   }
@@ -2997,6 +3325,73 @@ table.consultas {
 
   .foco {
     animation: foco 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes entra {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes entra-cifra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes barre {
+  0% {
+    opacity: 0;
+    background-position: -40% 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    background-position: 140% 0;
+  }
+}
+
+@keyframes escanea {
+  0% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(340%);
+  }
+}
+
+@keyframes aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes acerca {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* Con «Reducir movimiento» nada se anima ni se desliza: ni entradas, ni
+   barridos, ni transiciones de estado. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -3063,8 +3458,27 @@ table.consultas {
   .maplibregl-ctrl-bottom-right,
   .maplibregl-ctrl-bottom-left,
   #places-heat,
-  .equipo summary::after {
+  .equipo summary::after,
+  .visor,
+  .equipo-foto-lupa,
+  .panel::after,
+  .equipo::after,
+  .equipo-foto::after,
+  .kpi::after {
     display: none !important;
+  }
+
+  /* En papel todo está quieto y visible desde el principio. */
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .equipo-foto {
+    border: 0;
+    cursor: default;
   }
 
   .top {
@@ -3092,7 +3506,8 @@ table.consultas {
     padding-left: 0;
   }
 
-  .panel.ancho {
+  .panel.ancho,
+  .kpis {
     max-width: none;
     margin-right: 0;
     margin-left: 0;

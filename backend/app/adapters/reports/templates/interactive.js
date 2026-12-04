@@ -116,8 +116,10 @@
   // CSS; en el celular son dos) y los chips (arriba) al encuadrar.
   var HUD_COVER_PX = 70;
   var TOP_COVER_PX = 56;
-  // Al ir a un punto desde la tabla o la lista de lugares.
-  var FOCUS_ZOOM = 15;
+  // Al ir a un punto o a un lugar del calor (tabla, lista, pin o mapa):
+  // nivel de calle, como el trayecto de «Casos» al elegir una parada
+  // (Benji, 03/12/2026). En zoom 16 se leen los nombres de las calles.
+  var STREET_ZOOM = 16;
   var FLY_MS = 1200;
   var EARTH_RADIUS_M = 6371008.8;
   var METERS_PER_KM = 1000;
@@ -1499,9 +1501,7 @@
       var go = function () {
         if (!map) return;
         setFollow(false);
-        var options = { center: [place.lng, place.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM - 1), pitch: 0 };
-        if (reduceMotion) map.jumpTo(options);
-        else map.flyTo(Object.assign({ duration: FLY_MS }, options));
+        flyToZone(place.lng, place.lat);
         if (state.mode === "heat") openPlacePopup(place);
         document.getElementById("scene").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
       };
@@ -1568,6 +1568,59 @@
     return list;
   }
 
+  // El visor de la foto del equipo (Benji, 03/12/2026): la foto en grande
+  // sobre un velo oscuro. Se cierra con la X, con Esc o con clic fuera de
+  // la foto; mientras está abierto el foco no sale del visor (solo está la
+  // X) y al cerrar vuelve al botón de la foto que lo abrió.
+  var viewer = document.getElementById("viewer");
+  var viewerImg = document.getElementById("viewer-img");
+  var viewerCaption = document.getElementById("viewer-caption");
+  var viewerClose = document.getElementById("viewer-close");
+  var viewerOpener = null;
+
+  function openViewer(src, title, opener) {
+    viewerImg.src = src;
+    viewerImg.alt = title;
+    viewerCaption.textContent = title;
+    viewerOpener = opener;
+    viewer.hidden = false;
+    document.body.classList.add("con-visor");
+    viewerClose.focus();
+  }
+
+  function closeViewer() {
+    if (viewer.hidden) return;
+    viewer.hidden = true;
+    document.body.classList.remove("con-visor");
+    viewerImg.removeAttribute("src");
+    if (viewerOpener) viewerOpener.focus();
+    viewerOpener = null;
+  }
+
+  viewerClose.addEventListener("click", closeViewer);
+  viewer.addEventListener("click", function (event) {
+    // Clic en el velo (fuera de la foto y su pie): cierra.
+    if (event.target === viewer) closeViewer();
+  });
+  // En el documento y en captura: Esc cierra aunque el foco haya quedado
+  // en el cuerpo (clic sobre la foto) y antes que los atajos del trayecto.
+  document.addEventListener("keydown", function (event) {
+    if (viewer.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeViewer();
+    } else if (event.key === "Tab") {
+      // La X es lo único enfocable: el foco se queda en el visor.
+      event.preventDefault();
+      viewerClose.focus();
+    } else if (event.key !== "Enter") {
+      // Espacio y flechas no mueven el trayecto de atrás mientras se mira
+      // la foto (Enter sí llega a la X para cerrar).
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
   function renderDevices() {
     if (!data.devices.length) return;
     document.getElementById("devices-panel").hidden = false;
@@ -1575,10 +1628,19 @@
     data.devices.forEach(function (device, i) {
       var card = el("article", "equipo" + (device.image ? "" : " sin-foto"));
       if (device.image && device.image.indexOf("data:image/") === 0) {
+        // La foto es un botón: con clic o Enter se abre en grande (visor).
+        var photo = el("button", "equipo-foto");
+        photo.type = "button";
+        photo.setAttribute("aria-label", "Ampliar la foto de " + device.title);
+        photo.setAttribute("aria-haspopup", "dialog");
         var img = el("img");
         img.src = device.image;
         img.alt = device.title;
-        card.append(img);
+        photo.append(img, el("span", "equipo-foto-lupa"));
+        photo.addEventListener("click", function () {
+          openViewer(device.image, device.title, photo);
+        });
+        card.append(photo);
       }
       var body = el("div");
       body.append(el("p", "equipo-kicker", "TAC " + device.tac + (device.modelCode ? " · " + device.modelCode : "") + (device.year ? " · " + device.year : "")));
@@ -2137,7 +2199,7 @@
       button.setAttribute("aria-label", "Consulta " + stop.tag + ", " + stop.atText);
       button.addEventListener("click", function (event) {
         event.stopPropagation();
-        select(stop, { fly: false, seek: true, popup: true });
+        select(stop, { fly: true, seek: true, popup: true });
       });
       bindStopHover(button, stop);
       var marker = new lib.Marker({ element: wrapMarker(button) }).setLngLat([stop.lng, stop.lat]).addTo(map);
@@ -2181,12 +2243,26 @@
       button.addEventListener("click", function (event) {
         event.stopPropagation();
         hideTip();
+        setFollow(false);
+        flyToZone(place.lng, place.lat);
         openPlacePopup(place);
       });
       var marker = new lib.Marker({ element: wrapMarker(button) }).setLngLat([place.lng, place.lat]);
       if (state.mode === "heat") marker.addTo(map);
       placePins.set(place.site, { marker: marker, button: button });
     });
+  }
+
+  /**
+   * Lleva el mapa a una zona a nivel de calle (STREET_ZOOM), con vuelo suave;
+   * con «Reducir movimiento», de golpe (jumpTo). Si ya está más cerca, no
+   * aleja. Lo usan la tabla, la gráfica, los pines y los lugares del calor.
+   */
+  function flyToZone(lng, lat) {
+    if (!map) return;
+    var target = { center: [lng, lat], zoom: Math.max(map.getZoom(), STREET_ZOOM), pitch: 0 };
+    if (reduceMotion) map.jumpTo(target);
+    else map.flyTo(Object.assign({ duration: FLY_MS }, target));
   }
 
   /** El lugar del calor más cercano a un punto de la pantalla, si está a la mano. */
@@ -2493,6 +2569,8 @@
       if (state.mode === "heat") {
         var place = placeAt(event.point);
         if (place) {
+          setFollow(false);
+          flyToZone(place.lng, place.lat);
           openPlacePopup(place);
           return;
         }
@@ -2783,9 +2861,7 @@
     }
     if (options.fly && !state.follow) {
       if (state.mode !== "route") setMode("route");
-      var target = { center: [stop.lng, stop.lat], zoom: Math.max(map.getZoom(), FOCUS_ZOOM - 1) };
-      if (reduceMotion) map.jumpTo(target);
-      else map.flyTo(Object.assign({ duration: FLY_MS }, target));
+      flyToZone(stop.lng, stop.lat);
       scene.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
     }
   }

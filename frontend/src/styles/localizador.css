@@ -271,7 +271,8 @@
 
 /* ── Historial en el panel izquierdo ─────────────────────────────────────────
    «Historial» del menú es un botón con la forma de las secciones; encendido,
-   se ve como la sección elegida. El globito dice cuántos resultados hay. */
+   se ve como la sección elegida. El globito dice cuántos resultados nuevos
+   llegaron sin ver el historial. */
 button.hud-dock-link {
   border: 0;
   background: none;

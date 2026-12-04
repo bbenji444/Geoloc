@@ -80,10 +80,16 @@ export interface SessionState {
   /** `lookupId` de los resultados de la tanda en curso. */
   batch: number[];
   /**
-   * Cuántos resultados con datos llegaron en la pestaña (el globito del
-   * historial). No cuenta los que se abren del historial.
+   * Cuántos resultados con datos llegaron en la pestaña. No cuenta los que
+   * se abren del historial.
    */
   arrived: number;
+  /**
+   * Cuántos de `arrived` ya se vieron con el historial abierto. El globito
+   * del historial muestra la diferencia (`unseenArrivals`): lo nuevo sin
+   * ver (Benji, 03/12/2026: el «1» se quedaba con el historial abierto).
+   */
+  seenArrived: number;
   /**
    * Cambia cada vez que se vacía la sesión: lo que se pidió antes (otra
    * persona) ya no se anota al llegar.
@@ -101,6 +107,8 @@ export interface SessionState {
   dismissAll: () => void;
   /** Si el turno sigue en curso (no se vació la sesión mientras tanto). */
   isPending: (jobId: string) => boolean;
+  /** Da por visto todo lo que ha llegado (el globito del historial se borra). */
+  markArrivedSeen: () => void;
   /** Agrega un resultado (con su `seq`) a la tanda y al historial. */
   add: (result: LookupResult) => LookupResult;
   /**
@@ -226,6 +234,7 @@ export const useSessionStore = create<SessionState>()((rawSet, get) => {
     hoveredId: null,
     batch: [],
     arrived: 0,
+    seenArrived: 0,
     epoch: 0,
     start: (jobId, source, query, startedAt) => {
       set((state) => ({
@@ -246,6 +255,11 @@ export const useSessionStore = create<SessionState>()((rawSet, get) => {
     },
     dismissAll: () => {
       set((state) => ({ pending: state.pending.filter((item) => item.outcome === null) }));
+    },
+    markArrivedSeen: () => {
+      // Sin cambio no se avisa a nadie: se llama cada vez que el historial se ve.
+      if (get().seenArrived === get().arrived) return;
+      set((state) => ({ seenArrived: state.arrived }));
     },
     isPending: (jobId) =>
       get().pending.some((item) => item.jobId === jobId && item.outcome === null),
@@ -387,11 +401,17 @@ export const useSessionStore = create<SessionState>()((rawSet, get) => {
         hoveredId: null,
         batch: [],
         arrived: 0,
+        seenArrived: 0,
         epoch: state.epoch + 1,
       }));
     },
   };
 });
+
+/** Cuántos resultados llegaron en la pestaña y aún no se ven en el historial. */
+export function unseenArrivals(state: SessionState): number {
+  return state.arrived - state.seenArrived;
+}
 
 /** La principal de las que se ven (a la que va la cámara), o `null`. */
 export function selectedLookup(state: SessionState): LookupResult | null {

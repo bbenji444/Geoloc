@@ -3,17 +3,22 @@
  * (Benji, 27/11/2026: el historial «tiene que estar en el panel izquierdo»).
  *
  * Abre y cierra el historial (`HistoryDrawer`), que sale junto
- * al panel de la consulta. Lleva un globito con cuántos resultados han llegado
- * en esta pestaña (sube con cada uno: se nota que hay algo nuevo). Desde
- * «Accesos» lleva primero a «Localizar». Tiene la forma de los botones del
- * menú (`.hud-dock-link`); encendido se ve como la sección elegida.
+ * al panel de la consulta. Lleva un globito con cuántos resultados nuevos
+ * llegaron sin que el historial estuviera a la vista (las consultas hechas en
+ * esta pestaña; no las automáticas). Al abrirlo el globito se borra y,
+ * mientras está abierto, no sube: lo que llega ya se ve (Benji, 03/12/2026:
+ * «aparece un 1 y no veo algo nuevo»). La etiqueta del botón dice qué cuenta.
+ * Desde «Accesos» lleva primero a «Localizar». Tiene la forma de los botones
+ * del menú (`.hud-dock-link`); encendido se ve como la sección elegida.
  *
  * Solo en pantallas anchas: en el celular el historial va en la hoja de abajo.
  *
  * No hace: no guarda nada (los resultados viven en `store/session.ts`).
  */
+import { useEffect } from 'react';
+
 import { useGlobeStore } from '../../store/globe';
-import { useSessionStore } from '../../store/session';
+import { unseenArrivals, useSessionStore } from '../../store/session';
 import { TEXTS } from '../../ui/texts';
 import { Icon } from '../ui/Icon';
 
@@ -25,17 +30,25 @@ interface HistoryDockButtonProps {
   onLocate: boolean;
 }
 
+/** El botón del menú que abre el historial, con su globito de lo nuevo sin ver. */
 export function HistoryDockButton({ onLocate }: HistoryDockButtonProps) {
   const open = useGlobeStore((s) => s.historyOpen);
   const setOpen = useGlobeStore((s) => s.setHistoryOpen);
-  const count = useSessionStore((s) => s.arrived);
+  const count = useSessionStore(unseenArrivals);
+  const markSeen = useSessionStore((s) => s.markArrivedSeen);
   const shown = onLocate && open;
+  // Con el historial a la vista, lo que llega ya se ve: no queda como nuevo.
+  useEffect(() => {
+    if (shown && count > 0) markSeen();
+  }, [shown, count, markSeen]);
+  const label =
+    count > 0 ? `${TEXTS.historyNavLabel}: ${TEXTS.historyUnseen(count)}` : TEXTS.historyNavLabel;
   return (
     <button
       type="button"
       aria-pressed={shown}
-      aria-label={TEXTS.historyNavLabel}
-      title={TEXTS.historyNavLabel}
+      aria-label={label}
+      title={label}
       onClick={() => {
         if (!onLocate) {
           window.location.hash = '#/localizar';
@@ -48,7 +61,7 @@ export function HistoryDockButton({ onLocate }: HistoryDockButtonProps) {
     >
       <span className="hud-dock-icon relative">
         <Icon name="history" />
-        {count > 0 && (
+        {count > 0 && !shown && (
           <span aria-hidden="true" className="globito-historial">
             {count > MAX_BADGE ? `${String(MAX_BADGE)}+` : count}
           </span>

@@ -2,7 +2,8 @@
 
 Revisa que el comando deje 3 números con sus 8 consultas ligadas y con
 coordenadas, que al correrlo otra vez reuse la carpeta y las consultas
-(idempotente) y que no toque otra carpeta de la misma persona.
+(idempotente), que no toque otra carpeta de la misma persona y que, al
+rehacerla, deje el número que la persona agregó a mano a la carpeta.
 """
 
 from collections.abc import AsyncIterator, Iterator
@@ -32,6 +33,8 @@ OWNER = "prueba-demo-final"
 STOPS = 8
 DURATION_MS = 30_000
 _TABLES = ("case_lookups", "case_numbers", "cases", "lookups")
+# El número que la persona agrega a mano (uno simulado que no es de la demo).
+OWN_NUMBER, OWN_LABEL = "5550000004", "YO"
 
 
 def _empty(engine: Engine) -> None:
@@ -128,3 +131,22 @@ async def test_arma_la_carpeta_y_al_repetirla_no_duplica_ni_toca_otras(
         assert [point.at for point in track.points] == list(number.stop_times())
         assert all(point.lat is not None and point.lng is not None for point in track.points)
     assert untouched == before
+
+
+async def test_al_rehacerla_deja_el_numero_que_la_persona_agrego_a_mano(
+    api_engine: AsyncEngine, owner: AuthUser
+) -> None:
+    cases = _cases(api_engine)
+    first = await build_demo_case(api_engine, owner, FIXTURES, duration_ms=DURATION_MS)
+    with as_user(owner):
+        await cases.add_number(owner, None, first, OWN_NUMBER, label=OWN_LABEL)
+
+    again = await build_demo_case(api_engine, owner, FIXTURES, duration_ms=DURATION_MS)
+
+    with as_user(owner):
+        detail = await cases.get(again)
+    assert again == first
+    assert [(n.query, n.label) for n in detail.numbers] == [
+        *((number.query, number.label) for number in DEMO_NUMBERS),
+        (OWN_NUMBER, OWN_LABEL),
+    ]

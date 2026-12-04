@@ -67,6 +67,10 @@
 <section class="kpis" id="kpis" aria-label="Resumen"></section>
 
 <main class="layout">
+  {# La columna del mapa: el trayecto (lo que va a pantalla completa) y, a lo
+     ancho debajo de la línea de tiempo, la velocidad por tramo. Así las dos
+     columnas quedan parejas (Benji, 03/12/2026: sin hueco bajo la línea). #}
+  <div class="principal">
   <section class="trayecto" id="trayecto" aria-label="Trayecto" tabindex="-1">
     <header class="trayecto-cabeza">
       <p class="hud-kicker">
@@ -151,8 +155,14 @@
     </div>
   </section>
 
+  <section class="panel panel-velocidad" aria-label="Velocidad por tramo">
+    <h2 class="panel-titulo">Velocidad por tramo</h2>
+    <div id="speed-chart" class="grafica"></div>
+  </section>
+  </div>
+
   <aside class="side">
-    <section class="panel" aria-label="Detalle">
+    <section class="panel panel-detalle" aria-label="Detalle">
       <h2 class="panel-titulo">Detalle de la consulta</h2>
       <div id="detail" class="detalle"></div>
     </section>
@@ -163,11 +173,6 @@
         <button type="button" class="enlace" id="places-heat">Ver en el mapa</button>
       </div>
       <ol id="places" class="lugares"></ol>
-    </section>
-
-    <section class="panel" aria-label="Velocidad por tramo">
-      <h2 class="panel-titulo">Velocidad por tramo</h2>
-      <div id="speed-chart" class="grafica"></div>
     </section>
   </aside>
 </main>

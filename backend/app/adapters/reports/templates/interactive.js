@@ -142,6 +142,8 @@
   var CHART_BOTTOM = 18;
   var CHART_TOP = 10;
   var CHART_GAP = 3;
+  // Espera tras el último cambio de tamaño antes de redibujar la gráfica.
+  var CHART_RESIZE_MS = 150;
   var SVG_NS = "http://www.w3.org/2000/svg";
   // Colores del proyecto (frontend): la escena del trayecto, el cian de
   // Oráculo, el núcleo de la estela, el gris de lo que falta y el de cada
@@ -1287,8 +1289,17 @@
 
   // ------------------------------------------------------------ Gráfica de velocidad
 
+  // El ancho de la caja con el que se dibujó la gráfica (para redibujarla
+  // solo si cambia).
+  var chartDrawnWidth = 0;
+
   function renderChart() {
     var box = document.getElementById("speed-chart");
+    // A lo ancho bajo la línea de tiempo: la gráfica se dibuja al ancho de
+    // su caja (1 unidad = 1 px, letra de 8 px), nunca menos de CHART_WIDTH
+    // (en el celular se encoge como antes).
+    var chartWidth = Math.max(CHART_WIDTH, Math.round(box.clientWidth));
+    chartDrawnWidth = box.clientWidth;
     box.replaceChildren();
     barOf.clear();
     var list = visibleStops().filter(function (stop) {
@@ -1306,7 +1317,7 @@
     );
     max = max > 0 ? max : 1;
     var chart = svg("svg", {
-      viewBox: "0 0 " + CHART_WIDTH + " " + CHART_HEIGHT,
+      viewBox: "0 0 " + chartWidth + " " + CHART_HEIGHT,
       role: "img",
       "aria-label": "Velocidad estimada de cada tramo",
     });
@@ -1314,7 +1325,7 @@
     var usable = base - CHART_TOP;
     [0, 0.5, 1].forEach(function (share) {
       var y = base - usable * share;
-      chart.append(svg("line", { class: share ? "guia" : "eje", x1: CHART_LEFT, y1: y, x2: CHART_WIDTH, y2: y }));
+      chart.append(svg("line", { class: share ? "guia" : "eje", x1: CHART_LEFT, y1: y, x2: chartWidth, y2: y }));
       var label = svg("text", { x: CHART_LEFT - 6, y: y + 3, "text-anchor": "end" });
       label.textContent = intFormat.format(max * share);
       chart.append(label);
@@ -1322,7 +1333,7 @@
     var unit = svg("text", { x: CHART_LEFT, y: CHART_HEIGHT - 4 });
     unit.textContent = "km/h por tramo";
     chart.append(unit);
-    var slot = (CHART_WIDTH - CHART_LEFT) / list.length;
+    var slot = (chartWidth - CHART_LEFT) / list.length;
     var width = Math.max(2, slot - CHART_GAP);
     var lines = {};
     list.forEach(function (stop, i) {
@@ -1354,10 +1365,28 @@
       chart.append(poly);
       // El trazo se «dibuja» de izquierda a derecha: el guion mide más que
       // cualquier línea de la gráfica (ancho más alto, de sobra).
-      poly.style.setProperty("--largo", String(CHART_WIDTH + CHART_HEIGHT * 2));
+      poly.style.setProperty("--largo", String(chartWidth + CHART_HEIGHT * 2));
     });
     box.append(chart);
   }
+
+  // Si cambia el ancho de la caja (ventana, giro del celular), se vuelve a
+  // dibujar; la consulta en curso se vuelve a marcar en el siguiente cuadro.
+  var chartResizeTimer = null;
+  function onChartResize() {
+    clearTimeout(chartResizeTimer);
+    chartResizeTimer = setTimeout(function () {
+      var width = document.getElementById("speed-chart").clientWidth;
+      if (width === chartDrawnWidth) return;
+      renderChart();
+      lastIndexKey = null;
+      renderFrame();
+    }, CHART_RESIZE_MS);
+  }
+  // Se mide la caja (no solo la ventana): también cambia al abrir o cerrar
+  // la barra lateral del navegador o al pasar de una a dos columnas.
+  if (window.ResizeObserver) new ResizeObserver(onChartResize).observe(document.getElementById("speed-chart"));
+  window.addEventListener("resize", onChartResize);
 
   // ------------------------------------------------------------ ¿Dónde pasó más tiempo?
 
@@ -1517,6 +1546,28 @@
 
   // ------------------------------------------------------------ Equipos, seguimientos y notas
 
+  // A qué número(s) pertenece el equipo (Benji, 03/12/2026): un rótulo
+  // rectangular por número, con la letra y el color de su carril, el número
+  // con espacios y su etiqueta. Si varios números lo usaron, salen todos.
+  function deviceOwners(numbers) {
+    var list = el("ul", "equipo-numeros");
+    list.setAttribute("aria-label", "Números que usaron este equipo");
+    if (!numbers.length) {
+      list.append(el("li", "equipo-numero sin-numero", "Sin número en este reporte"));
+      return list;
+    }
+    numbers.forEach(function (number) {
+      var item = el("li", "equipo-numero");
+      item.style.setProperty("--carril", number.color);
+      item.title = "Número " + (number.letter ? number.letter + " · " : "") + number.phone + (number.label ? " · " + number.label : "");
+      if (number.letter) item.append(el("span", "carril-letra", number.letter));
+      item.append(el("span", "carril-cifra", number.phone));
+      if (number.label) item.append(el("span", "carril-etiqueta", number.label));
+      list.append(item);
+    });
+    return list;
+  }
+
   function renderDevices() {
     if (!data.devices.length) return;
     document.getElementById("devices-panel").hidden = false;
@@ -1532,6 +1583,7 @@
       var body = el("div");
       body.append(el("p", "equipo-kicker", "TAC " + device.tac + (device.modelCode ? " · " + device.modelCode : "") + (device.year ? " · " + device.year : "")));
       body.append(el("h3", null, device.title));
+      body.append(deviceOwners(device.numbers || []));
       if (!device.found) body.append(el("p", "muted", "El TAC no está en las listas públicas: no se sabe el modelo."));
       device.sections.forEach(function (section, index) {
         var details = el("details");
@@ -2428,6 +2480,13 @@
     map.addControl(new lib.AttributionControl({ compact: true }), "bottom-right");
     map.addControl(new lib.NavigationControl({ visualizePitch: true }), "bottom-right");
     map.addControl(new lib.ScaleControl({ unit: "metric" }), "bottom-left");
+    // La escena crece para igualar la columna de la derecha (al abrir el
+    // detalle de una consulta, por ejemplo): el lienzo la sigue.
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () {
+        if (map) map.resize();
+      }).observe(document.getElementById("scene"));
+    }
     map.on("styledata", ensureLayers);
     map.on("load", ensureLayers);
     map.on("click", function (event) {

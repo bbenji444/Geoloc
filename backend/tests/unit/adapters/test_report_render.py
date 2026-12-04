@@ -44,7 +44,15 @@ from tests.unit.fake_basemap import (
     make_basemap_dir,
     town_tiles,
 )
-from tests.unit.fake_reports import DEMO_NUMBER, LOOKUP_ID, sample_world
+from tests.unit.fake_reports import (
+    DEMO_IMEI,
+    DEMO_NUMBER,
+    DEMO_TAC,
+    LOOKUP_ID,
+    OTHER_NUMBER,
+    OTHER_TAC,
+    sample_world,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -402,3 +410,38 @@ async def test_sin_coordenadas_no_hay_mapa() -> None:
     )
 
     assert track_svg(number_views(empty)) is None
+
+
+async def test_cada_equipo_dice_de_que_numero_es(renderer: ReportRenderer) -> None:
+    # Benji, 03/12/2026: «especifica a qué número de teléfono pertenece cada
+    # equipo», con la letra y el color del número.
+    data = await _case_data()
+
+    devices = {device["tac"]: device for device in _payload(renderer.html(data))["devices"]}
+
+    letters = {view.number.query: view for view in number_views(data)}
+    demo, other = letters[DEMO_NUMBER], letters[OTHER_NUMBER]
+    assert devices[DEMO_TAC]["numbers"] == [
+        {
+            "letter": demo.letter,
+            "color": demo.color,
+            "phone": "55 5000 6666",
+            "label": "Sospechoso 1",
+        }
+    ]
+    assert [n["letter"] for n in devices[OTHER_TAC]["numbers"]] == [other.letter]
+
+
+async def test_un_equipo_que_usan_varios_numeros_los_lista_todos(
+    renderer: ReportRenderer,
+) -> None:
+    data = await _case_data()
+    shared = tuple(
+        replace(number, points=tuple(replace(p, imei=DEMO_IMEI) for p in number.points))
+        for number in data.numbers
+    )
+
+    payload = _payload(renderer.html(replace(data, numbers=shared)))
+
+    (device,) = [d for d in payload["devices"] if d["tac"] == DEMO_TAC]
+    assert [n["phone"] for n in device["numbers"]] == [n["phone"] for n in payload["numbers"]]

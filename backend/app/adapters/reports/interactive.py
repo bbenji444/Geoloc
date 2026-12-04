@@ -57,7 +57,13 @@ from app.adapters.reports.labels import (
     speed_text,
     status_name,
 )
-from app.adapters.reports.view import NumberView, device_title, number_views, subtitle
+from app.adapters.reports.view import (
+    NumberView,
+    device_numbers,
+    device_title,
+    number_views,
+    subtitle,
+)
 from app.application.ports.reports import ReportData, ReportDevice
 from app.domain.cases import CaseStatus
 from app.domain.devices import DeviceImage
@@ -220,12 +226,22 @@ def _https(url: str | None) -> str | None:
     return url if url and url.startswith("https://") else None
 
 
-def _device(device: ReportDevice) -> dict[str, Any]:
+def _device(device: ReportDevice, views: tuple[NumberView, ...]) -> dict[str, Any]:
     profile = device.profile
     credit = profile.image_credit
     return {
         "tac": profile.tac,
         "title": device_title(device),
+        # A qué número(s) pertenece, con la letra y el color de su carril.
+        "numbers": [
+            {
+                "letter": view.letter,
+                "color": view.color,
+                "phone": phone_text(view.number.query),
+                "label": view.number.label,
+            }
+            for view in device_numbers(views, profile.tac)
+        ],
         "brand": profile.brand,
         "modelCode": profile.model_code,
         "year": profile.year,
@@ -405,7 +421,7 @@ def payload(
             "radius": [[zoom, pixels] for zoom, pixels in HEAT_RADIUS_BY_ZOOM],
             "capText": hours_text(MAX_DWELL_HOURS),
         },
-        "devices": [_device(device) for device in data.devices],
+        "devices": [_device(device, views) for device in data.devices],
         # Los logos de Telcel y Altán (carrier_logos.py) como data: de SVG; la
         # CSP de la página ya deja img-src data: y nada más.
         "carrierLogos": logo_uris(),

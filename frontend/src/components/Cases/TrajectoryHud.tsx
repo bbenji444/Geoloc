@@ -23,7 +23,7 @@
  */
 import { type CSSProperties, memo, type Ref } from 'react';
 
-import { sourceName } from '../../services/lookups';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
@@ -122,7 +122,7 @@ function StopChips({ timeline, index, moving, lane, startsAt = null }: StopChips
       )}
       {stop && (
         <span className="trayecto-parada-fuente" data-source={stop.point.source}>
-          {sourceName(stop.point.source)}
+          <CarrierLogo source={stop.point.source} />
         </span>
       )}
       {stop && !stop.position && (

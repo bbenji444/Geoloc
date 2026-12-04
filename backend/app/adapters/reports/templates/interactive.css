@@ -514,6 +514,41 @@ h1 {
   gap: 18px;
 }
 
+/* Las dos columnas acaban a la misma altura (Benji, 03/12/2026: a 1920 px
+   quedaba un hueco oscuro bajo la línea de tiempo). La velocidad por tramo
+   va a lo ancho bajo la línea de tiempo; si la derecha es más corta, el
+   panel del detalle crece (su aviso de vacío llena el espacio) y, si es
+   más larga, el mapa crece hasta igualarla. */
+.principal {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.principal > .trayecto {
+  flex: 1 0 auto;
+}
+
+.panel-detalle {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.panel-detalle .detalle {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.panel-detalle .detalle-vacio {
+  display: grid;
+  flex: 1 0 auto;
+  place-items: center;
+  text-align: center;
+}
+
 /* Panel del HUD: vidrio oscuro con esquinas de mira (hud.css, .hud-panel). */
 .panel {
   position: relative;
@@ -642,7 +677,9 @@ h1 {
 /* ------------------------------------------------------------ Trayecto */
 
 .trayecto {
+  display: flex;
   min-width: 0;
+  flex-direction: column;
   outline: none;
   container: trayecto / inline-size;
 }
@@ -830,6 +867,8 @@ h1 {
      tres renglones, medido a 900 px): la escala sube arriba de ella. */
   --leyenda-reserva: 184px;
   position: relative;
+  /* Su alto de base; con la columna de la derecha más larga, crece. */
+  flex: 1 0 auto;
   height: clamp(420px, calc(100svh - 300px), 680px);
   overflow: hidden;
   border: 1px solid rgb(0 210 255 / 0.16);
@@ -2513,8 +2552,9 @@ table.consultas {
   --carril: var(--cian);
   display: inline-flex;
   max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 2px 7px;
   min-height: 26px;
   padding: 2px 9px 2px 8px;
   border: 1px solid rgb(148 163 184 / 0.22);
@@ -2524,6 +2564,12 @@ table.consultas {
   color: #e2e8f0;
   font-size: 11px;
   letter-spacing: 1px;
+}
+
+/* En la tarjeta angosta la etiqueta baja a su renglón en vez de cortarse. */
+.equipo-numero .carril-etiqueta {
+  max-width: none;
+  white-space: normal;
 }
 
 .equipo-numero.sin-numero {
@@ -2714,10 +2760,11 @@ table.consultas {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* Los dos paneles lado a lado, del mismo alto (sin hueco bajo el corto). */
   .side {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    align-items: start;
+    align-items: stretch;
   }
 
   .kpis {

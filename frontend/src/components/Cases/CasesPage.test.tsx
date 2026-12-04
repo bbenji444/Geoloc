@@ -274,6 +274,23 @@ describe('una carpeta abierta', () => {
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
   });
 
+  it('el título es solo el nombre y «Carpetas» es un botón visible en las migas que regresa', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    // El título es el nombre guardado, sin número «principal» pegado.
+    const title = await screen.findByRole('heading', { name: 'Robo en Centro' });
+    expect(title.textContent).toBe('Robo en Centro');
+    const crumbs = screen.getByRole('navigation', { name: 'Ubicación en Casos' });
+    const back = within(crumbs).getByRole('button', { name: 'Volver a Carpetas' });
+    expect(back.classList.contains('hud-btn')).toBe(true);
+    expect(within(crumbs).getByText('Carpeta 3').getAttribute('aria-current')).toBe('page');
+
+    fireEvent.click(back);
+    expect(useCasesStore.getState().openId).toBeNull();
+  });
+
   it('el trayecto usa solo las consultas del caso: no hay interruptor «Todo su historial»', async () => {
     const calls = fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);

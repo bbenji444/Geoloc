@@ -11,6 +11,10 @@
  *   interactivo con «Generar reporte» (ADR-0005).
  * - Encabezado compacto (rediseño del 02/12/2026): el nombre, su estado y
  *   las acciones en un renglón; las notas, debajo, en pocos renglones.
+ * - Arriba, las migas: «← Carpetas» es un botón HUD con borde y corchete
+ *   (Benji, 03/12/2026: «hazlo un poco más visible»), seguido de
+ *   «› Carpeta 3». El título es solo el nombre guardado de la carpeta: una
+ *   carpeta junta varios números y ninguno es «el principal» del caso.
  * - Cuando la carpeta mide 1000 px o más, los números van en una columna de
  *   320 a 380 px a la izquierda y el reproductor ocupa el resto; más angosta
  *   (celular, tableta), el reproductor primero y los números debajo
@@ -49,16 +53,24 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const data = detail.data;
 
   const backButton = (
-    <button type="button" className="caso-volver" onClick={back}>
+    <HudButton
+      size="sm"
+      className="caso-volver"
+      aria-label={CASE_TEXTS.backLabel}
+      title={CASE_TEXTS.backLabel}
+      onClick={back}
+    >
       <CaseIcon name="arrow_back" />
       {CASE_TEXTS.back}
-    </button>
+    </HudButton>
   );
 
   if (!data) {
     return (
       <div>
-        {backButton}
+        <nav className="caso-migas" aria-label={CASE_TEXTS.breadcrumbs}>
+          {backButton}
+        </nav>
         {detail.isPending && <p className="mt-6 text-sm text-slate-400">{CASE_TEXTS.loading}</p>}
         {detail.error && (
           <p role="alert" className="mt-6 text-sm text-rose-300">
@@ -76,14 +88,17 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
 
   return (
     <div className="caso-carpeta">
-      {backButton}
+      <nav className="caso-migas" aria-label={CASE_TEXTS.breadcrumbs}>
+        {backButton}
+        <CaseIcon name="chevron_right" className="caso-migas-separador" />
+        <span className="caso-migas-actual" aria-current="page">
+          <CaseIcon name="folder_open" />
+          {CASE_TEXTS.caseNumber(data.id)}
+          {data.ownerName && !data.own && ` · ${CASE_TEXTS.createdBy(data.ownerName)}`}
+        </span>
+      </nav>
       <header className="caso-encabezado hud-reveal">
         <div className="caso-encabezado-texto">
-          <p className="hud-kicker">
-            <CaseIcon name="folder_open" />
-            {CASE_TEXTS.caseNumber(data.id)}
-            {data.ownerName && !data.own && ` · ${CASE_TEXTS.createdBy(data.ownerName)}`}
-          </p>
           <h2 className="hud-title caso-titulo">{data.name}</h2>
           <p className="caso-encabezado-meta">
             <span className="caso-estado" data-status={data.status}>

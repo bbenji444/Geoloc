@@ -435,6 +435,9 @@ export const CASE_TEXTS = {
   delete: 'Borrar',
   deleteWhat: (name: string) => `la carpeta «${name}»`,
   back: 'Carpetas',
+  // El nombre del botón para el lector de pantalla: incluye lo que se lee.
+  backLabel: 'Volver a Carpetas',
+  breadcrumbs: 'Ubicación en Casos',
   caseNumber: (id: number) => `Carpeta ${String(id)}`,
   numbersCount: (count: number) => (count === 1 ? '1 número' : `${String(count)} números`),
   updated: (when: string) => `Actualizada ${when}`,

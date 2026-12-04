@@ -97,6 +97,86 @@ export function missingOf(state: FormState): Missing | null {
   return null;
 }
 
+/**
+ * Lo que falta que es algo por corregir (no algo por llenar): sale en el rojo
+ * de los errores de la consola, no en la tarjeta neutra de lo que falta.
+ */
+const BLOCKING_MISSING: ReadonlySet<Missing> = new Set(['rules', 'dates', 'allPassed', 'noneLeft']);
+
+/**
+ * Si lo que falta es un problema por corregir (horario o fechas que no
+ * cuadran, ninguna consulta por delante) y no solo un dato sin llenar.
+ *
+ * Args:
+ *   missing: Lo primero que falta (`missingOf`), o `null`.
+ *
+ * Returns:
+ *   `true` si impide guardar por estar mal, no por estar vacío.
+ *
+ * Example:
+ *   isBlockingProblem('dates') // true
+ *   isBlockingProblem('phone') // false
+ */
+export function isBlockingProblem(missing: Missing | null): boolean {
+  return missing !== null && BLOCKING_MISSING.has(missing);
+}
+
+/** Qué pasos del formulario ya están listos (su número cambia a palomita). */
+export interface StepsDone {
+  /** 1 · ¿A quién?: el número ya tiene sus 10 dígitos. */
+  who: boolean;
+  /** 2 · ¿Cuándo?: horario y fechas completos y sin nada por corregir. */
+  when: boolean;
+  /** 3 · Avisos (opcional): lleva el correo de aviso o algún correo del reporte. */
+  notices: boolean;
+}
+
+/**
+ * Qué pasos del formulario ya están listos, cada uno por su cuenta: el paso
+ * 2 se revisa como si el número ya estuviera, para que no espere al 1.
+ *
+ * Args:
+ *   state: Qué tiene y qué le falta al formulario (el mismo de `missingOf`).
+ *   complete: Si la regla ya da al menos una hora (sin eso, el horario falta
+ *     aunque `missingOf` no lo diga).
+ *   mailSet: Si ya lleva el correo de aviso o algún correo del reporte.
+ *
+ * Returns:
+ *   Los tres pasos, listos o no.
+ *
+ * Example:
+ *   stepsDone({ ...ready, hasQuery: false }, true, false)
+ *   // { who: false, when: true, notices: false }
+ */
+export function stepsDone(state: FormState, complete: boolean, mailSet: boolean): StepsDone {
+  return {
+    who: state.hasQuery,
+    when: complete && missingOf({ ...state, hasQuery: true }) === null,
+    notices: mailSet,
+  };
+}
+
+/**
+ * Parte lo que falta en su clave y su explicación, en el primer «: »:
+ * «Falta el número: escribe sus 10 dígitos.» → «Falta el número» y «escribe
+ * sus 10 dígitos.». La clave va resaltada en la tarjeta de resumen.
+ *
+ * Args:
+ *   text: La frase de lo que falta.
+ *
+ * Returns:
+ *   La clave y el resto (con su «: » al inicio), o la frase entera como
+ *   clave y el resto vacío si no tiene «: ».
+ *
+ * Example:
+ *   splitMissing('Falta la hora: elige al menos una.')
+ *   // ['Falta la hora', ': elige al menos una.']
+ */
+export function splitMissing(text: string): [string, string] {
+  const at = text.indexOf(': ');
+  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at)];
+}
+
 function weekdayOf(date: string): string {
   return WEEKDAY_SHORT[isoWeekday(date) - 1] ?? '';
 }

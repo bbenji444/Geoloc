@@ -12,6 +12,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAutomaticDraftStore } from '../../store/automaticDraft';
+// La hoja de estilos como texto, para revisar su paleta.
+import automaticasCss from '../../styles/automaticas.css?raw';
 import { AutomaticPage } from './AutomaticPage';
 
 // 01/12/2026 a las 12:00 en la Ciudad de México.
@@ -481,7 +483,7 @@ describe('el formulario', () => {
     const text = when.textContent;
     const days = text.indexOf('Todos los días');
     const schedule = text.indexOf('A horas fijas');
-    const dates = text.indexOf('Desde hoy');
+    const dates = text.indexOf('Primer día');
     expect(days).toBeGreaterThan(-1);
     expect(days).toBeLessThan(schedule);
     expect(schedule).toBeLessThan(dates);
@@ -774,11 +776,9 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cada 20 minutos' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hora de fin' }));
     pickTime('Hasta las', '13:00');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Entre dos fechas' }));
-    expect(within(preview(dialog)).getByText('Falta el primer día.')).toBeTruthy();
-    expect(
-      within(dialog).getByRole('button', { name: 'Elige el primer día para programar' }),
-    ).toBeTruthy();
+    // Siempre es un rango (Benji, 04/12/2026): sin «Desde hoy» ni «Entre dos fechas».
+    expect(within(dialog).queryByRole('button', { name: 'Entre dos fechas' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Desde hoy' })).toBeNull();
     pickDate('Primer día', '4 de diciembre de 2026');
     pickDate('Último día', '8 de diciembre de 2026');
 
@@ -879,7 +879,6 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     // Solo los jueves, del viernes 4 al domingo 6: ninguno.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Algunos días' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Entre dos fechas' }));
     pickDate('Primer día', '4 de diciembre de 2026');
     pickDate('Último día', '6 de diciembre de 2026');
     const noDays = 'Ningún día marcado cae entre esas fechas.';
@@ -899,9 +898,7 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     ).toBe('true');
     expect(within(dialog).getByRole('button', { name: 'Desde las: 14:00' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Hasta las: 16:30' })).toBeTruthy();
-    expect(
-      within(dialog).getByRole('button', { name: 'Entre dos fechas' }).getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(within(dialog).getByLabelText('Primer día').textContent).toBe('03/12/2026');
     fireEvent.change(within(dialog).getByLabelText('Nota (opcional)'), {
       target: { value: 'Jueves por la tarde' },
     });
@@ -990,7 +987,7 @@ describe('los avisos del formulario (Benji, 04/12/2026)', () => {
     ).toBe(false);
   });
 
-  it('con «Desde hoy», si ningún día marcado cae hasta el último día, no deja programar', async () => {
+  it('del día de hoy al de hoy, si ningún día marcado cae entre las fechas, no deja programar', async () => {
     fakeApi();
     show();
     fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
@@ -1056,5 +1053,77 @@ describe('«Automatizar» desde la ficha', () => {
     );
     // Se usa una sola vez.
     expect(useAutomaticDraftStore.getState().draft).toBeNull();
+  });
+});
+
+describe('las fechas siempre como rango (Benji, 04/12/2026)', () => {
+  it('una guardada «desde hoy» se abre con hoy como primer día y se guarda igual', async () => {
+    const calls = fakeApi({ items: [ACTIVE] });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar búsqueda automática' });
+    expect(within(dialog).getByLabelText('Primer día').textContent).toBe('01/12/2026');
+    expect(within(dialog).getByLabelText('Último día').textContent).toBe('07/12/2026');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => {
+      expect(saves(calls)).toHaveLength(1);
+    });
+    // Un rango que empieza hoy se manda como siempre: sin primer día.
+    expect(saves(calls)[0]?.body).toMatchObject({ startsOn: null, endsOn: '2026-12-07' });
+  });
+
+  it('una nueva propone hoy en los dos días', async () => {
+    fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+    expect(within(dialog).getByLabelText('Primer día').textContent).toBe('01/12/2026');
+    expect(within(dialog).getByLabelText('Último día').textContent).toBe('01/12/2026');
+  });
+});
+
+describe('los pasos y la tarjeta de resumen (Benji, 04/12/2026)', () => {
+  it('el número de cada paso se prende cuando el paso queda listo', async () => {
+    fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+    const who = within(dialog).getByRole('group', { name: 'Paso 1: ¿A quién?' });
+    const when = whenStep(dialog);
+    expect(who.hasAttribute('data-completo')).toBe(false);
+    expect(when.hasAttribute('data-completo')).toBe(false);
+
+    fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550006666' } });
+    expect(who.hasAttribute('data-completo')).toBe(true);
+    expect(when.hasAttribute('data-completo')).toBe(false);
+
+    addTime('15:00');
+    expect(when.hasAttribute('data-completo')).toBe(true);
+    // El paso 3 es opcional: se prende al llevar algún aviso.
+    const notices = within(dialog).getByText('Avisos').closest('details');
+    expect(notices?.hasAttribute('data-completo')).toBe(false);
+  });
+
+  it('lo que falta va neutro; lo que hay que corregir, en rojo', async () => {
+    fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+    expect(preview(dialog).getAttribute('data-estado')).toBe('falta');
+    // La clave resaltada a la vista; la frase entera, para el lector de pantalla.
+    expect(within(preview(dialog)).getByText('Falta el número').tagName).toBe('STRONG');
+
+    fireEvent.change(within(dialog).getByLabelText('Número'), { target: { value: '5550006666' } });
+    addTime('15:00');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Algunos días' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
+    expect(preview(dialog).getAttribute('data-estado')).toBe('error');
+    const blocked = within(whenStep(dialog)).getByText('Ningún día marcado cae entre esas fechas.');
+    expect(blocked.hasAttribute('data-bloquea')).toBe(true);
+  });
+
+  it('la hoja de estilos del formulario no usa violeta (Benji: «muy de IA»)', () => {
+    expect(automaticasCss).not.toMatch(/violet|9b8cff|155 140 255|cfc8ff/i);
   });
 });

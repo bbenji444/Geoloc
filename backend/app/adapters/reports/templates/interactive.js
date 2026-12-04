@@ -456,6 +456,32 @@
     return node;
   }
 
+  // El logo de la compañía en su pastilla clara (CarrierLogo.tsx de la
+  // interfaz). Los logos vienen en el JSON (carrierLogos, carrier_logos.py)
+  // y solo se usan si son un SVG en data: (la CSP no deja otra cosa). El
+  // nombre va en un texto oculto a la vista (.solo-lector): lo lee el lector
+  // de pantalla, lo encuentra Ctrl+F y se copia; la imagen es decorativa
+  // (alt vacío) para no decirlo dos veces. Sin logo, o si no carga, se
+  // escribe el nombre.
+  var LOGO_PREFIX = "data:image/svg+xml;base64,";
+
+  function carrierLogo(source, name) {
+    var logos = data.carrierLogos || {};
+    var uri = Object.prototype.hasOwnProperty.call(logos, source) ? logos[source] : null;
+    if (typeof uri !== "string" || uri.indexOf(LOGO_PREFIX) !== 0) return el("span", null, name);
+    var pill = el("span", "operador-logo operador-logo--" + source);
+    pill.title = name;
+    var img = el("img", "operador-logo__img");
+    img.alt = "";
+    img.draggable = false;
+    img.addEventListener("error", function () {
+      pill.replaceWith(el("span", null, name));
+    });
+    img.src = uri;
+    pill.append(img, el("span", "solo-lector", name));
+    return pill;
+  }
+
   function svg(tag, attrs) {
     var node = document.createElementNS(SVG_NS, tag);
     Object.keys(attrs || {}).forEach(function (key) {
@@ -979,7 +1005,7 @@
     var rows = [
       ["Número", stop.number.phone + (stop.number.label ? " · " + stop.number.label : "")],
       ["Fecha y hora", stop.atText],
-      ["Compañía", stop.sourceName],
+      ["Compañía", carrierLogo(stop.source, stop.sourceName)],
       ["Coordenadas", stop.coords],
       ["Radio", stop.radiusM != null ? distanceText(stop.radiusM) : "—"],
       ["Antena", (stop.lac || "—") + " · " + (stop.cellId || "—")],
@@ -1019,7 +1045,10 @@
     if (stop.automatic) head.append(el("span", "chip violeta", "Automática"));
     var list = el("dl");
     detailRows(stop).forEach(function (row) {
-      list.append(el("dt", null, row[0]), el("dd", null, row[1]));
+      // El valor es texto, o un nodo ya armado (el logo de la compañía).
+      var value = row[1] instanceof Node ? el("dd") : el("dd", null, row[1]);
+      if (row[1] instanceof Node) value.append(row[1]);
+      list.append(el("dt", null, row[0]), value);
     });
     wrap.append(head, list);
     box.append(wrap);
@@ -1070,13 +1099,15 @@
       status.append(el("span", statusClass(stop.status), stop.statusName));
       var antenna = el("td", null, stop.cellId || stop.lac ? (stop.lac || "—") + " · " + (stop.cellId || "—") : "—");
       if (stop.mcc) antenna.append(el("small", null, "MCC " + stop.mcc + " · MNC " + (stop.mnc || "—")));
+      var company = el("td", "compania");
+      company.append(carrierLogo(stop.source, stop.sourceName));
       var device = el("td", null, stop.imei || "—");
       var model = stop.deviceModel || deviceTitle(stop.tac);
       if (model) device.append(el("small", null, model));
       tr.append(
         tagCell,
         when,
-        el("td", null, stop.sourceName),
+        company,
         status,
         el("td", "coordenadas", stop.located ? stop.coords : "—"),
         el("td", "num", stop.radiusM != null ? distanceText(stop.radiusM) : "—"),
@@ -1490,7 +1521,10 @@
       lane.style.setProperty("--tono", stop.number.color);
       chipsBox.append(lane);
     }
-    chipsBox.append(chip(stop.sourceName, stop.source === "fuente_b" ? "ambar" : null));
+    // La compañía con su logo, como el HUD de «Casos» (TrajectoryHud.tsx).
+    var company = el("span", "chip-compania");
+    company.append(carrierLogo(stop.source, stop.sourceName));
+    chipsBox.append(company);
     if (!stop.located) chipsBox.append(chip("Sin coordenadas", "ambar"));
     if (data.includeAll && !stop.inCase) chipsBox.append(chip("Antes del caso", "gris"));
     if (stop.automatic) chipsBox.append(chip("Automática", "violeta"));

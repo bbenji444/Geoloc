@@ -8,6 +8,8 @@ El HTML es **un solo archivo** que se abre sin servidor. Lleva adentro:
   como texto de un worker clásico (``classic_worker``): desde ``file://``
   Chrome no deja importar módulos ni arrancar un worker módulo;
 - las fuentes en ``data:`` (``embed_fonts``);
+- los logos de Telcel y Altán en ``data:`` (``carrier_logos.py``), dentro
+  del JSON;
 - las calles de la zona: un recorte del mapa base propio (teselas
   vectoriales, letras, íconos, capas y colores del globo) en base64, en el
   mismo JSON (``embedded_tiles.py``);
@@ -28,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from app.adapters.reports.basemap import BASEMAP_CREDIT, basemap_style
+from app.adapters.reports.carrier_logos import logo_uris
 from app.adapters.reports.dwell import (
     HEAT_FULL_HOURS,
     HEAT_INTENSITY_BY_ZOOM,
@@ -403,6 +406,9 @@ def payload(
             "capText": hours_text(MAX_DWELL_HOURS),
         },
         "devices": [_device(device) for device in data.devices],
+        # Los logos de Telcel y Altán (carrier_logos.py) como data: de SVG; la
+        # CSP de la página ya deja img-src data: y nada más.
+        "carrierLogos": logo_uris(),
         "totals": {
             "distance": distance_text(totals.distance_m),
             "speed": speed_text(totals.average_kmh),

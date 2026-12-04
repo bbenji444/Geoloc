@@ -26,6 +26,11 @@
 {% set is_case = data.kind.value == "case" %}
 {% set band_case = ("Carpeta de caso · " ~ data.title) if is_case else ("Consulta individual · " ~ data.title) %}
 {% macro mark(ok) %}{% if ok %}<svg class="mark mark-yes" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="10" fill="#1f8f4e"/><path d="M5.2 10.4 8.6 13.6 14.8 6.8" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>{% else %}<svg class="mark mark-no" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><circle cx="10" cy="10" r="10" fill="#d64541"/><path d="M6.6 6.6 13.4 13.4 M13.4 6.6 6.6 13.4" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/></svg>{% endif %}{% endmacro %}
+{# El logo de la compañía en su pastilla clara (carrier_logos.py), como en la
+   interfaz. El nombre va encima en texto transparente: no se ve, pero se
+   busca, se selecciona y se copia («Telcel»). Sin logo, el nombre escrito. #}
+{% macro carrier(source) %}{% set uri = source | carrier_logo %}{% if uri %}<span class="carrier-logo carrier-logo--{{ source }}"><img src="{{ uri }}" alt=""><span class="carrier-name">{{ source | source_name }}</span></span>{% else %}{{ source | source_name }}{% endif %}{% endmacro %}
+{% macro carriers(sources, empty) %}{% for source in sources %}{{ carrier(source) }}{% else %}{{ empty }}{% endfor %}{% endmacro %}
 {# La letra del número en su color; con un solo número no hace falta. #}
 {% macro swatch(view) %}{% if view.letter %}<span class="swatch" style="background: {{ view.color }}">{{ view.letter }}</span>{% endif %}{% endmacro %}
 <!doctype html>
@@ -60,7 +65,7 @@
     </tr>
     <tr>
       <th>Recorrido estimado</th><td>{{ t.distance_m | distance }}{% if t.located > 1 %} en {{ t.hours | hours }} · {{ t.average_kmh | speed }} en promedio{% endif %}</td>
-      <th>Compañías</th><td>{{ companies or "—" }}</td>
+      <th>Compañías</th><td class="carriers">{{ carriers(company_sources, "—") }}</td>
     </tr>
     <tr>
       <th>Generado</th><td>{{ data.generated_at | mx_datetime }} (Ciudad de México)</td>
@@ -88,7 +93,7 @@
           <td>{{ swatch(view) }}</td>
           <td class="phone">{{ view.number.query | phone }}</td>
           <td>{{ view.number.label or "—" }}</td>
-          <td>{{ sheet.carrier }}</td>
+          <td class="carriers">{{ carriers(sheet.carriers, "—") }}</td>
           <td class="num">{{ view.stops | length }}</td>
           <td class="num">{{ view.located | length }}</td>
           <td>{% if sheet.place %}{{ sheet.place.point.at | mx_datetime }}{% else %}Sin coordenadas{% endif %}</td>
@@ -123,7 +128,7 @@
   <table class="sheet-top">
     <tr>
       <td class="side">
-        <div class="carrier-row">{{ mark(sheet.located_now) }}<span class="carrier">{{ sheet.carrier }}</span>{% if view.letter %}{{ swatch(view) }}{% endif %}</div>
+        <div class="carrier-row">{{ mark(sheet.located_now) }}<span class="carrier">{{ carriers(sheet.carriers, sheet.carrier) }}</span>{% if view.letter %}{{ swatch(view) }}{% endif %}</div>
         <table class="kv">
           {% for field in sheet.summary %}
             <tr class="k"><th>{{ field.label }}</th></tr>
@@ -207,7 +212,7 @@
           <td class="center">{{ mark(p.located) }}</td>
           <td><span class="tag">{{ stop.tag }}</span></td>
           <td class="when">{{ p.at | mx_seconds }}{% if p.automatic %}<br><small>Automática</small>{% endif %}{% if not p.in_case %}<br><small>Antes del caso</small>{% endif %}</td>
-          <td>{{ p.source | source_name }}</td>
+          <td class="carriers">{{ carrier(p.source) }}</td>
           <td>{% if p.located %}<span class="coords">{{ coords(p.lat, p.lng) }}</span>{% else %}{{ p.status | status_name }}{% endif %}{% if p.cell_id or p.lac %}<br><small>Antena LAC {{ p.lac or "—" }} · CI {{ p.cell_id or "—" }}{% if p.mcc %} · MCC {{ p.mcc }} · MNC {{ p.mnc or "—" }}{% endif %}</small>{% endif %}</td>
           <td class="num">{{ p.radius_m | distance if p.radius_m else "—" }}</td>
           <td class="num">{% if stop.leg %}{{ stop.leg.distance_m | distance }}{% if stop.leg.kmh is not none %}<br><small>{{ stop.leg.kmh | speed }}</small>{% endif %}{% else %}—{% endif %}</td>

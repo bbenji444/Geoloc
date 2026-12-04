@@ -841,6 +841,72 @@ h1 {
   --tono: var(--rojo);
 }
 
+/* El logo de la compañía (carrierLogo en interactive.js), igual que en la
+   interfaz (frontend/src/styles/operadores.css, commit 1532b53, y
+   CarrierLogo.tsx): Telcel en blanco sobre su azul de marca y Altán en
+   rojo sobre una pastilla clara, para que contrasten sobre el fondo de
+   noche. Mide en em: toma la letra de al lado (12.5 px en la tabla, 13 px
+   en el detalle) y queda más baja que el renglón. */
+:root {
+  --operador-fondo: #f5f8fc;
+  --operador-fondo-telcel: #0a4a9c;
+  --operador-anillo: rgb(148 163 184 / 0.45);
+  /* Benji los pidió un poco más chicos el 03/12/2026. */
+  --operador-alto: 1.1em;
+  --operador-relleno: 0.36em;
+  --operador-logo-telcel: 0.62em;
+  --operador-logo-altan: 0.78em;
+  /* En los chips de la escena la pastilla queda del alto del texto del chip
+     (~19 px dentro de sus 24 px). */
+  --operador-chip: 17px;
+}
+
+.operador-logo {
+  /* Para que el nombre oculto (.solo-lector) quede dentro de la pastilla. */
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  vertical-align: middle;
+  height: var(--operador-alto);
+  padding: 0 var(--operador-relleno);
+  border-radius: 999px;
+  background: var(--operador-fondo);
+  box-shadow: 0 0 0 1px var(--operador-anillo);
+  line-height: 1;
+}
+
+.operador-logo__img {
+  display: block;
+  width: auto;
+  height: var(--operador-logo-telcel);
+  user-select: none;
+}
+
+.operador-logo--fuente_a {
+  background: var(--operador-fondo-telcel);
+}
+
+.operador-logo--fuente_b .operador-logo__img {
+  height: var(--operador-logo-altan);
+}
+
+.chip-compania {
+  display: inline-flex;
+  font-size: var(--operador-chip);
+}
+
+/* Texto que no se ve pero sí lee el lector de pantalla, encuentra Ctrl+F y
+   se copia (el nombre de la compañía junto a su logo). */
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .chip-punto {
   width: 7px;
   height: 7px;

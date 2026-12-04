@@ -52,13 +52,13 @@ const LANES = buildLanes([
   },
 ]).lanes;
 const LOG = coincidenceLog(LANES);
-// Los renglones (no la flecha que pliega la lista): su nombre empieza así.
+// Las tarjetas (no la flecha que pliega la tira): su nombre empieza así.
 const ROW_NAME = /^Ir a la coincidencia/;
 
 afterEach(cleanup);
 
 describe('TrajectoryCoincidences', () => {
-  it('cada renglón trae los dos números, sus horas, lugar, distancia y minutos', () => {
+  it('cada tarjeta trae los dos números, sus horas, lugar, distancia y minutos', () => {
     render(
       <TrajectoryCoincidences
         lanes={LANES}
@@ -90,6 +90,54 @@ describe('TrajectoryCoincidences', () => {
     expect(first?.querySelector('.operador-logo--fuente_b')).toBeTruthy();
   });
 
+  it('cada tarjeta separa su cabeza de los dos números, cada uno con su color', () => {
+    render(
+      <TrajectoryCoincidences
+        lanes={LANES}
+        log={LOG}
+        reached={2}
+        playing={false}
+        onJump={vi.fn()}
+      />,
+    );
+
+    const cards = screen.getAllByRole('button', { name: ROW_NAME });
+    const first = cards[0];
+    if (!first) throw new Error('falta la primera tarjeta');
+    // La cabeza: «Coincidencia 1» y las dos fichas (distancia y minutos).
+    const head = first.querySelector('.trayecto-coinc-tarjeta-cabeza');
+    expect(head?.querySelector('.trayecto-coinc-numero')?.textContent).toBe(
+      CASE_TEXTS.coincidenceLogItem(1),
+    );
+    const chips = [...(head?.querySelectorAll('.trayecto-coinc-ficha') ?? [])].map(
+      (chip) => chip.textContent,
+    );
+    expect(chips).toEqual(['200 m', CASE_TEXTS.coincidenceLogGap(10)]);
+    expect(cards[1]?.querySelector('.trayecto-coinc-numero')?.textContent).toBe(
+      CASE_TEXTS.coincidenceLogItem(2),
+    );
+    // Los dos números, uno a cada lado de «↔», fuera de la cabeza.
+    const sides = first.querySelectorAll('.trayecto-coinc-lados > .trayecto-coinc-lado');
+    expect(sides).toHaveLength(2);
+    expect(first.querySelector('.trayecto-coinc-lados > .trayecto-coinc-enlace')?.textContent).toBe(
+      CASE_TEXTS.coincidenceLogLink,
+    );
+    const [left, right] = sides;
+    // Cada lado con su color y lo suyo: nombre completo, número, logo y hora.
+    expect((left as HTMLElement).style.getPropertyValue('--carril-color')).toBe(laneColor(0));
+    expect(left?.querySelector('.trayecto-coinc-nombre')?.textContent).toBe('Objetivo');
+    expect(left?.textContent).toContain(formatPhone('5550006666'));
+    expect(left?.querySelector('.operador-logo--fuente_a')).toBeTruthy();
+    expect(left?.textContent).toContain('01/12/2026 09:00:00');
+    expect((right as HTMLElement).style.getPropertyValue('--carril-color')).toBe(laneColor(1));
+    expect(right?.querySelector('.trayecto-coinc-nombre')?.textContent).toBe(
+      formatPhone('5550007777'),
+    );
+    expect(right?.querySelector('.operador-logo--fuente_b')).toBeTruthy();
+    expect(right?.textContent).toContain('01/12/2026 09:10:00');
+    expect(right?.textContent).not.toContain('09:00:00');
+  });
+
   it('las que aún no ocurren van tenues y la más reciente se resalta al reproducir', () => {
     const { container } = render(
       <TrajectoryCoincidences lanes={LANES} log={LOG} reached={1} playing onJump={vi.fn()} />,
@@ -117,7 +165,7 @@ describe('TrajectoryCoincidences', () => {
     expect(container.querySelector('[data-nueva="true"]')).toBeNull();
   });
 
-  it('tocar un renglón pide ir a esa coincidencia', () => {
+  it('tocar una tarjeta pide ir a esa coincidencia', () => {
     const onJump = vi.fn();
     render(
       <TrajectoryCoincidences
@@ -130,7 +178,7 @@ describe('TrajectoryCoincidences', () => {
     );
 
     const second = screen.getAllByRole('button', { name: ROW_NAME })[1];
-    if (!second) throw new Error('falta el segundo renglón');
+    if (!second) throw new Error('falta la segunda tarjeta');
     fireEvent.click(second);
 
     expect(onJump).toHaveBeenCalledWith(LOG[1]);

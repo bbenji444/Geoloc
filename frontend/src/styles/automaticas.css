@@ -55,6 +55,9 @@
      04/12/2026: «si está bien lo quiero en verde»). */
   --automatica-ok: var(--color-emerald-300);
   --automatica-ok-tenue: rgb(61 255 154 / 0.35);
+  /* El triángulo de lo que funciona a medias (avisos que no impiden guardar):
+     amarillo, el texto sigue en la tinta normal (Benji, 04/12/2026). */
+  --automatica-medias: var(--color-amber-300);
   /* Duraciones (Benji, 04/12/2026: que se noten, entre 180 y 350 ms). */
   --automatica-rapido: 0.2s;
   --automatica-medio: 0.32s;
@@ -884,6 +887,22 @@ svg.automatica-resumen-icono {
   font-size: 0.9rem;
   line-height: 1.45;
   animation: automatica-aparece var(--automatica-medio) var(--hud-ease) both;
+}
+
+/* El triángulo amarillo antes de un aviso que no impide guardar; lo que sí
+   lo impide (data-bloquea) no lo lleva: va en rojo. */
+.automatica-aviso:not([data-bloquea]),
+.automatica-resumen-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.automatica-aviso-icono {
+  flex: none;
+  color: var(--automatica-medias);
+  font-size: 1.1em;
+  line-height: 1.3;
 }
 
 /* «Llevas 9 consultas al día programadas.»: chico y en gris, sin tope. */

@@ -134,7 +134,8 @@ export function PlanSummary({
         )}
         {notices.map((notice) => (
           <p key={notice} className="automatica-resumen-aviso">
-            {notice}
+            <Icon name="warning" className="automatica-aviso-icono" />
+            <span>{notice}</span>
           </p>
         ))}
       </div>

@@ -10,6 +10,9 @@
  * - El globo se ve de cerca (mide más que lo libre de pantalla, `globeZoomFor`) y
  *   gira más rápido que en el monitor (Benji, 29/11/2026).
  * - Aureola azul y el brillo del Sol asomándose por el borde.
+ * - En la pantalla inicial (sin búsqueda en curso ni resultados), unos
+ *   satélites oscuros dan vueltas a la Tierra (`map/idleSatellites.ts`); al
+ *   buscar se desvanecen y queda la animación de la búsqueda.
  * - Con el panel abierto, el centro del globo se corre a la parte libre; al
  *   ocultarlo, se centra y crece un poco.
  * - El giro se detiene al tocar el globo. Si no hay una zona a la vista,
@@ -100,6 +103,11 @@ import {
   sparkleLayers,
   spawnSparkle,
 } from '../../map/scanSparkles';
+import {
+  addIdleSatellites,
+  type IdleSatellites,
+  idleSatellitesWanted,
+} from '../../map/idleSatellites';
 import { capSpinStep, globeZoomFor, spinSpeed, zoneReframeZoom } from '../../map/globeView';
 import { setupMapLibre } from '../../map/setup';
 import { trackVisibleSize, visibleSizeOf } from '../../map/visibleSize';
@@ -867,6 +875,7 @@ export function LocateGlobe({
   const openId = useSessionStore((s) => s.openId);
   const scanning = useSessionStore((s) => runningCount(s) > 0);
   const batch = useSessionStore((s) => s.batch);
+  const idleWanted = idleSatellitesWanted({ active, scanning, results: history.length });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const auraRef = useRef<HTMLDivElement>(null);
@@ -897,6 +906,9 @@ export function LocateGlobe({
   const flyRef = useRef<ReturnType<typeof smoothFlights> | null>(null);
   const finishIntroRef = useRef<() => void>(() => undefined);
   const shellRef = useRef<WorldShell | null>(null);
+  // Los satélites de la pantalla inicial se vuelven a poner sin fundido
+  // (cambió día/noche o el movimiento, no la pantalla).
+  const idleSwapRef = useRef(false);
   const targetsRef = useRef<TargetsState>(newTargetsState());
   const sparklesRef = useRef<SparklesState>(newSparklesState());
   const sweepFrameRef = useRef(0);
@@ -1574,6 +1586,46 @@ export function LocateGlobe({
       }
     };
   }, [scanning, ready, earth]);
+
+  // --- Satélites de la pantalla inicial --------------------------------------
+  // Unos satélites oscuros dan vueltas a la Tierra solo en la pantalla inicial
+  // (Benji, 03/12/2026): al empezar una búsqueda se desvanecen y queda la
+  // animación del radar; no regresan mientras haya resultados en la sesión.
+  // Al cambiar día/noche (el estilo nuevo no sabe de ellos) o el movimiento,
+  // se cambian en el acto, sin fundido.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !idleWanted) return undefined;
+    const animate = motion !== 'off';
+    let idle: IdleSatellites | null = null;
+    // Recién cambiado día/noche el estilo puede seguir cargando y MapLibre no
+    // deja agregar capas («Style is not done loading»): se reintenta con el
+    // siguiente aviso del estilo. (`isStyleLoaded` no sirve: también espera a
+    // las teselas, que con el globo girando casi nunca terminan.)
+    const put = () => {
+      if (idle) return;
+      try {
+        idle = addIdleSatellites(map, { animate, fadeIn: !idleSwapRef.current });
+      } catch {
+        return;
+      }
+      idleSwapRef.current = false;
+      map.off('styledata', put);
+    };
+    map.on('styledata', put);
+    put();
+    return () => {
+      map.off('styledata', put);
+      if (!idle) return;
+      const globe = useGlobeStore.getState();
+      if (globe.earth !== earth || globe.motion !== motion) {
+        idleSwapRef.current = true;
+        idle.remove();
+      } else {
+        idle.hide();
+      }
+    };
+  }, [idleWanted, ready, earth, motion]);
 
   // Al empezar a buscar, la cámara se aleja y el globo gira rápido.
   useEffect(() => {

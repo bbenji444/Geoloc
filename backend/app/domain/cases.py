@@ -162,6 +162,9 @@ def history_prefix(raw: str) -> str:
 
     Acepta lo mismo que el buscador mientras se escribe: espacios, guiones,
     paréntesis y el +52 del principio (que no es parte de los 10 dígitos).
+    El número completo con «52» sin el «+» (12 dígitos) también vale, igual
+    que al agregarlo (``case_phone``): antes, pegarlo así daba error en el
+    desplegable aunque «Agregar» sí lo aceptaba.
 
     Raises:
         CaseValidationError: Si quedan menos de ``MIN_PREFIX_DIGITS`` dígitos
@@ -170,11 +173,16 @@ def history_prefix(raw: str) -> str:
     Example:
         >>> history_prefix("+52 55 50")
         '5550'
+        >>> history_prefix("52 55 5000 0001")
+        '5550000001'
     """
     text = raw.strip()
     if text.startswith(_COUNTRY_PREFIX):
         text = text[len(_COUNTRY_PREFIX) :]
     digits = _NOT_DIGITS.sub("", text)
+    country = _COUNTRY_PREFIX.removeprefix("+")
+    if len(digits) == PHONE_DIGITS + len(country) and digits.startswith(country):
+        digits = digits[len(country) :]
     if len(digits) < MIN_PREFIX_DIGITS:
         raise _invalid("prefix", f"Escribe al menos {MIN_PREFIX_DIGITS} dígitos para buscar.")
     if len(digits) > PHONE_DIGITS:

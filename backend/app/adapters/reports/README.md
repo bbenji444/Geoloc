@@ -8,6 +8,7 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | `render.py` | `ReportRenderer`: llena las plantillas y devuelve el PDF (WeasyPrint, solo lee `file:` y `data:`) o el HTML interactivo. |
 | `view.py` | El color, la letra y la etiqueta de cada consulta («A3»), y el subtítulo. |
 | `labels.py` | Textos y fechas en español: compañía, estado, distancia, velocidad, lapso, coordenadas y número con espacios. |
+| `carrier_logos.py`, `logos/` | Los logos de Telcel y Altán como `data:image/svg+xml` para los dos reportes, y el de Oráculo para el encabezado del HTML (ver abajo). |
 | `sheet.py` | La hoja de cada número en el PDF: renglones de «Ubicación» y «Antena», el QR al enlace de Google Maps (con `segno`), sus dos mapas y la ficha del equipo. |
 | `coincidences.py` | «Coincidencias entre números»: las antenas donde salieron dos o más números y la menor diferencia de tiempo entre ellos. |
 | `track_map.py` | Los mapas claros del PDF en SVG, dibujados en Python (sin PostGIS) sobre las calles con un velo blanco: el trayecto de todos (`track_svg`), la última ubicación con su radio en rojo (`location_svg`), las otras ubicaciones de un número (`route_svg`) y el mapa de calor (`heat_svg`). Sin mapa base, un plano gris con cuadrícula. |
@@ -33,6 +34,19 @@ Fuentes Roboto del HTML y del PDF (no son del monitor; por eso no van en el mani
 | `roboto-400.woff2` | `425c0713a8176f92273d378599c7eac57de7fafabd4bd0ed457b70eb8f80d371` | VERIFICAR: la misma copia de la interfaz (OSINT Oráculo, 26/10/2026); Roboto se publica con Apache 2.0 u OFL según la versión. |
 | `roboto-500.woff2` | `5bcc3aa180e7f26f643cd5b2621cd7c2de193d0661d913a94afd3d4881a7a34b` | VERIFICAR: igual que la anterior. |
 
+Logos de las compañías (Benji, 03/12/2026: los mismos de la interfaz también en los reportes). Copia exacta de `frontend/src/assets/operators/` en el commit `1532b53` (allí está su origen y cómo se vectorizaron); `test_report_carrier_logos.py` revisa las huellas:
+
+| Archivo | SHA-256 | Tamaño |
+| --- | --- | --- |
+| `logos/telcel.svg` | `4f41db97ed1c40dfd3dbf6034854465dda729c502e3e8a3d0d5784c471f3f6d6` | 1614 bytes (palabra en blanco) |
+| `logos/altan.svg` | `7f4a71f886d66ea44b3a0912867943abe601bc4b70a08a90220ce3d2196c9167` | 3131 bytes (rojo `#c01d25`) |
+| `logos/oraculo-icon.svg` | `2a412dba3c1f9e9ba326d356b5bec393cd999bce6a85e7783f7a74e8d5cd7f72` | 1655 bytes: el logo de Oráculo core, copia de `frontend/src/assets/brand/` (allí dice su origen). Va en el sello del encabezado del HTML, en su círculo como `.oraculo-icon-box` del sistema. |
+
+Van en la misma pastilla de `frontend/src/styles/operadores.css`: Telcel en blanco sobre azul `#0a4a9c`, Altán en rojo sobre `#f5f8fc`, anillo gris, 1.1 em de alto (no agranda el renglón).
+
+- **PDF:** resumen («Compañías»), tabla «Números del caso», junto a la palomita de cada hoja y cada fila del «Histórico». WeasyPrint dibuja el SVG como vector. El nombre va encima en texto transparente: se busca, se selecciona y se copia (el `alt` de una imagen y el texto con `display: none` no quedan en el PDF; lo comprobamos con `pdftotext`). La oración de «Cómo leer este reporte» se queda escrita.
+- **HTML:** columna «Compañía» de la tabla, «Compañía» del detalle y el chip de la parada en la escena. Los logos van en el JSON (`carrierLogos`) y el script solo acepta un SVG en `data:`; la CSP ya tenía `img-src data: blob:` y no se tocó. El nombre va en un texto oculto a la vista (`.solo-lector`) para el lector de pantalla, Ctrl+F y copiar; la imagen lleva `alt=""` para no decirlo dos veces. La ventanita del mapa y el filtro «Compañía» (un `<select>`, que no admite imágenes) siguen en texto.
+
 Las calles salen del mapa base propio (el mismo del globo, `REPORT_BASEMAP_DIR`); al armar un reporte no se baja nada de internet. El mapa del HTML es **mixto** (ADR-0005, punto 7):
 
 - **sin internet** se ve el recorte que lleva dentro, con el estilo, las letras y los íconos del globo de noche;
@@ -44,5 +58,6 @@ Para ver cómo queda con datos de prueba (todas usan un mapa base falso que arma
 
 - `test_report_render.py` genera un PDF y un HTML y revisa la Ñ, los acentos, el escape del JSON, la CSP sin internet y con la capa en vivo, y que el HTML no pase de 8 MB en el peor caso;
 - `test_report_pdf_layout.py` revisa la estructura del PDF (hojas por número, histórico, número sin coordenadas, coincidencias, caso vacío) y las calles en sus mapas;
+- `test_report_carrier_logos.py` revisa los logos: huellas, dónde salen en el PDF, que el nombre siga siendo texto del PDF, el JSON del HTML y su CSP;
 - `test_report_embedded_tiles.py` revisa qué teselas, letras e íconos entran en el HTML y los topes;
 - `test_report_pmtiles.py`, `test_report_vector_tile.py`, `test_report_basemap.py` y `test_report_street_svg.py` revisan los lectores, el mapa base y el dibujo de las calles del PDF.

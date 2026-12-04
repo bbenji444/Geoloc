@@ -38,6 +38,7 @@ from weasyprint.text.fonts import FontConfiguration
 from weasyprint.urls import URLFetcher
 
 from app.adapters.reports.basemap import Basemap
+from app.adapters.reports.carrier_logos import logo_uri, oraculo_icon_uri
 from app.adapters.reports.coincidences import shared_sites
 from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
 from app.adapters.reports.embedded_tiles import embed_basemap
@@ -68,6 +69,7 @@ from app.adapters.reports.view import device_title, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.cases import TrackSummary
 from app.domain.devices import DeviceImage
+from app.domain.lookup import LookupSource
 from app.domain.reports import ReportKind
 from app.domain.schedule import format_time
 
@@ -139,10 +141,10 @@ def trusted_svg(svg: str) -> Markup:
     return Markup(svg)  # noqa: S704 — SVG propio, sin texto externo
 
 
-def companies(data: ReportData) -> str:
-    """Las compañías que respondieron, en orden fijo («Telcel · Altán»)."""
+def company_sources(data: ReportData) -> tuple[LookupSource, ...]:
+    """Las compañías que respondieron, en orden fijo (Telcel, luego Altán), para sus logos."""
     used = {point.source for number in data.numbers for point in number.points}
-    return " · ".join(label for source, label in SOURCE_LABEL.items() if source in used)
+    return tuple(source for source in SOURCE_LABEL if source in used)
 
 
 def live_origin(url: str | None) -> str | None:
@@ -194,6 +196,7 @@ class ReportRenderer:
             "hours": hours_text,
             "phone": phone_text,
             "source_name": source_name,
+            "carrier_logo": logo_uri,
             "status_name": status_name,
             "paragraphs": paragraphs,
             "span_hours": span_hours,
@@ -242,7 +245,7 @@ class ReportRenderer:
             followed=[view for view in views if view.number.follow],
             dwell_cap=hours_text(MAX_DWELL_HOURS),
             subtitle=subtitle(data),
-            companies=companies(data),
+            company_sources=company_sources(data),
             coords=coords_text,
             map_svg=trusted_svg(map_svg) if map_svg else None,
             heat_svg=trusted_svg(heat) if heat else None,
@@ -301,6 +304,7 @@ class ReportRenderer:
             subtitle=subtitle(data),
             streets=bool(embedded and embedded.tiles),
             live_origin=live_origin(self._live_url),
+            oraculo_icon=oraculo_icon_uri(),
             # Recursos del repositorio y el JSON ya escapado (payload_json).
             css=Markup(self._web_css),  # noqa: S704 — CSS propio del repositorio
             maplibre_css=Markup(self._maplibre_css),  # noqa: S704 — CSS de MapLibre (vendor/)

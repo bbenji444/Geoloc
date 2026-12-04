@@ -45,7 +45,9 @@
 
 <header class="top entra" style="--i: 0">
   <div class="firma">
-    <span class="firma-sello" aria-hidden="true"><span></span></span>
+    {# El logo de Oráculo core, como en el encabezado del sistema (App.tsx,
+       OraculoBrand): carrier_logos.oraculo_icon_uri, en data:. #}
+    <span class="firma-sello" aria-hidden="true"><img src="{{ oraculo_icon }}" alt="" width="50" height="50"></span>
     <div class="firma-texto">
       <p class="kicker">Oráculo <i aria-hidden="true">/</i> Localizador <i aria-hidden="true">/</i> Reporte {{ 'de caso' if data.kind.value == 'case' else 'de consulta' }}</p>
       <h1 id="title">{{ data.title }}</h1>

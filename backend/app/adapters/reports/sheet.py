@@ -4,7 +4,8 @@ Benji, 02/12/2026, con un reporte de ejemplo: «quiero que lo veas y lo tomes
 muy en cuenta. El nuevo estilo quiero que sea algo similar». Cada número del
 reporte lleva una hoja como la primera del ejemplo:
 
-- a la izquierda, renglones rótulo / valor: la compañía con la palomita de
+- a la izquierda, renglones rótulo / valor: la compañía (su logo, desde el
+  03/12/2026, con ``carrier_logos.py``) con la palomita de
   «localizado» (o el tache si la última consulta no trajo coordenadas), las
   fechas de la primera y la última consulta, la **ubicación** (latitud,
   longitud y rango) con un **código QR** a Google Maps y la **antena**
@@ -45,6 +46,7 @@ from app.adapters.reports.labels import (
 from app.adapters.reports.track_map import location_svg, route_svg
 from app.adapters.reports.view import NumberView, StopView, device_title
 from app.application.ports.reports import ReportDevice
+from app.domain.lookup import LookupSource
 
 # Lada internacional de México: la barra de cada hoja dice «Teléfono +52 …»
 # como el ejemplo de Benji.
@@ -108,7 +110,8 @@ class NumberSheet:
     Attributes:
         view: El número con su letra, su color y sus consultas.
         phone: «+52 55 5000 6666», para la barra de arriba.
-        carrier: La compañía (o compañías) que respondió.
+        carrier: La compañía (o compañías) que respondió, escrita.
+        carriers: Esas mismas compañías, para sus logos (``carrier_logos``).
         located_now: Si la última consulta trajo coordenadas (palomita).
         place: La última consulta con coordenadas, si hay.
         status: El título del mapa grande («Localizado · 02/12/2026 21:05»).
@@ -129,6 +132,7 @@ class NumberSheet:
     view: NumberView
     phone: str
     carrier: str
+    carriers: tuple[LookupSource, ...]
     located_now: bool
     place: StopView | None
     status: str
@@ -222,9 +226,14 @@ def _short(value: str) -> str:
     return first[: MAX_SPEC_CHARS - 1].rstrip() + ELLIPSIS
 
 
-def _carrier(view: NumberView) -> str:
+def _carriers(view: NumberView) -> tuple[LookupSource, ...]:
+    # En orden fijo (Telcel, luego Altán), como en el resumen del caso.
     used = {stop.point.source for stop in view.stops}
-    names = [label for source, label in SOURCE_LABEL.items() if source in used]
+    return tuple(source for source in SOURCE_LABEL if source in used)
+
+
+def _carrier(view: NumberView) -> str:
+    names = [SOURCE_LABEL[source] for source in _carriers(view)]
     return " · ".join(names) if names else "Sin consultas"
 
 
@@ -346,6 +355,7 @@ def number_sheet(
         view=view,
         phone=international_phone(view.number.query),
         carrier=_carrier(view),
+        carriers=_carriers(view),
         located_now=latest is not None and latest.point.located,
         place=place,
         status=_status(view, place),

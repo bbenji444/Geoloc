@@ -3308,6 +3308,48 @@ body.con-visor {
   }
 }
 
+/* ------------------------------------------------------------ Destello */
+
+/* El destello en reposo del sistema (frontend: styles/destello.css; Benji,
+   04/12/2026: «agrégale ese destello… igual a los HTML»): una franja de luz
+   cruza los controles principales cada 7 s. Aquí: los dos segmentados
+   (Recorrido / Mapa de calor y la velocidad), el Play y «Imprimir». La
+   franja vive apagada; solo barre dentro de prefers-reduced-motion:
+   no-preference (abajo), y en papel no se anima. */
+:root {
+  /* Cada cuánto barre (Benji: «cada 7 segundos»). */
+  --destello-reposo: 7s;
+  /* Cian tenue en las orillas y un centro casi blanco. */
+  --destello-franja: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(0 210 255 / 0.25) 40%,
+    rgb(200 248 255 / 0.8) 50%,
+    rgb(0 210 255 / 0.25) 60%,
+    transparent 70%
+  );
+}
+
+.modos,
+.seg,
+.play,
+#print-btn {
+  position: relative;
+  overflow: hidden;
+}
+
+.modos::after,
+.seg::after,
+.play::after,
+#print-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--destello-franja);
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------ Movimiento */
 
 /* Poco y con propósito (Benji, 03/12/2026: «ni cosas tan estrepitosas»):
@@ -3450,6 +3492,14 @@ body.con-visor {
     transform: scale(0.96);
   }
 
+  /* El destello en reposo (sección «Destello», arriba). */
+  .modos::after,
+  .seg::after,
+  .play::after,
+  #print-btn::after {
+    animation: destello-barre var(--destello-reposo) var(--curva) infinite;
+  }
+
   .visor:not([hidden]) {
     animation: aparece 0.25s var(--curva);
   }
@@ -3500,6 +3550,25 @@ body.con-visor {
   100% {
     opacity: 0;
     background-position: 140% 0;
+  }
+}
+
+/* El destello: cruza en el primer 12 % del ciclo (unos 0.8 s de 7 s) y
+   espera apagado el resto. Los porcentajes de un @keyframes no aceptan
+   variables. */
+@keyframes destello-barre {
+  0% {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(100%);
+  }
+  12.01%,
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
   }
 }
 

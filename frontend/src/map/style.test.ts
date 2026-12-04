@@ -86,6 +86,14 @@ describe('buildMapStyle', () => {
     expect(INTERACTIVE_LAYERS.every((id) => ids.includes(id))).toBe(true);
   });
 
+  it('las localidades no pintan puntos, pero el cursor las sigue encontrando', () => {
+    // Benji, 03/12/2026: los puntitos amarillos se confundían con las consultas.
+    const locality = style.layers.find((l) => l.id === 'localities-point');
+
+    expect(locality?.paint).toMatchObject({ 'circle-opacity': 0, 'circle-stroke-width': 0 });
+    expect(INTERACTIVE_LAYERS).toContain('localities-point');
+  });
+
   it('la textura de la NASA tapa el mapa base y se desvanece al acercarse', () => {
     const ids = style.layers.map((l) => l.id);
     const night = style.layers.find((l) => l.id === EARTH_LAYER.night);

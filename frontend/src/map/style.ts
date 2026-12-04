@@ -83,9 +83,13 @@ const COLORS = {
   country: REGION_GOLD,
   state: REGION_GOLD,
   municipality: REGION_GOLD,
-  locality: '#fbbf24',
-  outline: '#0f172a',
 };
+
+// Las localidades no se pintan (Benji, 03/12/2026: los puntitos amarillos se
+// confundían con los puntos de las consultas). Queda un círculo invisible solo
+// para que el cursor encuentre la localidad y diga su nombre; el radio en
+// píxeles es el área de tacto, el mismo que tenía el punto visible.
+const LOCALITY_HIT_RADIUS_PX = { far: 4, near: 7 };
 
 /** Expresión: verdadero si la figura está bajo el cursor o seleccionada. */
 function stateOn(name: 'hover' | 'selected'): ExpressionSpecification {
@@ -183,19 +187,17 @@ function regionLayers(): LayerSpecification[] {
       'source-layer': 'localities',
       minzoom: 10,
       paint: {
-        'circle-color': COLORS.locality,
         'circle-radius': [
           'interpolate',
           ['linear'],
           ['zoom'],
           10,
-          ['case', stateOn('selected'), 6, stateOn('hover'), 5, 2],
+          LOCALITY_HIT_RADIUS_PX.far,
           14,
-          ['case', stateOn('selected'), 8, stateOn('hover'), 7, 4.5],
+          LOCALITY_HIT_RADIUS_PX.near,
         ],
-        'circle-stroke-color': COLORS.outline,
-        'circle-stroke-width': 1,
-        'circle-opacity': 0.9,
+        'circle-opacity': 0,
+        'circle-stroke-width': 0,
       },
     },
   ];

@@ -20,11 +20,18 @@
  * momento y la cámara a ese lugar (en el mapa normal, en la vista dividida y
  * en «Vista en globo»).
  *
+ * La cabeza (título, «N de M» y la flecha) se ve siempre; la flecha pliega o
+ * despliega la lista para darle más alto al mapa (Benji, 04/12/2026: «que
+ * de manera inicial yo pueda ver todo»). Con la carpeta a lo ancho, el
+ * registro va en una columna a la derecha del mapa (`styles/casos.css`); en
+ * pantallas más angostas va debajo de la línea de tiempo y arranca plegado
+ * (`FOLDED_AT_START_MEDIA`), para que Play y el mapa quepan sin bajar.
+ *
  * Memorizado: solo se repinta cuando cambia cuántas ya ocurrieron, no en
  * cada cuadro. Lo usa `TrajectoryPlayer`. No hace: no calcula coincidencias
  * ni mueve el reloj.
  */
-import { type CSSProperties, memo, useEffect, useRef } from 'react';
+import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
 
 import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
@@ -34,8 +41,26 @@ import { formatHudClock, type Stop } from '../../ui/trajectory';
 import type { CoincidenceEntry } from '../../ui/trajectoryCoincidences';
 import { COINCIDENCE_M, COINCIDENCE_MS, laneName } from '../../ui/trajectoryLanes';
 import { CarrierLogo } from '../ui/CarrierLogo';
+import { CaseIcon } from './CaseIcon';
 
 const MS_PER_MINUTE = 60_000;
+/**
+ * Ventanas en las que el registro arranca plegado (solo su cabeza, con
+ * «N de M»). Por debajo de 1360 px de ancho, la columna del reproductor mide
+ * menos de 860 px y el registro no va a la derecha del mapa sino debajo
+ * (casos.css, «Todo a la vista»); abierto, en la tableta (~900 px) empujaba
+ * Play fuera de la pantalla.
+ */
+const FOLDED_AT_START_MEDIA = '(max-width: 1359px)';
+
+/** Si el registro arranca plegado; sin `matchMedia` (pruebas), abierto. */
+function foldedAtStart(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia(FOLDED_AT_START_MEDIA).matches
+  );
+}
 
 /** Un número del registro: su nombre, su número y su color. */
 export interface CoincidenceLane {
@@ -94,6 +119,7 @@ export const TrajectoryCoincidences = memo(function TrajectoryCoincidences({
   onJump,
 }: TrajectoryCoincidencesProps) {
   const listRef = useRef<HTMLOListElement>(null);
+  const [folded, setFolded] = useState(foldedAtStart);
   // La más reciente, resaltada mientras se reproduce.
   const newest = playing && reached > 0 ? log[reached - 1]?.id : undefined;
 
@@ -111,19 +137,38 @@ export const TrajectoryCoincidences = memo(function TrajectoryCoincidences({
 
   const hint = CASE_TEXTS.coincidenceLogHint(COINCIDENCE_M, COINCIDENCE_MS / MS_PER_MINUTE);
   return (
-    <section className="trayecto-coinc" aria-label={CASE_TEXTS.coincidenceLogLabel} title={hint}>
-      <p className="trayecto-coinc-cabeza">
+    <section
+      className="trayecto-coinc"
+      aria-label={CASE_TEXTS.coincidenceLogLabel}
+      title={hint}
+      data-folded={folded}
+    >
+      <div className="trayecto-coinc-cabeza">
         <span className="trayecto-coinc-titulo">{CASE_TEXTS.coincidenceLogTitle}</span>
         {log.length > 0 && (
-          <span className="trayecto-coinc-cuenta">
-            {CASE_TEXTS.coincidenceLogCount(reached, log.length)}
-          </span>
+          <>
+            <span className="trayecto-coinc-cuenta">
+              {CASE_TEXTS.coincidenceLogCount(reached, log.length)}
+            </span>
+            <button
+              type="button"
+              className="hud-icon-btn trayecto-coinc-plegar"
+              aria-expanded={!folded}
+              aria-label={folded ? CASE_TEXTS.coincidenceLogShow : CASE_TEXTS.coincidenceLogHide}
+              title={folded ? CASE_TEXTS.coincidenceLogShow : CASE_TEXTS.coincidenceLogHide}
+              onClick={() => {
+                setFolded((current) => !current);
+              }}
+            >
+              <CaseIcon name={folded ? 'expand_more' : 'expand_less'} />
+            </button>
+          </>
         )}
-      </p>
+      </div>
       {log.length === 0 ? (
         <p className="trayecto-coinc-vacio">{CASE_TEXTS.coincidenceLogEmpty}</p>
       ) : (
-        <ol ref={listRef} className="trayecto-coinc-lista">
+        <ol ref={listRef} className="trayecto-coinc-lista" hidden={folded}>
           {log.map((entry, index) => {
             const a = lanes[entry.a];
             const b = lanes[entry.b];

@@ -94,7 +94,13 @@ export function CasesPage() {
   const superuser = me.data?.role === 'superuser';
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-5 sm:px-8 sm:py-8">
+    // Con una carpeta abierta, la página lleva menos margen y llena el alto
+    // de la ventana para que el reproductor se vea entero (casos.css,
+    // «Todo a la vista»).
+    <div
+      className="caso-raiz h-full overflow-y-auto px-4 py-5 sm:px-8 sm:py-8"
+      data-folder={openId !== null}
+    >
       {/* Con una carpeta abierta, la página se estira a lo ancho: los números
           y el trayecto se reparten la pantalla (casos.css). */}
       <div className="caso-pagina" data-folder={openId !== null}>

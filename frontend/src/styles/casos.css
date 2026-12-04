@@ -13,9 +13,12 @@
 
    - Lista: un panel con un renglón por carpeta (nombre, estado, cuántos
      números, fecha y, si cabe, los primeros números).
-   - Carpeta: encabezado en un renglón (nombre y acciones). Si la carpeta
-     mide 1000 px o más, números (300–360 px) a la izquierda y trayecto en el
-     resto; si no, el trayecto primero y los números debajo.
+   - Carpeta: migas, nombre, acciones y notas (en un renglón) repartidos en
+     uno o dos renglones. Si la carpeta mide 1000 px o más, números
+     (300–360 px) a la izquierda y trayecto en el resto; si no, el trayecto
+     primero y los números debajo. Con ancho y alto suficientes (escritorio
+     y tableta), la carpeta llena el alto de la ventana y todo se ve sin
+     bajar: ver «Todo a la vista», al final (Benji, 04/12/2026).
    - Números: un renglón por número con sus acciones en íconos; «Agregar
      número» se despliega desde la cabeza del panel.
    - Trayecto: encabezado de un renglón, mandos de cámara fuera del mapa, el
@@ -259,15 +262,8 @@ main[data-seccion='casos'] {
     transition: none;
   }
 }
-/* Nombre y acciones en un renglón; el estado y la fecha debajo del nombre;
-   las notas a lo ancho. */
-.caso-encabezado {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: end;
-  gap: 8px 16px;
-  margin-top: 8px;
-}
+/* El encabezado (nombre, estado, acciones y notas) se reparte junto a las
+   migas: ver «Todo a la vista», al final. */
 .caso-encabezado-texto {
   min-width: 0;
 }
@@ -353,16 +349,38 @@ main[data-seccion='casos'] {
     height: 44px;
   }
 }
+/* Las notas: un renglón con «…» (Benji, 04/12/2026: que el reproductor se
+   vea entero al abrir); tocarlas las abre en unos renglones con su barra. */
 .caso-notas {
+  --caso-notas-alto-abiertas: 4.8em;
+  display: block;
   grid-column: 1 / -1;
   max-width: 90ch;
-  max-height: 4.8em;
-  overflow-y: auto;
-  padding-left: 10px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 0 0 10px;
+  border: 0;
   border-left: 2px solid rgb(0 210 255 / 0.3);
+  background: transparent;
   color: #cbd5e1;
+  font: inherit;
   font-size: 12px;
   line-height: 1.6;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.caso-notas:hover {
+  border-left-color: var(--hud-cyan);
+}
+.caso-notas:focus-visible {
+  outline: 1px solid rgb(0 210 255 / 0.6);
+  outline-offset: 2px;
+}
+.caso-notas[aria-expanded='true'] {
+  max-height: var(--caso-notas-alto-abiertas);
+  overflow-y: auto;
   white-space: pre-wrap;
 }
 .caso-aviso {
@@ -378,17 +396,6 @@ main[data-seccion='casos'] {
    (la ventana menos el menú lateral), no del de la ventana. */
 .caso-carpeta {
   container: carpeta / inline-size;
-}
-/* Nombre y acciones lado a lado solo cuando el nombre cabe en un renglón
-   (las cuatro acciones miden ~500 px; en la tableta el nombre se partía en
-   tres renglones). */
-@container carpeta (min-width: 1000px) {
-  .caso-encabezado {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .caso-acciones {
-    justify-content: flex-end;
-  }
 }
 /* Angosta: el trayecto primero (es lo que se viene a ver) y los números
    debajo; así está en el orden del documento. */
@@ -2702,4 +2709,234 @@ main[data-seccion='casos'] {
 .trayecto-camara[aria-disabled='true']:hover {
   background: rgb(0 210 255 / 0.06);
   color: #a5f3fc;
+}
+
+/* ── Todo a la vista al abrir una carpeta ──────────────────────────────── */
+/* Benji, 04/12/2026: «que de manera inicial yo pueda ver todo; ahorita la
+   parte de play queda más abajo». Antes el alto del globo salía de restarle
+   a la ventana una reserva fija, que no contaba la línea de tiempo con
+   varias pistas ni el registro de coincidencias: Play quedaba en el borde y
+   las coincidencias, debajo. Ahora, en pantallas con ancho y alto
+   suficientes (escritorio y la tableta de ~900 px; el celular sigue
+   bajando), la carpeta llena el alto de la ventana y el mapa se lleva lo
+   que sobra:
+   - migas y encabezado en un renglón (las notas en uno, que se abre al
+     tocarlo);
+   - números en su columna, con su propia barra si son muchos;
+   - mandos, mapa, línea de tiempo y coincidencias del trayecto en columna;
+     el mapa es lo único que se estira (con un mínimo);
+   - con el reproductor muy ancho (1920 px), las coincidencias van en una
+     columna a la derecha del mapa y su lista usa todo el alto. */
+.caso-raiz[data-folder='true'] {
+  /* Margen de la página con una carpeta abierta: 12 px arriba y abajo (antes
+     32) para darle ese alto al mapa. */
+  --caso-margen-carpeta: 12px;
+  padding-top: var(--caso-margen-carpeta);
+  padding-bottom: var(--caso-margen-carpeta);
+}
+@media (min-width: 640px) {
+  .caso-raiz[data-folder='true'] {
+    --caso-margen-lado: 16px;
+    padding-right: var(--caso-margen-lado);
+    padding-left: var(--caso-margen-lado);
+  }
+}
+/* Migas, nombre, acciones y notas en renglones que se llenan de izquierda a
+   derecha (flex con salto): en 1920 px todo cabe en uno; en 1400 px y en la
+   tableta, dos (migas y nombre; acciones y notas); en el celular, uno debajo
+   del otro. El encabezado no dibuja caja propia (display: contents) para
+   que sus piezas se acomoden junto a las migas. */
+.caso-arriba {
+  /* Lo mínimo que se le deja a las notas antes de mandarlas al renglón de
+     abajo. */
+  --caso-notas-base: 200px;
+  /* Lo mínimo para el nombre junto a las migas (el estado y la fecha, si no
+     caben, van debajo del nombre). */
+  --caso-texto-base: 260px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.caso-arriba > .caso-encabezado {
+  display: contents;
+}
+.caso-encabezado-texto {
+  display: flex;
+  /* Con poco ancho, el estado y la fecha bajan debajo del nombre antes de
+     que el nombre deje el renglón de las migas. */
+  flex: 1 1 var(--caso-texto-base);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.caso-encabezado-texto > .caso-encabezado-meta {
+  margin-top: 0;
+}
+.caso-arriba .caso-acciones {
+  order: 3;
+}
+.caso-arriba .caso-notas {
+  order: 4;
+  flex: 1 1 var(--caso-notas-base);
+}
+/* Abiertas, las notas toman su propio renglón a lo ancho. */
+.caso-arriba .caso-notas[aria-expanded='true'] {
+  flex-basis: 100%;
+  max-width: none;
+}
+.caso-arriba ~ .caso-cuerpo {
+  margin-top: 10px;
+}
+
+/* El reparto de alto: solo si la ventana mide al menos esto de alto (en una
+   más baja el mapa quedaría de un dedo: mejor que la página baje). */
+@media (min-width: 640px) and (min-height: 600px) {
+  .caso-raiz[data-folder='true'] {
+    /* El mapa nunca baja de esto; si no cabe, la página baja como antes. */
+    --caso-mapa-min: 220px;
+    /* El cuerpo (números y trayecto) tampoco se aplasta más que esto. */
+    --caso-cuerpo-min: 460px;
+  }
+  .caso-pagina[data-folder='true'] {
+    display: flex;
+    height: 100%;
+    flex-direction: column;
+  }
+  .caso-pagina[data-folder='true'] > .caso-carpeta {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+  .caso-carpeta > .caso-cuerpo {
+    min-height: var(--caso-cuerpo-min);
+    flex: 1 1 auto;
+  }
+  /* El reproductor en columna: el mapa se estira, lo demás mide lo suyo. */
+  .caso-columna-trayecto {
+    /* Se mide a sí misma: el reparto del reproductor (abajo) depende de su
+       ancho, y el reproductor no puede preguntarse por el suyo. */
+    container: columna-trayecto / inline-size;
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+  }
+  .caso-columna-trayecto > .trayecto {
+    display: grid;
+    min-height: 0;
+    flex: 1 1 auto;
+    grid-template-areas:
+      'cabeza'
+      'mandos'
+      'escena'
+      'linea'
+      'coinc';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(var(--caso-mapa-min), 1fr) auto auto;
+  }
+  /* Entre las piezas del reproductor, 6 px (antes 8): el alto va al mapa. */
+  .caso-columna-trayecto > .trayecto > .trayecto-cabeza {
+    grid-area: cabeza;
+    margin-bottom: 6px;
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-mandos-camara {
+    grid-area: mandos;
+    margin-bottom: 6px;
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-escena {
+    height: auto;
+    min-height: var(--caso-mapa-min);
+    grid-area: escena;
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-linea {
+    grid-area: linea;
+    margin-top: 6px;
+  }
+  .caso-columna-trayecto > .trayecto > .trayecto-coinc {
+    grid-area: coinc;
+    /* Debajo de la línea de tiempo, unos dos renglones a la vista (con su
+       barra); la flecha la pliega para darle ese alto al mapa. */
+    --coinc-alto-max: 6.5rem;
+    margin-top: 6px;
+  }
+
+  /* Números a la izquierda también en la tableta (~900 px): en una columna
+     más angosta y con su propia barra, para que se vean junto al mapa. */
+  @container carpeta (min-width: 720px) {
+    .caso-cuerpo {
+      grid-template-areas: 'numeros trayecto';
+      grid-template-columns: minmax(var(--caso-numeros-min), var(--caso-numeros-max)) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+      align-items: stretch;
+      gap: 12px;
+      --caso-numeros-min: 230px;
+      --caso-numeros-max: 260px;
+    }
+    .caso-columna-numeros {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .caso-columna-trayecto {
+      position: relative;
+      top: auto;
+    }
+  }
+  @container carpeta (min-width: 1000px) {
+    .caso-cuerpo {
+      gap: 16px;
+      --caso-numeros-min: 300px;
+      --caso-numeros-max: 360px;
+    }
+  }
+
+  /* Reproductor muy ancho: las coincidencias a la derecha del mapa y de la
+     línea de tiempo, con la lista a todo su alto. Plegadas, vuelven abajo
+     (solo su cabeza) y el mapa recupera ese ancho. */
+  @container columna-trayecto (min-width: 860px) {
+    .caso-columna-trayecto > .trayecto:has(> .trayecto-coinc[data-folded='false']) {
+      grid-template-areas:
+        'cabeza cabeza'
+        'mandos mandos'
+        'escena coinc'
+        'linea coinc';
+      grid-template-columns: minmax(0, 1fr) var(--coinc-columna);
+      grid-template-rows: auto auto minmax(var(--caso-mapa-min), 1fr) auto;
+      column-gap: 8px;
+      --coinc-columna: clamp(300px, 26%, 380px);
+    }
+    .caso-columna-trayecto > .trayecto > .trayecto-coinc[data-folded='false'] {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+      margin-top: 0;
+    }
+    .caso-columna-trayecto
+      > .trayecto
+      > .trayecto-coinc[data-folded='false']
+      > .trayecto-coinc-lista {
+      max-height: none;
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+  }
+}
+/* Reproductor angosto con la carpeta llenando el alto (la tableta, ~900 px,
+   con los números a la izquierda): los chips de los números van sin su
+   etiqueta ni «Principal» (la etiqueta está en la lista de la izquierda y
+   el principal ya lleva la mira), para que quepan dos por renglón en vez
+   de uno, y el mapa puede quedar un poco más bajo: así, en 900×800, caben
+   Play, la línea de tiempo con cuatro números y la cabeza de las
+   coincidencias sin bajar. */
+@media (min-width: 640px) and (min-height: 600px) {
+  @container columna-trayecto (max-width: 719px) {
+    .caso-columna-trayecto > .trayecto {
+      --caso-mapa-min: 190px;
+    }
+    .caso-columna-trayecto .trayecto-carril-etiqueta,
+    .caso-columna-trayecto .trayecto-carril-principal {
+      display: none;
+    }
+  }
 }

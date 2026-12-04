@@ -545,6 +545,10 @@ export const CASE_TEXTS = {
   reopen: 'Reabrir',
   edit: 'Editar carpeta',
   editNameHint: 'Editar nombre y notas',
+  // Las notas van en un renglón para que el reproductor se vea entero al
+  // abrir la carpeta (Benji, 04/12/2026); tocarlas las abre completas.
+  notesExpand: 'Ver las notas completas',
+  notesCollapse: 'Volver las notas a un renglón',
   delete: 'Borrar',
   deleteWhat: (name: string) => `la carpeta «${name}»`,
   // Benji, 03/12/2026: «necesito que la gente encuentre cómo volver».
@@ -792,6 +796,9 @@ export const CASE_TEXTS = {
     `Ir a la coincidencia de ${a} y ${b} (${when})`,
   coincidenceLogGap: (minutes: number) => `${String(minutes)} min`,
   coincidenceLogCell: (cellId: string) => `Antena ${cellId}`,
+  // El registro se pliega a su cabeza para darle más alto al mapa.
+  coincidenceLogShow: 'Mostrar la lista de coincidencias',
+  coincidenceLogHide: 'Ocultar la lista de coincidencias',
 } as const;
 
 /**

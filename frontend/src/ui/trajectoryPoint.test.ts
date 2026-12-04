@@ -6,7 +6,19 @@ import { describe, expect, it } from 'vitest';
 
 import type { TrackPoint } from '../services/cases';
 import { buildTimeline, type Position } from './trajectory';
-import { legDetail, pickAnchor, pointCardDock, stopDetail } from './trajectoryPoint';
+import {
+  legDetail,
+  type MapView,
+  pickAnchor,
+  POINT_CARD_FLY_MS,
+  POINT_CARD_RETURN_MS,
+  POINT_CARD_ZOOM,
+  pointCardCamera,
+  pointCardDock,
+  rememberView,
+  returnCamera,
+  stopDetail,
+} from './trajectoryPoint';
 
 const ZOCALO: Position = [-99.1332, 19.4326];
 const BELLAS_ARTES: Position = [-99.1412, 19.4352];
@@ -80,5 +92,44 @@ describe('pointCardDock', () => {
   it('flota en un mapa grande y va abajo en un panel chico', () => {
     expect(pointCardDock(1200, 700)).toBe('popup');
     expect(pointCardDock(321, 99)).toBe('below');
+  });
+});
+
+describe('la cámara de la ficha técnica', () => {
+  const before: MapView = { center: [-99.2, 19.4], zoom: 11, bearing: 30, pitch: 20 };
+  const middle: MapView = { center: BELLAS_ARTES, zoom: 15, bearing: 0, pitch: 0 };
+
+  it('se acerca a nivel barrio y no aleja a quien ya estaba más cerca', () => {
+    expect(pointCardCamera(ZOCALO, 11, false)).toEqual({
+      center: ZOCALO,
+      zoom: POINT_CARD_ZOOM,
+      duration: POINT_CARD_FLY_MS,
+    });
+    expect(pointCardCamera(ZOCALO, 17, false).zoom).toBe(17);
+    expect(pointCardCamera(ZOCALO, 11, true).duration).toBe(0);
+  });
+
+  it('ni tan cerca ni tan lejos: entre colonia y calle', () => {
+    expect(POINT_CARD_ZOOM).toBeGreaterThanOrEqual(14);
+    expect(POINT_CARD_ZOOM).toBeLessThanOrEqual(15.5);
+  });
+
+  it('recuerda la primera vista aunque se toque otro punto o se mueva el mapa', () => {
+    const first = rememberView(null, before);
+    expect(first).toBe(before);
+    expect(rememberView(first, middle)).toBe(before);
+  });
+
+  it('al cerrar regresa a la vista guardada, suave o de un salto', () => {
+    expect(returnCamera(before, false, false)).toEqual({
+      ...before,
+      duration: POINT_CARD_RETURN_MS,
+    });
+    expect(returnCamera(before, false, true)?.duration).toBe(0);
+  });
+
+  it('no se mueve si no hay vista guardada o si va persiguiendo al marcador', () => {
+    expect(returnCamera(null, false, false)).toBeNull();
+    expect(returnCamera(before, true, false)).toBeNull();
   });
 });

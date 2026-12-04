@@ -510,7 +510,7 @@ export const CASE_TEXTS = {
   viewModeRoute: 'Recorrido',
   viewModeHeat: 'Mapa de calor',
   heatLegendTitle: 'Tiempo en la antena',
-  heatLegendTap: 'Toca una zona para ver su detalle',
+  heatLegendTap: 'Toca una zona para acercarte y ver su detalle',
   // El detalle de una zona de calor (Benji, 02/12/2026: «si les hago clic a
   // las zonas de calor, me tiene que dar datos… cuánto tiempo estuvo»).
   heatSiteLabel: 'Detalle de la zona',

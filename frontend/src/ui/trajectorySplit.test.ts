@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { CHASE_MAX_ZOOM } from './trajectory';
 import {
   canSplit,
+  FIT_MIN_FREE_SHARE,
+  fitPadding,
   SPLIT_MAX_PANELS,
   SPLIT_MIN_CHASE_ZOOM,
   splitChaseZoom,
@@ -51,5 +53,32 @@ describe('la vista dividida', () => {
     expect(splitChaseZoom(14, true)).toBe(14);
     expect(splitChaseZoom(20, true)).toBe(CHASE_MAX_ZOOM);
     expect(SPLIT_MIN_CHASE_ZOOM).toBeLessThan(CHASE_MAX_ZOOM);
+  });
+});
+
+describe('fitPadding (la vista general cabe en paneles chicos)', () => {
+  const AIR = { top: 64, bottom: 64, left: 64, right: 64 };
+
+  it('en un mapa grande deja los márgenes como se pidieron', () => {
+    expect(fitPadding(900, 600, AIR)).toEqual(AIR);
+  });
+
+  it('en un panel de 99 px de alto (3 o 4 paneles) los achica hasta que cabe', () => {
+    // Antes: 64 + 64 = 128 px en 99 px y MapLibre no encuadraba.
+    const padding = fitPadding(321, 99, AIR);
+    expect(padding.top + padding.bottom).toBeCloseTo(99 * (1 - FIT_MIN_FREE_SHARE));
+    expect(padding.top).toBeCloseTo(padding.bottom);
+    expect(padding.left).toBe(64);
+    expect(padding.right).toBe(64);
+  });
+
+  it('respeta la proporción entre lo que tapa arriba y abajo', () => {
+    const padding = fitPadding(100, 100, { top: 30, bottom: 90, left: 0, right: 0 });
+    expect(padding.bottom / padding.top).toBeCloseTo(3);
+    expect(padding.top + padding.bottom).toBeLessThan(100);
+  });
+
+  it('un mapa sin tamaño (aún sin medir) no da márgenes negativos', () => {
+    expect(fitPadding(0, 0, AIR)).toEqual({ top: 0, bottom: 0, left: 0, right: 0 });
   });
 });

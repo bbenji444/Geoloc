@@ -20,7 +20,7 @@
  *   vuelve a acercar. Si la persona mueve un mapa con la mano, solo ese deja
  *   de seguir hasta que se vuelva a pedir.
  * - En «Mapa de calor», cada panel enseña el calor de su número, y tocar una
- *   zona abre su ficha en ese panel.
+ *   zona acerca ese panel a ella (nivel calle) y abre ahí su ficha.
  * - Al salir de la vista (o de la pantalla completa) React desmonta los
  *   paneles y cada mapa se destruye (`map.remove()` libera su contexto WebGL).
  *

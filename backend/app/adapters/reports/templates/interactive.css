@@ -1,88 +1,24 @@
 /*
- * Estilo del reporte HTML interactivo (ADR-0005).
+ * Estilo del reporte HTML interactivo (ADR-0005). Copia la apariencia de la
+ * app (styles/hud.css, index.css, casos.css, coincidencias.css y
+ * colores3d.css): Benji, 02/12/2026 a 05/12/2026, «que fuera más como la
+ * parte de los casos», «no tan neón… más mate… formal», y «los colores y
+ * los cambios de diseño también aplican para el html».
  *
- * Benji (02/12/2026): «ponle colores más acordes a los del proyecto… no
- * andes metiendo colores inventados… el dorado no me gusta» y «que fuera más
- * como la parte de los casos del localizador». Por eso:
- *
- * - Los colores son tokens del frontend, tal cual: fondo #050505 y la escena
- *   #02070b del trayecto, el cian de Oráculo (#00d2ff y sus tonos --a1
- *   #005f7f y --a2 #0090b8), texto #e0f7fa, gris #809699 y los de estado de
- *   Oráculo core (verde #00ff9d, ámbar #ffb020, rojo #ff3333, violeta
- *   #9b8cff) de styles/hud.css e index.css. Los de cada número los pone el
- *   script (view.PALETTE = LANE_COLORS de ui/trajectoryLanes.ts) y los de las
- *   compañías son SOURCE_COLORS (map/targetLayer.ts). Sin dorado.
- * - Las letras son las de la app (styles/index.css): Orbitron en títulos,
- *   rótulos, botones y cifras, y Roboto en el texto. Van en data: al generar
- *   el archivo (interactive.py, embed_fonts).
- * - El trayecto copia la escena de styles/casos.css: esquinas de mira,
- *   viñeta con líneas de monitor, HUD de cuatro medidores con esquinas
- *   cortadas, marcador con núcleo, anillo, rumbo y onda, y la línea de
- *   tiempo con Play redondo y su arco de luz.
+ * - Colores: tokens del frontend tal cual (fondo #050505, escena #02070b,
+ *   cian de Oráculo #00d2ff, texto #e0f7fa, gris #809699 y los de estado de
+ *   Oráculo core). Los de cada número los pone el script desde el JSON y van
+ *   en una cuenta mate (.color-3d), sin halos; un número sin color, en el
+ *   azul acero --numero. Sin dorado ni brillos: las sombras son negras y
+ *   cortas.
+ * - Letras de la app (van en data: al generar el archivo, embed_fonts):
+ *   Orbitron en cifras, rótulos y botones; Roboto en el texto.
+ * - El trayecto es el de «Casos»: los mandos de la cámara fuera del mapa,
+ *   el panel de datos vertical arriba a la izquierda (.trayecto-hud), el
+ *   marcador .trayecto-marcador, los chips por número, el registro y la
+ *   ficha de coincidencias, y la leyenda y la ficha del calor.
  * - Todo lo que se mueve va dentro de @media (prefers-reduced-motion:
- *   no-preference): con «Reducir movimiento» la página queda quieta.
- *
- * Segunda vuelta (Benji, 02/12/2026: «no letras tipo Word… no tan
- * colorido, homologa mucho los diseños, los botones»):
- *
- * - Ninguna letra del sistema: las dos familias caen solo en `sans-serif`
- *   si faltaran, y MapLibre (que trae «Helvetica Neue» en su hoja) hereda
- *   Roboto en créditos, escala, ventanas y controles.
- * - Botones como .hud-btn de styles/hud.css (tinte cian sin borde, 4 px,
- *   Orbitron en mayúsculas); los segmentados como .hud-seg; los de ícono
- *   como .hud-icon-btn. Sin píldoras con borde ni halos.
- * - Cifras y paneles como .hud-panel / .hud-kpi-value: borde cian tenue,
- *   corchetes de esquina y nada de degradados de color.
- * - El color queda para lo que significa algo: el de cada número (su
- *   trayecto) y la rampa del calor en el mapa. Las barras de la lista de
- *   lugares van en cian, como .hud-meter, y la leyenda del calor sin ámbar.
- *
- * Tercera vuelta (Benji, 03/12/2026: «que no se vea tan neón ni cosas tan
- * estrepitosas… darle más formalidad, como al resto del sistema»). Manda
- * sobre lo de arriba donde choque:
- *
- * - Sin brillos: ningún text-shadow ni drop-shadow de neón; las sombras son
- *   de profundidad (negras) y el cian queda en rótulos y bordes tenues.
- * - Orbitron solo en cifras y rótulos cortos; el título del reporte, los
- *   títulos de las tarjetas y el texto van en Roboto.
- * - La escena ya no tiene líneas de monitor ni brillo que recorre; los
- *   corchetes quedan en dos esquinas. Lo que flotaba en chips sobre el mapa
- *   es una sola tira («la parada») y el HUD es una tira delgada abajo, como
- *   .trayecto-hud.
- * - Play redondo sobrio, sin arco de luz. Nada entra escalonado, ni cuenta
- *   hacia arriba, ni late solo: se mueve el marcador y el lugar señalado.
- * - Filtros de la tabla con el selector del sistema (lista con teclado y
- *   ARIA, el <select> nativo queda oculto como fuente de verdad), fechas
- *   por día y tabla con alto fijo y encabezado pegado.
- * - Al imprimir: papel blanco, sin controles ni HUD, y la tabla completa.
- *
- * Cuarta vuelta (Benji, 03/12/2026): las cifras de arriba son una banda
- * delgada en vez de seis tarjetas; la foto del equipo se abre en grande
- * (visor); y vuelve algo de movimiento, sobrio: entradas escalonadas de
- * las secciones, raya que barre los bordes y respuesta al clic. Todo
- * dentro de prefers-reduced-motion y nada de eso sale impreso.
- *
- * Quinta vuelta (Benji, 04/12/2026, por su jefe: «que no sean tan IA o tan
- * brillosos… un poquito más mate»). Manda sobre lo de arriba donde choque:
- *
- * - Los colores de los números y de las compañías son mate (view.PALETTE y
- *   SOURCE_COLORS del script); un número sin color propio va en el azul
- *   acero --numero, ya no en el cian. El cian queda en rótulos, bordes y
- *   controles, como en el resto del sistema.
- * - El marcador y los pines tienen un relieve discreto (una luz suave
- *   arriba y una sombra negra corta), en lugar del halo de su color.
- * - El calor dice geos, no tiempo: «¿Dónde se registraron más geos?».
- *
- * Sexta vuelta (Benji, 05/12/2026, igual que en «Casos»: «de manera
- * vertical pegada al lado izquierdo del mapa… sin ocupar tanto espacio…
- * lo más primordial»). Manda sobre lo de arriba donde choque:
- *
- * - La tira de la parada (arriba) y la del HUD (abajo, con la velocidad) se
- *   juntan en un solo panel de datos vertical y angosto, arriba a la
- *   izquierda: copia de .trayecto-hud y .color-3d del sistema (casos.css y
- *   colores3d.css). Se pliega, en el calor se esconde y no se imprime.
- * - Abajo ya no se reserva nada: la escala, el zoom y los avisos van en su
- *   orilla. La cámara encuadra en lo que el panel no tapa (interactive.js).
+ *   no-preference). Al imprimir: papel blanco, sin controles ni panel.
  *
  * No hace: no trae el estilo del PDF (report.css y case-report.css).
  */
@@ -694,9 +630,8 @@ h1 {
 
 /* Botón compacto del sistema (.hud-btn.hud-btn--sm): tinte cian sin borde,
    4 px y rótulo de consola. Al pasar el mouse solo sube el tinte. Lo usan
-   «Ver en el mapa», «Quitar filtros» y las cámaras del mapa. */
-.enlace,
-.camara {
+   «Ver en el mapa» y «Quitar filtros». */
+.enlace {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -717,13 +652,11 @@ h1 {
     color 0.2s;
 }
 
-.enlace:hover,
-.camara:hover {
+.enlace:hover {
   background: rgb(0 210 255 / 0.18);
 }
 
-.enlace:active,
-.camara:active {
+.enlace:active {
   background: rgb(0 210 255 / 0.28);
 }
 
@@ -915,13 +848,128 @@ h1 {
   color: var(--gris);
 }
 
+/* Con varios números, un chip por número (.trayecto-carril de casos.css):
+   el número, el ojo y su cuenta; el principal con su borde y la mira. */
+.trayecto-carril {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 8px 0 0;
+  border: 1px solid rgb(148 163 184 / 0.22);
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.5);
+  color: #94a3b8;
+  font-size: 11px;
+  letter-spacing: 1px;
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.trayecto-carril:hover,
+.trayecto-carril:focus-within {
+  border-color: color-mix(in srgb, var(--carril-color) 60%, transparent);
+  color: #e2e8f0;
+}
+
+.trayecto-carril[data-on="true"] {
+  border-color: color-mix(in srgb, var(--carril-color) 45%, transparent);
+  color: #e2e8f0;
+}
+
+.trayecto-carril[data-lead="true"] {
+  border-color: var(--carril-color);
+  background: color-mix(in srgb, var(--carril-color) 12%, rgb(2 10 16 / 0.7));
+  color: #f8fafc;
+}
+
+.trayecto-carril[data-on="false"] .trayecto-carril-cuenta {
+  opacity: 0.45;
+}
+
+.trayecto-carril-ver,
+.trayecto-carril-mostrar {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.trayecto-carril-ver {
+  display: inline-flex;
+  min-width: 0;
+  min-height: inherit;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 4px 0 0 4px;
+}
+
+.trayecto-carril-mira {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--carril-color);
+}
+
+.trayecto-carril-mira[hidden] {
+  display: none;
+}
+
+.trayecto-carril-letra {
+  color: var(--gris);
+  font: 400 10px/1 var(--head);
+}
+
+.trayecto-carril-cifra {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trayecto-carril-mostrar {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  margin-right: 4px;
+  border-radius: 4px;
+  color: #64748b;
+}
+
+.trayecto-carril-mostrar svg {
+  width: 15px;
+  height: 15px;
+}
+
+.trayecto-carril-mostrar:hover:not(:disabled),
+.trayecto-carril-mostrar[aria-pressed="true"] {
+  color: #cbd5e1;
+}
+
+.trayecto-carril-mostrar:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.trayecto-carril-ver:focus-visible,
+.trayecto-carril-mostrar:focus-visible {
+  outline: 2px solid #e6fbff;
+  outline-offset: 2px;
+}
+
 /* La escena: el mapa con esquinas de mira, viñeta y el panel de datos
    encima. Abajo ya no hay tira: la escala, el zoom y los avisos van en su
    orilla. */
 .escena {
-  /* Lo que ocupa la leyenda del calor (título, rampa, marcas y nota en
-     tres renglones, medido a 900 px): la escala sube arriba de ella. */
-  --leyenda-reserva: 184px;
+  /* Lo que ocupa la leyenda del calor (106 px de alto medidos a 988 px,
+     con 8 px de orilla y 8 de aire): la escala sube arriba de ella. */
+  --leyenda-reserva: 122px;
   /* El margen de MapLibre alrededor de sus controles (.maplibregl-ctrl). */
   --controles-orilla: 10px;
   /* La fila de abajo de MapLibre en un mapa angosto: la escala a la
@@ -990,18 +1038,19 @@ h1 {
   height: auto;
 }
 
-.camara .cierra,
-.trayecto:fullscreen .camara .abre {
+.trayecto-camara .cierra,
+.trayecto:fullscreen .trayecto-camara .abre {
   display: none;
 }
 
-.trayecto:fullscreen .camara .cierra {
+.trayecto:fullscreen .trayecto-camara .cierra {
   display: inline;
 }
 
-/* Arriba, las cámaras, a la derecha. La parada en la que va (antes una tira
-   aquí, a la izquierda) pasó al panel de datos. El script la mide: lo que
-   tapa arriba al encuadrar (coverInsets). */
+/* Arriba, a la derecha del panel de datos (.trayecto-arriba de casos.css):
+   el aviso de los números que coinciden en este momento. Las cámaras ya no
+   van aquí (están en la barra de arriba del mapa). El script lo mide: lo
+   que tapa arriba al encuadrar (coverInsets). */
 .arriba {
   position: absolute;
   top: 10px;
@@ -1011,7 +1060,7 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 8px;
   pointer-events: none;
 }
@@ -1020,12 +1069,67 @@ h1 {
   pointer-events: auto;
 }
 
-.camaras {
+/* El aviso en vivo (.trayecto-coinc-aviso de coincidencias.css). */
+.trayecto-coinc-avisos {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
+}
+
+.chip.trayecto-coinc-aviso {
+  --tono: #cf8f9f;
+  max-width: 100%;
+  border-radius: var(--trayecto-hud-radio, 2px);
+  background: var(--trayecto-hud-fondo, rgb(0 14 22 / 0.92));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tono) 45%, transparent),
+    0 4px 14px rgb(0 0 0 / 0.35);
+  white-space: normal;
+}
+
+.trayecto-coinc-punto-vivo {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tono);
+}
+
+/* Su versión corta («Coincidencia ●● 361 m · 10 min»): en el mapa
+   angosto el largo bajaba hasta cinco renglones junto al panel. */
+.trayecto-coinc-corto {
+  display: none;
+}
+
+.trayecto-coinc-dato {
+  white-space: nowrap;
+}
+
+.trayecto-coinc-cuenta {
+  --color-3d-lado: 9px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
+.trayecto-coinc-cuenta + .trayecto-coinc-cuenta {
+  margin-right: 6px;
+}
+
+@container trayecto (max-width: 599px) {
+  .trayecto-coinc-largo {
+    display: none;
+  }
+
+  .trayecto-coinc-corto {
+    display: inline;
+  }
+
+  /* Las cuentas ya marcan el aviso: sin el punto (eran tres seguidos). */
+  .trayecto-coinc-punto-vivo {
+    display: none;
+  }
 }
 
 /* Chips del sistema (.hud-chip): «Automática» en el detalle. */
@@ -1127,39 +1231,221 @@ h1 {
   white-space: nowrap;
 }
 
-/* Los botones de la cámara como .trayecto-camara del sistema: tinte cian
-   tenue y letra cian clara; al pasar el mouse sube el tinte y la letra se
-   vuelve cian; el activo lleva anillo. Sobre el mapa el tinte va encima de
-   la superficie de consola, para que se lea sobre las calles. */
-.camara {
-  background: linear-gradient(rgb(0 210 255 / 0.06), rgb(0 210 255 / 0.06)), var(--panel);
-  color: #a5f3fc;
+/* Los mandos de la cámara fuera del mapa (.trayecto-mandos-camara de
+   casos.css, Benji, 02/12/2026: encima del mapa tapaban mucho): recorrido
+   o calor, el modo de la cámara con a quién sigue y, a la derecha, la
+   pantalla completa. Si no caben, bajan de renglón sin desbordarse. */
+.trayecto-mandos-camara {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
 }
 
-.camara:hover {
-  background: linear-gradient(rgb(0 210 255 / 0.14), rgb(0 210 255 / 0.14)), var(--panel);
+.trayecto:fullscreen .trayecto-mandos-camara {
+  margin-bottom: 0;
+}
+
+/* Más compactos que los de arriba (.hud-seg > button de la barra en
+   casos.css): así caben en un renglón junto al trayecto de 1800 px. */
+.trayecto-mandos-camara .modo {
+  padding: 4px 10px;
+  letter-spacing: 0.1em;
+}
+
+.trayecto-camara-modo .trayecto-camara:not(.solo-icono) {
+  padding: 4px 8px;
+}
+
+/* Un botón de la cámara (.trayecto-camara del sistema): tinte cian tenue y
+   letra cian clara; al pasar el mouse sube el tinte; el marcado lleva
+   anillo, sin brillo. */
+.trayecto-camara {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: rgb(0 210 255 / 0.06);
+  color: #a5f3fc;
+  font: 400 10px/1.25 var(--head);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+
+.trayecto-camara:hover {
+  background: rgb(0 210 255 / 0.14);
   color: var(--cian);
 }
 
-.camara[aria-pressed="true"],
-.camara:active {
-  background: linear-gradient(rgb(0 210 255 / 0.22), rgb(0 210 255 / 0.22)), var(--panel);
+.trayecto-camara[aria-pressed="true"] {
+  background: rgb(0 210 255 / 0.22);
   box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.6);
-  color: var(--cian-brillo);
+  color: #e6fbff;
 }
 
-.camara svg {
+.trayecto-camara svg {
   width: 15px;
   height: 15px;
 }
 
-.camara.solo-icono {
+.trayecto-camara.solo-icono {
   width: 30px;
   padding: 0;
 }
 
-.camara .corto {
+.trayecto-camara-texto {
+  white-space: nowrap;
+}
+
+/* El modo de la cámara (Benji, 04/12/2026: «que sea una elección del
+   usuario»): «Vista general» y «Seguir» juntos en una cápsula; si la
+   persona movió el mapa, ninguno va marcado. Dentro, a quién sigue. */
+.trayecto-camara-modo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid rgb(148 163 184 / 0.2);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgb(15 23 42 / 0.55), rgb(2 10 16 / 0.65));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+.trayecto-camara-modo[hidden] {
   display: none;
+}
+
+/* «Cámara: [número]»: a quién sigue. El color lo dice la cuenta de cada
+   número, en el campo y en la lista; la mira va neutra. */
+.trayecto-camara-quien {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+
+.trayecto-camara-quien[hidden] {
+  display: none;
+}
+
+.trayecto-camara-quien-icono {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: rgb(148 163 184 / 0.9);
+}
+
+.trayecto-camara-rotulo {
+  color: var(--gris);
+  font: 400 10px/1 var(--head);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Del alto de los botones de al lado (30 px; con el dedo, 44). */
+.trayecto-camara-quien .selector-boton {
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.selector-cuenta {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+/* «Todo el trazado» y la pantalla completa, a la derecha y juntos: si no
+   caben, bajan de renglón juntos. */
+.trayecto-mandos-fin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* «Todo el trazado» (.trayecto-trazado de casos.css): el interruptor con
+   su nombre; el renglón entero se toca. Sin brillo. */
+.trayecto-trazado {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 4px 0 8px;
+  border-radius: 4px;
+  color: rgb(203 213 225 / 0.9);
+  font: 400 10px/1 var(--head);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.trayecto-trazado[hidden] {
+  display: none;
+}
+
+.trayecto-trazado:hover {
+  color: #e6fbff;
+}
+
+/* El interruptor del sistema (.hud-switch de hud.css, el de Oráculo core):
+   pista de 36 × 20 y perilla de 16 px que se enciende en cian. */
+.hud-switch {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(224 247 250 / 0.12);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.hud-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgb(224 247 250 / 0.8);
+  transition:
+    transform 0.15s,
+    background-color 0.15s;
+}
+
+.hud-switch[aria-checked="true"] {
+  background: rgb(0 210 255 / 0.45);
+}
+
+.hud-switch[aria-checked="true"]::after {
+  background: var(--cian);
+  transform: translateX(16px);
+}
+
+.hud-switch:focus-visible {
+  outline: 1px solid var(--cian);
+  outline-offset: 2px;
 }
 
 .map-status {
@@ -1415,6 +1701,16 @@ h1 {
   color: var(--ambar);
 }
 
+/* «Empieza el dd/mm hh:mm»: el principal aún no llega a su primera
+   consulta (.trayecto-hud-espera de casos.css). */
+.trayecto-hud-espera {
+  margin: 0;
+  color: var(--ambar);
+  font: 400 8.5px/1.4 var(--head);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
 /* Un dato por renglón: el ícono en su columna; la cifra y su detalle. */
 .trayecto-hud-lista {
   display: grid;
@@ -1555,11 +1851,15 @@ h1 {
   bottom: 8px;
   left: 8px;
   z-index: 3;
-  width: min(280px, calc(100% - 16px));
-  padding: 10px 12px;
-  border-radius: var(--radio-panel);
-  background: rgb(2 10 16 / 0.88);
-  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+  display: grid;
+  gap: 4px;
+  width: min(220px, calc(100% - 16px));
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.85);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 210 255 / 0.18),
+    0 4px 12px rgb(0 0 0 / 0.35);
   opacity: 0;
   pointer-events: none;
   transform: translateY(12px);
@@ -1572,12 +1872,6 @@ h1 {
   transform: none;
 }
 
-/* En el calor no hay marcador que seguir: se quita su mando. */
-.escena[data-mode="heat"] #cam-follow {
-  visibility: hidden;
-  opacity: 0;
-}
-
 /* La leyenda queda abajo a la izquierda: la escala y el aviso de la
    esquina suben arriba de ella; el zoom se queda abajo a la derecha. */
 .escena[data-mode="heat"] .maplibregl-ctrl-bottom-left,
@@ -1586,145 +1880,242 @@ h1 {
 }
 
 .leyenda-titulo {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--gris);
-  font: 400 9px/1.2 var(--head);
+  font: 400 10px/1.2 var(--head);
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
 
-/* La rampa: una barra rectangular (2 px), no una píldora. */
+/* La rampa mate de la capa, de 0 a 1 en el mismo lugar (la pone el script
+   con la del JSON, geo_counts.HEAT_RAMP). */
 .leyenda-barra {
   height: 6px;
-  border-radius: var(--radio);
-  /* Debajo de la rampa (que empieza transparente), la pista apagada. */
-  background-color: rgb(0 210 255 / 0.06);
-  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
-}
-
-/* Las geos de verdad debajo de la rampa (geo_counts.heat_legend): «1 geo»
-   … las del sitio más caliente. */
-.leyenda-marcas {
-  position: relative;
-  height: 16px;
-  margin-top: 3px;
-  color: var(--texto-2);
-  font: 400 10px/1.2 var(--body);
-  font-variant-numeric: tabular-nums;
-}
-
-.leyenda-marcas span {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-.leyenda-marcas span::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: 50%;
-  width: 1px;
-  height: 4px;
-  background: rgb(0 210 255 / 0.45);
-}
-
-.leyenda-marcas span.final {
-  transform: translateX(-100%);
-}
-
-.leyenda-marcas span.final::before {
-  left: auto;
-  right: 0;
-}
-
-/* Una marca pegada al inicio de la barra se alinea a la izquierda: centrada
-   se saldría del recuadro (TICK_START_EDGE del script). */
-.leyenda-marcas span.inicio {
-  transform: none;
-}
-
-.leyenda-marcas span.inicio::before {
-  left: 0;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 
 .leyenda-extremos {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 5px;
-  color: var(--texto-2);
-  font-size: 10.5px;
+  color: var(--tinta);
+  font: 400 10px/1.2 var(--head);
 }
 
-.leyenda-nota {
-  margin: 8px 0 0;
+/* Las marcas en geos reales («1 geo», «6 geos», «12 geos»), cada una donde
+   cae su peso en la rampa (--marca-en, de 0 a 1): la primera alineada a su
+   izquierda, la última a su derecha y las de en medio en proporción; así
+   ninguna se sale. Una rayita las une a la rampa. */
+.leyenda-marcas {
+  position: relative;
+  height: 18px;
   color: var(--gris);
-  font-size: 11px;
-  line-height: 1.4;
+  font: 400 10px/1.2 var(--head);
+  font-variant-numeric: tabular-nums;
 }
 
-/* El marcador (casos.css, .trayecto-marcador): acostado sobre el mapa. */
-.marcador {
-  --color: var(--numero);
-  --rumbo: 0deg;
+.leyenda-marcas > span {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--marca-en, 0) * 100%);
+  white-space: nowrap;
+  transform: translateX(calc(var(--marca-en, 0) * -100%));
+}
+
+.leyenda-marcas > span::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: calc(var(--marca-en, 0) * 100%);
+  width: 1px;
+  height: 4px;
+  background: rgb(224 247 250 / 0.45);
+}
+
+.leyenda-toque {
+  margin: 0;
+  color: var(--gris);
+  font: 400 10px/1.3 var(--head);
+}
+
+/* El total de la ficha de una zona («12 geos registradas aquí») y cada
+   número: su cuenta, su nombre y sus geos; debajo, de cuándo a cuándo. */
+.calor-ficha-lugar {
+  flex: 1;
+  min-width: 0;
+  padding-right: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.calor-ficha-total {
+  font: 600 13px/1.25 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.calor-ficha-numeros {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calor-ficha-numeros li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 6px;
+}
+
+.calor-ficha-nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calor-ficha-cifra {
+  color: var(--pizarra);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.calor-ficha-numeros .calor-ficha-cuando {
+  grid-column: 2 / -1;
+  color: var(--pizarra);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* La ✕ de MapLibre de la ficha, como .calor-ficha-cerrar. */
+.trayecto-calor-popup .maplibregl-popup-close-button {
+  top: 6px;
+  right: 6px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--pizarra);
+  font-size: 16px;
+}
+
+.trayecto-calor-popup .maplibregl-popup-close-button:hover {
+  background: rgb(0 210 255 / 0.1);
+  color: var(--tinta);
+}
+
+@media (pointer: coarse) {
+  .trayecto-calor-popup .maplibregl-popup-close-button {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+
+  .calor-ficha-lugar {
+    padding-right: 36px;
+  }
+}
+
+/* El marcador (.trayecto-marcador de casos.css), mate y sin halos. */
+.trayecto-marcador {
+  --trayecto-color: var(--numero);
+  --trayecto-rumbo: 0deg;
   width: 64px;
   height: 64px;
   pointer-events: none;
 }
 
-.marcador > span {
+.trayecto-marcador > span {
   position: absolute;
   border-radius: 50%;
 }
 
-.marcador-nucleo {
+/* La luz queda arriba a la izquierda aunque el mapa gire (--trayecto-giro). */
+.trayecto-marcador-nucleo {
   top: 50%;
   left: 50%;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border: 2px solid #e2e8f0;
-  /* Relieve discreto (Benji, 04/12/2026: «más mate»): una luz suave arriba
-     a la izquierda sobre su color y una sombra negra corta, en lugar del
-     halo de su color de antes. */
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 1.5px solid rgb(226 232 240 / 0.92);
   background:
-    radial-gradient(circle at 35% 30%, var(--relieve-luz), transparent 60%),
-    var(--color);
-  box-shadow: var(--relieve-sombra);
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.55) 0, rgb(255 255 255 / 0.15) 26%, transparent 50%),
+    radial-gradient(circle at 50% 45%, transparent 55%, rgb(0 0 0 / 0.3) 100%),
+    var(--trayecto-color);
+  box-shadow:
+    0 0 0 1px rgb(2 6 23 / 0.55),
+    0 2px 4px rgb(0 0 0 / 0.55);
+  transform: rotate(var(--trayecto-giro, 0deg));
 }
 
-.marcador-anillo {
-  inset: 10px;
-  border: 2px dashed color-mix(in srgb, var(--color) 85%, transparent);
+.trayecto-marcador-anillo {
+  inset: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--trayecto-color) 70%, transparent);
+  box-shadow: 0 0 0 1px rgb(2 6 23 / 0.25);
 }
 
-.marcador-rumbo {
+.trayecto-marcador-rumbo {
   inset: 0;
   opacity: 0.45;
-  transform: rotate(var(--rumbo));
+  transform: rotate(var(--trayecto-rumbo));
   transition: opacity 0.3s;
 }
 
-.marcador-rumbo::before {
+/* La punta de flecha: hacia donde viaja, con una sombra corta (no brillo). */
+.trayecto-marcador-rumbo::before {
   content: "";
   position: absolute;
   top: -2px;
   left: 50%;
   border-right: 8px solid transparent;
-  border-bottom: 14px solid var(--color);
+  border-bottom: 14px solid var(--trayecto-color);
   border-left: 8px solid transparent;
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.55));
   transform: translateX(-50%);
 }
 
-.marcador.en-movimiento .marcador-rumbo {
+.trayecto-marcador.en-movimiento .trayecto-marcador-rumbo {
   opacity: 1;
 }
 
-.marcador-onda {
+.trayecto-marcador-onda {
   inset: 0;
-  border: 2px solid var(--color);
+  border: 1.5px solid color-mix(in srgb, var(--trayecto-color) 75%, transparent);
   opacity: 0;
+}
+
+/* El que aún no llega a su primera consulta espera tenue y sin rumbo. */
+.trayecto-marcador.en-espera {
+  opacity: 0.65;
+}
+
+.trayecto-marcador.en-espera .trayecto-marcador-rumbo {
+  display: none;
+}
+
+.trayecto-marcador.en-espera .trayecto-marcador-anillo {
+  border-style: dotted;
+}
+
+/* Con varios números, tocar un marcador lo vuelve el principal. */
+.trayecto-varios .trayecto-marcador {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* De lejos, una baliza con un aro de su color (la onda late abajo). */
+.trayecto-lejos .trayecto-marcador-nucleo {
+  box-shadow:
+    0 0 0 1px rgb(2 6 23 / 0.55),
+    0 0 0 5px color-mix(in srgb, var(--trayecto-color) 35%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.6);
+}
+
+.trayecto-lejos .trayecto-marcador-onda {
+  opacity: 0.45;
 }
 
 /* Cada consulta en el mapa: un botón de esquinas rectas con su etiqueta. */
@@ -1861,53 +2252,6 @@ h1 {
   font: 500 13px/1.3 var(--body);
 }
 
-/* La ventana de una zona del calor: su lugar, cuántas geos se registraron
-   ahí, cuántas de cada número y la primera y la última vez. */
-.pop {
-  min-width: 210px;
-  max-width: 260px;
-}
-
-.pop-sub {
-  margin-bottom: 8px;
-  color: var(--gris);
-  font-size: 11.5px;
-}
-
-.pop-datos {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid rgb(0 210 255 / 0.12);
-}
-
-.pop-datos dt {
-  color: var(--gris);
-  font: 400 8.5px/1.7 var(--head);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.pop-datos dd {
-  margin: 0;
-  color: var(--tinta);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-/* Cada número de la zona, con una raya del color de su carril. */
-.pop-datos dt.pop-numero {
-  padding-left: 7px;
-  border-left: 3px solid var(--c, var(--numero));
-  color: var(--tinta);
-  font: 500 11px/1.5 var(--body);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
 .maplibregl-ctrl-group {
   border: 1px solid rgb(0 210 255 / 0.3);
   background: rgb(2 10 16 / 0.85) !important;
@@ -2015,12 +2359,57 @@ h1 {
   display: inline;
 }
 
-.barra {
+/* La barra y, con varios números, a su izquierda el nombre y la cuenta de
+   cada pista (.trayecto-pistas-nombres de casos.css): cada nombre en el
+   renglón de su pista. Sin nombres, la barra ocupa todo. */
+.barra-marco {
   /* Alto de la zona que se toca; en el celular, 44 px (abajo). */
   --alto: 24px;
+  display: grid;
+  grid-area: barra;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  min-width: 0;
+  column-gap: 10px;
+}
+
+.barra-marco > .pistas-nombres[hidden] + .barra {
+  grid-column: 1 / -1;
+}
+
+.pistas-nombres {
+  display: grid;
+  grid-auto-rows: 12px;
+  align-content: start;
+  max-width: 9rem;
+  gap: 4px;
+  padding-top: calc(var(--alto) - 4px);
+}
+
+.pista-nombre {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  color: #cbd5e1;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+
+.pista-nombre .color-3d {
+  --color-3d-lado: 8px;
+}
+
+.pista-nombre-texto {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barra {
   --avance: 0;
   position: relative;
-  grid-area: barra;
+  grid-column: 2;
+  min-width: 0;
   min-height: var(--alto);
 }
 
@@ -3203,9 +3592,8 @@ body.con-visor {
 
 /* ------------------------------------------------------------ Coincidencias */
 
-/* «Coincidencias» (03/12/2026): un renglón por coincidencia, como .lugar
-   (tinte y raya cian al pasar el mouse); los dos números lado a lado y la
-   distancia y la diferencia a la derecha. Tocarlo va a ese momento. */
+/* «Coincidencias» en tarjetas, como coincidencias.css de «Casos» (mate,
+   sin neón): las que aún no ocurren, tenues; la elegida, levantada. */
 .coincidencias-regla {
   margin: 0 0 10px;
   color: var(--gris);
@@ -3214,137 +3602,436 @@ body.con-visor {
 }
 
 .coincidencias {
+  /* Qué tan tenues van las que aún no ocurren. */
+  --coinc-futura: 0.42;
+  /* Separación entre tarjetas y entre sus piezas. */
+  --coinc-hueco: 8px;
+  /* Ancho de la orilla de color de cada número. */
+  --coinc-orilla: 3px;
+  --coinc-marco: rgb(148 163 184 / 0.24);
+  --coinc-marco-suave: rgb(148 163 184 / 0.14);
+  --coinc-acento: #b8c9d6;
+  --coinc-sombra: 0 1px 2px rgb(0 0 0 / 0.35);
+  --coinc-sombra-alta: 0 4px 10px rgb(0 0 0 / 0.45);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: var(--coinc-hueco);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container: coinc / inline-size;
+}
+
+.coincidencias > li {
   display: flex;
+  transition: opacity 0.3s ease;
+}
+
+.coincidencias > li[data-futura="true"] {
+  opacity: var(--coinc-futura);
+}
+
+.trayecto-coinc-tarjeta {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--coinc-hueco);
+  padding: 8px 10px;
+  border: 1px solid var(--coinc-marco);
+  border-radius: 4px;
+  background: rgb(148 163 184 / 0.04);
+  box-shadow: var(--coinc-sombra);
+  color: inherit;
+  font: 400 11px/1.4 var(--head);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+/* La rayita clara a la izquierda de la que se toca y de la elegida. */
+.trayecto-coinc-tarjeta::before {
+  content: "";
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  left: -1px;
+  width: 2px;
+  background: var(--coinc-acento);
+  transform: scaleY(0);
+  transition: transform 0.25s ease;
+}
+
+.trayecto-coinc-tarjeta:hover,
+.trayecto-coinc-tarjeta:focus-visible {
+  border-color: rgb(184 201 214 / 0.45);
+  background: rgb(148 163 184 / 0.09);
+}
+
+.trayecto-coinc-tarjeta:hover::before,
+.trayecto-coinc-tarjeta:focus-visible::before,
+li[data-elegida="true"] > .trayecto-coinc-tarjeta::before {
+  transform: scaleY(1);
+}
+
+li[data-elegida="true"] > .trayecto-coinc-tarjeta {
+  border-color: rgb(226 232 240 / 0.6);
+  background: rgb(74 144 184 / 0.14);
+  box-shadow: var(--coinc-sombra-alta);
+}
+
+.trayecto-coinc-tarjeta:focus-visible {
+  outline: 2px solid #e6fbff;
+  outline-offset: 1px;
+}
+
+.trayecto-coinc-tarjeta-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--coinc-hueco);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--coinc-marco-suave);
+}
+
+.trayecto-coinc-numero {
+  color: #d5e3ea;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.trayecto-coinc-fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* La distancia y los minutos: fichas grises sobrias. */
+.trayecto-coinc-ficha {
+  padding: 1px 6px;
+  border: 1px solid rgb(148 163 184 / 0.3);
+  border-radius: 2px;
+  background: rgb(148 163 184 / 0.1);
+  color: var(--tinta);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Los dos números, uno a cada lado de «↔». */
+.trayecto-coinc-lados {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--coinc-hueco);
+}
+
+.trayecto-coinc-enlace {
+  align-self: center;
+  color: var(--coinc-acento);
+  font-size: 14px;
+}
+
+.trayecto-coinc-lado {
+  display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
+  padding-left: 7px;
+  border-left: var(--coinc-orilla) solid var(--carril-color, var(--coinc-acento));
+}
+
+.trayecto-coinc-quien {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.trayecto-coinc-punto {
+  --color-3d-lado: 9px;
+  margin-top: 2px;
+}
+
+/* El nombre completo: si no cabe, baja de renglón en vez de recortarse. */
+.trayecto-coinc-nombre {
+  min-width: 0;
+  color: var(--tinta);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.trayecto-coinc-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.trayecto-coinc-cifra {
+  color: var(--pizarra);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.trayecto-coinc-cuando {
+  color: var(--tinta);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trayecto-coinc-donde {
+  color: var(--pizarra);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+/* Tarjeta muy angosta (celular chico): los dos números uno debajo del
+   otro, con «↔» entre ellos. */
+@container coinc (max-width: 340px) {
+  .trayecto-coinc-lados {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trayecto-coinc-enlace {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+
+/* Las fichas de una coincidencia y de una zona del calor (.calor-ficha de
+   casos.css) en su ventana (.trayecto-calor-popup). */
+.trayecto-calor-popup .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 10px;
+}
+
+.trayecto-calor-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: rgb(2 12 20 / 0.96);
+}
+
+.trayecto-calor-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: rgb(2 12 20 / 0.96);
+}
+
+.calor-ficha {
+  display: grid;
+  width: min(288px, calc(100vw - 48px));
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--tinta);
+  font: 400 11px/1.4 var(--head);
+}
+
+.calor-ficha p {
+  margin: 0;
+}
+
+.calor-ficha-cabeza {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.calor-ficha-icono {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--cian);
+}
+
+.calor-ficha-cerrar {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  margin: -4px -6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pizarra);
+  cursor: pointer;
+}
+
+.calor-ficha-cerrar svg {
+  width: 16px;
+  height: 16px;
+}
+
+.calor-ficha-cerrar:hover {
+  background: rgb(0 210 255 / 0.1);
+  color: var(--tinta);
+}
+
+.calor-ficha-cerrar:focus-visible {
+  outline: 2px solid var(--cian);
+  outline-offset: 1px;
+}
+
+.calor-ficha-antena {
+  color: var(--pizarra);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.calor-ficha-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--cian-linea);
+}
+
+.calor-ficha-datos dt {
+  color: var(--pizarra);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.calor-ficha-datos dd {
+  margin: 0;
+  color: var(--tinta);
+  font-variant-numeric: tabular-nums;
+}
+
+.punto-ficha-lugar {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--tinta);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.coinc-ficha-titulo {
+  flex: 1;
+  min-width: 0;
+  color: var(--tinta);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.coinc-ficha-numeros {
+  display: grid;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.coincidencia {
-  position: relative;
+.coinc-ficha-numero {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 14px;
-  padding: 10px 10px 10px 12px;
-  border-radius: var(--radio-panel);
-  cursor: pointer;
-  transition: background-color 0.2s;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
 }
 
-.coincidencia + .coincidencia {
-  border-top: 1px solid rgb(0 210 255 / 0.07);
+.coinc-ficha-numero + .coinc-ficha-numero {
+  padding-top: 8px;
+  border-top: 1px dashed rgb(148 163 184 / 0.22);
 }
 
-.coincidencia::before {
-  content: "";
-  position: absolute;
-  top: 18%;
-  bottom: 18%;
-  left: 0;
-  width: 2px;
-  background: var(--cian);
-  transform: scaleY(0);
-  transition: transform 0.25s var(--curva);
+.coinc-ficha-cuenta {
+  --color-3d-lado: 12px;
+  margin-top: 2px;
 }
 
-.coincidencia:hover,
-.coincidencia:focus-visible {
-  background: rgb(0 210 255 / 0.06);
-}
-
-.coincidencia:hover::before,
-.coincidencia:focus-visible::before {
-  transform: scaleY(1);
-}
-
-.coincidencia-rango {
+.coinc-ficha-quien {
   display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border: 1px solid rgb(0 210 255 / 0.35);
-  border-radius: var(--radio);
-  color: var(--tinta);
-  font: 700 11px/1 var(--head);
-}
-
-.coincidencia-lado {
-  --c: var(--numero);
-  display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
-.coincidencia-numero {
+.coinc-ficha-nombre-linea {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 6px;
-  color: var(--tinta);
-  font: 700 12px/1.2 var(--head);
 }
 
-.coincidencia-punto {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--c);
-}
-
-.coincidencia-etiqueta {
+.coinc-ficha-nombre {
+  min-width: 0;
   overflow: hidden;
-  color: var(--gris);
-  font: 400 11px/1.2 var(--head);
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.coincidencia-cuando {
+.coinc-ficha-detalle {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--tinta);
-  font: 400 11.5px/1.2 var(--head);
+  gap: 0 8px;
+  color: var(--pizarra);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 
-.coincidencia-donde {
-  overflow: hidden;
-  color: var(--gris);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.coincidencia-cifras {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+.coinc-ficha-cuando {
   color: var(--tinta);
-  font: 400 12px/1 var(--head);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .coincidencia {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
+/* Distancia, diferencia y radio en tres columnas; es lo último de la
+   ficha: sin la raya de abajo. */
+.coinc-ficha-datos {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 
-  .coincidencia-lado + .coincidencia-lado {
-    grid-column: 2;
-  }
+/* En un mapa chico la ficha va fija arriba a la izquierda, del ancho de
+   una ficha y no más, y se desliza si no cabe a lo alto. */
+.punto-ficha-abajo {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 5;
+  width: min(320px, calc(100% - 12px));
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  border: 1px solid var(--cian-linea);
+  border-radius: 10px;
+  background: rgb(2 12 20 / 0.96);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
 
-  .coincidencia-cifras {
-    grid-column: 3;
-    grid-row: 1;
+.punto-ficha-abajo[hidden] {
+  display: none;
+}
+
+.punto-ficha-abajo .calor-ficha {
+  width: auto;
+}
+
+/* Con la ficha de una coincidencia abierta, el aviso en vivo se esconde
+   (la ficha dice lo mismo y se encimaba con ella); fija, también el panel.
+   Siguen contando al encuadrar. */
+.escena:has(> .coinc-ficha-abajo:not([hidden])) > .trayecto-hud,
+.escena:has(.coinc-ficha) > .arriba {
+  visibility: hidden;
+}
+
+/* Con dedo, la equis mide 44 px sin agrandar la ficha. */
+@media (pointer: coarse) {
+  .calor-ficha-cerrar {
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -10px 0;
   }
 }
 
@@ -3422,14 +4109,6 @@ body.con-visor {
 
   .escena[data-mode="heat"] .map-status.esquina {
     bottom: calc(var(--leyenda-reserva) + var(--controles-abajo));
-  }
-
-  .camara .largo {
-    display: none;
-  }
-
-  .camara .corto {
-    display: inline;
   }
 
   .arriba {
@@ -3599,19 +4278,31 @@ body.con-visor {
 
 /* Para el dedo: 44 px o más (especificación 9.6). */
 @media (max-width: 767px), (pointer: coarse) {
-  .camara,
+  .trayecto-camara,
+  .trayecto-trazado,
   .carril,
+  .trayecto-carril,
   .seg-btn,
   .modo,
   .enlace,
   .selector-boton,
   .selector-opcion,
+  .trayecto-camara-quien .selector-boton,
   .campo select {
     min-height: 44px;
   }
 
-  .camara.solo-icono {
+  .trayecto-camara.solo-icono {
     width: 44px;
+  }
+
+  .trayecto-carril-mostrar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .pistas-nombres {
+    max-width: 6.5rem;
   }
 
   /* La cabeza del panel de datos es su botón de plegar. */
@@ -3619,7 +4310,7 @@ body.con-visor {
     min-height: 44px;
   }
 
-  .barra {
+  .barra-marco {
     --alto: 44px;
   }
 
@@ -3811,10 +4502,12 @@ body.con-visor {
 
   /* Respuesta al clic: el botón se hunde un poco. */
   .enlace:active,
-  .camara:active,
+  .trayecto-camara:active,
   .modo:active,
   .seg-btn:active,
   .carril:active,
+  .trayecto-carril-ver:active,
+  .trayecto-carril-mostrar:active,
   .icon-btn:active,
   .play:active,
   .equipo-foto:active,
@@ -3839,16 +4532,14 @@ body.con-visor {
     animation: acerca 0.35s var(--curva);
   }
 
-  .marcador-anillo {
-    animation: gira 8s linear infinite;
-  }
-
-  .marcador.en-movimiento .marcador-anillo {
-    animation-duration: 2s;
-  }
-
-  .marcador.llego .marcador-onda {
+  /* El aro ya no gira (casos.css): solo la onda al llegar y, de lejos,
+     la baliza que late. */
+  .trayecto-marcador.llego .trayecto-marcador-onda {
     animation: onda 1.1s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .trayecto-lejos .trayecto-marcador-onda {
+    animation: onda 1.8s ease-out infinite;
   }
 
   .foco {
@@ -3942,12 +4633,6 @@ body.con-visor {
   }
 }
 
-@keyframes gira {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @keyframes onda {
   0% {
     opacity: 0.8;
@@ -3994,7 +4679,7 @@ body.con-visor {
   .fondo,
   .tip,
   .linea,
-  .camaras,
+  .trayecto-mandos-camara,
   .modos,
   #print-btn,
   .filtros,

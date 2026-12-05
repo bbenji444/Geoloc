@@ -25,9 +25,10 @@ navegador:
 Hay cuatro mapas:
 
 - ``track_svg``: el trayecto de todos los números (el resumen del caso);
-- ``heat_svg``: «¿Dónde pasó más tiempo?», una mancha por sitio
-  (``dwell.py``) que se calienta hacia el centro con ``HEAT_RAMP`` (la misma
-  del HTML), más grande y más caliente mientras más tiempo pasó ahí;
+- ``heat_svg``: «¿Dónde se registraron más geos?», una mancha por sitio
+  (``geo_counts.py``) que se calienta hacia el centro con ``HEAT_RAMP`` (la
+  misma del HTML), más grande y más caliente mientras más geos se
+  registraron ahí;
 - ``location_svg``: la última ubicación de un número, con su radio en rojo
   translúcido y un marcador (el formato del ejemplo de Benji);
 - ``route_svg``: el trayecto del número (sus otras ubicaciones y su ruta),
@@ -47,13 +48,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
-from app.adapters.reports.dwell import (
-    HEAT_LEGEND,
+from app.adapters.reports.geo_counts import (
+    HEAT_LEGEND_HIGH,
+    HEAT_LEGEND_LOW,
     HEAT_RAMP,
     SITE_DECIMALS,
     TOP_PLACES,
     Place,
+    heat_legend,
     heat_weight,
+    max_geos,
 )
 from app.adapters.reports.labels import distance_text
 from app.adapters.reports.map_text import MAP_FONT_FAMILY, Weight, text_width
@@ -186,30 +190,30 @@ HALO_OPACITY = 0.85
 # de nombres de calles bajo la escala y el crédito.
 TEXT_DESCENT_EM = 0.25
 
-# El mapa de calor: la rampa y el peso son los de ``dwell.py`` (los mismos
-# del HTML y de «Casos»). El radio de una mancha en el lienzo va del sitio
-# de peso casi 0 al de peso 1 (3 h o más). Crece con la raíz del peso (el
-# área es la que crece en proporción).
+# El mapa de calor: la rampa y el peso son los de ``geo_counts.py`` (los
+# mismos del HTML y de «Casos»). El radio de una mancha en el lienzo va del
+# sitio de peso casi 0 al de peso 1 (el sitio con más geos del reporte).
+# Crece con la raíz del peso (el área es la que crece en proporción).
 HEAT_MIN_RADIUS = 26
 HEAT_MAX_RADIUS = 92
 # Velo blanco más fuerte bajo el calor: las calles quedan de fondo y las
-# manchas (cian oscuro a rojo) se leen sobre blanco.
+# manchas (azul acero a rojo óxido, mate) se leen sobre blanco.
 HEAT_VEIL_OPACITY = 0.55
 # La mancha son aros concéntricos translúcidos, del borde (frío) al centro
-# (del color de su tiempo). WeasyPrint no pinta ``radialGradient`` (probado
+# (del color de sus geos). WeasyPrint no pinta ``radialGradient`` (probado
 # el 02/12/2026 con su versión del uv.lock: el círculo sale vacío), y los
 # aros se ven igual en cualquier visor. Con 14 aros al 13 % el centro queda
 # al ~85 % y el paso entre aros no se nota a la escala del PDF.
 HEAT_RINGS = 14
 HEAT_RING_OPACITY = 0.13
-# La leyenda «menos — más tiempo» con sus horas, abajo a la derecha, en
-# tantos tramos.
+# La leyenda «Menos geos — Más geos» con sus cifras («1 geo» … las del
+# sitio más caliente), abajo a la derecha, en tantos tramos.
 LEGEND_WIDTH = 220
 LEGEND_HEIGHT = 8
 LEGEND_STEPS = 44
 LEGEND_BOX_PADDING = 12
 LEGEND_BOX_HEIGHT = 56
-# El recuadro empieza tanto arriba de la barra (para «Menos tiempo») y es
+# El recuadro empieza tanto arriba de la barra (para «Menos geos») y es
 # tanto más bajo que LEGEND_BOX_HEIGHT.
 LEGEND_BOX_TOP = 22
 LEGEND_BOX_TRIM = 8
@@ -702,11 +706,11 @@ def _ramp_at(weight: float) -> tuple[str, float]:
 
 
 def heat_color(weight: float) -> str:
-    """El color de la rampa ``dwell.HEAT_RAMP`` para un peso.
+    """El color de la rampa ``geo_counts.HEAT_RAMP`` para un peso.
 
     Args:
-        weight: El peso del sitio (``dwell.heat_weight``): de 0 a 1 (3 h o
-            más); fuera de ese rango se recorta.
+        weight: El peso del sitio (``geo_counts.heat_weight``): de 0 a 1 (el
+            sitio con más geos del reporte); fuera de ese rango se recorta.
 
     Returns:
         El color en ``#rrggbb``, mezclado entre los dos pasos de la rampa
@@ -714,13 +718,13 @@ def heat_color(weight: float) -> str:
 
     Example:
         >>> heat_color(1.0)
-        '#ff3333'
+        '#a8473a'
     """
     return _ramp_at(weight)[0]
 
 
 def heat_opacity(weight: float) -> float:
-    """La opacidad de la rampa para un peso: casi nada con minutos, casi toda con horas.
+    """La opacidad de la rampa para un peso: casi nada con pocas geos, casi toda con el tope.
 
     Args:
         weight: El peso del sitio, de 0 a 1.
@@ -747,7 +751,37 @@ def _legend_box(frame: Frame) -> Box:
     return Box(x - pad, top, x + LEGEND_WIDTH + pad, top + LEGEND_BOX_HEIGHT - LEGEND_BOX_TRIM)
 
 
-def _legend(frame: Frame) -> str:
+def _tick_anchor(offset: float, label: str) -> str:
+    """Cómo se alinea una marca de la leyenda para no salirse de la barra.
+
+    Centrada en su peso; la del tope, a la derecha; y una tan cerca del
+    inicio que centrada se saldría (la de «1 geo» con muchas geos en el
+    tope), a la izquierda.
+
+    Args:
+        offset: Dónde cae en la barra, en unidades desde su inicio.
+        label: Su texto, para medirlo.
+
+    Returns:
+        El ``text-anchor`` del SVG.
+    """
+    if offset >= LEGEND_WIDTH:
+        return "end"
+    if offset < text_width(label, LABEL_FONT) / 2:
+        return "start"
+    return "middle"
+
+
+def _legend(frame: Frame, hottest: int) -> str:
+    """La leyenda del calor: la rampa, sus extremos y las geos de verdad.
+
+    Args:
+        frame: El lienzo (la leyenda va abajo a la derecha).
+        hottest: Las geos del sitio más caliente del reporte (la marca final).
+
+    Returns:
+        Los elementos del SVG de la leyenda.
+    """
     x, y = _legend_origin(frame)
     box = _legend_box(frame)
     step = LEGEND_WIDTH / LEGEND_STEPS
@@ -761,18 +795,19 @@ def _legend(frame: Frame) -> str:
     )
     ticks = "".join(
         f'<text x="{x + weight * LEGEND_WIDTH:.1f}" y="{y + LEGEND_HEIGHT + 13}" '
-        f'text-anchor="{"end" if weight >= 1 else "middle"}" font-size="{LABEL_FONT}" '
+        f'text-anchor="{_tick_anchor(weight * LEGEND_WIDTH, label)}" font-size="{LABEL_FONT}" '
         f'fill="{MUTED}">{label}</text>'
-        for weight, label in HEAT_LEGEND
+        for weight, label in heat_legend(hottest)
     )
     return (
         f'<rect x="{box.left}" y="{box.top}" width="{box.right - box.left}" '
         f'height="{box.bottom - box.top}" rx="3" fill="#ffffff" fill-opacity="0.92" '
         f'stroke="{INK}" stroke-opacity="0.25"/>'
         f"{bar}{ticks}"
-        f'<text x="{x}" y="{y - 7}" font-size="{LABEL_FONT + 1}" fill="{MUTED}">Menos tiempo</text>'
+        f'<text x="{x}" y="{y - 7}" font-size="{LABEL_FONT + 1}" '
+        f'fill="{MUTED}">{HEAT_LEGEND_LOW}</text>'
         f'<text x="{x + LEGEND_WIDTH}" y="{y - 7}" text-anchor="end" font-size="{LABEL_FONT + 1}" '
-        f'fill="{MUTED}">Más tiempo</text>'
+        f'fill="{MUTED}">{HEAT_LEGEND_HIGH}</text>'
     )
 
 
@@ -781,19 +816,20 @@ def heat_svg(
     ranked: Sequence[Place],
     basemap: Basemap | None = None,
 ) -> str | None:
-    """El mapa de calor: dónde pasó más tiempo cada número (``dwell.py``).
+    """El mapa de calor: dónde se registraron más geos (``geo_counts.py``).
 
     Mismo encuadre y mismas calles que ``track_svg``. Cada sitio es una
     mancha de aros que se calientan hacia el centro: su tamaño, su color y
-    su opacidad dicen cuánto tiempo pasó ahí, en horas de verdad
-    (``dwell.heat_weight``: 15 min tenue, 3 h o más rojo), no comparado con
-    otro sitio. Donde se enciman dos manchas, se suman. Los primeros
-    ``TOP_PLACES`` llevan su lugar (1, 2, 3…) con el borde del color de su
-    número, igual que en la tabla de abajo de la figura.
+    su opacidad dicen cuántas geos (consultas con ubicación) se registraron
+    ahí, comparadas con las del sitio con más geos del reporte
+    (``geo_counts.heat_weight``: ese es el rojo óxido). Donde se enciman dos
+    manchas, se suman. Los primeros ``TOP_PLACES`` llevan su lugar (1, 2,
+    3…) con el borde del color de su número, igual que en la tabla de abajo
+    de la figura. La leyenda lleva las geos de verdad («1 geo» … el tope).
 
     Args:
         views: Los números (para el encuadre).
-        ranked: Los sitios, del de más tiempo al de menos (``dwell.places``).
+        ranked: Los sitios, del de más geos al de menos (``geo_counts.places``).
         basemap: El mapa base para las calles; sin él, el plano gris.
 
     Returns:
@@ -802,10 +838,11 @@ def heat_svg(
     projection = _fit([c for view in views for c in _coords(view.located)], WIDE_FRAME)
     if projection is None or not ranked:
         return None
+    hottest = max_geos(ranked)
     blobs: list[str] = []
-    # De la de menos tiempo a la de más: la más caliente queda encima.
-    for place in sorted(ranked, key=lambda item: item.hours):
-        weight = heat_weight(place.hours)
+    # De la de menos geos a la de más: la más caliente queda encima.
+    for place in sorted(ranked, key=lambda item: item.geos):
+        weight = heat_weight(place.geos, hottest)
         x, y = projection.point(place.lat, place.lng)
         radius = HEAT_MIN_RADIUS + (HEAT_MAX_RADIUS - HEAT_MIN_RADIUS) * math.sqrt(weight)
         parts = []
@@ -814,7 +851,7 @@ def heat_svg(
             # tapa el centro; así el color cálido alcanza a verse alrededor.
             ring_weight = weight * math.sqrt((ring + 1) / HEAT_RINGS)
             # Cada aro lleva la opacidad de la rampa (relativa a la final):
-            # un sitio de minutos queda tenue, uno de horas encendido.
+            # un sitio de pocas geos queda tenue, el de más geos encendido.
             alpha = HEAT_RING_OPACITY * heat_opacity(ring_weight) / HEAT_RAMP[-1][2]
             parts.append(
                 f'<circle cx="{x:.1f}" cy="{y:.1f}" '
@@ -834,5 +871,5 @@ def heat_svg(
             f'font-weight="{Weight.BOLD:d}" fill="{INK}">{rank}</text></g>'
         )
     base = _base(projection, basemap, HEAT_VEIL_OPACITY, (_legend_box(WIDE_FRAME),))
-    body = [*base.under, *blobs, *marks, _legend(WIDE_FRAME), *base.over]
+    body = [*base.under, *blobs, *marks, _legend(WIDE_FRAME, hottest), *base.over]
     return _svg(body, WIDE_FRAME, "map heat-map")

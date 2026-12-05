@@ -284,7 +284,7 @@ body > section:first-child {
   color: var(--muted);
 }
 
-/* Los títulos de página («Consultas», «¿Dónde pasó más tiempo?»):
+/* Los títulos de página («Consultas», «¿Dónde se registraron más geos?»):
    centrados y grandes, como el formato del ejemplo, con una raya cian
    corta debajo. */
 .page-title {

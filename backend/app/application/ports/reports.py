@@ -8,8 +8,8 @@ quien lo pide. Lo arma ``GenerateReports`` y lo dibujan los adaptadores de
   deja en la bitácora que se generó un reporte.
 - ``ReportDocumentsPort``: convierte ``ReportData`` en el archivo.
 
-No hace: no decide qué consultas cuentan para un caso (``CaseStorePort``)
-ni arma la ficha del equipo (la lee de su caché, ADR-0004).
+No hace: no decide qué consultas salen en un caso (``CaseStorePort``) ni
+arma la ficha del equipo (la lee de su caché, ADR-0004).
 """
 
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ from typing import Protocol
 
 from app.application.audit import AuditEntry
 from app.application.ports.cases import CaseFollow, CaseSummary
-from app.domain.cases import TrackPoint, TrackSummary
+from app.domain.cases import TrackPeriod, TrackPoint, TrackSummary
 from app.domain.devices import DeviceImage, DeviceProfile
 from app.domain.lookup_history import LookupRecord
 from app.domain.reports import Leg, ReportKind, ReportTotals
@@ -34,9 +34,11 @@ class ReportNumber:
             consulta suelta.
         added_at: Desde cuándo está en la carpeta (``None`` en una consulta).
         follow: Su seguimiento automático, si tiene.
-        points: Sus consultas, de la más vieja a la más nueva.
+        points: Sus consultas del periodo, de la más vieja a la más nueva.
         legs: El tramo que llega a cada consulta (a la par de ``points``).
         summary: Puntos, distancia y horas.
+        truncated: Si en el periodo había más de ``MAX_TRACK_POINTS``
+            consultas (van solo las más recientes).
     """
 
     query: str
@@ -46,6 +48,7 @@ class ReportNumber:
     points: tuple[TrackPoint, ...]
     legs: tuple[Leg | None, ...]
     summary: TrackSummary
+    truncated: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +74,9 @@ class ReportData:
         code: El número de expediente (``LOC-C000007-…``).
         title: El título de la portada (nombre de la carpeta, o «Consulta 41»).
         case: La carpeta, si es reporte de carpeta.
-        include_all: Si cada número trae todo su historial y no solo lo del caso.
+        period: De qué día a qué día son las consultas de cada número (el
+            mismo filtro que el trayecto); sin límites, todo su historial.
+        coincidence_m: El radio de las «Coincidencias», en metros.
         numbers: Los números con su trayecto.
         devices: Las fichas de los equipos (por TAC).
         totals: Los totales de todos los números.
@@ -85,7 +90,8 @@ class ReportData:
     code: str
     title: str
     case: CaseSummary | None
-    include_all: bool
+    period: TrackPeriod
+    coincidence_m: float
     numbers: tuple[ReportNumber, ...]
     devices: tuple[ReportDevice, ...]
     totals: ReportTotals

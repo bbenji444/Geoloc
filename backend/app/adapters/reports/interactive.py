@@ -32,25 +32,25 @@ from typing import Any
 from app.adapters.reports.basemap import BASEMAP_CREDIT, basemap_style
 from app.adapters.reports.carrier_logos import logo_uris
 from app.adapters.reports.coincidences import coincidence_rows
-from app.adapters.reports.dwell import (
-    HEAT_FULL_HOURS,
+from app.adapters.reports.embedded_tiles import EmbeddedBasemap
+from app.adapters.reports.geo_counts import (
     HEAT_INTENSITY_BY_ZOOM,
-    HEAT_LEGEND,
     HEAT_RADIUS_BY_ZOOM,
     HEAT_RAMP,
     HEAT_UNIT_INTENSITY,
-    MAX_DWELL_HOURS,
     Place,
-    dwell_hours,
+    geos_text,
+    heat_legend,
     heat_weight,
+    max_geos,
     places,
     site_key,
 )
-from app.adapters.reports.embedded_tiles import EmbeddedBasemap
 from app.adapters.reports.labels import (
     coords_text,
     distance_text,
     hours_text,
+    meters_text,
     mexico_datetime,
     mexico_seconds,
     phone_text,
@@ -68,7 +68,7 @@ from app.adapters.reports.view import (
 )
 from app.application.ports.reports import ReportData, ReportDevice
 from app.domain.cases import CaseStatus
-from app.domain.coincidences import COINCIDENCE_M, COINCIDENCE_MINUTES
+from app.domain.coincidences import COINCIDENCE_MINUTES
 from app.domain.devices import DeviceImage
 from app.domain.schedule import format_time
 
@@ -269,7 +269,6 @@ def _device(device: ReportDevice, views: tuple[NumberView, ...]) -> dict[str, An
 
 def _number(index: int, view: NumberView) -> dict[str, Any]:
     number = view.number
-    weights = dwell_hours(view)
     follow = number.follow
     return {
         "letter": view.letter,
@@ -278,6 +277,8 @@ def _number(index: int, view: NumberView) -> dict[str, Any]:
         "phone": phone_text(number.query),
         "label": number.label,
         "addedAt": mexico_datetime(number.added_at) if number.added_at else None,
+        # Si el periodo tenía más de 500 consultas (van las más recientes).
+        "truncated": number.truncated,
         "follow": (
             {
                 "id": follow.automatic_lookup_id,
@@ -310,13 +311,12 @@ def _number(index: int, view: NumberView) -> dict[str, Any]:
                 "imei": stop.point.imei,
                 "deviceModel": stop.point.device_model,
                 "tac": stop.tac,
-                "inCase": stop.point.in_case,
                 "automatic": stop.point.automatic,
                 "legM": stop.leg.distance_m if stop.leg else None,
                 "legSeconds": stop.leg.seconds if stop.leg else None,
                 "legKmh": stop.leg.kmh if stop.leg else None,
-                # El peso de la consulta en el mapa de calor (dwell.py) y su sitio.
-                "dwellH": weights.get(stop.order),
+                # Su sitio (geo_counts.site_key): con coordenadas, es una geo
+                # de ese lugar en el mapa de calor.
                 "site": (
                     site_key(index, stop.point.lat, stop.point.lng)
                     if stop.point.lat is not None and stop.point.lng is not None
@@ -344,14 +344,16 @@ def _coincidence_side(view_index: int, stop: StopView) -> dict[str, Any]:
     }
 
 
-def _coincidences(views: tuple[NumberView, ...]) -> dict[str, Any]:
-    """Las «Coincidencias» (500 m y 30 min) con la regla en texto, para su panel."""
+def _coincidences(views: tuple[NumberView, ...], radius_m: float) -> dict[str, Any]:
+    """Las «Coincidencias» (el radio del reporte y 30 min) con la regla en texto, para su panel."""
     index = {id(view): position for position, view in enumerate(views)}
+    radius = meters_text(radius_m)
     return {
+        "radiusM": radius_m,
         "rule": (
-            f"Dos números a menos de {distance_text(COINCIDENCE_M)} entre sus antenas y con "
-            f"menos de {COINCIDENCE_MINUTES} min entre sus consultas, la misma regla del "
-            "trayecto de «Casos»."
+            f"Radio de coincidencia: {radius}. Dos números a menos de {radius} entre sus "
+            f"antenas y con menos de {COINCIDENCE_MINUTES} min entre sus consultas, la misma "
+            "regla del trayecto de «Casos»."
         ),
         "items": [
             {
@@ -365,21 +367,23 @@ def _coincidences(views: tuple[NumberView, ...]) -> dict[str, Any]:
                 "distanceText": distance_text(row.meters),
                 "minutes": row.minutes,
             }
-            for row in coincidence_rows(views)
+            for row in coincidence_rows(views, radius_m)
         ],
     }
 
 
-def _place(place: Place) -> dict[str, Any]:
+def _place(place: Place, hottest: int) -> dict[str, Any]:
     return {
         "site": place.key,
         "number": place.number_index,
         "lat": place.lat,
         "lng": place.lng,
         "coords": coords_text(place.lat, place.lng),
-        "hours": place.hours,
-        "hoursText": hours_text(place.hours),
-        "weight": heat_weight(place.hours),
+        "geos": place.geos,
+        "geosText": geos_text(place.geos),
+        "firstAt": mexico_datetime(place.first_at),
+        "lastAt": mexico_datetime(place.last_at),
+        "weight": heat_weight(place.geos, hottest),
         "tags": list(place.tags),
         "antenna": place.antenna,
     }
@@ -430,13 +434,14 @@ def payload(
     """
     totals = data.totals
     views = number_views(data)
+    ranked = places(views)
+    hottest = max_geos(ranked)
     case = data.case
     return {
         "kind": data.kind.value,
         "code": data.code,
         "title": data.title,
         "subtitle": subtitle(data),
-        "includeAll": data.include_all,
         "generatedAt": mexico_datetime(data.generated_at),
         "generatedBy": data.generated_by,
         "username": data.generated_by_username,
@@ -453,21 +458,22 @@ def payload(
             else None
         ),
         "numbers": [_number(index, view) for index, view in enumerate(views)],
-        "places": [_place(place) for place in places(views)],
+        "places": [_place(place, hottest) for place in ranked],
         # «Coincidencias» (app/domain/coincidences.py): su panel y el clic que
         # lleva la reproducción y el mapa a cada una.
-        "coincidences": _coincidences(views),
-        # La fórmula del calor (dwell.py): el script arma con esto la capa
-        # heatmap de MapLibre; nada de estos números vive en el JavaScript.
+        "coincidences": _coincidences(views, data.coincidence_m),
+        # La fórmula del calor (geo_counts.py): el script arma con esto la
+        # capa heatmap de MapLibre; nada de estos números vive en el
+        # JavaScript. El peso de un sitio es sus geos entre ``maxGeos`` (las
+        # del sitio más caliente del reporte).
         "heat": {
-            "fullHours": HEAT_FULL_HOURS,
+            "maxGeos": hottest,
             "ramp": [[weight, color, opacity] for weight, color, opacity in HEAT_RAMP],
-            "legend": [[weight, text] for weight, text in HEAT_LEGEND],
+            "legend": [[weight, text] for weight, text in heat_legend(hottest)],
             "intensity": [
                 [zoom, HEAT_UNIT_INTENSITY * factor] for zoom, factor in HEAT_INTENSITY_BY_ZOOM
             ],
             "radius": [[zoom, pixels] for zoom, pixels in HEAT_RADIUS_BY_ZOOM],
-            "capText": hours_text(MAX_DWELL_HOURS),
         },
         "devices": [_device(device, views) for device in data.devices],
         # Los logos de Telcel y Altán (carrier_logos.py) como data: de SVG; la

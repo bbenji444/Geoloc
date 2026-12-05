@@ -1,8 +1,12 @@
 """Reportes de una carpeta o de una consulta: ``/api/v1/reports`` (F7, ADR-0005).
 
 - ``POST /case``: el reporte de una carpeta que quien pide puede ver (la
-  propia; el superusuario, cualquiera), en PDF o en HTML interactivo, con lo
-  del caso o con todo el historial de cada número (``includeAll``).
+  propia; el superusuario, cualquiera), en PDF o en HTML interactivo, con
+  las consultas de cada número entre ``fromDate`` y ``toDate`` (el mismo
+  periodo que el trayecto: días de la Ciudad de México, los dos inclusive;
+  ``null`` = sin límite) y el radio de las «Coincidencias»
+  (``coincidenceM``, de 100 a 5000 m; 500 si no se manda). ``includeAll``
+  se quitó el 04/12/2026.
 - ``POST /lookup``: el reporte de una consulta **propia** del historial.
 
 Los ids van en el **cuerpo** (POST) como el resto del módulo, aunque no son
@@ -16,6 +20,7 @@ bitácora (``report.case_generated`` / ``report.lookup_generated``).
 No hace: no arma el reporte (``GenerateReports``) ni consulta a las compañías.
 """
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -25,6 +30,8 @@ from pydantic.alias_generators import to_camel
 from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
 from app.application.use_cases.reports import GenerateReports, ReportFile
+from app.domain.cases import TrackPeriod
+from app.domain.coincidences import COINCIDENCE_M, COINCIDENCE_MAX_M, COINCIDENCE_MIN_M
 from app.domain.reports import ReportFormat
 
 router = APIRouter(
@@ -45,15 +52,31 @@ class _CamelModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
 
+# El periodo del reporte: el mismo filtro de días que el trayecto de «Casos».
+_FROM_DATE = "Desde este día (inclusive), en hora de la Ciudad de México; null = sin límite."
+_TO_DATE = "Hasta este día (inclusive), en hora de la Ciudad de México; null = sin límite."
+
+
 class CaseReportIn(_CamelModel):
-    """Qué carpeta y en qué formato."""
+    """Qué carpeta, en qué formato, de qué periodo y con qué radio de coincidencia."""
 
     case_id: int = Field(ge=1, description="La carpeta.")
     format: ReportFormat = Field(description="pdf o html (interactivo).")
-    include_all: bool = Field(
-        default=False,
-        description="true: todas las consultas de cada número; false: solo las del caso.",
+    from_date: date | None = Field(default=None, description=_FROM_DATE)
+    to_date: date | None = Field(default=None, description=_TO_DATE)
+    # Sin límites aquí: el mensaje claro del rango lo da el dominio
+    # (``coincidence_radius``), con el campo, en un 422 ``invalid_case``.
+    coincidence_m: int = Field(
+        default=int(COINCIDENCE_M),
+        description=(
+            f"Radio de las «Coincidencias» en metros, de {COINCIDENCE_MIN_M} a "
+            f"{COINCIDENCE_MAX_M} (500 si no se manda)."
+        ),
     )
+
+    def period(self) -> TrackPeriod:
+        """El periodo revisado (``toDate`` antes que ``fromDate`` responde 422)."""
+        return TrackPeriod(self.from_date, self.to_date)
 
 
 class LookupReportIn(_CamelModel):
@@ -97,7 +120,12 @@ async def case_report(
 ) -> Response:
     """Genera el reporte de una carpeta y lo deja en la bitácora."""
     report = await reports.case(
-        user, client_ip(request), body.case_id, body.format, include_all=body.include_all
+        user,
+        client_ip(request),
+        body.case_id,
+        body.format,
+        period=body.period(),
+        coincidence_m=body.coincidence_m,
     )
     return _download(report)
 

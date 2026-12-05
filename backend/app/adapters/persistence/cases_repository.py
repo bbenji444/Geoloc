@@ -17,18 +17,22 @@ consulta es de un número de la carpeta se comparan sus últimos 10 dígitos.
 Recorre las consultas del dueño por el índice ``lookups_user_id (user_id,
 id)``; para el volumen de una persona basta.
 
-**Qué consultas cuentan para el caso** (ADR-0003): las ligadas a mano
-(``case_lookups``) y todas las hechas desde que el número entró a la carpeta
-(``case_numbers.added_at``), también las de su seguimiento automático. Nunca
-las canceladas.
+**Qué consultas salen en el caso** (Benji, 04/12/2026, ADR-0003): todas las
+que hizo la dueña de la carpeta con ese número, también las de su
+seguimiento automático, dentro del periodo que se pide (``track``). Nunca
+las canceladas ni las de otra persona. Las «geos» de cada número
+(``get_case``) son esas mismas consultas con coordenadas, de todo el
+historial.
 
-**El historial para «Agregar número»** (``history_numbers`` y
-``history_lookups``) lee solo las consultas de quien pide
-(``user_id = app_user_id()``): son las únicas que puede ligar a su carpeta,
-y así ni el superusuario ve aquí números de otras personas. No usa índices
-nuevos: recorre las consultas de la persona por ``lookups_user_id``. Las dos
-listas y «Todas» (``LookupLinks.located``) se filtran aquí por si la
-consulta trae ubicación, para que la paginación no salga con páginas vacías.
+``case_lookups`` (las consultas que antes se ligaban a mano) ya no se lee ni
+se escribe: la tabla se queda en la base, sin borrar nada, por si hiciera
+falta revisar lo que se ligó antes del 04/12/2026.
+
+**El historial para «Agregar número»** (``history_numbers``) lee solo las
+consultas de quien pide (``user_id = app_user_id()``): son las que su
+carpeta mostrará, y así ni el superusuario ve aquí números de otras
+personas. No usa índices nuevos: recorre las consultas de la persona por
+``lookups_user_id``.
 
 No hace: no aplica las reglas (``domain/cases.py``) ni crea búsquedas
 automáticas.
@@ -36,7 +40,6 @@ automáticas.
 
 import json
 from collections.abc import Mapping
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy import RowMapping, text
@@ -50,7 +53,8 @@ from app.application.ports.cases import (
     CaseNumber,
     CaseSummary,
     HistoryNumber,
-    LookupLinks,
+    TrackPoints,
+    Window,
 )
 from app.domain.automatic_lookups import PHONE_DIGITS
 from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, CaseStatus, TrackPoint
@@ -67,15 +71,9 @@ _TRACK_STATUSES = [status.value for status in LookupStatus if status is not Look
 # Los últimos 10 dígitos del número de una consulta (quita espacios, guiones
 # y el +52).
 _DIGITS = "right(regexp_replace(l.query, '[^0-9]', '', 'g'), 10)"
-# Una consulta cuenta para el caso: ligada a mano o hecha desde que el número
-# entró a la carpeta.
-_IN_CASE = (
-    "(l.created_at >= n.added_at OR EXISTS ("
-    "SELECT 1 FROM case_lookups k WHERE k.case_id = n.case_id AND k.lookup_id = l.id))"
-)
-# La consulta trae ubicación: latitud y longitud numéricas en su resultado (la
-# misma regla de «con coordenadas» del trayecto). Nunca es NULL: una consulta
-# sin resultado cuenta como «sin ubicación» en el filtro.
+# La consulta trae ubicación (es una «geo»): latitud y longitud numéricas en
+# su resultado (la misma regla de «con coordenadas» del trayecto). Nunca es
+# NULL: una consulta sin resultado cuenta como «sin ubicación».
 _LOCATED = (
     "coalesce(jsonb_typeof(l.result -> 'lat') = 'number'"
     " AND jsonb_typeof(l.result -> 'lng') = 'number', false)"
@@ -110,19 +108,21 @@ _NUMBERS = text(
     f"""
     SELECT n.query, n.label, n.added_at, n.automatic_lookup_id,
            a.times, a.ends_on, a.is_active AS follow_active,
-           s.linked, s.last_at
+           s.geos, s.first_at, s.last_at
     FROM case_numbers n
     -- Una automática borrada no deja rastro en la carpeta (Benji, 04/12/2026:
     -- «si lo eliminas ya no tiene que pasar nada»); solo una pausada se ve así.
     LEFT JOIN automatic_lookups a
         ON a.id = n.automatic_lookup_id AND a.deleted_at IS NULL
+    -- Sus geos: las consultas con coordenadas de la dueña de la carpeta
+    -- (``n.user_id``), de todo el historial.
     LEFT JOIN LATERAL (
-        SELECT count(*) AS linked, max(l.created_at) AS last_at
+        SELECT count(*) AS geos, min(l.created_at) AS first_at, max(l.created_at) AS last_at
         FROM lookups l
         WHERE l.user_id = n.user_id
           AND l.status = ANY(CAST(:statuses AS text[]))
           AND {_DIGITS} = n.query
-          AND {_IN_CASE}
+          AND {_LOCATED}
     ) s ON true
     WHERE n.case_id = :id
     ORDER BY n.added_at DESC, n.id DESC
@@ -161,21 +161,6 @@ _ADD_NUMBER = text(
     RETURNING id
     """
 )
-# Solo consultas propias y de ese número; las demás no se ligan. Con
-# ``every``, todas las suyas que cuentan (sin las canceladas) y que pasan el
-# filtro de ubicación de la lista (``located``; NULL = todas).
-_LINK = text(
-    f"""
-    INSERT INTO case_lookups (case_id, lookup_id, user_id)
-    SELECT :id, l.id, l.user_id FROM lookups l
-    WHERE l.user_id = app_user_id() AND {_DIGITS} = :query
-      AND (l.id = ANY(CAST(:ids AS bigint[]))
-           OR (CAST(:every AS boolean) AND l.status = ANY(CAST(:statuses AS text[]))
-               AND (CAST(:located AS boolean) IS NULL
-                    OR {_LOCATED} = CAST(:located AS boolean))))
-    ON CONFLICT DO NOTHING
-    """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
-)
 # Los números del historial propio que empiezan con lo escrito («Agregar
 # número»). Compara los últimos 10 dígitos con ``left`` y no con LIKE: así
 # ningún ``%`` o ``_`` se vuelve comodín. Recorre las consultas de quien pide
@@ -200,32 +185,6 @@ _HISTORY_NUMBERS = text(
     LIMIT :n
     """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
 )
-# Las consultas propias de un número, de la más nueva a la más vieja, por
-# cursor sobre ``id`` (nunca OFFSET). Cada una dice si ya cuenta para la
-# carpeta: el número puede no estar todavía en ella (``n`` vacía).
-_HISTORY_LOOKUPS = text(
-    f"""
-    SELECT l.id, l.created_at, l.source, l.query, l.status, l.result, l.duration_ms,
-           l.automatic_lookup_id IS NOT NULL AS automatic,
-           coalesce(n.case_id IS NOT NULL AND {_IN_CASE}, false) AS in_case
-    FROM lookups l
-    LEFT JOIN case_numbers n ON n.case_id = :id AND n.query = :query
-    WHERE l.user_id = app_user_id()
-      AND l.status = ANY(CAST(:statuses AS text[]))
-      AND {_DIGITS} = :query
-      AND (CAST(:before AS bigint) IS NULL OR l.id < CAST(:before AS bigint))
-      AND (CAST(:located AS boolean) IS NULL OR {_LOCATED} = CAST(:located AS boolean))
-    ORDER BY l.id DESC
-    LIMIT :n
-    """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
-)
-_UNLINK = text(
-    f"""
-    DELETE FROM case_lookups k USING lookups l
-    WHERE k.case_id = :id AND k.lookup_id = l.id AND k.user_id = app_user_id()
-      AND {_DIGITS} = :query
-    """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
-)
 _REMOVE_NUMBER = text(
     "DELETE FROM case_numbers WHERE case_id = :id AND query = :query AND user_id = app_user_id()"
 )
@@ -242,28 +201,30 @@ _SET_FOLLOW = text(
     WHERE case_id = :id AND query = :query AND user_id = app_user_id()
     """
 )
+# La dueña de la carpeta: el trayecto son sus consultas (``n.user_id`` es el
+# de la carpeta, ``_ADD_NUMBER``), aunque lo vea el superusuario.
 _TRACK_NUMBER = text(
     """
-    SELECT n.case_id, n.user_id, n.added_at FROM case_numbers n
+    SELECT n.user_id FROM case_numbers n
     JOIN cases c ON c.id = n.case_id
     WHERE n.case_id = :id AND n.query = :query AND c.deleted_at IS NULL
     """
 )
-# Las más recientes (``MAX_TRACK_POINTS``) y luego en orden de la más vieja a
-# la más nueva, que es como se reproducen.
+# Las más recientes del periodo y luego en orden de la más vieja a la más
+# nueva, que es como se reproducen. Se pide una de más (``:n`` es
+# ``MAX_TRACK_POINTS + 1``) para saber si el periodo tenía más que el tope.
+# ``:since`` entra y ``:until`` no (``TrackPeriod.window``).
 _TRACK = text(
     f"""
     SELECT * FROM (
         SELECT l.id, l.created_at, l.source, l.query, l.status, l.result, l.duration_ms,
-               l.automatic_lookup_id IS NOT NULL AS automatic,
-               {_IN_CASE} AS in_case
-        FROM lookups l,
-             (SELECT CAST(:id AS bigint) AS case_id,
-                     CAST(:added_at AS timestamptz) AS added_at) n
+               l.automatic_lookup_id IS NOT NULL AS automatic
+        FROM lookups l
         WHERE l.user_id = :owner
           AND l.status = ANY(CAST(:statuses AS text[]))
           AND {_DIGITS} = :query
-          AND (CAST(:include_all AS boolean) OR {_IN_CASE})
+          AND (CAST(:since AS timestamptz) IS NULL OR l.created_at >= CAST(:since AS timestamptz))
+          AND (CAST(:until AS timestamptz) IS NULL OR l.created_at < CAST(:until AS timestamptz))
         ORDER BY l.created_at DESC, l.id DESC
         LIMIT :n
     ) t
@@ -320,7 +281,8 @@ def _number(row: RowMapping) -> CaseNumber:
         query=row["query"],
         label=row["label"],
         added_at=row["added_at"],
-        linked=int(row["linked"] or 0),
+        geos=int(row["geos"] or 0),
+        first_at=row["first_at"],
         last_at=row["last_at"],
         follow=follow,
     )
@@ -339,7 +301,6 @@ def track_point(row: RowMapping | Mapping[str, Any]) -> TrackPoint:
         lng=found.lng if found else None,
         radius_m=found.radius_m if found else None,
         cell_id=found.cell_id if found else None,
-        in_case=bool(row["in_case"]),
         automatic=record.automatic,
         lac=found.lac if found else None,
         mcc=found.mcc if found else None,
@@ -404,31 +365,12 @@ class PostgresCases:
             await _audit(conn, audit, case_id)
         return True
 
-    async def add_number(
-        self,
-        case_id: int,
-        query: str,
-        label: str,
-        links: LookupLinks,
-        audit: AuditEntry,
-    ) -> bool:
+    async def add_number(self, case_id: int, query: str, label: str, audit: AuditEntry) -> bool:
         """Ver ``CaseStorePort.add_number``."""
         values = {"id": case_id, "query": query, "label": label}
         async with self._engine.begin() as conn:
             if (await conn.execute(_ADD_NUMBER, values)).first() is None:
                 return False
-            if links.any:
-                await conn.execute(
-                    _LINK,
-                    {
-                        "id": case_id,
-                        "query": query,
-                        "ids": list(links.ids),
-                        "every": links.every,
-                        "located": links.located,
-                        "statuses": _TRACK_STATUSES,
-                    },
-                )
             await conn.execute(_TOUCH, {"id": case_id})
             await _audit(conn, audit, case_id)
         return True
@@ -439,8 +381,6 @@ class PostgresCases:
         async with self._engine.begin() as conn:
             if (await conn.execute(_REMOVE_NUMBER, values)).rowcount == 0:
                 return False
-            # Sus consultas ligadas a mano dejan de contar para el caso.
-            await conn.execute(_UNLINK, values)
             await conn.execute(_TOUCH, {"id": case_id})
             await _audit(conn, audit, case_id)
         return True
@@ -467,8 +407,9 @@ class PostgresCases:
             await _audit(conn, audit, case_id)
         return True
 
-    async def track(self, case_id: int, query: str, include_all: bool) -> list[TrackPoint] | None:
+    async def track(self, case_id: int, query: str, window: Window) -> TrackPoints | None:
         """Ver ``CaseStorePort.track``."""
+        since, until = window
         async with self._engine.connect() as conn:
             number = (
                 (await conn.execute(_TRACK_NUMBER, {"id": case_id, "query": query}))
@@ -477,20 +418,23 @@ class PostgresCases:
             )
             if number is None:
                 return None
-            added_at: datetime = number["added_at"]
             rows = await conn.execute(
                 _TRACK,
                 {
-                    "id": case_id,
                     "owner": number["user_id"],
-                    "added_at": added_at,
                     "query": query,
                     "statuses": _TRACK_STATUSES,
-                    "include_all": include_all,
-                    "n": MAX_TRACK_POINTS,
+                    "since": since,
+                    "until": until,
+                    "n": MAX_TRACK_POINTS + 1,
                 },
             )
-            return [track_point(row) for row in rows.mappings()]
+            points = [track_point(row) for row in rows.mappings()]
+        # Vienen de la más vieja a la más nueva: la de más es la más vieja.
+        truncated = len(points) > MAX_TRACK_POINTS
+        if truncated:
+            points = points[-MAX_TRACK_POINTS:]
+        return TrackPoints(tuple(points), truncated)
 
     async def history_numbers(
         self, case_id: int, prefix: str, limit: int, *, located: bool | None = None
@@ -518,27 +462,3 @@ class PostgresCases:
                 )
                 for row in rows.mappings()
             ]
-
-    async def history_lookups(
-        self,
-        case_id: int,
-        query: str,
-        before: int | None,
-        limit: int,
-        *,
-        located: bool | None = None,
-    ) -> list[TrackPoint]:
-        """Ver ``CaseStorePort.history_lookups``."""
-        async with self._engine.connect() as conn:
-            rows = await conn.execute(
-                _HISTORY_LOOKUPS,
-                {
-                    "id": case_id,
-                    "query": query,
-                    "before": before,
-                    "statuses": _TRACK_STATUSES,
-                    "located": located,
-                    "n": limit,
-                },
-            )
-            return [track_point(row) for row in rows.mappings()]

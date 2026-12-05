@@ -3,26 +3,29 @@
 - ``GET``: las carpetas que ve quien pide (las propias; el superusuario, las
   de todos, solo para leer). Cada una dice si es propia (``own``).
 - ``POST``: crea una abierta (201).
-- ``GET /{id}``: una con sus números (cuántas consultas cuentan para el caso,
-  la última y su seguimiento automático).
+- ``GET /{id}``: una con sus números (cuántas geolocalizaciones tiene cada
+  uno, ``geos``, la primera y la última, y su seguimiento automático).
 - ``PUT /{id}``: cambia nombre, notas o estado (cerrar o volver a abrir).
 - ``DELETE /{id}``: la borra (204); las consultas no se tocan.
-- ``POST /{id}/numbers``: agrega un número y liga consultas de antes: una
-  (``lookupId``, la acción «Agregar a caso»), las elegidas en el
-  desplegable (``lookupIds``) o todas (``linkAll``; con ``located``, solo
-  las que pasan el filtro de la lista).
+- ``POST /{id}/numbers``: agrega un número con su etiqueta (Benji,
+  04/12/2026: ya no se ligan consultas; la carpeta muestra todas las del
+  número).
 - ``POST /{id}/history/numbers``: los números del historial propio que
-  empiezan con lo escrito (el desplegable de «Agregar número»).
-- ``POST /{id}/history/lookups``: las consultas propias de un número, por
-  páginas (``before``), con su fecha, compañía y si traen coordenadas.
-  Las dos listas del historial aceptan ``located`` (con ubicación, sin
-  ella o todas).
+  empiezan con lo escrito (el desplegable de «Agregar número»), con el
+  filtro ``located`` (con ubicación, sin ella o todos).
 - ``PATCH /{id}/numbers``: cambia la etiqueta de un número («Editar»).
 - ``POST /{id}/numbers/remove``: quita un número.
 - ``POST /{id}/track``: el trayecto de un número (los puntos para la
-  reproducción), del caso o con todo su historial (``includeAll``).
+  reproducción): todas sus consultas de la dueña de la carpeta entre
+  ``fromDate`` y ``toDate`` (días de la Ciudad de México, los dos
+  inclusive; ``null`` = sin límite), las 500 más recientes, y ``truncated``
+  si había más.
 - ``POST /{id}/follow``: seguimiento con el formulario de «Automáticas» (una búsqueda
   automática de la F6).
+
+``POST /{id}/history/lookups`` (las consultas para ligar a mano) se quitó el
+04/12/2026 junto con ``lookupId``, ``lookupIds``, ``linkAll`` e
+``includeAll``.
 
 El número va **siempre en el cuerpo**, nunca en la URL (especificación,
 sección 8): por eso quitar un número o pedir su trayecto son POST. En la URL
@@ -34,7 +37,7 @@ invisible: 404 ``case_not_found``.
 No hace: no aplica las reglas (``ManageCases``) ni consulta a las compañías.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Response, status
@@ -45,18 +48,14 @@ from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
 from app.api.v1.automatic_lookups import AutomaticLookupIn, AutomaticLookupOut
 from app.application.ports.cases import CaseDetail, CaseNumber, CaseSummary, HistoryNumber
-from app.application.use_cases.cases import (
-    CaseForm,
-    CaseTrack,
-    HistoryPage,
-    ManageCases,
-)
+from app.application.use_cases.cases import CaseForm, CaseTrack, ManageCases
 from app.domain.cases import (
     MAX_LABEL_CHARS,
-    MAX_LINK_LOOKUPS,
     MAX_NAME_CHARS,
     MAX_NOTES_CHARS,
+    MAX_TRACK_POINTS,
     CaseStatus,
+    TrackPeriod,
     TrackPoint,
 )
 from app.domain.lookup import LookupSource, LookupStatus
@@ -102,53 +101,25 @@ class CaseIn(_CamelModel):
 
 
 class NumberIn(_CamelModel):
-    """Un número para agregar a la carpeta («Agregar a caso»)."""
+    """Un número para agregar a la carpeta («Agregar número» o «Agregar a caso»)."""
 
     query: str = Field(max_length=_MAX_QUERY_CHARS, description="El número (10 dígitos).")
     label: str = Field(
         default="", max_length=MAX_LABEL_CHARS * 2, description="Etiqueta («Sospechoso 1»)."
     )
-    lookup_id: int | None = Field(
-        default=None, ge=1, description="Una consulta propia de ese número que se liga al caso."
-    )
-    # El tope fino lo da el dominio (``MAX_LINK_LOOKUPS``, con mensaje claro);
-    # aquí solo se corta lo que no tiene sentido recibir.
-    lookup_ids: list[Annotated[int, Field(ge=1)]] = Field(
-        default_factory=list,
-        max_length=MAX_LINK_LOOKUPS * 2,
-        description="Consultas propias de ese número que se ligan al caso (del historial).",
-    )
-    link_all: bool = Field(
-        default=False, description="true: liga todas sus consultas propias (casilla «Todas»)."
-    )
-    located: bool | None = Field(
-        default=None,
-        description=(
-            "Con linkAll: true liga solo las que traen coordenadas, false solo las que no "
-            "y null todas (el filtro de la lista)."
-        ),
-    )
-
-
-# El filtro «Con ubicación / Sin ubicación / Todas» de las listas del historial.
-_LOCATED_FILTER = "true: solo con coordenadas; false: solo sin ellas; null u omitido: todas."
 
 
 class HistoryNumbersIn(_CamelModel):
     """Lo que va escrito en «Agregar número» (en el cuerpo, nunca en la URL)."""
 
     prefix: str = Field(max_length=_MAX_QUERY_CHARS, description="Los primeros dígitos.")
-    located: bool | None = Field(default=None, description=_LOCATED_FILTER)
-
-
-class HistoryLookupsIn(_CamelModel):
-    """Las consultas de un número del historial, por páginas."""
-
-    query: str = Field(max_length=_MAX_QUERY_CHARS, description="El número (10 dígitos).")
-    before: int | None = Field(
-        default=None, ge=1, description="Cursor: el id de la última de la página anterior."
+    located: bool | None = Field(
+        default=None,
+        description=(
+            "true: solo números con alguna consulta con coordenadas; false: con alguna "
+            "sin ellas; null u omitido: todos."
+        ),
     )
-    located: bool | None = Field(default=None, description=_LOCATED_FILTER)
 
 
 class NumberRef(_CamelModel):
@@ -157,13 +128,20 @@ class NumberRef(_CamelModel):
     query: str = Field(max_length=_MAX_QUERY_CHARS, description="El número (10 dígitos).")
 
 
-class TrackIn(NumberRef):
-    """Qué trayecto se pide."""
+# Los dos lados del periodo (el filtro de arriba del mapa y del reporte).
+_FROM_DATE = "Desde este día (inclusive), en hora de la Ciudad de México; null = sin límite."
+_TO_DATE = "Hasta este día (inclusive), en hora de la Ciudad de México; null = sin límite."
 
-    include_all: bool = Field(
-        default=False,
-        description="true: todas las consultas del número; false: solo las del caso.",
-    )
+
+class TrackIn(NumberRef):
+    """Qué trayecto se pide: el número y de qué día a qué día."""
+
+    from_date: date | None = Field(default=None, description=_FROM_DATE)
+    to_date: date | None = Field(default=None, description=_TO_DATE)
+
+    def period(self) -> TrackPeriod:
+        """El periodo revisado (``toDate`` antes que ``fromDate`` responde 422)."""
+        return TrackPeriod(self.from_date, self.to_date)
 
 
 class FollowIn(AutomaticLookupIn):
@@ -230,9 +208,15 @@ class CaseNumberOut(_CamelModel):
 
     query: str
     label: str
-    added_at: datetime = Field(description="Desde cuándo sus consultas cuentan para el caso.")
-    linked: int = Field(description="Cuántas consultas suyas cuentan para el caso.")
-    last_at: datetime | None = Field(description="Su consulta más reciente que cuenta.")
+    added_at: datetime = Field(description="Cuándo entró a la carpeta.")
+    geos: int = Field(
+        description=(
+            "Cuántas geolocalizaciones tiene: consultas con coordenadas de la dueña de la "
+            "carpeta, de todo su historial (sin las canceladas)."
+        )
+    )
+    first_at: datetime | None = Field(description="Su primera geolocalización; null si no hay.")
+    last_at: datetime | None = Field(description="Su geolocalización más reciente; null si no hay.")
     follow: FollowOut | None
 
     @classmethod
@@ -243,7 +227,8 @@ class CaseNumberOut(_CamelModel):
             query=number.query,
             label=number.label,
             added_at=number.added_at,
-            linked=number.linked,
+            geos=number.geos,
+            first_at=number.first_at,
             last_at=number.last_at,
             follow=FollowOut(
                 automatic_lookup_id=follow.automatic_lookup_id,
@@ -292,7 +277,6 @@ class TrackPointOut(_CamelModel):
     device_model: str | None = Field(
         default=None, description="Modelo que dijo la compañía, si lo envió."
     )
-    in_case: bool = Field(description="Si cuenta para el caso (no solo en su historial).")
     automatic: bool = Field(description="Si la hizo una búsqueda automática.")
 
     @classmethod
@@ -309,16 +293,22 @@ class TrackPointOut(_CamelModel):
             cell_id=point.cell_id,
             imei=point.imei,
             device_model=point.device_model,
-            in_case=point.in_case,
             automatic=point.automatic,
         )
 
 
 class TrackOut(_CamelModel):
-    """El trayecto de un número dentro de la carpeta."""
+    """El trayecto de un número dentro de la carpeta, en el periodo pedido."""
 
     query: str
-    include_all: bool
+    from_date: date | None = Field(description=_FROM_DATE)
+    to_date: date | None = Field(description=_TO_DATE)
+    truncated: bool = Field(
+        description=(
+            f"true si en el periodo había más de {MAX_TRACK_POINTS} consultas: van solo "
+            "las más recientes."
+        )
+    )
     points: list[TrackPointOut] = Field(description="De la más vieja a la más nueva.")
     located: int = Field(description="Cuántos puntos tienen coordenadas.")
     distance_m: float = Field(description="Lo recorrido de antena en antena, en metros.")
@@ -332,7 +322,9 @@ class TrackOut(_CamelModel):
         summary = track.summary
         return cls(
             query=track.query,
-            include_all=track.include_all,
+            from_date=track.period.from_date,
+            to_date=track.period.to_date,
+            truncated=track.truncated,
             points=[TrackPointOut.of(point) for point in track.points],
             located=summary.located,
             distance_m=summary.distance_m,
@@ -367,23 +359,6 @@ class HistoryNumbersOut(_CamelModel):
     """Los números que empiezan con lo escrito, del consultado más reciente."""
 
     items: list[HistoryNumberOut]
-
-
-class HistoryLookupsOut(_CamelModel):
-    """Una página de las consultas de un número (de la más nueva a la más vieja)."""
-
-    query: str
-    items: list[TrackPointOut]
-    next_before: int | None = Field(description="Cursor de la siguiente página; null si no hay.")
-
-    @classmethod
-    def of(cls, page: HistoryPage) -> "HistoryLookupsOut":
-        """Desde el caso de uso."""
-        return cls(
-            query=page.query,
-            items=[TrackPointOut.of(point) for point in page.items],
-            next_before=page.next_before,
-        )
 
 
 class FollowResultOut(_CamelModel):
@@ -457,18 +432,8 @@ async def delete_case(
 async def add_number(
     case_id: CaseId, body: NumberIn, request: Request, user: CurrentUser, cases: Cases
 ) -> CaseOut:
-    """Agrega el número y liga sus consultas (``lookupId``, ``lookupIds`` o ``linkAll``)."""
-    detail = await cases.add_number(
-        user,
-        client_ip(request),
-        case_id,
-        body.query,
-        label=body.label,
-        lookup_id=body.lookup_id,
-        lookup_ids=body.lookup_ids,
-        link_all=body.link_all,
-        located=body.located,
-    )
+    """Agrega el número con su etiqueta; la carpeta muestra todas sus geolocalizaciones."""
+    detail = await cases.add_number(user, client_ip(request), case_id, body.query, label=body.label)
     return CaseOut.of_detail(detail)
 
 
@@ -484,20 +449,6 @@ async def history_numbers(
     """El desplegable de «Agregar número». Solo lee las consultas propias."""
     items = await cases.history_numbers(case_id, body.prefix, body.located)
     return HistoryNumbersOut(items=[HistoryNumberOut.of(item) for item in items])
-
-
-@router.post(
-    "/{case_id}/history/lookups",
-    response_model=HistoryLookupsOut,
-    summary="Las consultas de un número de mi historial",
-    responses=_ERRORS,
-)
-async def history_lookups(
-    case_id: CaseId, body: HistoryLookupsIn, _user: CurrentUser, cases: Cases
-) -> HistoryLookupsOut:
-    """Por páginas (``before``), para elegir cuáles ligar. No cambia nada."""
-    page = await cases.history_lookups(case_id, body.query, body.before, body.located)
-    return HistoryLookupsOut.of(page)
 
 
 @router.post(
@@ -522,8 +473,8 @@ async def remove_number(
     responses=_ERRORS,
 )
 async def track(case_id: CaseId, body: TrackIn, _user: CurrentUser, cases: Cases) -> TrackOut:
-    """Los puntos de sus consultas, de la más vieja a la más nueva. No cambia nada."""
-    return TrackOut.of(await cases.track(case_id, body.query, include_all=body.include_all))
+    """Los puntos de sus consultas en el periodo, de la más vieja a la más nueva. No cambia nada."""
+    return TrackOut.of(await cases.track(case_id, body.query, body.period()))
 
 
 @router.post(

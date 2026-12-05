@@ -2,9 +2,10 @@
 
 **«Coincidencias»** (Benji, 03/12/2026: lo mismo que el registro del
 trayecto de «Casos»): ``coincidence_rows`` toma las coincidencias de
-``app.domain.coincidences.find_coincidences`` (menos de 500 m y de 30 min,
-la regla del frontend) y les pone lo que el reporte enseña de cada consulta:
-su número con su color, su etiqueta («A3»), compañía, hora y lugar.
+``app.domain.coincidences.find_coincidences`` (menos del radio elegido, 500 m
+si no se elige otro, y de 30 min: la regla del frontend) y les pone lo que el
+reporte enseña de cada consulta: su número con su color, su etiqueta («A3»),
+compañía, hora y lugar.
 
 **«Antenas compartidas»** (``shared_sites``, el bloque de antes). El ejemplo
 que mandó Benji (02/12/2026) trae «Posibles objetivos y relaciones» con datos
@@ -14,7 +15,7 @@ números** y qué tan cerca en el tiempo: si dos teléfonos salieron en la
 misma antena con minutos de diferencia, es probable que anduvieran juntos.
 
 - **Sitio:** las coordenadas de la antena redondeadas a 4 decimales, igual
-  que el mapa de calor (``dwell.SITE_DECIMALS``).
+  que el mapa de calor (``geo_counts.SITE_DECIMALS``).
 - **Diferencia mínima:** el menor tiempo entre una consulta de un número y
   otra de otro número en ese sitio.
 
@@ -28,9 +29,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.adapters.reports.dwell import SITE_DECIMALS
+from app.adapters.reports.geo_counts import SITE_DECIMALS
 from app.adapters.reports.view import NumberView, StopView
-from app.domain.coincidences import find_coincidences
+from app.domain.coincidences import COINCIDENCE_M, find_coincidences
 
 # Cuántos sitios caben en la tabla (los de menor diferencia primero): más ya
 # no se lee y los de horas de diferencia dicen poco.
@@ -73,11 +74,14 @@ class CoincidenceRow:
         return self.stop_b if self.latest_is_b else self.stop_a
 
 
-def coincidence_rows(views: Sequence[NumberView]) -> tuple[CoincidenceRow, ...]:
-    """Las coincidencias del reporte (500 m y 30 min), en el orden en que ocurren.
+def coincidence_rows(
+    views: Sequence[NumberView], radius_m: float = COINCIDENCE_M
+) -> tuple[CoincidenceRow, ...]:
+    """Las coincidencias del reporte (el radio elegido y 30 min), en el orden en que ocurren.
 
     Args:
         views: Los números del reporte (``number_views``).
+        radius_m: El radio de coincidencia del reporte (``ReportData.coincidence_m``).
 
     Returns:
         Un renglón por coincidencia; vacío con un solo número o si nunca
@@ -89,7 +93,8 @@ def coincidence_rows(views: Sequence[NumberView]) -> tuple[CoincidenceRow, ...]:
     """
     stops = [{stop.point.lookup_id: stop for stop in view.located} for view in views]
     rows: list[CoincidenceRow] = []
-    for item in find_coincidences([[stop.point for stop in view.located] for view in views]):
+    tracks = [[stop.point for stop in view.located] for view in views]
+    for item in find_coincidences(tracks, radius_m):
         a, b = item.point_a, item.point_b
         if a.lat is None or a.lng is None or b.lat is None or b.lng is None:
             continue  # pragma: no cover — solo hay coincidencias entre consultas con coordenadas

@@ -1,4 +1,10 @@
-"""Carpetas de casos en memoria (para pruebas): las de quien pide y, si se siembran, ajenas."""
+"""Carpetas de casos en memoria (para pruebas): las de quien pide y, si se siembran, ajenas.
+
+Como la base desde el 04/12/2026 (Benji): el trayecto de un número son
+**todas** las consultas sembradas en ``points`` (las de la dueña con ese
+número), dentro del periodo y con el tope de ``MAX_TRACK_POINTS`` (las más
+recientes); sus geos son las que traen coordenadas. Ya no se ligan consultas.
+"""
 
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -10,9 +16,10 @@ from app.application.ports.cases import (
     CaseNumber,
     CaseSummary,
     HistoryNumber,
-    LookupLinks,
+    TrackPoints,
+    Window,
 )
-from app.domain.cases import CaseDraft, TrackPoint
+from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, TrackPoint
 
 NOW = datetime(2026, 12, 1, 16, 0, tzinfo=UTC)
 
@@ -21,7 +28,6 @@ NOW = datetime(2026, 12, 1, 16, 0, tzinfo=UTC)
 class _Stored:
     summary: CaseSummary
     numbers: dict[str, CaseNumber] = field(default_factory=dict)
-    links: set[int] = field(default_factory=set)
 
 
 class FakeCaseStore:
@@ -30,12 +36,13 @@ class FakeCaseStore:
     def __init__(self) -> None:
         self.items: dict[int, _Stored] = {}
         self.audits: list[AuditEntry] = []
+        # Las consultas de la dueña con cada número: su trayecto y sus geos.
         self.points: dict[str, list[TrackPoint]] = {}
         self.deleted: set[int] = set()
-        # El historial propio: las consultas de cada número (``in_case`` lo
-        # calcula el falso con las ligadas).
+        # El historial propio, para el desplegable de «Agregar número».
         self.history: dict[str, list[TrackPoint]] = {}
-        self.last_links: LookupLinks | None = None
+        # El último periodo (en UTC) que pidió ``track``.
+        self.last_window: Window | None = None
 
     def seed_foreign(self, name: str = "Ajena") -> int:
         """Una carpeta de otra persona que quien pide puede ver (superusuario)."""
@@ -54,6 +61,16 @@ class FakeCaseStore:
         stored = self._visible(case_id)
         return stored if stored and stored.summary.own else None
 
+    def _counted(self, number: CaseNumber) -> CaseNumber:
+        """El número con sus geos (consultas con coordenadas), la primera y la última."""
+        located = sorted(point.at for point in self.points.get(number.query, []) if point.located)
+        return replace(
+            number,
+            geos=len(located),
+            first_at=located[0] if located else None,
+            last_at=located[-1] if located else None,
+        )
+
     async def list_cases(self) -> list[CaseSummary]:
         return [
             stored.summary
@@ -65,7 +82,9 @@ class FakeCaseStore:
         stored = self._visible(case_id)
         if stored is None:
             return None
-        return CaseDetail(stored.summary, tuple(stored.numbers.values()))
+        return CaseDetail(
+            stored.summary, tuple(self._counted(number) for number in stored.numbers.values())
+        )
 
     async def create_case(self, draft: CaseDraft, audit: AuditEntry) -> int:
         case_id = len(self.items) + 1
@@ -90,26 +109,15 @@ class FakeCaseStore:
         self.audits.append(audit)
         return True
 
-    async def add_number(
-        self, case_id: int, query: str, label: str, links: LookupLinks, audit: AuditEntry
-    ) -> bool:
+    async def add_number(self, case_id: int, query: str, label: str, audit: AuditEntry) -> bool:
         stored = self._own(case_id)
         if stored is None:
             return False
-        self.last_links = links
         current = stored.numbers.get(query)
         if current is None:
-            stored.numbers[query] = CaseNumber(query, label, NOW, 0, None, None)
+            stored.numbers[query] = CaseNumber(query, label, NOW, 0, None, None, None)
         elif label:
             stored.numbers[query] = replace(current, label=label)
-        mine = {
-            point.lookup_id
-            for point in self.history.get(query, [])
-            if _passes(point, links.located)
-        }
-        stored.links.update(links.ids)
-        if links.every:
-            stored.links.update(mine)
         stored.summary = replace(stored.summary, numbers=tuple(stored.numbers))
         self.audits.append(audit)
         return True
@@ -143,12 +151,18 @@ class FakeCaseStore:
         self.audits.append(audit)
         return True
 
-    async def track(self, case_id: int, query: str, include_all: bool) -> list[TrackPoint] | None:
+    async def track(self, case_id: int, query: str, window: Window) -> TrackPoints | None:
         stored = self._visible(case_id)
         if stored is None or query not in stored.numbers:
             return None
-        points = self.points.get(query, [])
-        return points if include_all else [point for point in points if point.in_case]
+        self.last_window = window
+        since, until = window
+        found = [
+            point
+            for point in sorted(self.points.get(query, []), key=lambda p: (p.at, p.lookup_id))
+            if (since is None or point.at >= since) and (until is None or point.at < until)
+        ]
+        return TrackPoints(tuple(found[-MAX_TRACK_POINTS:]), len(found) > MAX_TRACK_POINTS)
 
     async def history_numbers(
         self, case_id: int, prefix: str, limit: int, *, located: bool | None = None
@@ -168,24 +182,6 @@ class FakeCaseStore:
             and any(_passes(point, located) for point in points)
         ]
         return sorted(found, key=lambda item: item.last_at, reverse=True)[:limit]
-
-    async def history_lookups(
-        self,
-        case_id: int,
-        query: str,
-        before: int | None,
-        limit: int,
-        *,
-        located: bool | None = None,
-    ) -> list[TrackPoint]:
-        stored = self._visible(case_id)
-        links = stored.links if stored else set()
-        points = sorted(self.history.get(query, []), key=lambda p: p.lookup_id, reverse=True)
-        return [
-            replace(point, in_case=point.lookup_id in links)
-            for point in points
-            if (before is None or point.lookup_id < before) and _passes(point, located)
-        ][:limit]
 
 
 def _passes(point: TrackPoint, located: bool | None) -> bool:

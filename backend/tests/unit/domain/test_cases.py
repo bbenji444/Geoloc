@@ -1,34 +1,36 @@
-"""Reglas de las carpetas de casos y del resumen de un trayecto (F7)."""
+"""Reglas de las carpetas de casos, del periodo y del resumen de un trayecto (F7)."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from app.domain.cases import (
     MAX_LABEL_CHARS,
-    MAX_LINK_LOOKUPS,
     MAX_NAME_CHARS,
     MAX_NOTES_CHARS,
     CaseDraft,
     CaseStatus,
+    TrackPeriod,
     TrackPoint,
     case_label,
     case_phone,
     distance_m,
     history_prefix,
-    link_ids,
     summarize,
 )
 from app.domain.errors import CaseValidationError
 from app.domain.lookup import LookupSource, LookupStatus
 
 T0 = datetime(2026, 12, 1, 16, 0, tzinfo=UTC)
+# La zona en la que piensa la persona (la del caso de uso, ``MEXICO_CITY``).
+CDMX = ZoneInfo("America/Mexico_City")
 # Puntos ficticios alrededor del Zócalo (no son datos de nadie).
 ZOCALO = (19.4326, -99.1332)
 BELLAS_ARTES = (19.4352, -99.1412)
 
 
-def _point(minutes: int, coords: tuple[float, float] | None, *, in_case: bool = True) -> TrackPoint:
+def _point(minutes: int, coords: tuple[float, float] | None) -> TrackPoint:
     lat, lng = coords if coords else (None, None)
     return TrackPoint(
         lookup_id=minutes + 1,
@@ -39,7 +41,6 @@ def _point(minutes: int, coords: tuple[float, float] | None, *, in_case: bool = 
         lng=lng,
         radius_m=800.0,
         cell_id="1001",
-        in_case=in_case,
         automatic=False,
     )
 
@@ -134,10 +135,91 @@ def test_el_numero_completo_con_52_sin_mas_se_busca_como_al_agregarlo() -> None:
     assert history_prefix(pasted) == "5550000001"
 
 
-def test_las_consultas_a_ligar_sin_repetir_y_con_tope() -> None:
-    assert link_ids([9, 4, 9, 1]) == (9, 4, 1)
-    assert link_ids(range(1, MAX_LINK_LOOKUPS + 1))[-1] == MAX_LINK_LOOKUPS
-    with pytest.raises(CaseValidationError) as too_many:
-        link_ids(range(MAX_LINK_LOOKUPS + 1))
+def _inside(period: TrackPeriod, moment: datetime) -> bool:
+    """Si un instante entra en el periodo, como lo filtra la base."""
+    since, until = period.window(CDMX)
+    return (since is None or moment >= since) and (until is None or moment < until)
 
-    assert _campo(too_many) == "lookupIds"
+
+def test_el_periodo_va_de_la_medianoche_de_la_ciudad_de_mexico_a_la_del_dia_siguiente() -> None:
+    # Benji, 04/12/2026: «del 5 de diciembre del 2026 al 8 de diciembre».
+    period = TrackPeriod(date(2026, 12, 5), date(2026, 12, 8))
+
+    since, until = period.window(CDMX)
+
+    # Sin horario de verano desde 2022: la Ciudad de México va a UTC-6.
+    assert since == datetime(2026, 12, 5, 6, 0, tzinfo=UTC)
+    assert until == datetime(2026, 12, 9, 6, 0, tzinfo=UTC)
+    assert period.bounded
+
+
+def test_los_dos_dias_del_periodo_cuentan_enteros() -> None:
+    period = TrackPeriod(date(2026, 12, 5), date(2026, 12, 8))
+
+    def cdmx(day: int, hour: int, minute: int, second: int = 0) -> datetime:
+        return datetime(2026, 12, day, hour, minute, second, tzinfo=CDMX)
+
+    assert _inside(period, cdmx(5, 0, 0))
+    assert _inside(period, cdmx(8, 23, 59))
+    assert _inside(period, cdmx(8, 23, 59, 59))
+    assert not _inside(period, cdmx(4, 23, 59, 59))
+    assert not _inside(period, cdmx(9, 0, 0))
+
+
+def test_un_solo_dia_son_sus_24_horas() -> None:
+    period = TrackPeriod(date(2026, 12, 1), date(2026, 12, 1))
+
+    assert period.window(CDMX) == (
+        datetime(2026, 12, 1, 6, 0, tzinfo=UTC),
+        datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+    )
+
+
+def test_con_horario_de_verano_la_medianoche_cae_a_otra_hora_utc() -> None:
+    # La Ciudad de México tuvo horario de verano hasta el 30/10/2022: en
+    # julio de 2022 iba a UTC-5 y la medianoche eran las 05:00 UTC.
+    period = TrackPeriod(date(2022, 7, 1), date(2022, 7, 1))
+
+    assert period.window(CDMX) == (
+        datetime(2022, 7, 1, 5, 0, tzinfo=UTC),
+        datetime(2022, 7, 2, 5, 0, tzinfo=UTC),
+    )
+    # El día que terminó (30/10/2022) tuvo 25 horas: de UTC-5 a UTC-6.
+    since, until = TrackPeriod(date(2022, 10, 30), date(2022, 10, 30)).window(CDMX)
+    assert since is not None
+    assert until is not None
+    assert until - since == timedelta(hours=25)
+
+
+def test_sin_un_lado_el_periodo_no_tiene_limite_de_ese_lado() -> None:
+    assert TrackPeriod().window(CDMX) == (None, None)
+    assert not TrackPeriod().bounded
+    assert TrackPeriod(from_date=date(2026, 12, 5)).window(CDMX) == (
+        datetime(2026, 12, 5, 6, 0, tzinfo=UTC),
+        None,
+    )
+    assert TrackPeriod(to_date=date(2026, 12, 8)).window(CDMX) == (
+        None,
+        datetime(2026, 12, 9, 6, 0, tzinfo=UTC),
+    )
+    assert TrackPeriod(to_date=date(2026, 12, 8)).bounded
+
+
+def test_el_ultimo_dia_del_calendario_no_se_desborda() -> None:
+    # No hay «día siguiente» al 31/12/9999: hasta ahí es sin límite.
+    since, until = TrackPeriod(date.max, date.max).window(CDMX)
+
+    assert since == datetime.combine(date.max, time.min, CDMX).astimezone(UTC)
+    assert until is None
+
+
+def test_un_periodo_al_reves_dice_el_campo_y_las_dos_fechas() -> None:
+    with pytest.raises(CaseValidationError) as backwards:
+        TrackPeriod(date(2026, 12, 8), date(2026, 12, 5))
+
+    assert _campo(backwards) == "toDate"
+    problems = backwards.value.details["problemas"]
+    assert isinstance(problems, list)
+    message = str(problems[0]["mensaje"])
+    assert "05/12/2026" in message
+    assert "08/12/2026" in message

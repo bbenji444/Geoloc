@@ -6,10 +6,18 @@ su nombre, sus notas y si sigue abierta. Cada número de la carpeta tiene un
 **trayecto**: los puntos de sus consultas, en orden, para reproducirlos en el
 globo como un recorrido («10:00 aquí → 10:10 allá»).
 
+Benji, 04/12/2026: «el propio sistema va a cargar todas las
+geolocalizaciones que tengamos de ese número… arriba del mapa un filtro… de
+qué rango a qué rango». Desde entonces el trayecto de un número son **todas**
+las consultas que hizo la dueña de la carpeta dentro de un **periodo** de
+días (``TrackPeriod``); ya no se ligan consultas a mano.
+
 Aquí viven las reglas que no dependen de la base ni de HTTP:
 
 - qué nombre y qué notas son válidos y los dos estados (abierta, cerrada);
 - cómo se limpia un número antes de guardarlo (los 10 dígitos);
+- el periodo del trayecto: días de la Ciudad de México, los dos inclusive,
+  y su paso a instantes en UTC (``TrackPeriod.window``);
 - el resumen de un trayecto: cuántos puntos tienen coordenadas, cuánto se
   recorrió (por el camino más corto sobre la Tierra) y en cuánto tiempo;
 - el principio de un número que se escribe en «Agregar número» para
@@ -24,7 +32,7 @@ import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 
 from app.domain.automatic_lookups import PHONE_DIGITS, clean_phone
@@ -40,7 +48,8 @@ MAX_NOTES_CHARS = 4000
 # de la nota de una búsqueda automática.
 MAX_LABEL_CHARS = 80
 # Un trayecto se reproduce punto por punto: más de 500 ya no se distinguen en
-# la línea de tiempo y la respuesta crecería sin tope.
+# la línea de tiempo y la respuesta crecería sin tope. Si el periodo tiene
+# más, van las 500 más recientes y la respuesta lo avisa (``truncated``).
 MAX_TRACK_POINTS = 500
 # Radio medio de la Tierra (IUGG), el mismo que usa la pantalla para medir
 # entre zonas (map/zoneLinks.ts).
@@ -52,17 +61,13 @@ MIN_PREFIX_DIGITS = 2
 # Cuántos números del historial se sugieren a la vez: los que caben en el
 # desplegable sin desplazarlo; al escribir más dígitos se afina.
 MAX_HISTORY_NUMBERS = 8
-# Las consultas de un número del historial, por página (se piden más con
-# «Ver más»): una persona rara vez consulta un número más de 50 veces.
-HISTORY_PAGE_SIZE = 50
-# Cuántas consultas se ligan a mano en una sola petición: las mismas que caben
-# en un trayecto (``MAX_TRACK_POINTS``); para más está «todas».
-MAX_LINK_LOOKUPS = MAX_TRACK_POINTS
 _NOT_DIGITS = re.compile(r"[^0-9]")
 # La lada de país que se puede escribir al principio (no es parte de los 10).
 _COUNTRY_PREFIX = "+52"
 _SECONDS_PER_HOUR = 3600
 _METERS_PER_KM = 1000
+# Las fechas de los mensajes, como las escribe la pantalla (05/12/2026).
+_DAY_FORMAT = "%d/%m/%Y"
 
 
 class CaseStatus(StrEnum):
@@ -186,25 +191,79 @@ def history_prefix(raw: str) -> str:
     return digits
 
 
-def link_ids(raw: Sequence[int]) -> tuple[int, ...]:
-    """Las consultas elegidas para ligar a la carpeta, sin repetir y en orden.
+@dataclass(frozen=True, slots=True)
+class TrackPeriod:
+    """De qué día a qué día se ven las consultas de un número de la carpeta.
+
+    Benji, 04/12/2026: «del 5 de diciembre del 2026 al 8 de diciembre». Son
+    días de calendario en la hora de la Ciudad de México y **los dos cuentan
+    enteros**: del primer instante de ``from_date`` al último de
+    ``to_date``. Un lado en ``None`` no tiene límite; sin ninguno es todo el
+    historial del número.
+
+    Attributes:
+        from_date: Desde este día (inclusive), o ``None``.
+        to_date: Hasta este día (inclusive), o ``None``.
 
     Raises:
-        CaseValidationError: Si son más de ``MAX_LINK_LOOKUPS`` (para todas
-            está la casilla «Todas»).
+        CaseValidationError: Si ``to_date`` es anterior a ``from_date``
+            (campo ``toDate``).
 
     Example:
-        >>> link_ids([7, 3, 7])
-        (7, 3)
+        >>> TrackPeriod(date(2026, 12, 5), date(2026, 12, 8)).bounded
+        True
     """
-    unique = tuple(dict.fromkeys(raw))
-    if len(unique) > MAX_LINK_LOOKUPS:
-        raise _invalid(
-            "lookupIds",
-            f"Se pueden ligar hasta {MAX_LINK_LOOKUPS} consultas a la vez; "
-            "para todas, marca «Todas».",
+
+    from_date: date | None = None
+    to_date: date | None = None
+
+    def __post_init__(self) -> None:
+        """Revisa que el periodo tenga sentido."""
+        if self.from_date and self.to_date and self.to_date < self.from_date:
+            raise _invalid(
+                "toDate",
+                f"La fecha «hasta» ({self.to_date.strftime(_DAY_FORMAT)}) es anterior "
+                f"a la fecha «desde» ({self.from_date.strftime(_DAY_FORMAT)}).",
+            )
+
+    @property
+    def bounded(self) -> bool:
+        """Si tiene al menos un límite (si no, es todo el historial)."""
+        return self.from_date is not None or self.to_date is not None
+
+    def window(self, zone: tzinfo) -> tuple[datetime | None, datetime | None]:
+        """El periodo como instantes en UTC, para comparar con ``created_at``.
+
+        Las medianoches se calculan en ``zone`` con sus reglas de horario de
+        verano (la Ciudad de México lo tuvo hasta 2022) y luego se pasan a
+        UTC.
+
+        Args:
+            zone: Zona en la que piensa la persona (la Ciudad de México).
+
+        Returns:
+            ``(desde, hasta)``: desde la medianoche de ``from_date``
+            (inclusive) hasta la medianoche del día siguiente a ``to_date``
+            (**exclusive**: las 23:59:59 de ``to_date`` entran y las 00:00
+            del día siguiente no). ``None`` donde no hay límite.
+
+        Example:
+            Del 1 al 1 de diciembre de 2026 son las 24 horas de ese día en la
+            Ciudad de México: de las 06:00 UTC del 1 a las 06:00 UTC del 2.
+        """
+        since = (
+            datetime.combine(self.from_date, time.min, zone).astimezone(UTC)
+            if self.from_date
+            else None
         )
-    return unique
+        # El último día del calendario no tiene «día siguiente»: hasta ahí es
+        # lo mismo que sin límite.
+        until = (
+            datetime.combine(self.to_date + timedelta(days=1), time.min, zone).astimezone(UTC)
+            if self.to_date and self.to_date < date.max
+            else None
+        )
+        return since, until
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,8 +279,6 @@ class TrackPoint:
         lng: Longitud de la antena, a la par de ``lat``.
         radius_m: Radio de cobertura, si la compañía lo envió.
         cell_id: La antena.
-        in_case: Si la consulta está ligada a la carpeta (y no solo en el
-            historial del número).
         automatic: Si la hizo una búsqueda automática.
         lac: Código de área de la antena, si lo envió (reportes, ADR-0005).
         mcc: Código de país de la red.
@@ -239,7 +296,6 @@ class TrackPoint:
     lng: float | None
     radius_m: float | None
     cell_id: str | None
-    in_case: bool
     automatic: bool
     lac: str | None = None
     mcc: str | None = None

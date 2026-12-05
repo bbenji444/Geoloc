@@ -3232,7 +3232,13 @@
       markers.set(number.index, { marker: marker, node: node, last: undefined, shown: false });
     });
     var ring = el("div", "foco");
-    focusMarker = new lib.Marker({ element: wrapMarker(ring) });
+    var ringBox = wrapMarker(ring);
+    // El aro solo señala: su caja (90 px, encima del pin) no recibe el mouse.
+    // Si lo recibía, tapaba al pin, el pin creía que el mouse se fue y
+    // quitaba el aro, y así sin parar: la manita parpadeaba y el clic no
+    // llegaba (Benji, 05/12/2026, en el mapa de calor).
+    ringBox.style.pointerEvents = "none";
+    focusMarker = new lib.Marker({ element: ringBox });
   }
 
   function renderPlacePins() {

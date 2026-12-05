@@ -251,3 +251,16 @@ async def test_los_mandos_van_del_inicio_al_final(renderer: ReportRenderer) -> N
     # Los campos y las listas se quedan con sus teclas.
     assert "event.defaultPrevented" in keys
     assert 'event.key !== " "' in keys
+
+
+async def test_el_aro_de_una_zona_no_le_quita_el_mouse_al_pin() -> None:
+    # Benji, 05/12/2026: en el calor la manita parpadeaba y el clic no
+    # llegaba a la zona. El aro (.foco, 90 px) va encima del pin; si su caja
+    # recibía el mouse, el pin creía que el mouse se fue y quitaba el aro,
+    # en un ciclo sin fin.
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+
+    pins = _function(script, "makePins")
+    assert "var ringBox = wrapMarker(ring);\n    // El aro solo señala" in pins
+    assert 'ringBox.style.pointerEvents = "none";' in pins
+    assert "new lib.Marker({ element: ringBox })" in pins

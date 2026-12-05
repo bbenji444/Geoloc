@@ -620,6 +620,198 @@ async def test_elegir_un_lugar_o_una_consulta_lleva_el_mapa_a_nivel_de_calle(
     assert "FOCUS_ZOOM" not in page
 
 
+async def test_el_panel_de_datos_es_vertical_y_dice_lo_primordial(
+    renderer: ReportRenderer,
+) -> None:
+    # Benji, 05/12/2026, como en «Casos» (TrajectoryHud): «de manera vertical
+    # pegada al lado izquierdo del mapa… sin ocupar tanto espacio… lo más
+    # primordial». La tira de la parada (arriba) y la del HUD con la
+    # velocidad (abajo) se juntan en un solo panel.
+    page = renderer.html(await _case_data())
+
+    panel = re.search(r'<section class="trayecto-hud" id="hud"[^>]*>(.*?)</section>', page, re.S)
+    assert panel is not None
+    assert 'aria-label="Panel de datos"' in panel.group(0)
+    body = panel.group(1)
+    # La cabeza: la cuenta del color del número, el número y su etiqueta.
+    assert 'class="color-3d trayecto-hud-cuenta" id="hud-color"' in body
+    # De arriba abajo: la parada con su compañía, la hora y la fecha, el
+    # lugar con su radio, y lo recorrido con el total.
+    parts = (
+        "hud-number",
+        "hud-label",
+        "hud-stop-n",
+        "hud-marks",
+        "hud-time",
+        "hud-date",
+        "hud-place",
+        "hud-radius",
+        "hud-traveled",
+        "hud-total",
+    )
+    spots = [body.index(f'id="{part}"') for part in parts]
+    assert spots == sorted(spots)
+    # A la vista lo dice el ícono; el rótulo, el lector de pantalla.
+    labels = re.findall(r'<span class="solo-lector">([^<]+)</span>', body)
+    assert labels == ["Hora", "Lugar", "Recorrido"]
+    # Sin velocidad en el panel: sigue en la gráfica, las cifras y 1×…8×.
+    assert "elocidad" not in body
+    assert 'aria-label="Velocidad por tramo"' in page
+    assert '"Velocidad media"' in page
+    assert 'aria-label="Velocidad de la reproducción"' in page
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    fill = _css_block(script, "function renderHud(lane, frame, clock) {")
+    assert "speed" not in fill
+    assert "elocidad" not in fill
+    # Los chips de arriba y los medidores de abajo ya no existen (la palabra
+    # queda en los comentarios que cuentan cómo era antes).
+    assert 'id="stop-chips"' not in page
+    assert 'class="hud"' not in page
+    assert ".medidor" not in page
+    assert '"medidor' not in script
+    assert "renderStopChips" not in script
+    # «Parada N de M» con las paradas del número, su compañía y sus avisos.
+    stop = _css_block(script, "function renderHudStop(lane, stop) {")
+    assert '"Parada " + (lane.stops.indexOf(stop) + 1) + " de " + lane.stops.length' in stop
+    assert "carrierLogo(stop.source, stop.sourceName)" in stop
+    assert '"Sin coordenadas"' in stop
+    assert '"Automática"' in stop
+    # Con varios números, el panel es el del número que sigue la cámara.
+    assert "renderHud(lead, leadFrame, clock);" in script
+    assert "renderHudStop(lead, leadStop);" in script
+    assert "chase(lead, leadFrame);" in script
+    # La cuenta, mate y del color con que el mapa pinta su marcador.
+    assert "multi ? number.color : marker ? stopColor(marker) : LANE_BLUE" in fill
+    bead = _css_block(page, "\n.color-3d {")
+    assert "var(--color-3d, var(--numero))" in bead
+    assert "inset 0 0 0 1px rgb(2 6 23 / 0.35)" in bead
+
+
+async def test_toda_la_cabeza_pliega_el_panel(renderer: ReportRenderer) -> None:
+    # Benji, 04/12/2026: el panel se pliega y, plegado, queda solo la cabeza.
+    page = renderer.html(await _case_data())
+
+    button = re.search(r'<button[^>]*id="hud-toggle"[^>]*>', page)
+    assert button is not None
+    for attribute in (
+        'aria-expanded="true"',
+        'aria-controls="hud-body"',
+        'aria-label="Plegar el panel de datos"',
+    ):
+        assert attribute in button.group(0)
+    assert 'id="hud-body"' in page
+    # El ::after del botón cubre todo el renglón de la cabeza.
+    assert "position: relative" in _css_block(page, "\n.trayecto-hud-cabeza {")
+    assert "inset: 0" in _css_block(page, "\n.trayecto-hud-plegar::after {")
+    # Plegado, el cuerpo se cierra (grid-template-rows de 1fr a 0fr), con
+    # animación que «Reducir movimiento» quita (la regla de todo el reporte).
+    closed = '.trayecto-hud[data-collapsed="true"] .trayecto-hud-cuerpo {'
+    assert "grid-template-rows: 0fr" in _css_block(page, closed)
+    assert "transition: grid-template-rows" in _css_block(page, "\n.trayecto-hud-cuerpo {")
+    reduced = _css_block(page, "@media (prefers-reduced-motion: reduce) {")
+    assert "transition: none !important" in reduced
+    # El script dice el estado al lector y cambia el nombre del botón.
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    toggle = _css_block(script, "function setHudCollapsed(collapsed) {")
+    assert 'hud.toggle.setAttribute("aria-expanded", String(!collapsed));' in toggle
+    assert 'hud.body.setAttribute("aria-hidden", String(collapsed));' in toggle
+    assert 'var HUD_EXPAND = "Desplegar el panel de datos";' in script
+    # La elección no se guarda en el navegador.
+    assert "localStorage." not in script
+    assert "sessionStorage." not in script
+    # Para el dedo, la cabeza mide 44 px (especificación 9.6).
+    touch = _css_block(page, "@media (max-width: 767px), (pointer: coarse) {")
+    assert ".trayecto-hud-cabeza {\n    min-height: 44px;" in touch
+
+
+async def test_el_panel_no_se_encima_ni_se_imprime(renderer: ReportRenderer) -> None:
+    page = renderer.html(await _case_data())
+
+    # Arriba a la izquierda dentro del mapa: 188 px; 152 en un trayecto
+    # angosto (celular, con letra más chica) y 212 en uno ancho.
+    panel = _css_block(page, "\n.trayecto-hud {")
+    assert "top: var(--trayecto-hud-orilla)" in panel
+    assert "left: var(--trayecto-hud-orilla)" in panel
+    assert "width: var(--trayecto-hud-ancho)" in panel
+    assert "--trayecto-hud-ancho: 188px" in page
+    narrow = _css_block(page, "@container trayecto (max-width: 639px) {")
+    assert "--trayecto-hud-ancho: 152px" in narrow
+    assert ".trayecto-hud-hora {\n    font-size: 13px;" in narrow
+    wide = _css_block(page, "@container trayecto (min-width: 1100px) {")
+    assert "--trayecto-hud-ancho: 212px" in wide
+    # Las cámaras de arriba van a su derecha, no encima.
+    cameras = _css_block(page, ".escena:has(> .trayecto-hud:not([hidden])) > .arriba {")
+    assert "var(--trayecto-hud-orilla) + var(--trayecto-hud-ancho)" in cameras
+    # En el calor se esconde (queda la leyenda) y sin consultas también.
+    assert "hud.box.hidden = heat || !timeline.stops.length;" in page
+    # Abajo ya no se reserva la tira: escala, zoom y avisos van en su orilla.
+    assert "--hud-reserva" not in page
+    assert ".escena .maplibregl-ctrl-bottom-right," not in page
+    # En papel no sale.
+    assert ".trayecto-hud," in _css_block(page, "@media print {")
+
+
+def test_la_camara_encuadra_en_lo_que_el_panel_no_tapa() -> None:
+    # Benji, 05/12/2026 (como TrajectoryMap): la vista general, seguir e ir
+    # a una parada dejan la ruta en lo que el panel y los mandos no tapan.
+    # Antes eran dos números fijos: la tira del HUD (70 px abajo) y los
+    # chips (56 px arriba), que no sabían del panel ni de si estaba plegado.
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+
+    assert "HUD_COVER_PX" not in script
+    assert "TOP_COVER_PX" not in script
+    for constant in (
+        "var MAX_COVER_SHARE = 0.3;",
+        "var MAX_SIDE_COVER_SHARE = 0.5;",
+        "var COVER_GAP_PX = 16;",
+        "var RESIZE_TOLERANCE_PX = 2;",
+        "var FIT_MIN_FREE_SHARE = 0.25;",
+    ):
+        assert constant in script
+    # El panel cuenta del lado que menos mapa quita: a la izquierda
+    # desplegado en un mapa ancho; arriba plegado o en el celular.
+    side = _css_block(script, "function panelCover(width, height, panel) {")
+    assert "if (left * height <= top * width)" in side
+    assert "Math.min(left, width * MAX_SIDE_COVER_SHARE)" in side
+    assert "Math.min(top, height * MAX_SIDE_COVER_SHARE)" in side
+    # Escondido no tapa; en el calor tapa la leyenda y, sin calles, el aviso
+    # de la esquina (abajo al centro, encima de la ruta).
+    insets = _css_block(script, "function coverInsets(width, height) {")
+    assert "hud.box.hidden ? null : hud.box" in insets
+    assert 'state.mode === "heat" ? coveredBelow(height, heatLegend) : 0' in insets
+    assert "coveredBelow(height, cornerNotice())" in insets
+    notice = _css_block(script, "function cornerNotice() {")
+    assert 'mapStatus.classList.contains("esquina") && mapStatus.textContent' in notice
+    # La leyenda del reporte (con su nota) mide más que la de «Casos»: abajo
+    # cuenta completa, sin el tope de las cámaras; fitPadding deja lugar.
+    below = _css_block(script, "function coveredBelow(height, cover) {")
+    assert "MAX_COVER_SHARE" not in below
+    assert "COVER_GAP_PX" in below
+    # Cada encuadre usa lo medido, achicado si no cabe (fitPadding).
+    assert "padding: overviewPadding()," in _css_block(script, "function overview(duration) {")
+    assert "padding: overviewPadding()" in _css_block(script, "function intro() {")
+    chase = _css_block(script, "function chase(lane, frame) {")
+    assert "left: layout.left," in chase
+    assert "bottom: layout.bottom," in chase
+    fly = _css_block(script, "function flyToZone(lng, lat, zoom) {")
+    assert "padding: fitPadding(layout.width, layout.height, {" in fly
+    # Se mide al cambiar de tamaño (no en cada cuadro), también el aviso, y,
+    # en la vista general, se vuelve a encuadrar sin cortar un vuelo: si la
+    # cámara va en camino, al llegar.
+    assert "new ResizeObserver(onCoversResize)" in script
+    assert "[mapBox, hud.box, sceneTop, heatLegend, mapStatus].forEach(" in script
+    resize = _css_block(script, "function onCoversResize() {")
+    assert "RESIZE_TOLERANCE_PX" in resize
+    assert "requestAnimationFrame(refitOverview)" in resize
+    refit = _css_block(script, "function refitOverview() {")
+    assert "if (!overviewShown) return;" in refit
+    assert "if (!map.isMoving()) {" in refit
+    assert 'map.once("moveend", function () {' in refit
+    # El calor se encuadra ya sin el panel y con la leyenda.
+    mode = _css_block(script, "function setMode(mode) {")
+    assert mode.index("applyMode();") < mode.index("overview(OVERVIEW_MS)")
+
+
 async def test_sin_coordenadas_no_hay_mapa() -> None:
     data = await _case_data()
     empty = replace(

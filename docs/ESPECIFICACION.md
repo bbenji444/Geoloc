@@ -625,6 +625,7 @@ Benji (02/12/2026): «que me pueda dar tanto un PDF como un HTML dinámico… pa
 - **HTML interactivo:** un solo archivo que se abre sin servidor, con la apariencia y los mandos del trayecto de «Casos»:
   - mapa con las calles de la zona guardadas dentro del archivo (se ve sin red y con doble clic), o fondo oscuro si la API no pudo bajarlas;
   - chips por número, puntos numerados, ruta, radios tenues y estela;
+  - el panel de datos de «Casos» (Benji, 05/12/2026): vertical y angosto, arriba a la izquierda del mapa, con la cuenta del color del número, el número y su etiqueta, «Parada N de M» con la compañía y «Automática» o «Sin coordenadas», la hora y la fecha, el lugar con el radio de la antena, y lo recorrido y el total; sin velocidad (queda en «Velocidad por tramo», la tabla y la cifra «Velocidad media»). Se pliega tocando su cabeza, con varios números es el del que sigue la cámara, en el calor se esconde y no se imprime; la cámara encuadra en lo que no tapa;
   - colores mate, los mismos de «Casos» (Benji, 04/12/2026), y marcadores con un relieve discreto, sin brillos de neón;
   - reproducción con Play, parada anterior y siguiente, 1×/2×/4×/8×, línea de tiempo con una pista por número, cámara que sigue y vista general;
   - modo «Recorrido / Mapa de calor» con leyenda en geos;

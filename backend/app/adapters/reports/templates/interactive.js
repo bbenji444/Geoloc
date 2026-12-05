@@ -13,10 +13,14 @@
  *   viaja a la siguiente, arrancando y frenando suave. Con varios números, todas
  *   sus consultas comparten la línea en orden de hora (ui/trajectoryLanes.ts):
  *   cada marcador llega a cada antena cuando el reloj común marca su hora.
- * - **Escena**: la tira de la parada, cámara «seguir» (inclinada detrás del
- *   marcador) y «vista general», la tira del HUD con hora, lugar, recorrido
- *   y velocidad, marcador con núcleo, anillo, rumbo y onda, y estela tipo
- *   cometa.
+ * - **Escena**: el panel de datos vertical arriba a la izquierda
+ *   (TrajectoryHud.tsx; Benji, 05/12/2026: «vertical pegada al lado
+ *   izquierdo del mapa… lo más primordial»): de quién son los datos, en qué
+ *   parada va con su compañía, la hora, el lugar con el radio de la antena y
+ *   lo recorrido, sin velocidad; se pliega. Cámara «seguir» (inclinada
+ *   detrás del marcador) y «vista general», que encuadran en lo que el panel
+ *   y los mandos no tapan (coverInsets, como TrajectoryMap.tsx); marcador
+ *   con núcleo, anillo, rumbo y onda, y estela tipo cometa.
  * - **Filtros de la tabla**: el desplegable del sistema (selector(), como
  *   HudSelect) sobre los <select> de la plantilla; las fechas son los días
  *   que tienen consultas.
@@ -119,10 +123,26 @@
   var INTRO_ZOOM_OUT = 3.5;
   var INTRO_PITCH = 45;
   var INTRO_BEARING = -25;
-  // Lo que tapan el HUD (abajo: la tira de un renglón, --hud-reserva del
-  // CSS; en el celular son dos) y los chips (arriba) al encuadrar.
-  var HUD_COVER_PX = 70;
-  var TOP_COVER_PX = 56;
+  // Lo que tapa el mapa al encuadrar (TrajectoryMap.tsx): las cámaras de
+  // arriba, el panel de datos, en el calor la leyenda y, sin calles, el
+  // aviso de la esquina (coverInsets). Se mide, no se supone: el panel
+  // cambia de alto al plegarse y de ancho con el mapa (interactive.css).
+  // Lo que tapan las cámaras de arriba cuenta, cuando mucho, 30 % del alto
+  // del mapa: con más, en el celular no quedaría dónde encuadrar la ruta.
+  // La leyenda y el aviso de abajo cuentan completos (coveredBelow).
+  var MAX_COVER_SHARE = 0.3;
+  // El panel cuenta, cuando mucho, la mitad del ancho o del alto del mapa
+  // (en el celular desplegado llega a ~174 px de alto y se cuenta arriba;
+  // medido en «Casos» el 05/12/2026).
+  var MAX_SIDE_COVER_SHARE = 0.5;
+  // Aire entre lo que tapa y lo que se encuadra.
+  var COVER_GAP_PX = 16;
+  // Cambios de tamaño menores que esto (redondeos del navegador) no reencuadran.
+  var RESIZE_TOLERANCE_PX = 2;
+  // Parte de cada lado del mapa que queda libre, como mínimo, al encuadrar
+  // (ui/mapFit.ts): con un cuarto libre la ruta todavía se distingue en un
+  // mapa de unos 100 px de alto (medido el 03/12/2026).
+  var FIT_MIN_FREE_SHARE = 0.25;
   // Al ir a un punto o a un lugar del calor (tabla, lista, pin o mapa): igual
   // que «Casos» (Benji, 04/12/2026: «ni tan alejado ni tan cerca»), 14.5 para
   // una parada y 15 para una zona de calor; al cerrar su ficha con la ✕ la
@@ -136,13 +156,16 @@
   var MS_PER_HOUR = 3600000;
   var MINUTES_PER_HOUR = 60;
   var HOURS_PER_DAY = 24;
-  // Velocidad con un decimal abajo de 100 km/h (formatSpeed del frontend).
+  // Velocidad con un decimal abajo de 100 km/h (formatSpeed del frontend):
+  // la media de las cifras y la de cada tramo (tabla, gráfica y ficha). El
+  // panel de datos ya no la lleva.
   var SPEED_DECIMALS_BELOW = 100;
   // Puntos del círculo que dibuja el radio de una antena.
   var RING_STEPS = 48;
   // Durante la reproducción, la estela (setData al worker de MapLibre) y el
-  // HUD se refrescan a lo más cada tanto; el marcador y la cámara sí van en
-  // cada cuadro. ~30 por segundo se ve fluido y deja al mapa respirar a 8×.
+  // panel de datos se refrescan a lo más cada tanto; el marcador y la
+  // cámara sí van en cada cuadro. ~30 por segundo se ve fluido y deja al
+  // mapa respirar a 8×.
   var PLAY_REFRESH_MS = 33;
   // Cuántos lugares lleva «¿Dónde se registraron más geos?» (geo_counts.TOP_PLACES).
   var TOP_PLACES = 5;
@@ -439,6 +462,26 @@
     return Math.min(CHASE_MAX_ZOOM, Math.max(CHASE_MIN_ZOOM, zoom));
   }
 
+  /**
+   * Achica los márgenes de un encuadre para que siempre quepa (fitPadding de
+   * ui/mapFit.ts): si arriba y abajo (o izquierda y derecha) se comen más de
+   * lo que deja FIT_MIN_FREE_SHARE libre, se reducen en la misma proporción.
+   * Sin esto, en un mapa bajito MapLibre se negaba a encuadrar y «Vista
+   * general» no hacía nada. En un mapa grande no cambia nada.
+   */
+  function fitPadding(width, height, padding) {
+    function shrink(size, a, b) {
+      var room = Math.max(0, size) * (1 - FIT_MIN_FREE_SHARE);
+      var total = a + b;
+      if (total <= room) return [a, b];
+      var share = total > 0 ? room / total : 0;
+      return [a * share, b * share];
+    }
+    var vertical = shrink(height, padding.top, padding.bottom);
+    var horizontal = shrink(width, padding.left, padding.right);
+    return { top: vertical[0], bottom: vertical[1], left: horizontal[0], right: horizontal[1] };
+  }
+
   function safeColor(value) {
     return typeof value === "string" && HEX_COLOR.test(value) ? value : LANE_BLUE;
   }
@@ -534,25 +577,6 @@
     var node = document.createElementNS(SVG_NS, tag);
     Object.keys(attrs || {}).forEach(function (key) {
       node.setAttribute(key, String(attrs[key]));
-    });
-    return node;
-  }
-
-  // Íconos de trazo propios (los mismos dibujos que la plantilla).
-  var ICONS = {
-    clock: [["circle", { cx: 12, cy: 12, r: 8 }], ["path", { d: "M12 8v4.5l3 1.8" }]],
-    place: [
-      ["path", { d: "M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z" }],
-      ["circle", { cx: 12, cy: 10, r: 2.2 }],
-    ],
-    ruler: [["path", { d: "M3 15l12-12 6 6-12 12z" }], ["path", { d: "M7 11l2 2M10 8l2 2M13 5l2 2" }]],
-    speed: [["path", { d: "M4 17a8 8 0 1 1 16 0" }], ["path", { d: "M12 17l4-6" }]],
-  };
-
-  function icon(name) {
-    var node = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
-    (ICONS[name] || []).forEach(function (part) {
-      node.append(svg(part[0], part[1]));
     });
     return node;
   }
@@ -693,14 +717,12 @@
       var a = places[i - 1];
       var b = places[i];
       var meters = haversine(a, b);
-      var hours = (b.ms - a.ms) / MS_PER_HOUR;
       legs.push({
         from: a,
         to: b,
         departMs: a.slot * STEP_MS + DWELL_MS,
         arriveMs: b.slot * STEP_MS,
         distanceM: meters,
-        speedKmh: hours > 0 ? meters / METERS_PER_KM / hours : null,
         // En la misma antena se queda mirando hacia donde venía.
         bearing: meters > 0 ? bearingDeg(a, b) : legs.length ? legs[legs.length - 1].bearing : 0,
       });
@@ -751,7 +773,6 @@
     var traveled = 0;
     var position = null;
     var bearing = null;
-    var speed = null;
     var moving = false;
     for (var i = 0; i < lane.legs.length; i++) {
       var leg = lane.legs[i];
@@ -761,7 +782,6 @@
         traveled += leg.distanceM;
         position = [leg.to.lng, leg.to.lat];
         bearing = leg.bearing;
-        speed = leg.speedKmh;
         continue;
       }
       if (t > leg.departMs) {
@@ -771,7 +791,6 @@
         trail.push(position);
         traveled += leg.distanceM * share;
         bearing = leg.bearing;
-        speed = leg.speedKmh;
         moving = leg.distanceM > 0;
       }
       break;
@@ -787,7 +806,6 @@
     return {
       position: position,
       bearing: bearing,
-      speed: speed,
       moving: moving,
       traveled: traveled,
       trail: trail.length > 1 ? trail : [],
@@ -798,6 +816,20 @@
   function stopIndexAt(t) {
     var slot = Math.floor(t / STEP_MS);
     return Math.min(Math.max(slot, 0), Math.max(timeline.stops.length - 1, 0));
+  }
+
+  /**
+   * La última parada propia de un número a la que llegó el reloj, o null si
+   * aún ninguna (followStatus de ui/trajectoryLanes.ts): con varios
+   * números, «Parada N de M» cuenta las suyas, no las de la línea común.
+   */
+  function laneStopAt(lane, t) {
+    var slot = Math.floor(t / STEP_MS);
+    var reached = null;
+    (lane ? lane.stops : []).forEach(function (stop) {
+      if (stop.slot <= slot) reached = stop;
+    });
+    return reached;
   }
 
   function clockAt(t) {
@@ -1888,95 +1920,139 @@
     });
   }
 
-  // ------------------------------------------------------------ HUD y chips de la escena
+  // ------------------------------------------------------------ Panel de datos
+
+  /*
+   * El panel de datos, como TrajectoryHud.tsx de «Casos» (rediseño del
+   * 05/12/2026; Benji: «de manera vertical pegada al lado izquierdo del
+   * mapa… sin ocupar tanto espacio… lo más primordial»). La plantilla trae
+   * el esqueleto (#hud) y aquí solo se cambian textos y atributos, de arriba
+   * abajo: la cuenta del color del número, el número y su etiqueta; «Parada
+   * N de M» con la compañía y «Sin coordenadas» o «Automática»; la hora y la
+   * fecha del reloj; el lugar con el radio de la antena; lo recorrido y el
+   * total. Sin velocidad (sigue en la tabla, la gráfica y la ficha).
+   *
+   * Con varios números es el que sigue la cámara (el primero que ya tiene
+   * dónde estar). En el calor, o sin consultas, se esconde (applyMode).
+   */
 
   var scene = document.getElementById("scene");
-  var hudBox = document.getElementById("hud");
-  var gauges = {};
-
-  [
-    ["time", "clock", "Hora"],
-    ["place", "place", "Lugar"],
-    ["distance", "ruler", "Recorrido"],
-    ["speed", "speed", "Velocidad"],
-  ].forEach(function (spec) {
-    // Como la tira del sistema (TrajectoryHud.tsx): a la vista, el ícono;
-    // el rótulo, para el lector de pantalla y en el title.
-    var box = el("div", "medidor");
-    var label = el("span", "medidor-rotulo");
-    label.append(icon(spec[1]), el("span", "solo-lector", spec[2]));
-    var value = el("span", "medidor-valor", "—");
-    var detail = el("span", "medidor-detalle", "");
-    box.append(label, value, detail);
-    box.title = spec[2];
-    if (spec[0] === "speed") box.title += ": distancia entre antenas entre el tiempo que pasó (estimada).";
-    gauges[spec[0]] = { value: value, detail: detail };
-    hudBox.append(box);
-  });
+  var hud = {
+    box: document.getElementById("hud"),
+    color: document.getElementById("hud-color"),
+    number: document.getElementById("hud-number"),
+    label: document.getElementById("hud-label"),
+    toggle: document.getElementById("hud-toggle"),
+    body: document.getElementById("hud-body"),
+    stop: document.getElementById("hud-stop"),
+    stopN: document.getElementById("hud-stop-n"),
+    marks: document.getElementById("hud-marks"),
+    time: document.getElementById("hud-time"),
+    date: document.getElementById("hud-date"),
+    place: document.getElementById("hud-place"),
+    radius: document.getElementById("hud-radius"),
+    traveled: document.getElementById("hud-traveled"),
+    total: document.getElementById("hud-total"),
+    lastColor: null,
+  };
+  // Los textos del botón de plegar (CASE_TEXTS.hudCollapse y hudExpand).
+  var HUD_COLLAPSE = "Plegar el panel de datos";
+  var HUD_EXPAND = "Desplegar el panel de datos";
 
   function setText(node, text) {
     if (node.textContent !== text) node.textContent = text;
   }
 
-  function renderHud(lead, frame, clock) {
-    if (clock == null) {
-      ["time", "place", "distance", "speed"].forEach(function (key) {
-        setText(gauges[key].value, "—");
-        setText(gauges[key].detail, "");
-      });
-      return;
-    }
-    var date = new Date(clock);
-    setText(gauges.time.value, clockFormat.format(date));
-    setText(gauges.time.detail, dateFormat.format(date));
-    var arrived = frame && frame.arrived;
-    if (arrived) {
-      var antenna = arrived.cellId || arrived.lac ? "Antena " + (arrived.lac || "—") + " · " + (arrived.cellId || "—") : arrived.coords;
-      setText(gauges.place.value, antenna);
-      setText(
-        gauges.place.detail,
-        (arrived.radiusM != null ? "Radio " + distanceText(arrived.radiusM) + " · " : "") + arrived.coords,
-      );
-    } else {
-      setText(gauges.place.value, "—");
-      setText(gauges.place.detail, "Aún sin antena");
-    }
-    setText(gauges.distance.value, distanceText(frame ? frame.traveled : 0));
-    setText(gauges.distance.detail, "/ " + distanceText(lead ? lead.total : 0) + (multi && lead ? " · " + numberName(lead.number) : ""));
-    setText(gauges.speed.value, speedText(frame ? frame.speed : null));
-    setText(gauges.speed.detail, "Estimada");
+  /**
+   * Pliega o despliega el panel (Benji, 04/12/2026): toda la cabeza es el
+   * botón y, plegado, queda solo ella. La elección dura mientras la página
+   * esté abierta (el reporte no guarda nada en el navegador). El cambio se
+   * anima en el CSS; con «Reducir movimiento», sin animación.
+   */
+  function setHudCollapsed(collapsed) {
+    var label = collapsed ? HUD_EXPAND : HUD_COLLAPSE;
+    hud.box.dataset.collapsed = String(collapsed);
+    hud.toggle.setAttribute("aria-expanded", String(!collapsed));
+    hud.toggle.setAttribute("aria-label", label);
+    hud.toggle.setAttribute("data-tip", label);
+    // Plegado, lo de adentro no se lee (TrajectoryHud: aria-hidden).
+    hud.body.setAttribute("aria-hidden", String(collapsed));
   }
 
-  var chipsBox = document.getElementById("stop-chips");
+  hud.toggle.addEventListener("click", function () {
+    setHudCollapsed(hud.box.dataset.collapsed !== "true");
+    // El globo de ayuda decía lo de antes del clic.
+    hideTip();
+  });
 
   /**
-   * La parada en una sola tira, como .trayecto-parada de «Casos»
-   * (TrajectoryHud.tsx): «● Parada 3 de 12 · ● Sospechoso 1 · [Telcel] ·
-   * Automática». Lo que la distingue va como texto de su color (ámbar,
-   * violeta o gris), no como chips sueltos.
+   * Llena el panel con el número que sigue la cámara en este cuadro: el
+   * reloj es el común; el lugar y lo recorrido, suyos.
    */
-  function renderStopChips(index) {
-    chipsBox.replaceChildren();
-    var stop = timeline.stops[index];
-    if (!stop) return;
-    var strip = el("div", "parada");
-    var count = el("span", "parada-n");
-    count.append(el("span", "chip-punto"), document.createTextNode("Parada " + (index + 1) + " de " + timeline.stops.length));
-    strip.append(count);
-    if (multi) {
-      var lane = el("span");
-      var dot = el("span", "carril-punto");
-      dot.style.setProperty("--carril", stop.number.color);
-      lane.append(dot, document.createTextNode(numberName(stop.number)));
-      strip.append(lane);
+  function renderHud(lane, frame, clock) {
+    var number = lane ? lane.number : data.numbers[0];
+    // La cuenta va del color con que el mapa pinta su marcador (placeMarker):
+    // con varios números, el del número; con uno, el de la compañía de la
+    // última antena a la que llegó o, antes, de la primera.
+    var marker = (frame && frame.arrived) || (lane && lane.first);
+    var color = multi ? number.color : marker ? stopColor(marker) : LANE_BLUE;
+    if (color !== hud.lastColor) {
+      hud.lastColor = color;
+      hud.color.style.setProperty("--color-3d", color);
     }
-    // La compañía con su logo, como el HUD de «Casos» (TrajectoryHud.tsx).
-    var company = el("span");
-    company.append(carrierLogo(stop.source, stop.sourceName));
-    strip.append(company);
-    if (!stop.located) strip.append(el("span", "parada-aviso", "Sin coordenadas"));
-    if (stop.automatic) strip.append(el("span", "parada-aviso violeta", "Automática"));
-    chipsBox.append(strip);
+    setText(hud.number, number.phone);
+    setText(hud.label, number.label || "");
+    hud.label.title = number.label || "";
+    hud.label.hidden = !number.label;
+    if (clock == null) {
+      setText(hud.time, "—");
+      setText(hud.date, "");
+    } else {
+      var date = new Date(clock);
+      setText(hud.time, clockFormat.format(date));
+      setText(hud.date, dateFormat.format(date));
+    }
+    // El lugar: el de la última antena a la que llegó (sus coordenadas: el
+    // reporte no trae nombres de lugar), con su radio. Cambia de parada en
+    // parada, no en cada cuadro (el lector de pantalla lo anuncia).
+    var arrived = frame && frame.arrived;
+    var where = arrived ? arrived.coords : "—";
+    setText(hud.place, where);
+    hud.place.title = where;
+    var radius = arrived && arrived.radiusM != null ? "Radio " + distanceText(arrived.radiusM) : "";
+    setText(hud.radius, radius);
+    hud.radius.hidden = !radius;
+    setText(hud.traveled, distanceText(frame ? frame.traveled : 0));
+    setText(hud.total, "/ " + distanceText(lane ? lane.total : 0));
+  }
+
+  /**
+   * La parada en la que va el número del panel (con sus propias paradas) y
+   * lo que la distingue: el logo de su compañía y «Sin coordenadas» (ámbar)
+   * o «Automática». Antes era la tira de chips de arriba del mapa. Solo
+   * cambia al cambiar de parada (renderFrame), no en cada cuadro del reloj.
+   */
+  function renderHudStop(lane, stop) {
+    hud.marks.replaceChildren();
+    hud.stop.hidden = !stop;
+    if (!stop) {
+      setText(hud.stopN, "");
+      return;
+    }
+    setText(hud.stopN, "Parada " + (lane.stops.indexOf(stop) + 1) + " de " + lane.stops.length);
+    // En su propio renglón, como en «Casos»: junto a «Parada 9 de 35» el
+    // logo cabía y junto a «Parada 10 de 35» ya no, y el panel cambiaba de alto.
+    hud.marks.append(carrierLogo(stop.source, stop.sourceName));
+    if (!stop.located) {
+      var missing = el("span", "trayecto-hud-aviso", "Sin coordenadas");
+      missing.title = "Esta consulta no trajo ubicación: el marcador sigue de largo.";
+      hud.marks.append(missing);
+    }
+    if (stop.automatic) {
+      var automatic = el("span", null, "Automática");
+      automatic.title = "La hizo una búsqueda automática";
+      hud.marks.append(automatic);
+    }
   }
 
   // ------------------------------------------------------------ Línea de tiempo (controles)
@@ -2145,6 +2221,14 @@
   var camera = { bearing: 0, zoom: 0, at: 0, primed: false };
   var mapStatus = document.getElementById("map-status");
   var lastIndexKey = null;
+  // La cámara está en la vista general: si el mapa o lo que lo tapa cambia
+  // de tamaño (se plegó el panel, se volvió del calor), se vuelve a
+  // encuadrar. Deja de estarlo al seguir, al ir a una parada o una zona y
+  // cuando la persona mueve el mapa (overviewRef de TrajectoryMap.tsx).
+  var overviewShown = false;
+  // Las medidas del mapa y de lo que lo tapa (measureLayout): se leen solo
+  // cuando algo cambia de tamaño, no en cada cuadro de la persecución.
+  var layout = { width: 0, height: 0, top: 0, bottom: 0, left: 0 };
 
   function setStatus(text, corner) {
     mapStatus.textContent = text || "";
@@ -2439,16 +2523,40 @@
   function flyToZone(lng, lat, zoom) {
     if (!map) return;
     // La vista de antes de la primera ficha: a ella se regresa con la ✕.
+    // Con su relleno (el vuelo pone otro y, sin devolverlo, la vista
+    // regresaba corrida) y si era la vista general (TrajectoryMap.tsx).
     if (!savedView) {
-      savedView = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+      savedView = {
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+        padding: map.getPadding(),
+      };
+      savedOverview = overviewShown;
     }
-    var target = { center: [lng, lat], zoom: Math.max(map.getZoom(), zoom || STOP_ZOOM), pitch: 0 };
+    // Centrada en lo que no tapan el panel de datos ni los mandos (flyToSite
+    // de TrajectoryMap.tsx); en un mapa chico lo que tapa se achica.
+    var target = {
+      center: [lng, lat],
+      zoom: Math.max(map.getZoom(), zoom || STOP_ZOOM),
+      pitch: 0,
+      padding: fitPadding(layout.width, layout.height, {
+        top: layout.top,
+        bottom: layout.bottom,
+        left: layout.left,
+        right: 0,
+      }),
+    };
+    overviewShown = false;
     if (reduceMotion) map.jumpTo(target);
     else map.flyTo(Object.assign({ duration: FLY_MS }, target));
   }
 
   /** La vista de antes de ir a una parada o a una zona, o null. */
   var savedView = null;
+  /** Si esa vista era la general (al regresar, lo vuelve a ser). */
+  var savedOverview = false;
 
   /** La ✕ de una ficha: la cámara regresa, suave, a la vista guardada. */
   function returnToSavedView() {
@@ -2457,6 +2565,7 @@
     savedView = null;
     if (reduceMotion) map.jumpTo(view);
     else map.easeTo(Object.assign({ duration: RETURN_MS, essential: true }, view));
+    overviewShown = savedOverview;
   }
 
   /** Engancha el regreso a la ✕ de una ficha (cerrarla de otro modo no regresa). */
@@ -2577,59 +2686,194 @@
     if (on) renderFrame();
   }
 
-  function overview(duration) {
-    if (!map) return;
+  // ------------------------------------------------------------ Lo que tapa el mapa
+
+  // Lo que tapa el mapa (MapCovers de TrajectoryMap.tsx): arriba, las
+  // cámaras; a la izquierda desde arriba, el panel de datos; abajo, en el
+  // calor, su leyenda y, sin calles, el aviso de la esquina. Antes eran dos
+  // números fijos (la tira del HUD abajo y los chips arriba), que no sabían
+  // del panel ni de si estaba plegado.
+  var mapBox = document.getElementById("map");
+  var sceneTop = document.getElementById("scene-top");
+  var heatLegend = document.getElementById("heat-legend");
+
+  /**
+   * Cuántos pixeles tapa cover desde la orilla de arriba, con aire y tope
+   * (covered de TrajectoryMap.tsx; 0 si no hay nada).
+   */
+  function coveredAbove(height, cover) {
+    if (!cover) return 0;
+    return Math.min(Math.max(0, cover.offsetTop + cover.offsetHeight) + COVER_GAP_PX, height * MAX_COVER_SHARE);
+  }
+
+  /**
+   * Lo que tapa el panel de datos desde la esquina de arriba a la izquierda,
+   * contado del lado que menos mapa quita (panelCover de TrajectoryMap.tsx):
+   * desplegado en un mapa ancho, a la izquierda; plegado (una franja baja)
+   * o en el mapa alto del celular, arriba. Con aire y tope.
+   */
+  function panelCover(width, height, panel) {
+    if (!panel) return { top: 0, left: 0 };
+    var left = panel.offsetLeft + panel.offsetWidth + COVER_GAP_PX;
+    var top = panel.offsetTop + panel.offsetHeight + COVER_GAP_PX;
+    // left / width <= top / height, sin dividir entre cero.
+    if (left * height <= top * width) return { top: 0, left: Math.min(left, width * MAX_SIDE_COVER_SHARE) };
+    return { top: Math.min(top, height * MAX_SIDE_COVER_SHARE), left: 0 };
+  }
+
+  /**
+   * Lo que tapa cover desde la orilla de abajo, con aire y sin el tope de
+   * MAX_COVER_SHARE. La leyenda del reporte lleva su nota (qué es una geo) y
+   * mide más que la de «Casos»: en el celular, 170 px de un mapa de 551 a
+   * 375×812 (31 %), y con el tope la zona de más abajo quedaba debajo de
+   * ella. Que la ruta quepa ya lo cuida fitPadding (un cuarto libre).
+   */
+  function coveredBelow(height, cover) {
+    if (!cover) return 0;
+    return Math.max(0, height - cover.offsetTop) + COVER_GAP_PX;
+  }
+
+  /**
+   * El aviso de la esquina, si se ve (el reporte va sin calles): abajo al
+   * centro, encima de la ruta. No existe en «Casos»; aquí tapa como la
+   * leyenda, para que los puntos de abajo no queden debajo de él.
+   */
+  function cornerNotice() {
+    return mapStatus.classList.contains("esquina") && mapStatus.textContent ? mapStatus : null;
+  }
+
+  /** Lo que tapan las orillas del mapa, en pixeles, ya con aire y tope (coverInsets). */
+  function coverInsets(width, height) {
+    // Escondido (el calor, sin consultas) no tapa nada.
+    var panel = panelCover(width, height, hud.box.hidden ? null : hud.box);
+    return {
+      top: Math.max(coveredAbove(height, sceneTop), panel.top),
+      // La leyenda solo se ve en el calor: así sus zonas no quedan debajo.
+      bottom: Math.max(state.mode === "heat" ? coveredBelow(height, heatLegend) : 0, coveredBelow(height, cornerNotice())),
+      left: panel.left,
+    };
+  }
+
+  /** Mide el mapa y lo que lo tapa. Lee el acomodo de la página: solo al encuadrar o si algo cambió de tamaño. */
+  function measureLayout() {
+    var width = mapBox.clientWidth;
+    var height = mapBox.clientHeight;
+    var inset = coverInsets(width, height);
+    return { width: width, height: height, top: inset.top, bottom: inset.bottom, left: inset.left };
+  }
+
+  var refitFrame = 0;
+  // Ya hay un encuadre esperando a que la cámara llegue (refitOverview).
+  var refitAfterMove = false;
+
+  /**
+   * Algo cambió de tamaño (el mapa, el panel al plegarse o al llenarse, las
+   * cámaras, la leyenda, el aviso): se vuelve a medir y, si la cámara está
+   * en la vista general, se vuelve a encuadrar en el cuadro siguiente
+   * (cuando MapLibre ya tomó su nuevo tamaño). Antes se quedaba el encuadre
+   * viejo y parte de la ruta caía debajo del panel.
+   */
+  function onCoversResize() {
+    var before = layout;
+    layout = measureLayout();
+    var changed = ["width", "height", "top", "bottom", "left"].some(function (side) {
+      return Math.abs(layout[side] - before[side]) > RESIZE_TOLERANCE_PX;
+    });
+    if (!changed || !map || !overviewShown) return;
+    cancelAnimationFrame(refitFrame);
+    refitFrame = requestAnimationFrame(refitOverview);
+  }
+
+  /**
+   * Vuelve a encuadrar la vista general sin cortar un vuelo: si la cámara va
+   * en camino (la entrada, «Vista general», el calor), espera a que llegue,
+   * como la ficha del calor de TrajectoryMap.tsx. Así cuenta también el
+   * aviso de la esquina, que sale a media entrada si la capa en vivo falla.
+   */
+  function refitOverview() {
+    if (!overviewShown) return;
+    if (!map.isMoving()) {
+      overview(0);
+      return;
+    }
+    if (refitAfterMove) return;
+    refitAfterMove = true;
+    map.once("moveend", function () {
+      refitAfterMove = false;
+      refitOverview();
+    });
+  }
+
+  /** La caja de todas las antenas de lo que se ve, o null si ninguna tiene coordenadas. */
+  function routeBounds() {
     var list = located(timeline.stops);
-    if (!list.length) return;
+    if (!list.length) return null;
     var bounds = new lib.LngLatBounds();
     list.forEach(function (stop) {
       bounds.extend([stop.lng, stop.lat]);
     });
+    return bounds;
+  }
+
+  /**
+   * El margen de la vista general: el aire de siempre o lo que tapa cada
+   * orilla, lo que sea mayor, achicado si no cabe (fitOverview).
+   */
+  function overviewPadding() {
+    return fitPadding(layout.width, layout.height, {
+      top: Math.max(OVERVIEW_PADDING, layout.top),
+      bottom: Math.max(OVERVIEW_PADDING, layout.bottom),
+      left: Math.max(OVERVIEW_PADDING, layout.left),
+      right: OVERVIEW_PADDING,
+    });
+  }
+
+  /** La vista general: todas las antenas de lo que se ve, en lo que no tapan el panel ni los mandos. */
+  function overview(duration) {
+    if (!map) return;
+    var bounds = routeBounds();
+    if (!bounds) return;
+    // Aquí sí se mide (una vez por encuadre, no en cada cuadro).
+    layout = measureLayout();
+    // Sin el corrimiento de la persecución (marcador en el tercio de abajo).
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     map.fitBounds(bounds, {
-      padding: {
-        top: Math.max(OVERVIEW_PADDING, TOP_COVER_PX + 16),
-        bottom: Math.max(OVERVIEW_PADDING, HUD_COVER_PX + 16),
-        left: OVERVIEW_PADDING,
-        right: OVERVIEW_PADDING,
-      },
+      padding: overviewPadding(),
       maxZoom: OVERVIEW_MAX_ZOOM,
       pitch: 0,
       bearing: 0,
       duration: reduceMotion ? 0 : duration,
     });
+    overviewShown = true;
   }
 
   function intro() {
-    var list = located(timeline.stops);
-    if (!list.length || reduceMotion) {
+    var bounds = routeBounds();
+    if (!bounds || reduceMotion) {
       overview(0);
       return;
     }
-    var bounds = new lib.LngLatBounds();
-    list.forEach(function (stop) {
-      bounds.extend([stop.lng, stop.lat]);
-    });
-    var target = map.cameraForBounds(bounds, {
-      padding: { top: TOP_COVER_PX + 16, bottom: HUD_COVER_PX + 16, left: OVERVIEW_PADDING, right: OVERVIEW_PADDING },
-      maxZoom: OVERVIEW_MAX_ZOOM,
-    });
+    layout = measureLayout();
+    var target = map.cameraForBounds(bounds, { padding: overviewPadding(), maxZoom: OVERVIEW_MAX_ZOOM });
     if (!target) {
       overview(0);
       return;
     }
     map.jumpTo({ center: target.center, zoom: target.zoom - INTRO_ZOOM_OUT, pitch: INTRO_PITCH, bearing: INTRO_BEARING });
     map.easeTo({ center: target.center, zoom: target.zoom, pitch: 0, bearing: 0, duration: INTRO_MS, easing: easeInOutCubic });
+    // Baja a la vista general: un cambio de tamaño ya la vuelve a encuadrar.
+    overviewShown = true;
   }
 
   function chase(lane, frame) {
+    overviewShown = false;
     var now = performance.now();
     var leg = null;
     lane.legs.forEach(function (item) {
       if (item.departMs <= playback.t) leg = item;
     });
     leg = leg || lane.legs[0] || null;
-    var targetZoom = chaseZoom(leg ? leg.distanceM : 0, frame.position[1], map.getCanvas().clientWidth);
+    var targetZoom = chaseZoom(leg ? leg.distanceM : 0, frame.position[1], layout.width);
     var targetBearing = frame.bearing == null ? camera.bearing : frame.bearing;
     var share = reduceMotion || !camera.primed ? 1 : 1 - Math.exp(-Math.min(MAX_SMOOTH_DT_MS, now - camera.at) / CAMERA_SMOOTH_MS);
     if (!camera.primed) {
@@ -2645,7 +2889,13 @@
       zoom: camera.zoom,
       bearing: camera.bearing,
       pitch: CHASE_PITCH,
-      padding: { top: map.getCanvas().clientHeight * CHASE_TOP_SHARE, bottom: HUD_COVER_PX, left: 0, right: 0 },
+      padding: {
+        top: layout.height * CHASE_TOP_SHARE,
+        bottom: layout.bottom,
+        // El marcador va a la derecha del panel de datos, no debajo de él.
+        left: layout.left,
+        right: 0,
+      },
     });
   }
 
@@ -2787,6 +3037,22 @@
         if (map) map.resize();
       }).observe(document.getElementById("scene"));
     }
+    // Lo que tapa el mapa se mide al abrir y cada vez que algo cambia de
+    // tamaño (onCoversResize), no en cada cuadro. El aviso, por si sale
+    // después (la capa en vivo falla ya con el mapa abierto).
+    layout = measureLayout();
+    if (window.ResizeObserver) {
+      var coversObserver = new ResizeObserver(onCoversResize);
+      [mapBox, hud.box, sceneTop, heatLegend, mapStatus].forEach(function (node) {
+        coversObserver.observe(node);
+      });
+    }
+    map.on("movestart", function (event) {
+      // Solo lo que hace la mano cuenta (la cámara del script no trae
+      // originalEvent): ya no es la vista general, y plegar el panel o
+      // cambiar el tamaño no la regresa a toda la ruta.
+      if (event.originalEvent) overviewShown = false;
+    });
     map.on("styledata", ensureLayers);
     map.on("load", ensureLayers);
     map.on("click", function (event) {
@@ -2908,6 +3174,10 @@
 
   function applyMode() {
     var heat = state.mode === "heat";
+    // El panel de datos es del recorrido: en el calor se esconde (queda la
+    // leyenda; nada encima de nada) y sin consultas no hay qué decir. Como
+    // en «Casos» (hudShown de TrajectoryPlayer.tsx).
+    hud.box.hidden = heat || !timeline.stops.length;
     if (map && map.getLayer("heat")) {
       map.setLayoutProperty("heat", "visibility", heat ? "visible" : "none");
       ["rings-fill", "rings-line", "route"].forEach(function (id) {
@@ -2941,9 +3211,11 @@
       setPlaying(false);
       setFollow(false);
       if (popup) popup.remove();
-      overview(OVERVIEW_MS);
     }
+    // Primero se esconde el panel y se ve la leyenda: la vista general del
+    // calor se mide ya sin él y con ella.
     applyMode();
+    if (mode === "heat") overview(OVERVIEW_MS);
     highlightLane(hotLane);
     renderFrame();
   }
@@ -2967,8 +3239,8 @@
     var t = playback.t;
     var duration = timeline.duration;
     var share = duration ? t / duration : 0;
-    // Lo caro (estela al worker, textos del HUD) va a lo más cada
-    // PLAY_REFRESH_MS mientras se reproduce; parado, siempre.
+    // Lo caro (estela al worker, textos del panel de datos) va a lo más
+    // cada PLAY_REFRESH_MS mientras se reproduce; parado, siempre.
     var now = performance.now();
     var slow = !playback.playing || now - lastSlow >= PLAY_REFRESH_MS || t >= duration;
     if (slow) lastSlow = now;
@@ -2987,7 +3259,8 @@
     var frames = timeline.lanes.map(function (lane) {
       return laneFrame(lane, t);
     });
-    // El HUD y la cámara van con el primer número que ya tenga dónde estar.
+    // El panel de datos y la cámara van con el primer número que ya tenga
+    // dónde estar: con varios números, el panel es el del que se sigue.
     var leadIndex = frames.findIndex(function (frame) {
       return frame.position;
     });
@@ -2998,14 +3271,27 @@
     });
     setAttr(scene, "data-moving", String(moving && state.mode === "route"));
     if (slow) renderHud(lead, leadFrame, clock);
+    // Su parada, contada con sus propias consultas.
+    var leadStop = laneStopAt(lead, t);
 
-    var key = index + "|" + frames.map(function (frame) {
-      return frame.arrived ? frame.arrived.slot : -1;
-    }).join(",") + "|" + timeline.stops.length;
+    var key =
+      index +
+      "|" +
+      frames
+        .map(function (frame) {
+          return frame.arrived ? frame.arrived.slot : -1;
+        })
+        .join(",") +
+      "|" +
+      timeline.stops.length +
+      "|" +
+      (lead ? lead.number.index : -1) +
+      ":" +
+      (leadStop ? leadStop.slot : -1);
     var changed = key !== lastIndexKey;
     if (changed) {
       lastIndexKey = key;
-      renderStopChips(index);
+      renderHudStop(lead, leadStop);
       tickOf.forEach(function (tick, stop) {
         tick.classList.toggle("llego", stop.slot <= index);
       });

@@ -26,7 +26,9 @@ vi.mock('./TrajectoryMap', () => ({
   // Dice cuántos números dibujaría, a cuál sigue la cámara y de qué color va
   // cada uno, para probar los chips de los números.
   // Cada marcador es un botón, para probar que tocarlo sigue a su número.
-  // También si la cámara sigue y cuántas veces se pidió la vista general.
+  // También si la cámara sigue y cuántas veces se pidió la vista general, y
+  // dos botones que hacen lo que haría la mano: mover el mapa y cerrar una
+  // ficha que regresa a la vista general.
   TrajectoryMap: ({
     lanes,
     frames,
@@ -34,6 +36,8 @@ vi.mock('./TrajectoryMap', () => ({
     onPickLane,
     follow,
     overviewKey,
+    onUserMove,
+    onOverview,
   }: {
     lanes: { query: string; color: string }[];
     frames: { t: number }[];
@@ -41,6 +45,8 @@ vi.mock('./TrajectoryMap', () => ({
     onPickLane?: (query: string) => void;
     follow: boolean;
     overviewKey: number;
+    onUserMove: () => void;
+    onOverview?: () => void;
   }) => (
     <div
       data-testid="globo-del-trayecto"
@@ -62,6 +68,17 @@ vi.mock('./TrajectoryMap', () => ({
           {`Marcador ${lane.query}`}
         </button>
       ))}
+      <button type="button" onClick={onUserMove}>
+        Mover el mapa con la mano
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onOverview?.();
+        }}
+      >
+        Cerrar la ficha y regresar
+      </button>
     </div>
   ),
 }));
@@ -411,10 +428,15 @@ describe('una carpeta abierta', () => {
     expect(within(player()).getByTestId('globo-del-trayecto')).toBeTruthy();
     expect(document.body.style.overflow).toBe('hidden');
 
-    // Play sigue al marcador, como en el recuadro.
+    // Play solo reproduce: la cámara se queda en la vista general, como en
+    // el recuadro (Benji, 04/12/2026).
     fireEvent.click(within(player()).getByRole('button', { name: 'Reproducir' }));
-    const follow = within(player()).getByRole('button', { name: 'Cámara: seguir' });
-    expect(follow.getAttribute('aria-pressed')).toBe('true');
+    const overview = within(player()).getByRole('button', { name: 'Vista general' });
+    expect(overview.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      within(player()).getByRole('button', { name: 'Cámara: seguir' }).getAttribute('aria-pressed'),
+    ).toBe('false');
+    expect(within(player()).getByTestId('globo-del-trayecto').dataset.follow).toBe('false');
 
     fireEvent.click(within(player()).getByRole('button', { name: 'Salir del globo' }));
     expect(player().classList.contains('trayecto--pantalla')).toBe(false);
@@ -1224,6 +1246,144 @@ describe('un solo mapa para todos (sin «Vista dividida»)', () => {
     expect(speed()).toBe('2×');
     fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
     expect(speed()).toBe('2×');
+  });
+});
+
+describe('la cámara la elige la persona', () => {
+  // Benji, 04/12/2026: Play (y ⏮, ⏭, la barra…) cambiaban la cámara sola.
+  const pressed = (name: string) =>
+    screen.getByRole('button', { name }).getAttribute('aria-pressed') === 'true';
+  const mapFollows = () => screen.getByTestId('globo-del-trayecto').dataset.follow;
+  const seekTo = (value: string) => {
+    fireEvent.change(screen.getByRole('slider', { name: 'Línea de tiempo del trayecto' }), {
+      target: { value },
+    });
+  };
+
+  async function openWithTwo() {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    const group = await numbersPanel();
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+    return group;
+  }
+
+  it('arranca en «Vista general» y nada de la reproducción la cambia', async () => {
+    const group = await openWithTwo();
+    const modes = screen.getByRole('group', { name: 'Cámara' });
+    expect(within(modes).getByRole('button', { name: 'Vista general' })).toBeTruthy();
+    expect(pressed('Vista general')).toBe(true);
+    expect(pressed('Cámara: seguir')).toBe(false);
+    expect(mapFollows()).toBe('false');
+    const overviews = Number(screen.getByTestId('globo-del-trayecto').dataset.overview);
+
+    // Play, pausa, paradas, la barra, ocultar y mostrar, el calor y el globo.
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    expect(pressed('Vista general')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parada anterior' }));
+    seekTo('1000');
+    expect(pressed('Vista general')).toBe(true);
+    expect(mapFollows()).toBe('false');
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
+    });
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+    expect(pressed('Vista general')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Recorrido' }));
+    expect(pressed('Vista general')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    expect(pressed('Vista general')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    expect(pressed('Vista general')).toBe(true);
+    expect(mapFollows()).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Salir del globo' }));
+    expect(pressed('Vista general')).toBe(true);
+    expect(mapFollows()).toBe('false');
+    // Nadie volvió a pedir la vista general: el mapa la conserva solo.
+    expect(Number(screen.getByTestId('globo-del-trayecto').dataset.overview)).toBe(overviews);
+  });
+
+  it('con «Seguir» puesto, nada de la reproducción la regresa a la vista general', async () => {
+    const group = await openWithTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'Cámara: seguir' }));
+    expect(pressed('Cámara: seguir')).toBe(true);
+    expect(pressed('Vista general')).toBe(false);
+    expect(mapFollows()).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parada anterior' }));
+    seekTo('2000');
+    expect(pressed('Cámara: seguir')).toBe(true);
+    expect(mapFollows()).toBe('true');
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
+    });
+    expect(mapFollows()).toBe('true');
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+    expect(mapFollows()).toBe('true');
+    // En calor no hay nada que perseguir; al volver al recorrido, sigue.
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    expect(mapFollows()).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Recorrido' }));
+    expect(pressed('Cámara: seguir')).toBe(true);
+    expect(mapFollows()).toBe('true');
+    // En la «Vista en globo», igual.
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    expect(pressed('Cámara: seguir')).toBe(true);
+    expect(mapFollows()).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Salir del globo' }));
+    expect(pressed('Cámara: seguir')).toBe(true);
+
+    // «Vista general» la regresa y pide el encuadre.
+    const before = Number(screen.getByTestId('globo-del-trayecto').dataset.overview);
+    fireEvent.click(screen.getByRole('button', { name: 'Vista general' }));
+    expect(pressed('Vista general')).toBe(true);
+    expect(mapFollows()).toBe('false');
+    expect(Number(screen.getByTestId('globo-del-trayecto').dataset.overview)).toBe(before + 1);
+  });
+
+  it('mover el mapa con la mano la deja libre, y Play no la pone a seguir', async () => {
+    await openWithTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'Cámara: seguir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mover el mapa con la mano' }));
+    expect(pressed('Cámara: seguir')).toBe(false);
+    expect(pressed('Vista general')).toBe(false);
+    expect(mapFollows()).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    expect(pressed('Cámara: seguir')).toBe(false);
+    expect(mapFollows()).toBe('false');
+
+    // Cerrar una ficha que regresa a la vista general la vuelve a marcar.
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar la ficha y regresar' }));
+    expect(pressed('Vista general')).toBe(true);
+  });
+
+  it('elegir a quién seguir en «Cámara:» es pedir «Seguir»; tocar un número de la lista no', async () => {
+    const group = await openWithTwo();
+    // El renglón de la lista cambia de principal, no el modo.
+    fireEvent.click(within(group).getByRole('button', { name: /^55 5000 0004/ }));
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
+    expect(pressed('Vista general')).toBe(true);
+    expect(mapFollows()).toBe('false');
+
+    const camera = screen.getByRole('combobox', { name: 'A quién sigue la cámara' });
+    fireEvent.click(camera);
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Sospechoso' }));
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(NUMBER);
+    expect(pressed('Cámara: seguir')).toBe(true);
+    expect(mapFollows()).toBe('true');
   });
 });
 

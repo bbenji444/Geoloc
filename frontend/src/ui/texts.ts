@@ -624,14 +624,17 @@ export const CASE_TEXTS = {
   next: 'Parada siguiente',
   speed: 'Velocidad',
   timeline: 'Línea de tiempo del trayecto',
+  // El modo de la cámara lo elige la persona (Benji, 04/12/2026): «Vista
+  // general» o «Seguir»; nada más lo cambia.
+  cameraModeLabel: 'Cámara',
   followCamera: 'Cámara: seguir',
   overview: 'Vista general',
   // Benji, 02/12/2026: «que ese mismo seguimiento también se pueda ver en el globo».
   globeView: 'Vista en globo',
   globeViewExit: 'Salir del globo',
-  // Los mismos botones en el celular, donde el texto largo no cabe sobre el mapa.
-  followCameraShort: 'Perseguir',
-  overviewShort: 'Ver todo',
+  // Lo que se lee en los botones (el nombre completo va en el `title`).
+  followCameraShort: 'Seguir',
+  overviewShort: 'Vista general',
   globeViewShort: 'Globo',
   // Modo del trayecto: el recorrido animado o el mapa de calor (02/12/2026).
   viewModeLabel: 'Cómo se ve el trayecto',

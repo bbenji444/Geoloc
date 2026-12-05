@@ -4,10 +4,21 @@
  *
  * - Al llegar un trayecto, la cámara entra desde el espacio hasta encuadrar
  *   todas sus antenas (la «vista general»).
- * - Con «Cámara: seguir», la cámara va detrás del marcador como en un
- *   videojuego: inclinada, mirando hacia donde viaja, de cerca en la calle y
- *   de lejos de ciudad a ciudad; los giros y el zoom se suavizan. Si la
- *   persona mueve el globo con la mano, deja de seguir (`onUserMove`).
+ * - La cámara solo se mueve sola según el modo que eligió la persona
+ *   (Benji, 04/12/2026: Play la ponía a perseguir sin pedirlo):
+ *   - **vista general** (sin `follow`, sin que nadie la mueva): encuadra a
+ *     todos los que se ven y ahí se queda toda la reproducción; vuelve a
+ *     encuadrar si cambia lo que se ve (otro periodo, un número más o
+ *     menos) o el tamaño del mapa;
+ *   - **seguir** (`follow`): va detrás del marcador como en un videojuego:
+ *     inclinada, mirando hacia donde viaja, de cerca en la calle y de lejos
+ *     de ciudad a ciudad; los giros y el zoom se suavizan. Si el mapa nace
+ *     siguiendo (al abrir o cerrar la «Vista en globo»), la entrada desde el
+ *     espacio baja directo detrás del marcador;
+ *   - **libre**: si la persona mueve el globo con la mano (o toca una
+ *     parada o una zona), deja de seguir y de encuadrar (`onUserMove`) hasta
+ *     que pida otro modo. Cerrar la ficha con la ✕ o Esc regresa a la vista
+ *     de antes; si era la general, lo avisa (`onOverview`).
  * - Con «Vista en globo» el reproductor llena la pantalla y este mapa se
  *   vuelve a crear allá (`globe`): sale con la Tierra completa y baja con
  *   zoom, más despacio, hasta el trayecto; Play lo recorre como siempre. De
@@ -307,6 +318,39 @@ function fitOverview(
   return true;
 }
 
+/**
+ * La entrada de un mapa que nace siguiendo (al abrir o cerrar la «Vista en
+ * globo» con «Seguir» puesto): baja desde el espacio directo a la cámara de
+ * persecución del principal, en vez de a la vista general.
+ *
+ * @returns `false` si el principal todavía no tiene dónde estar (no se movió).
+ */
+function diveToChase(
+  map: MapLibreMap,
+  lanes: readonly MapLane[],
+  frames: readonly Frame[],
+  primary: number,
+  layout: Layout,
+  duration: number,
+): boolean {
+  const target = cameraTarget(lanes, frames, primary);
+  const lead = target ? lanes[target.index] : undefined;
+  const frame = target ? frames[target.index] : undefined;
+  if (!target || !lead || !frame) return false;
+  const { position } = target.spot;
+  const leg = legAt(lead.timeline, frame.t);
+  const view = {
+    center: position,
+    zoom: chaseZoom(leg?.distanceM ?? 0, position[1], layout.width),
+    bearing: frame.bearing ?? lead.timeline.legs[0]?.bearing ?? 0,
+    pitch: CHASE_PITCH,
+    padding: { top: layout.height * CHASE_TOP_SHARE, bottom: layout.bottom, left: 0, right: 0 },
+  };
+  if (duration === 0) map.jumpTo(view);
+  else map.flyTo({ ...view, duration, essential: true });
+  return true;
+}
+
 interface TrajectoryMapProps {
   /** Los números que se ven (con uno solo, el trayecto de siempre). */
   lanes: readonly MapLane[];
@@ -316,13 +360,17 @@ interface TrajectoryMapProps {
   primary: number;
   /** Los marcadores que coinciden: una línea tenue entre cada par. */
   relations: readonly { from: Position; to: Position }[];
+  /** La cámara persigue al principal (modo «Seguir»). */
   follow: boolean;
   /** «Vista en globo»: el reproductor a pantalla completa (entra desde la Tierra entera). */
   globe: boolean;
   reduced: boolean;
   /** Cambia cada vez que se pide la vista general (botón). */
   overviewKey: number;
+  /** La persona movió el mapa (o tocó algo que lo acercó): la cámara queda libre. */
   onUserMove: () => void;
+  /** La cámara regresó sola a la vista general (al cerrar una ficha con la ✕ o Esc). */
+  onOverview?: () => void;
   onPlace: (place: string | null) => void;
   /** Se tocó el marcador o una antena de un número (para seguirlo). */
   onPickLane?: (query: string) => void;
@@ -651,6 +699,7 @@ export function TrajectoryMap({
   reduced,
   overviewKey,
   onUserMove,
+  onOverview,
   onPlace,
   onPickLane,
   covers,
@@ -663,12 +712,14 @@ export function TrajectoryMap({
   // De día o de noche, como esté el globo de «Localizar» al abrir el trayecto.
   const earthRef = useRef(useGlobeStore.getState().earth);
   const userMoveRef = useRef(onUserMove);
+  const overviewBackRef = useRef(onOverview);
   const pickRef = useRef(onPickLane);
   const lanesRef = useRef(lanes);
   const framesRef = useRef(frames);
   const primaryRef = useRef(primary);
   useEffect(() => {
     userMoveRef.current = onUserMove;
+    overviewBackRef.current = onOverview;
     pickRef.current = onPickLane;
     lanesRef.current = lanes;
     framesRef.current = frames;
@@ -685,8 +736,14 @@ export function TrajectoryMap({
   const lastPlace = useRef({ at: 0, key: '' });
   const layoutRef = useRef<Layout>({ width: 0, height: 0, top: 0, bottom: 0 });
   // La cámara sigue en la vista general (nadie la movió ni la puso a
-  // perseguir): si el mapa o lo que lo tapa cambia de tamaño, se reencuadra.
+  // perseguir): si el mapa o lo que lo tapa cambia de tamaño, o cambia lo
+  // que se ve, se reencuadra.
   const overviewRef = useRef(false);
+  // La última vista general que se pidió con el botón (`overviewKey`).
+  const askedOverview = useRef(overviewKey);
+  // La entrada de un mapa que nace siguiendo va en vuelo: la persecución
+  // espera a que llegue (si no, el primer cuadro cortaría el vuelo).
+  const diving = useRef(false);
   const coversRef = useRef(covers);
   useEffect(() => {
     coversRef.current = covers;
@@ -769,6 +826,9 @@ export function TrajectoryMap({
     if (duration === 0) map.jumpTo({ ...view, padding });
     else map.easeTo({ ...view, padding, duration, essential: true });
     overviewRef.current = savedOverview.current;
+    // Tocar la parada dejó la cámara libre: de vuelta en la vista general, el
+    // reproductor vuelve a marcar «Vista general».
+    if (overviewRef.current) overviewBackRef.current?.();
   };
   // Lo mismo para la ficha de una zona de calor (Benji, 04/12/2026: «al
   // cerrarla que haga un zoom inverso»): la vista de antes de la primera zona.
@@ -790,6 +850,7 @@ export function TrajectoryMap({
     if (duration === 0) map.jumpTo({ ...view, padding });
     else map.easeTo({ ...view, padding, duration, essential: true });
     overviewRef.current = heatSavedOverview.current;
+    if (overviewRef.current) overviewBackRef.current?.();
   };
   const closeHeatRef = useRef(closeHeat);
   useEffect(() => {
@@ -883,6 +944,8 @@ export function TrajectoryMap({
         setPicked(null);
         return;
       }
+      // El mapa se acerca a la zona: la cámara ya no está en la vista general.
+      userMoveRef.current();
       setPicked({
         key: touched.key,
         position: touched.position,
@@ -1025,13 +1088,45 @@ export function TrajectoryMap({
     lastStops.current = '';
     sent.current = { trail: '', lanesTrail: '', relations: '', flash: '' };
     camera.current.primed = false;
+    // La cámara solo se mueve sola según su modo: la entrada (una vez), el
+    // botón «Vista general» o, en la vista general, otro trayecto. Siguiendo
+    // o libre (la persona la movió) se queda donde va: Play, otro periodo o
+    // mostrar un número no la cambian de modo (Benji, 04/12/2026).
+    const asked = overviewKey !== askedOverview.current;
+    askedOverview.current = overviewKey;
+    const first = !introDone.current;
+    if (!first && !asked && !overviewRef.current) return;
     // La primera vez entra desde el espacio (a pantalla completa, más
     // despacio); después, solo se reencuadra.
     const intro = globeRef.current ? FULLSCREEN_DIVE_MS : INTRO_MS;
-    const duration = reduced ? 0 : introDone.current ? OVERVIEW_MS : intro;
+    const duration = reduced ? 0 : first ? intro : OVERVIEW_MS;
+    if (first && followRef.current && !heatRef.current) {
+      // Nace siguiendo: baja directo detrás del marcador.
+      const dove = diveToChase(
+        map,
+        lanes,
+        framesRef.current,
+        primaryRef.current,
+        layoutRef.current,
+        duration,
+      );
+      if (dove) {
+        introDone.current = true;
+        overviewRef.current = false;
+        diving.current = duration > 0;
+        if (diving.current) {
+          map.once('moveend', () => {
+            diving.current = false;
+          });
+        }
+        return;
+      }
+    }
     const fitted = fitOverview(map, lanes, covers, duration);
     if (fitted) introDone.current = true;
-    overviewRef.current = fitted;
+    // Sin antenas (un periodo vacío) no hay qué encuadrar, pero la cámara
+    // sigue en la vista general: el siguiente trayecto se encuadra.
+    overviewRef.current = fitted || overviewRef.current || asked;
   }, [shapes, ready, overviewKey, reduced, covers]);
 
   // --- El mapa de calor: sus puntos (cambian con los trayectos) ------------
@@ -1261,7 +1356,7 @@ export function TrajectoryMap({
     if (!target || !lead || !frame) return;
     const { position } = target.spot;
 
-    if (follow) {
+    if (follow && !diving.current) {
       overviewRef.current = false;
       const now = performance.now();
       const cam = camera.current;

@@ -2471,6 +2471,31 @@ main[data-seccion='casos'] {
   color: var(--carril-color);
   font-size: 16px;
 }
+/* El modo de la cámara (Benji, 04/12/2026: «que sea una elección del
+   usuario»): «Vista general» y «Seguir» juntos en una cápsula, como un
+   control segmentado, siempre con su nombre; el marcado se distingue sin
+   brillar y, si la persona movió el globo, ninguno va marcado. Dentro, a
+   la derecha, a quién sigue. */
+.trayecto-camara-modo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid rgb(148 163 184 / 0.2);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgb(15 23 42 / 0.55), rgb(2 10 16 / 0.65));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+.trayecto-mandos-camara .trayecto-camara-modo .trayecto-camara {
+  min-width: 0;
+  padding: 4px 10px;
+}
+.trayecto-camara-modo .trayecto-camara-quien {
+  margin-left: 4px;
+}
 .trayecto-calor-leyenda {
   position: absolute;
   bottom: 8px;

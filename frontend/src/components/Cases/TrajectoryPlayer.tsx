@@ -46,9 +46,14 @@
  * - **Su color**: el cuadrito de cada número (en la lista o en su chip)
  *   abre la paleta (`LaneColorPicker`). Se recuerda por carpeta y número solo en la memoria
  *   de la pestaña (`store/cases.ts`) y tampoco reinicia la reproducción.
- * - Al dar Play, la cámara sigue al marcador del principal; si la persona
- *   mueve el globo, deja de seguir hasta que vuelva a pedirlo («Cámara:
- *   seguir»). «Vista general» encuadra a todos los que se ven.
+ * - **La cámara la elige la persona** (Benji, 04/12/2026: Play la ponía a
+ *   perseguir sola): «Vista general» (de entrada) encuadra a todos los que
+ *   se ven y ahí se queda toda la reproducción; «Seguir» va detrás del
+ *   principal. Play, las paradas, la barra, otro periodo, mostrar u ocultar
+ *   un número, el calor o la «Vista en globo» nunca la cambian de modo.
+ *   Elegir a quién seguir en «Cámara:» es pedir «Seguir». Si la persona
+ *   mueve el globo, la cámara queda libre (ningún modo marcado) hasta que
+ *   pida uno.
  * - «Vista en globo» abre el reproductor a pantalla completa, encima de todo
  *   (Benji, 02/12/2026: «como si pusieras pantalla completa de la pestaña
  *   principal, se hiciera el zoom y… el trayecto en el globo completo»), con
@@ -145,6 +150,12 @@ function useSameItems<T>(items: readonly T[]): readonly T[] {
   if (!same) setKept(items);
   return same ? kept : items;
 }
+
+/**
+ * Cómo va la cámara: la vista general, siguiendo al principal o libre (la
+ * persona movió el globo).
+ */
+type CameraMode = 'overview' | 'follow' | 'free';
 
 /** Cómo se ve el trayecto: el recorrido animado o el mapa de calor. */
 type ViewMode = 'route' | 'heat';
@@ -269,15 +280,16 @@ interface CameraControlsProps {
   /** Con varios números: a quién sigue la cámara (para cambiarlo). */
   lead?: { query: string; color: string };
   options: readonly { value: string; label: string }[];
-  follow: boolean;
+  camera: CameraMode;
   globe: boolean;
   mode: ViewMode;
   /** Solo íconos (compacto) o íconos con su etiqueta corta. */
   compact: boolean;
   /** Sin coordenadas no hay a dónde mover la cámara: solo el modo. */
   located: boolean;
+  /** Eligió a quién seguir en «Cámara:» (y con eso, «Seguir»). */
   onFollow: (query: string) => void;
-  onToggleFollow: () => void;
+  onFollowMode: () => void;
   onOverview: () => void;
   onToggleGlobe: () => void;
   onMode: (mode: ViewMode) => void;
@@ -320,20 +332,22 @@ function CameraButton({
 
 /**
  * La barra de mandos, **fuera del mapa** (Benji, 02/12/2026: encima del
- * globo tapaban mucho): recorrido o calor, a quién sigue la cámara y las
- * cámaras. Compacta (solo íconos con su nombre al pasar el ratón) o con
- * etiquetas cortas, a gusto. Memorizada: no cambia con el reloj.
+ * globo tapaban mucho): recorrido o calor, el modo de la cámara y a quién
+ * sigue, y la «Vista en globo». Compacta (solo íconos con su nombre al
+ * pasar el ratón) o con etiquetas cortas, a gusto; el modo de la cámara
+ * siempre lleva su nombre: es una elección que se tiene que ver. Memorizada:
+ * no cambia con el reloj.
  */
 const CameraControls = memo(function CameraControls({
   lead,
   options,
-  follow,
+  camera,
   globe,
   mode,
   compact,
   located,
   onFollow,
-  onToggleFollow,
+  onFollowMode,
   onOverview,
   onToggleGlobe,
   onMode,
@@ -347,41 +361,46 @@ const CameraControls = memo(function CameraControls({
         value={mode}
         onChange={onMode}
       />
-      {/* Con varios números, a cuál sigue la cámara, a la vista y para
-          cambiarlo (también con su chip o su marcador). */}
-      {located && lead && (
-        <span
-          className="trayecto-camara-quien"
-          style={{ '--carril-color': lead.color } as CSSProperties}
-        >
-          <CaseIcon name="gps_fixed" className="trayecto-camara-quien-icono" />
-          <HudSelect
-            size="sm"
-            label={CASE_TEXTS.cameraTargetLabel}
-            value={lead.query}
-            options={options}
-            onChange={onFollow}
-          />
-        </span>
-      )}
-      {located && mode === 'route' && (
-        <CameraButton
-          icon="navigation"
-          label={CASE_TEXTS.followCamera}
-          short={CASE_TEXTS.followCameraShort}
-          compact={compact}
-          pressed={follow}
-          onClick={onToggleFollow}
-        />
-      )}
+      {/* El modo de la cámara: uno marcado, o ninguno si la persona movió
+          el globo. Siempre con su nombre (no depende de «compacto»). */}
       {located && (
-        <CameraButton
-          icon="zoom_out_map"
-          label={CASE_TEXTS.overview}
-          short={CASE_TEXTS.overviewShort}
-          compact={compact}
-          onClick={onOverview}
-        />
+        <div className="trayecto-camara-modo" role="group" aria-label={CASE_TEXTS.cameraModeLabel}>
+          <CameraButton
+            icon="zoom_out_map"
+            label={CASE_TEXTS.overview}
+            short={CASE_TEXTS.overviewShort}
+            compact={false}
+            pressed={camera === 'overview'}
+            onClick={onOverview}
+          />
+          {mode === 'route' && (
+            <CameraButton
+              icon="navigation"
+              label={CASE_TEXTS.followCamera}
+              short={CASE_TEXTS.followCameraShort}
+              compact={false}
+              pressed={camera === 'follow'}
+              onClick={onFollowMode}
+            />
+          )}
+          {/* Con varios números, a cuál sigue (también lo cambian su
+              renglón, su chip o su marcador). */}
+          {lead && (
+            <span
+              className="trayecto-camara-quien"
+              style={{ '--carril-color': lead.color } as CSSProperties}
+            >
+              <CaseIcon name="gps_fixed" className="trayecto-camara-quien-icono" />
+              <HudSelect
+                size="sm"
+                label={CASE_TEXTS.cameraTargetLabel}
+                value={lead.query}
+                options={options}
+                onChange={onFollow}
+              />
+            </span>
+          )}
+        </div>
       )}
       <CameraButton
         icon={globe ? 'close' : 'public'}
@@ -510,7 +529,9 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const leadSpot = markerSpot(leadTimeline, leadFrame);
   const leadEntry = entries.find((item) => item.query === leadLane?.query) ?? entry;
 
-  const [follow, setFollow] = useState(false);
+  // Cómo va la cámara: lo elige la persona y nada más lo cambia (Benji,
+  // 04/12/2026: Play la ponía a perseguir sin pedirlo).
+  const [camera, setCamera] = useState<CameraMode>('overview');
   const [globe, setGlobe] = useState(false);
   const [overviewKey, setOverviewKey] = useState(0);
   const [place, setPlace] = useState<string | null>(null);
@@ -522,26 +543,20 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const hudRef = useRef<HTMLDivElement>(null);
   const covers = useMemo<MapCovers>(() => ({ top: topRef, bottom: hudRef }), []);
 
-  // Otro trayecto: la vista general (la cámara no persigue hasta dar Play).
-  // La pantalla completa se queda: sumar o quitar un número con su ojo
-  // también cambia el trayecto.
-  const [owner, setOwner] = useState(master);
-  if (owner !== master) {
-    setOwner(master);
-    setFollow(false);
-  }
-
   const located = master.firstLocated !== null;
+  // La persona movió el globo: la cámara queda libre, sin modo marcado.
   const onUserMove = useCallback(() => {
-    setFollow(false);
+    setCamera('free');
+  }, []);
+  // Cerró una ficha y la cámara regresó a la vista general.
+  const onOverviewBack = useCallback(() => {
+    setCamera('overview');
   }, []);
   const onPlace = useCallback((value: string | null) => {
     setPlace(value);
   }, []);
-  const togglePlay = () => {
-    if (!playback.playing && located) setFollow(true);
-    playback.toggle();
-  };
+  // Play solo reproduce: la cámara se queda en su modo.
+  const togglePlay = playback.toggle;
   const [compact, setCompact] = useState(readCompact);
   const toggleCompact = useCallback(() => {
     setCompact((current) => {
@@ -549,26 +564,31 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       return !current;
     });
   }, []);
-  const toggleFollow = useCallback(() => {
-    setFollow((current) => !current);
+  const startFollow = useCallback(() => {
+    setCamera('follow');
   }, []);
   const showOverview = useCallback(() => {
-    setFollow(false);
+    setCamera('overview');
     setOverviewKey((key) => key + 1);
   }, []);
+  // Elegir a quién seguir en «Cámara:» es pedir «Seguir».
+  const followPicked = useCallback(
+    (query: string) => {
+      followLane(query);
+      setCamera('follow');
+    },
+    [followLane],
+  );
   const { pause } = playback;
   const toggleGlobe = useCallback(() => {
-    setFollow(false);
     setGlobe((current) => !current);
   }, []);
   const changeMode = useCallback(
     (value: ViewMode) => {
       setMode(value);
-      // En calor no hay nada que mover: la reproducción y la cámara se detienen.
-      if (value === 'heat') {
-        pause();
-        setFollow(false);
-      }
+      // En calor no hay nada que mover: la reproducción se detiene y la
+      // cámara no persigue (su modo se queda para volver al recorrido).
+      if (value === 'heat') pause();
     },
     [pause],
   );
@@ -591,7 +611,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       const pair = [lanes[item.a]?.query, lanes[item.b]?.query];
       const target = item.latest === 'a' ? pair[0] : pair[1];
       if (!pair.includes(leadQuery) && target) watch(target);
-      setFollow(true);
+      setCamera('follow');
     },
     [pause, mode, changeMode, seek, lanes, leadQuery, watch],
   );
@@ -689,13 +709,13 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       <CameraControls
         lead={cameraLead}
         options={cameraOptions}
-        follow={follow}
+        camera={camera}
         globe={globe}
         mode={mode}
         compact={compact}
         located={located}
-        onFollow={followLane}
-        onToggleFollow={toggleFollow}
+        onFollow={followPicked}
+        onFollowMode={startFollow}
         onOverview={showOverview}
         onToggleGlobe={toggleGlobe}
         onMode={changeMode}
@@ -710,11 +730,13 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             primary={primary}
             onPickLane={followLane}
             relations={coincidences}
-            follow={follow}
+            // En calor no hay nada que perseguir.
+            follow={camera === 'follow' && mode === 'route'}
             globe={globe}
             reduced={reduced}
             overviewKey={overviewKey}
             onUserMove={onUserMove}
+            onOverview={onOverviewBack}
             onPlace={onPlace}
             covers={covers}
             heat={mode === 'heat'}
@@ -781,7 +803,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       {master.stops.length > 0 && (
         <TrajectoryTimeline
           timeline={master}
-          playback={{ ...playback, toggle: togglePlay }}
+          playback={playback}
           reached={frame.index}
           clockText={`${clock.date} ${clock.time}`}
           lanes={timelineLanes}

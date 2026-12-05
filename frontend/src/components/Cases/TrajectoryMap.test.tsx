@@ -8,6 +8,10 @@
  *   se negaba a encuadrar y el botón no hacía nada (Benji, 03/12/2026).
  * - Tocar una zona del «Mapa de calor» acerca el mapa a ella, a nivel calle
  *   (vuelo suave, o salto con «Reducir movimiento»).
+ * - La cámara solo se mueve sola según su modo (Benji, 04/12/2026): en la
+ *   vista general vuelve a encuadrar si cambia lo que se ve; siguiendo o
+ *   libre (la persona la movió) no; el botón siempre encuadra; un mapa que
+ *   nace siguiendo baja directo detrás del marcador.
  * - Tocar una parada numerada o la línea de un número acerca el mapa y abre
  *   su ficha técnica; Esc y tocar fuera la cierran (Benji, 04/12/2026).
  *   Se acerca a nivel barrio, no calle, y al cerrarla con la ✕ o con Esc la
@@ -20,7 +24,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TrackPoint } from '../../services/cases';
-import { buildTimeline, frameAt, type Position } from '../../ui/trajectory';
+import { buildTimeline, type Frame, frameAt, type Position } from '../../ui/trajectory';
 import { HEAT_SITE_FLY_MS, HEAT_SITE_ZOOM, siteKey } from '../../ui/trajectoryHeat';
 import { POINT_CARD_RETURN_MS, POINT_CARD_ZOOM } from '../../ui/trajectoryPoint';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
@@ -51,6 +55,7 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
     fitBounds = vi.fn();
     easeTo = vi.fn();
     jumpTo = vi.fn();
+    flyTo = vi.fn();
     panBy = vi.fn();
     setPadding = vi.fn();
     constructor(options: { container: HTMLElement; zoom: number }) {
@@ -213,7 +218,17 @@ function point(minutes: number, at: Position, lookupId: number): TrackPoint {
 const timeline = buildTimeline([point(0, ZOCALO, 1), point(40, BELLAS_ARTES, 2)]);
 const LANE: MapLane = { query: '5550006666', name: 'Demo', color: '#22d3ee', timeline };
 const LANES = [LANE];
-const FRAMES = [frameAt(timeline, 0)];
+// Como en el reproductor: el mismo trayecto con el reloj quieto da los
+// mismos cuadros (la misma referencia), y otro trayecto, cuadros nuevos.
+const FRAMES_OF = new WeakMap<readonly MapLane[], readonly Frame[]>();
+
+function framesFor(lanes: readonly MapLane[]): readonly Frame[] {
+  const known = FRAMES_OF.get(lanes);
+  if (known) return known;
+  const frames = lanes.map((lane) => frameAt(lane.timeline, 0));
+  FRAMES_OF.set(lanes, frames);
+  return frames;
+}
 const COVERS: MapCovers = { top: { current: null }, bottom: { current: null } };
 
 interface Options {
@@ -221,21 +236,34 @@ interface Options {
   overviewKey: number;
   heat: boolean;
   reduced: boolean;
+  /** Otros números (por omisión, el de la demo): otro periodo u otro ojo. */
+  lanes?: readonly MapLane[];
+  onUserMove?: () => void;
+  onOverview?: () => void;
 }
 
 /** Un mapa chico (`PANEL_WIDTH` × `PANEL_HEIGHT`), en la página (no en el globo). */
-function panel({ follow, overviewKey, heat, reduced }: Options) {
+function panel({
+  follow,
+  overviewKey,
+  heat,
+  reduced,
+  lanes = LANES,
+  onUserMove = () => undefined,
+  onOverview,
+}: Options) {
   return (
     <TrajectoryMap
-      lanes={LANES}
-      frames={FRAMES}
+      lanes={lanes}
+      frames={framesFor(lanes)}
       primary={0}
       relations={[]}
       follow={follow}
       globe={false}
       reduced={reduced}
       overviewKey={overviewKey}
-      onUserMove={() => undefined}
+      onUserMove={onUserMove}
+      onOverview={onOverview}
       onPlace={() => undefined}
       covers={COVERS}
       heat={heat}
@@ -291,6 +319,66 @@ describe('«Vista general» en un mapa chico', () => {
     // MapLibre no encuadra si los márgenes se comen todo el mapa.
     expect(fit.padding.top + fit.padding.bottom).toBeLessThan(PANEL_HEIGHT);
     expect(fit.padding.left + fit.padding.right).toBeLessThan(PANEL_WIDTH);
+  });
+});
+
+describe('la cámara solo se mueve según su modo', () => {
+  // Otro periodo (u otro número a la vista): otra línea de tiempo.
+  const OTHER_PERIOD: readonly MapLane[] = [
+    {
+      ...LANE,
+      timeline: buildTimeline([point(0, BELLAS_ARTES, 3), point(30, ZOCALO, 4)]),
+    },
+  ];
+  const EMPTY_PERIOD: readonly MapLane[] = [{ ...LANE, timeline: buildTimeline([]) }];
+
+  it('en la vista general vuelve a encuadrar cuando cambia lo que se ve', () => {
+    const options = { follow: false, overviewKey: 0, heat: false, reduced: true };
+    const { map, rerender } = mount(options);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    rerender(panel({ ...options, lanes: OTHER_PERIOD }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    // Un periodo sin antenas no la saca de la vista general: el siguiente
+    // trayecto se vuelve a encuadrar.
+    rerender(panel({ ...options, lanes: EMPTY_PERIOD }));
+    rerender(panel({ ...options, lanes: LANES }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(3);
+  });
+
+  it('siguiendo no vuelve a encuadrar: otro periodo no la saca de «Seguir»', () => {
+    const options = { follow: false, overviewKey: 0, heat: false, reduced: true };
+    const { map, rerender } = mount(options);
+    rerender(panel({ ...options, follow: true }));
+    map.fitBounds.mockClear();
+    map.jumpTo.mockClear();
+    rerender(panel({ ...options, follow: true, lanes: OTHER_PERIOD }));
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    // Sigue persiguiendo al marcador, ya en el trayecto nuevo.
+    expect(map.jumpTo).toHaveBeenCalled();
+  });
+
+  it('libre (la persona movió el mapa) no se mueve sola; el botón sí encuadra', () => {
+    const onUserMove = vi.fn();
+    const options = { follow: false, overviewKey: 0, heat: false, reduced: true, onUserMove };
+    const { map, rerender } = mount(options);
+    act(() => {
+      map.emit('dragstart', { originalEvent: {} });
+    });
+    expect(onUserMove).toHaveBeenCalledTimes(1);
+    map.fitBounds.mockClear();
+    rerender(panel({ ...options, lanes: OTHER_PERIOD }));
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    rerender(panel({ ...options, lanes: OTHER_PERIOD, overviewKey: 1 }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('un mapa que nace siguiendo baja directo detrás del marcador (vuelo, sin encuadre)', () => {
+    const { map } = mount({ follow: true, overviewKey: 0, heat: false, reduced: false });
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.flyTo).toHaveBeenCalledTimes(1);
+    const [view] = map.flyTo.mock.calls[0] as [{ center: Position; pitch: number }];
+    expect(view.center).toEqual(ZOCALO);
+    expect(view.pitch).toBeGreaterThan(0);
   });
 });
 

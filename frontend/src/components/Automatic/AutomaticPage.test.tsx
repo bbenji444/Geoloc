@@ -890,10 +890,10 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Otro' }));
     fireEvent.change(within(dialog).getByLabelText('Minutos entre consultas'), {
-      target: { value: '5' },
+      target: { value: '721' },
     });
-    expect(within(whenStep(dialog)).getByText(/Elige entre 10 minutos y 12 horas/)).toBeTruthy();
-    expect(within(preview(dialog)).getByText(/Elige entre 10 minutos y 12 horas/)).toBeTruthy();
+    expect(within(whenStep(dialog)).getByText(/Elige entre 1 minuto y 12 horas/)).toBeTruthy();
+    expect(within(preview(dialog)).getByText(/Elige entre 1 minuto y 12 horas/)).toBeTruthy();
     const save = within(dialog).getByRole<HTMLButtonElement>('button', {
       name: 'Corrige el horario para programar',
     });

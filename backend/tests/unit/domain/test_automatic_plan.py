@@ -6,7 +6,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.application.clock import MEXICO_CITY
-from app.domain.automatic_lookups import DUE_GRACE
 from app.domain.automatic_plan import (
     INTERVAL_CHOICES,
     MAX_INTERVAL_RUNS,
@@ -214,21 +213,25 @@ def test_cuantas_faltan_cuenta_solo_las_que_no_han_pasado() -> None:
 # --- Validaciones con mensajes claros -----------------------------------------
 
 
-@pytest.mark.parametrize("every", [0, 5, MIN_INTERVAL_MINUTES - 1, 721])
-def test_el_intervalo_va_de_10_a_720_minutos(every: int) -> None:
+@pytest.mark.parametrize("every", [0, MIN_INTERVAL_MINUTES - 1, -5, 721])
+def test_el_intervalo_va_de_1_a_720_minutos(every: int) -> None:
     with pytest.raises(ScheduleValidationError) as error:
         rule(840, every, count=3)
     field, message = problem(error)
     assert field == "intervalEvery"
-    assert "de 10 a 720 minutos" in message
+    assert "de 1 a 720 minutos" in message
+
+
+def test_con_otro_vale_cualquier_intervalo_como_cada_4_minutos() -> None:
+    # Benji, 04/12/2026: «lo quería poner cada 4 minutos».
+    assert rule(1125, 4, count=19).every == 4
+    assert rule(0, MIN_INTERVAL_MINUTES, count=3).every == MIN_INTERVAL_MINUTES
 
 
 def test_las_opciones_de_la_pantalla_valen_todas() -> None:
     for every in INTERVAL_CHOICES:
         assert rule(0, every, count=1).every == every
-    assert min(INTERVAL_CHOICES) == MIN_INTERVAL_MINUTES
-    # El intervalo más corto no cabe dos veces en el margen del reloj.
-    assert timedelta(minutes=MIN_INTERVAL_MINUTES) >= DUE_GRACE
+    assert min(INTERVAL_CHOICES) >= MIN_INTERVAL_MINUTES
 
 
 def test_cantidad_cero_no_se_guarda() -> None:

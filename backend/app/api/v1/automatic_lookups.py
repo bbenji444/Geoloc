@@ -85,7 +85,7 @@ class _CamelModel(BaseModel):
 class IntervalIn(_CamelModel):
     """«Cada X minutos»: desde qué hora, cada cuánto y cuántas o hasta qué hora.
 
-    Los topes de aquí solo frenan basura; los mensajes claros (de 10 a 720
+    Los topes de aquí solo frenan basura; los mensajes claros (de 1 a 720
     minutos, al menos una, una de las dos) son del dominio.
     """
 

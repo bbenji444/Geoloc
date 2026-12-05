@@ -239,17 +239,21 @@ describe('horas fijas: cuántas faltan', () => {
 });
 
 describe('validaciones (los mismos mensajes que el servidor)', () => {
-  it.each([0, 5, MIN_INTERVAL_MINUTES - 1, 721])('el intervalo va de 10 a 720 (%i)', (minutes) => {
+  it.each([0, MIN_INTERVAL_MINUTES - 1, -5, 721])('el intervalo va de 1 a 720 (%i)', (minutes) => {
     const problem = interval('14:00', minutes, { count: 3 });
     expect(problem?.field).toBe('intervalEvery');
-    expect(problem?.message).toBe('Elige entre 10 minutos y 12 horas.');
+    expect(problem?.message).toBe('Elige entre 1 minuto y 12 horas.');
+  });
+
+  it('con «Otro» vale cualquier intervalo, como cada 4 minutos (Benji, 04/12/2026)', () => {
+    expect(interval('18:45', 4, { count: 19 })).toBeNull();
   });
 
   it('las opciones de la pantalla valen todas', () => {
     for (const minutes of INTERVAL_CHOICES) {
       expect(interval('00:00', minutes, { count: 1 })).toBeNull();
     }
-    expect(Math.min(...INTERVAL_CHOICES)).toBe(MIN_INTERVAL_MINUTES);
+    expect(Math.min(...INTERVAL_CHOICES)).toBeGreaterThanOrEqual(MIN_INTERVAL_MINUTES);
     expect(INTERVAL_CHOICES.map(everyLabel)).toEqual(['10 min', '20 min', '30 min', '1 h']);
     // Los botones llegan hasta una hora; más, con «Otro» (Benji, 04/12/2026).
     expect(Math.max(...INTERVAL_CHOICES)).toBe(60);
@@ -282,7 +286,7 @@ describe('validaciones (los mismos mensajes que el servidor)', () => {
     expect(interval('24:00', 30, { count: 1 })?.field).toBe('intervalStart');
     expect(interval('14:00', 30, { until: '' })?.field).toBe('intervalUntil');
     // Con un problema no hay corridas que mostrar.
-    expect(offsetsOf(every('14:00', 5, { count: 3 }))).toEqual([]);
+    expect(offsetsOf(every('14:00', 0, { count: 3 }))).toEqual([]);
   });
 
   it('un rango sin ninguno de los días elegidos no tiene corridas', () => {

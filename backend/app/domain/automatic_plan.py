@@ -64,10 +64,11 @@ from app.domain.schedule import (
 # Las opciones de «Cada X minutos» en la pantalla (Benji, 02/12/2026: «cada
 # 20 minutos, cada 30, etcétera»); también se puede escribir otro valor.
 INTERVAL_CHOICES: tuple[int, ...] = (10, 15, 20, 30, 45, 60, 90, 120)
-# El intervalo más corto. Es el margen del reloj (DUE_GRACE, 10 minutos): con
-# menos, dos corridas caerían en el mismo margen y un reloj atrasado lanzaría
-# las dos juntas. Además, una consulta real tarda de 30 s a 4 min (config.py).
-MIN_INTERVAL_MINUTES = 10
+# El intervalo más corto: un minuto, lo que revisa el reloj (Benji,
+# 04/12/2026: con «Otro» se puede «cualquier intervalo», p. ej. cada 4
+# minutos). El reloj corre la última hora vencida de cada minuto, así que no
+# lanza dos juntas; el tope de consultas al día sigue cuidando el gasto.
+MIN_INTERVAL_MINUTES = 1
 # El más largo: 12 horas, como «Seguir cada X minutos» de los casos (60 a 720).
 MAX_INTERVAL_MINUTES = 720
 # Una sola búsqueda no hace más consultas al día que el tope más alto, el del
@@ -208,9 +209,7 @@ class IntervalRule:
         if not MIN_INTERVAL_MINUTES <= every <= MAX_INTERVAL_MINUTES:
             raise _invalid(
                 "intervalEvery",
-                f"El intervalo va de {MIN_INTERVAL_MINUTES} a {MAX_INTERVAL_MINUTES} minutos. "
-                f"Con menos de {MIN_INTERVAL_MINUTES} no da tiempo: una consulta tarda hasta "
-                "4 minutos y el reloj revisa con 10 de margen.",
+                f"El intervalo va de {MIN_INTERVAL_MINUTES} a {MAX_INTERVAL_MINUTES} minutos.",
             )
         if count is not None and until is not None:
             raise _invalid(

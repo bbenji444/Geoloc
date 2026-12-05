@@ -32,8 +32,11 @@ import { TEXTS } from './texts';
  * `MAX_INTERVAL_MINUTES`, se escribe con «Otro».
  */
 export const INTERVAL_CHOICES: readonly number[] = [10, 20, 30, 60];
-/** El intervalo más corto: el margen del reloj del servidor (ADR-0006). */
-export const MIN_INTERVAL_MINUTES = 10;
+/**
+ * El intervalo más corto: un minuto, lo que revisa el reloj del servidor
+ * (Benji, 04/12/2026: con «Otro», «cualquier intervalo», p. ej. cada 4 min).
+ */
+export const MIN_INTERVAL_MINUTES = 1;
 /** El más largo: 12 horas, como «Seguir cada X minutos» de los casos. */
 export const MAX_INTERVAL_MINUTES = 720;
 /** Una búsqueda hace hasta 48 consultas al día (el tope del superusuario). */
@@ -127,7 +130,7 @@ function countUntil(start: number, until: number, every: number): number {
  * topes y mensajes que `IntervalRule.validated` del servidor.
  *
  * @example intervalProblem({ start: '14:00', everyMinutes: 5, count: 6, until: null })
- * // { field: 'intervalEvery', message: 'Elige entre 10 minutos y 12 horas.' }
+ * // { field: 'intervalEvery', message: 'Elige entre 1 minuto y 12 horas.' }
  */
 export function intervalProblem(interval: AutomaticInterval): PlanProblem | null {
   const { start, everyMinutes: every, count, until } = interval;

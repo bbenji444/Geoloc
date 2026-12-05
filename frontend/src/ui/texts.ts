@@ -218,7 +218,7 @@ export const TEXTS = {
   // Sin el «hasta 48 consultas al día» (Benji, 04/12/2026: nada de topes a
   // la vista); si se pasa, lo dice el aviso del horario.
   automaticIntervalHint: (min: number, max: number) =>
-    `Mínimo ${String(min)} minutos, máximo ${String(max / MINUTES_PER_HOUR)} horas. Si la hora de fin es antes que la de inicio, termina al día siguiente.`,
+    `Mínimo ${String(min)} ${min === 1 ? 'minuto' : 'minutos'}, máximo ${String(max / MINUTES_PER_HOUR)} horas. Si la hora de fin es antes que la de inicio, termina al día siguiente.`,
   automaticRangeHint: (maxDays: number) =>
     `Fuera de esas fechas no corre. Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
   // La tarjeta de resumen, arriba de «Programar búsqueda»: dos frases que se
@@ -287,7 +287,7 @@ export const TEXTS = {
   // Los mismos mensajes que el servidor (domain/automatic_plan.py).
   automaticIntervalStartMissing: 'Elige la hora de inicio.',
   automaticIntervalEveryRange: (min: number, max: number) =>
-    `Elige entre ${String(min)} minutos y ${String(max / MINUTES_PER_HOUR)} horas.`,
+    `Elige entre ${String(min)} ${min === 1 ? 'minuto' : 'minutos'} y ${String(max / MINUTES_PER_HOUR)} horas.`,
   automaticIntervalBoth: 'Elige cuántas consultas hacer o a qué hora terminar, no las dos.',
   automaticIntervalEndMissing: 'Elige cuántas consultas hacer o a qué hora terminar.',
   automaticIntervalUntilMissing: 'Elige la hora de fin.',

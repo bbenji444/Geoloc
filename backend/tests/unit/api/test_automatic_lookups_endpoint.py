@@ -193,7 +193,7 @@ async def test_los_problemas_de_la_regla_nueva_regresan_su_campo(
 
     no_rule = await client.post(URL, json={**INTERVAL_BODY, "interval": None})
     too_often = await client.post(
-        URL, json={**INTERVAL_BODY, "interval": {"start": "14:00", "everyMinutes": 5, "count": 3}}
+        URL, json={**INTERVAL_BODY, "interval": {"start": "14:00", "everyMinutes": 721, "count": 3}}
     )
     zero = await client.post(
         URL, json={**INTERVAL_BODY, "interval": {"start": "14:00", "everyMinutes": 30, "count": 0}}

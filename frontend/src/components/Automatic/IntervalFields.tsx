@@ -3,8 +3,8 @@
  * 02/12/2026: «quiero que haga 6 geolocalizaciones del día jueves cada 30
  * minutos a partir de las 2 de la tarde»), en tres renglones de la frase
  * «¿Cuándo?» (Benji, 04/12/2026):
- * - «cada»: 10, 15, 20, 30, 45, 60, 90 o 120 minutos, u «Otro» para escribir
- *   de 10 a 720;
+ * - «cada»: 10, 20, 30 o 60 minutos, u «Otro» para escribir cualquiera
+ *   de 1 a 720;
  * - «desde las»: la primera hora, con el selector de la consola;
  * - «y termina»: «Tras N consultas» (un número) o «Hora de fin» (otra hora; si
  *   es antes que la de inicio, es del día siguiente).

@@ -7,8 +7,9 @@
  * (`services/events.ts`) vuelve a pedir lo que muestra ese tipo de cosa:
  * - una consulta (`lookup`): el historial (si es de la persona), las
  *   carpetas (cuentas, última consulta, trayectos y coincidencias) y, si la
- *   hizo una automática, «Automáticas» (última corrida) y, si trajo
- *   ubicación, el globito del historial; para un superusuario, avisa que hay búsquedas nuevas del
+ *   hizo una automática, «Automáticas» (última corrida), el panel de
+ *   «Localizar» (Benji, 04/12/2026) y, si trajo ubicación, el globito del
+ *   historial; para un superusuario, avisa que hay búsquedas nuevas del
  *   equipo (`store/live.ts`);
  * - una búsqueda automática (`automatic`): «Automáticas» y las carpetas (su
  *   seguimiento);
@@ -60,8 +61,11 @@ export const LIVE_KEYS: readonly string[] = [LOOKUP_HISTORY_KEY, AUTOMATIC_KEY, 
 export interface LiveHandlers {
   /** Vuelve a pedir las listas que empiezan con estas llaves. */
   invalidate: (keys: readonly string[]) => void;
-  /** Llegó el resultado de una automática de la persona (globito del historial). */
-  automaticArrived: () => void;
+  /**
+   * Llegó el resultado de una automática de la persona: va al panel de
+   * «Localizar» y, si trajo ubicación, sube el globito del historial.
+   */
+  automaticArrived: (change: LiveChange) => void;
   /** Llegó una búsqueda de alguien del equipo (solo superusuarios). */
   teamChanged: () => void;
 }
@@ -226,7 +230,7 @@ export class LiveUpdates {
   private apply(change: LiveChange): void {
     for (const key of keysFor(change)) this.pending.add(key);
     if (change.type === 'lookup') {
-      if (change.mine && change.automatic && change.located) this.handlers.automaticArrived();
+      if (change.mine && change.automatic) this.handlers.automaticArrived(change);
       if (this.superuser) this.handlers.teamChanged();
     }
     this.scheduleFlush();

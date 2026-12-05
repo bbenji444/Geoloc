@@ -116,6 +116,13 @@ export interface SessionState {
    * globo: la cámara no se mueve sola por algo que la persona no pidió.
    */
   noteAutomaticArrival: () => void;
+  /**
+   * El resultado de una automática propia sale en el panel de «Localizar» y
+   * en el globo junto a lo que ya se ve (Benji, 04/12/2026: «me gustaría que
+   * apareciera aquí reflejada en la parte de localizar»). No abre su ficha
+   * ni cambia el principal si ya hay uno: la cámara no se mueve sola.
+   */
+  showAutomatic: (result: LookupResult) => void;
   /** Agrega un resultado (con su `seq`) a la tanda y al historial. */
   add: (result: LookupResult) => LookupResult;
   /**
@@ -266,6 +273,16 @@ export const useSessionStore = create<SessionState>()((rawSet, get) => {
     },
     noteAutomaticArrival: () => {
       set((state) => ({ arrived: state.arrived + 1 }));
+    },
+    showAutomatic: (result) => {
+      get().recall(result);
+      set((state) => {
+        if (state.selectedIds.includes(result.lookupId)) return {};
+        return {
+          selectedIds: [...state.selectedIds, result.lookupId],
+          selectedId: state.selectedId ?? result.lookupId,
+        };
+      });
     },
     markArrivedSeen: () => {
       // Sin cambio no se avisa a nadie: se llama cada vez que el historial se ve.

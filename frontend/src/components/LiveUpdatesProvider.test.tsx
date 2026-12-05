@@ -12,6 +12,7 @@ import { INVALIDATE_WAIT_MS } from '../hooks/liveUpdates';
 import { AUTOMATIC_KEY } from '../hooks/useAutomaticLookups';
 import { CASES_KEY } from '../hooks/useCases';
 import { LOOKUP_HISTORY_KEY } from '../hooks/useLookupHistory';
+import type { LookupResult } from '../services/lookups';
 import { useLiveStore } from '../store/live';
 import { unseenArrivals, useSessionStore } from '../store/session';
 import { LiveUpdatesProvider } from './LiveUpdatesProvider';
@@ -50,12 +51,36 @@ const open = (url: string) => {
   return source as unknown as EventSource;
 };
 
+// Una consulta simulada (número de prueba, coordenadas junto al Zócalo).
+function found(lookupId: number): LookupResult {
+  return {
+    lookupId,
+    status: 'found',
+    query: '5550008888',
+    source: 'fuente_a',
+    cellId: null,
+    lac: null,
+    mcc: null,
+    mnc: null,
+    imei: null,
+    deviceModel: null,
+    lat: 19.43,
+    lng: -99.13,
+    radiusM: null,
+    externalUrl: null,
+  };
+}
+
+const findLookup = vi.fn((lookupId: number) =>
+  Promise.resolve<LookupResult | null>(found(lookupId)),
+);
+
 function mount(superuser: boolean) {
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const view = render(
     <QueryClientProvider client={client}>
-      <LiveUpdatesProvider superuser={superuser} open={open}>
+      <LiveUpdatesProvider superuser={superuser} open={open} findLookup={findLookup}>
         <p>Pantalla</p>
       </LiveUpdatesProvider>
     </QueryClientProvider>,
@@ -72,6 +97,7 @@ function invalidatedKeys(invalidate: { mock: { calls: unknown[][] } }): unknown[
 beforeEach(() => {
   vi.useFakeTimers();
   sources = [];
+  findLookup.mockClear();
   useSessionStore.getState().clear();
   useLiveStore.getState().teamSeen();
 });
@@ -102,6 +128,48 @@ describe('LiveUpdatesProvider', () => {
     );
     expect(unseenArrivals(useSessionStore.getState())).toBe(1);
     expect(useLiveStore.getState().teamNews).toBe(0);
+  });
+
+  it('el resultado de una automática sale en «Localizar» sin mover lo elegido (Benji, 04/12/2026)', async () => {
+    useSessionStore.getState().recall(found(7));
+    useSessionStore.getState().select(7);
+    const { source } = mount(false);
+
+    await act(async () => {
+      source.emit('change', '2-0', {
+        type: 'lookup',
+        id: 42,
+        mine: true,
+        automatic: true,
+        located: false,
+      });
+      await Promise.resolve();
+    });
+
+    expect(findLookup).toHaveBeenCalledWith(42);
+    const state = useSessionStore.getState();
+    expect(state.selectedIds).toEqual([7, 42]);
+    expect(state.selectedId).toBe(7);
+    expect(state.openId).toBe(7);
+    expect(state.history.some((item) => item.lookupId === 42)).toBe(true);
+    // Sin ubicación no sube el globito.
+    expect(unseenArrivals(state)).toBe(0);
+  });
+
+  it('una consulta hecha a mano no se busca otra vez', () => {
+    const { source } = mount(false);
+
+    act(() => {
+      source.emit('change', '2-0', {
+        type: 'lookup',
+        id: 43,
+        mine: true,
+        automatic: false,
+        located: true,
+      });
+    });
+
+    expect(findLookup).not.toHaveBeenCalled();
   });
 
   it('al superusuario le avisa de las búsquedas nuevas del equipo', () => {

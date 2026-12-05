@@ -124,7 +124,7 @@ describe('LiveUpdates', () => {
     live.stop();
   });
 
-  it('una automática propia con ubicación sube el globito; sin ubicación no', () => {
+  it('cada automática propia se avisa (con o sin ubicación); las hechas a mano no', () => {
     const calls = handlers();
     const live = new LiveUpdates(calls, false, open);
     live.start();
@@ -134,7 +134,8 @@ describe('LiveUpdates', () => {
     source.emit('change', '3-0', change({ automatic: true, located: false }));
     source.emit('change', '4-0', change({ automatic: false }));
 
-    expect(calls.automaticArrived).toHaveBeenCalledOnce();
+    expect(calls.automaticArrived).toHaveBeenCalledTimes(2);
+    expect(calls.automaticArrived.mock.calls.map(([item]) => item.located)).toEqual([true, false]);
     expect(calls.teamChanged).not.toHaveBeenCalled();
     live.stop();
   });

@@ -2462,6 +2462,36 @@ main[data-seccion='casos'] {
 .trayecto-camara--tamano {
   margin-left: auto;
 }
+/* «Todo el trazado» (Benji, 04/12/2026): el interruptor con su nombre, a la
+   derecha de los mandos (el botón de tamaño se le pega); el renglón entero
+   se toca. Mismo alto y letra que los botones de cámara, sin brillo. */
+.trayecto-trazado {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin-left: auto;
+  padding: 0 4px 0 8px;
+  border-radius: 4px;
+  color: rgb(203 213 225 / 0.9);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.trayecto-trazado:hover {
+  color: #e6fbff;
+}
+.trayecto-trazado + .trayecto-camara--tamano {
+  margin-left: 0;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-trazado {
+    min-height: 44px;
+  }
+}
 .trayecto-mandos-camara .trayecto-camara-quien {
   max-width: 100%;
   min-width: 0;

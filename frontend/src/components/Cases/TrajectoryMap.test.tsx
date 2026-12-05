@@ -12,6 +12,8 @@
  *   vista general vuelve a encuadrar si cambia lo que se ve; siguiendo o
  *   libre (la persona la movió) no; el botón siempre encuadra; un mapa que
  *   nace siguiendo baja directo detrás del marcador.
+ * - «Todo el trazado» apagado: la ruta, las paradas y los tramos que se
+ *   tocan salen conforme los alcanza el reloj (Benji, 04/12/2026).
  * - Tocar una parada numerada o la línea de un número acerca el mapa y abre
  *   su ficha técnica; Esc y tocar fuera la cierran (Benji, 04/12/2026).
  *   Se acerca a nivel barrio, no calle, y al cerrarla con la ✕ o con Esc la
@@ -23,6 +25,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LEGS_SOURCE, ROUTE_SOURCE, STOPS_SOURCE } from '../../map/trajectoryLayer';
 import type { TrackPoint } from '../../services/cases';
 import { buildTimeline, type Frame, frameAt, type Position } from '../../ui/trajectory';
 import { HEAT_SITE_FLY_MS, HEAT_SITE_ZOOM, siteKey } from '../../ui/trajectoryHeat';
@@ -99,8 +102,16 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
     addSource(id: string) {
       this.sources.add(id);
     }
+    /** Lo último que se mandó a cada fuente (`setData`). */
+    data = new Map<string, unknown>();
     getSource(id: string) {
-      return this.sources.has(id) ? { setData: vi.fn() } : undefined;
+      return this.sources.has(id)
+        ? {
+            setData: (value: unknown) => {
+              this.data.set(id, value);
+            },
+          }
+        : undefined;
     }
     addLayer(layer: { id: string }) {
       this.layers.add(layer.id);
@@ -238,8 +249,12 @@ interface Options {
   reduced: boolean;
   /** Otros números (por omisión, el de la demo): otro periodo u otro ojo. */
   lanes?: readonly MapLane[];
+  /** Otro instante (por omisión, el inicio de `lanes`). */
+  frames?: readonly Frame[];
   onUserMove?: () => void;
   onOverview?: () => void;
+  /** «Todo el trazado» (por omisión, encendido, como en el reproductor). */
+  fullRoute?: boolean;
 }
 
 /** Un mapa chico (`PANEL_WIDTH` × `PANEL_HEIGHT`), en la página (no en el globo). */
@@ -249,13 +264,15 @@ function panel({
   heat,
   reduced,
   lanes = LANES,
+  frames,
   onUserMove = () => undefined,
   onOverview,
+  fullRoute,
 }: Options) {
   return (
     <TrajectoryMap
       lanes={lanes}
-      frames={framesFor(lanes)}
+      frames={frames ?? framesFor(lanes)}
       primary={0}
       relations={[]}
       follow={follow}
@@ -267,6 +284,7 @@ function panel({
       onPlace={() => undefined}
       covers={COVERS}
       heat={heat}
+      fullRoute={fullRoute}
     />
   );
 }
@@ -379,6 +397,63 @@ describe('la cámara solo se mueve según su modo', () => {
     const [view] = map.flyTo.mock.calls[0] as [{ center: Position; pitch: number }];
     expect(view.center).toEqual(ZOCALO);
     expect(view.pitch).toBeGreaterThan(0);
+  });
+});
+
+describe('«Todo el trazado»', () => {
+  interface Sent {
+    features: { geometry: { type: string }; properties: Record<string, unknown> }[];
+  }
+  const sent = (map: InstanceType<typeof FakeMap>, source: string) => map.data.get(source) as Sent;
+  // Los puntos numerados que se ven (sin las zonas de cobertura).
+  const stopNumbers = (map: InstanceType<typeof FakeMap>) =>
+    sent(map, STOPS_SOURCE)
+      .features.filter((feature) => feature.geometry.type === 'Point')
+      .map((feature) => feature.properties.label);
+  // Ya llegó a la segunda (y última) antena.
+  const END: readonly Frame[] = [frameAt(timeline, timeline.durationMs)];
+  const base = { follow: false, overviewKey: 0, heat: false, reduced: true };
+
+  it('encendido (de entrada) se ven la ruta y todas las paradas desde el inicio', () => {
+    const { map } = mount(base);
+    expect(stopNumbers(map)).toEqual(['1', '2']);
+    expect(sent(map, ROUTE_SOURCE).features).toHaveLength(1);
+    expect(sent(map, LEGS_SOURCE).features).toHaveLength(1);
+  });
+
+  it('apagado, solo lo que alcanzó el reloj; al avanzar sale lo demás', () => {
+    const options = { ...base, fullRoute: false };
+    const { map, rerender } = mount(options);
+    // Al inicio, solo la primera antena: ni ruta ni tramos que tocar.
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    expect(sent(map, LEGS_SOURCE).features).toEqual([]);
+    // Al llegar a la segunda salen ella, la ruta y su tramo.
+    rerender(panel({ ...options, frames: END }));
+    expect(stopNumbers(map)).toEqual(['1', '2']);
+    expect(sent(map, ROUTE_SOURCE).features).toHaveLength(1);
+    expect(sent(map, LEGS_SOURCE).features).toHaveLength(1);
+    // De regreso al inicio (con la barra), se vuelven a esconder.
+    rerender(panel(options));
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    expect(sent(map, LEGS_SOURCE).features).toEqual([]);
+  });
+
+  it('prenderlo o apagarlo a medio camino cambia lo que se ve al momento', () => {
+    const { map, rerender } = mount(base);
+    rerender(panel({ ...base, fullRoute: false }));
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    rerender(panel({ ...base, fullRoute: true }));
+    expect(stopNumbers(map)).toEqual(['1', '2']);
+    expect(sent(map, ROUTE_SOURCE).features).toHaveLength(1);
+    expect(sent(map, LEGS_SOURCE).features).toHaveLength(1);
+    // Otra vez apagado, en el mismo instante: se vuelve a recortar.
+    rerender(panel({ ...base, fullRoute: false }));
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    expect(sent(map, LEGS_SOURCE).features).toEqual([]);
   });
 });
 

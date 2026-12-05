@@ -38,6 +38,7 @@ vi.mock('./TrajectoryMap', () => ({
     overviewKey,
     onUserMove,
     onOverview,
+    fullRoute,
   }: {
     lanes: { query: string; color: string }[];
     frames: { t: number }[];
@@ -47,6 +48,7 @@ vi.mock('./TrajectoryMap', () => ({
     overviewKey: number;
     onUserMove: () => void;
     onOverview?: () => void;
+    fullRoute?: boolean;
   }) => (
     <div
       data-testid="globo-del-trayecto"
@@ -54,6 +56,7 @@ vi.mock('./TrajectoryMap', () => ({
       data-primary={lanes[primary]?.query}
       data-follow={String(follow)}
       data-overview={overviewKey}
+      data-full-route={String(fullRoute)}
       data-t={frames.map((frame) => frame.t).join(',')}
       data-colors={lanes.map((lane) => lane.color).join(',')}
     >
@@ -298,6 +301,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.location.hash = '';
+  window.localStorage.clear();
 });
 
 describe('la lista de carpetas', () => {
@@ -403,9 +407,14 @@ describe('una carpeta abierta', () => {
     });
 
     // Benji, 03/12/2026: «solo estamos trabajando con las geos que estamos
-    // seleccionando». Ni el interruptor ni su texto aparecen.
+    // seleccionando». Ni el interruptor ni su texto aparecen (el único
+    // interruptor del reproductor es «Todo el trazado», de la ruta).
     const player = screen.getByRole('region', { name: /55 5000 0001/ });
-    expect(within(player).queryByRole('switch')).toBeNull();
+    expect(
+      within(player)
+        .getAllByRole('switch')
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual(['Todo el trazado']);
     expect(screen.queryByText('Todo su historial')).toBeNull();
     // Cada trayecto pedido (de los dos números) es solo el del caso.
     const tracks = calls.filter((call) => call.url.endsWith('/track'));
@@ -1384,6 +1393,70 @@ describe('la cámara la elige la persona', () => {
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(NUMBER);
     expect(pressed('Cámara: seguir')).toBe(true);
     expect(mapFollows()).toBe('true');
+  });
+});
+
+describe('«Todo el trazado»', () => {
+  // Benji, 04/12/2026: apagado, la ruta y las paradas salen conforme avanza.
+  const fullRoute = () => screen.getByRole('switch', { name: 'Todo el trazado' });
+  const mapFullRoute = () => screen.getByTestId('globo-del-trayecto').dataset.fullRoute;
+
+  async function openCase() {
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    const view = render(withClient(<CasesPage />));
+    await numbersPanel();
+    await lanesReady(1);
+    return view;
+  }
+
+  it('de entrada va encendido: el mapa enseña la ruta y todas las paradas', async () => {
+    await openCase();
+    expect(fullRoute().getAttribute('aria-checked')).toBe('true');
+    expect(mapFullRoute()).toBe('true');
+  });
+
+  it('apagado, el mapa enseña solo lo alcanzado; se recuerda como «no», sin el número', async () => {
+    const view = await openCase();
+    const at = sliderValue();
+    fireEvent.click(fullRoute());
+    expect(fullRoute().getAttribute('aria-checked')).toBe('false');
+    expect(mapFullRoute()).toBe('false');
+    // No cambia la reproducción ni el modo de la cámara.
+    expect(sliderValue()).toBe(at);
+    expect(screen.getByRole('button', { name: 'Vista general' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(window.localStorage.getItem('localizador.trayecto.todo-el-trazado')).toBe('no');
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i) ?? '';
+      const saved = `${key}${window.localStorage.getItem(key) ?? ''}`;
+      expect(saved).not.toContain(NUMBER);
+      expect(saved).not.toContain(OTHER);
+    }
+
+    // Al volver a abrir el trayecto sigue apagado; tocar su nombre lo prende.
+    view.unmount();
+    await openCase();
+    expect(fullRoute().getAttribute('aria-checked')).toBe('false');
+    expect(mapFullRoute()).toBe('false');
+    fireEvent.click(screen.getByText('Todo el trazado'));
+    expect(fullRoute().getAttribute('aria-checked')).toBe('true');
+    expect(mapFullRoute()).toBe('true');
+  });
+
+  it('es del recorrido: en el mapa de calor no sale; en la «Vista en globo» sí', async () => {
+    await openCase();
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    expect(screen.queryByRole('switch', { name: 'Todo el trazado' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Recorrido' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    fireEvent.click(fullRoute());
+    expect(mapFullRoute()).toBe('false');
+    // Al salir del globo se conserva.
+    fireEvent.click(screen.getByRole('button', { name: 'Salir del globo' }));
+    expect(fullRoute().getAttribute('aria-checked')).toBe('false');
+    expect(mapFullRoute()).toBe('false');
   });
 });
 

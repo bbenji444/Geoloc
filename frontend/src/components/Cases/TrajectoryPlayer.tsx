@@ -37,7 +37,11 @@
  *   con sus propias consultas (`followStatus`).
  * - Los mandos (recorrido o calor, a quién sigue la cámara y las cámaras)
  *   van en una barra fuera del mapa, compacta o con etiquetas cortas
- *   (preferencia de vista en `localStorage`, con `try/catch`).
+ *   (preferencia de vista en `localStorage`, `ui/viewFlag.ts`).
+ * - **«Todo el trazado»** (Benji, 04/12/2026), a la derecha de los mandos:
+ *   encendido (de entrada) se ven la ruta y todas las paradas; apagado,
+ *   salen conforme avanza la reproducción. Se recuerda igual que los mandos
+ *   compactos (solo «si» o «no»).
  * - Rediseño compacto (Benji, 02/12/2026: «más compacto… que no tenga
  *   tantos colores»): el globo va sin viñeta ni líneas de monitor y los
  *   colores fuertes quedan para lo que distingue a cada número. En la
@@ -116,10 +120,12 @@ import {
   laneShortName,
   tintLanes,
 } from '../../ui/trajectoryLanes';
+import { readViewFlag, saveViewFlag } from '../../ui/viewFlag';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { HudChip } from '../ui/HudChip';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
+import { HudSwitch } from '../ui/HudSwitch';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
 import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryCoincidences } from './TrajectoryCoincidences';
@@ -287,6 +293,9 @@ interface CameraControlsProps {
   compact: boolean;
   /** Sin coordenadas no hay a dónde mover la cámara: solo el modo. */
   located: boolean;
+  /** «Todo el trazado»: la ruta y todas las paradas desde el inicio. */
+  fullRoute: boolean;
+  onFullRoute: (on: boolean) => void;
   /** Eligió a quién seguir en «Cámara:» (y con eso, «Seguir»). */
   onFollow: (query: string) => void;
   onFollowMode: () => void;
@@ -346,6 +355,8 @@ const CameraControls = memo(function CameraControls({
   mode,
   compact,
   located,
+  fullRoute,
+  onFullRoute,
   onFollow,
   onFollowMode,
   onOverview,
@@ -413,6 +424,15 @@ const CameraControls = memo(function CameraControls({
         pressed={globe}
         onClick={onToggleGlobe}
       />
+      {/* «Todo el trazado», a la derecha: es del recorrido (en calor no hay
+          ruta) y con su nombre siempre a la vista; tocar el nombre también
+          lo cambia (`label`). */}
+      {located && mode === 'route' && (
+        <label className="trayecto-trazado" title={CASE_TEXTS.fullRouteHint}>
+          <span className="trayecto-trazado-texto">{CASE_TEXTS.fullRoute}</span>
+          <HudSwitch checked={fullRoute} onChange={onFullRoute} label={CASE_TEXTS.fullRoute} />
+        </label>
+      )}
       <button
         type="button"
         className="trayecto-camara trayecto-camara--tamano"
@@ -427,25 +447,10 @@ const CameraControls = memo(function CameraControls({
   );
 });
 
-// Dónde se recuerda si los mandos van compactos (solo una preferencia de
-// vista: nada del caso ni de los números).
+// Dónde se recuerda si los mandos van compactos y si se ve todo el trazado
+// (solo preferencias de vista: nada del caso ni de los números).
 const COMPACT_KEY = 'localizador.trayecto.mandos-compactos';
-
-function readCompact(): boolean {
-  try {
-    return window.localStorage.getItem(COMPACT_KEY) !== 'no';
-  } catch {
-    return true;
-  }
-}
-
-function saveCompact(compact: boolean) {
-  try {
-    window.localStorage.setItem(COMPACT_KEY, compact ? 'si' : 'no');
-  } catch {
-    // Sin almacenamiento (ventana privada): se recuerda solo mientras dure la pestaña.
-  }
-}
+const FULL_ROUTE_KEY = 'localizador.trayecto.todo-el-trazado';
 
 export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerProps) {
   // El principal (el que sigue la cámara) es `entry`, el `watching` de la
@@ -557,12 +562,18 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   }, []);
   // Play solo reproduce: la cámara se queda en su modo.
   const togglePlay = playback.toggle;
-  const [compact, setCompact] = useState(readCompact);
+  const [compact, setCompact] = useState(() => readViewFlag(COMPACT_KEY, true));
   const toggleCompact = useCallback(() => {
     setCompact((current) => {
-      saveCompact(!current);
+      saveViewFlag(COMPACT_KEY, !current);
       return !current;
     });
+  }, []);
+  // «Todo el trazado»: de entrada, encendido.
+  const [fullRoute, setFullRoute] = useState(() => readViewFlag(FULL_ROUTE_KEY, true));
+  const changeFullRoute = useCallback((on: boolean) => {
+    setFullRoute(on);
+    saveViewFlag(FULL_ROUTE_KEY, on);
   }, []);
   const startFollow = useCallback(() => {
     setCamera('follow');
@@ -714,6 +725,8 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
         mode={mode}
         compact={compact}
         located={located}
+        fullRoute={fullRoute}
+        onFullRoute={changeFullRoute}
         onFollow={followPicked}
         onFollowMode={startFollow}
         onOverview={showOverview}
@@ -740,6 +753,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             onPlace={onPlace}
             covers={covers}
             heat={mode === 'heat'}
+            fullRoute={fullRoute}
           />
         </GraphicsBoundary>
         <div ref={topRef} className="trayecto-arriba">

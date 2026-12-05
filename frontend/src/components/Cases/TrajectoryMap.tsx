@@ -29,6 +29,11 @@
  *   a cada antena (`styles/casos.css`).
  * - Dice en qué alcaldía o municipio va el marcador leyendo las teselas de
  *   INEGI bajo él (`onPlace`), unas pocas veces por segundo.
+ * - **«Todo el trazado»** (`fullRoute`, Benji, 04/12/2026): encendido (de
+ *   entrada) se ven la ruta y todas las paradas desde el inicio; apagado,
+ *   la ruta, las paradas y los tramos que se tocan salen conforme los
+ *   alcanza el reloj (`reachedRouteFeatures`, `onlyReached`); la estela
+ *   dibuja el tramo en curso, igual que siempre.
  *
  * - La vista general y la persecución encuadran entre lo que tapa el globo
  *   (`covers`: las paradas arriba, el HUD abajo); en el celular el HUD tapa
@@ -119,7 +124,10 @@ import {
   legFeatures,
   LEGS_SOURCE,
   mergeCollections,
+  onlyReached,
   pickedFilter,
+  reachedLegFeatures,
+  reachedRouteFeatures,
   RELATIONS_SOURCE,
   relationFeatures,
   ROUTE_MODE_LAYERS,
@@ -378,6 +386,11 @@ interface TrajectoryMapProps {
   covers: MapCovers;
   /** Modo «Mapa de calor»: el tiempo en cada antena en vez del recorrido. */
   heat?: boolean;
+  /**
+   * «Todo el trazado» (de entrada): la ruta y todas las paradas. Apagado,
+   * salen conforme las alcanza el reloj; la estela, igual.
+   */
+  fullRoute?: boolean;
 }
 
 function markerElement(): HTMLDivElement {
@@ -704,6 +717,7 @@ export function TrajectoryMap({
   onPickLane,
   covers,
   heat = false,
+  fullRoute = true,
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -730,6 +744,9 @@ export function TrajectoryMap({
   const globeRef = useRef(globe);
   const camera = useRef({ bearing: 0, zoom: 0, at: 0, primed: false });
   const lastStops = useRef('');
+  // Con «Todo el trazado» apagado: hasta qué antena se mandaron la ruta y los
+  // tramos de cada número (vacío: hay que volver a mandarlos).
+  const reachedSent = useRef('');
   // Lo último que se mandó a cada fuente que cambia con el cuadro: si es lo
   // mismo, no se vuelve a mandar (cada `setData` rehace la fuente en el worker).
   const sent = useRef({ trail: '', lanesTrail: '', relations: '', flash: '' });
@@ -1046,13 +1063,17 @@ export function TrajectoryMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
+    // Con «Todo el trazado» apagado, la ruta crece con cada antena (en el
+    // efecto de cada cuadro): aquí solo se olvida hasta dónde se mandó.
+    reachedSent.current = '';
+    if (!fullRoute) return;
     const multi = lanes.length > 1;
     setData(
       map,
       ROUTE_SOURCE,
       mergeCollections(lanes.map((lane) => routeFeatures(lane.timeline, tintOf(lane, multi)))),
     );
-  }, [lanes, ready]);
+  }, [lanes, ready, fullRoute]);
 
   // --- Trayectos nuevos: sus marcadores y la vista general -----------------
   useEffect(() => {
@@ -1142,12 +1163,15 @@ export function TrajectoryMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
+    // Apagado «Todo el trazado», solo se tocan los ya recorridos (cada cuadro).
+    reachedSent.current = '';
+    if (!fullRoute) return;
     setData(
       map,
       LEGS_SOURCE,
       mergeCollections(lanesRef.current.map((lane, i) => legFeatures(lane.timeline, i))),
     );
-  }, [shapes, ready]);
+  }, [shapes, ready, fullRoute]);
 
   // --- Las zonas que se tocan: una por sitio, con su clave ------------------
   useEffect(() => {
@@ -1321,14 +1345,38 @@ export function TrajectoryMap({
         ({ frame, tint }) => `${String(frame.index)}|${String(frame.arrivedIndex)}|${tint ?? ''}`,
       )
       .join(';');
-    if (stopsKey !== lastStops.current) {
-      lastStops.current = stopsKey;
+    const stopsSent = `${fullRoute ? 'todo' : 'alcanzado'}:${stopsKey}`;
+    if (stopsSent !== lastStops.current) {
+      lastStops.current = stopsSent;
       setData(
         map,
         STOPS_SOURCE,
         mergeCollections(
-          shown.map(({ lane, frame, tint }) =>
-            withLane(stopFeatures(lane.timeline, frame, tint), lanes.indexOf(lane)),
+          shown.map(({ lane, frame, tint }) => {
+            const stops = stopFeatures(lane.timeline, frame, tint);
+            return withLane(fullRoute ? stops : onlyReached(stops), lanes.indexOf(lane));
+          }),
+        ),
+      );
+    }
+    // «Todo el trazado» apagado: la ruta y los tramos que se tocan llegan
+    // hasta la última antena alcanzada (el tramo en curso lo dibuja la
+    // estela); se rehacen solo al llegar a otra.
+    if (!fullRoute && stopsKey !== reachedSent.current) {
+      reachedSent.current = stopsKey;
+      setData(
+        map,
+        ROUTE_SOURCE,
+        mergeCollections(
+          shown.map(({ lane, frame, tint }) => reachedRouteFeatures(lane.timeline, frame, tint)),
+        ),
+      );
+      setData(
+        map,
+        LEGS_SOURCE,
+        mergeCollections(
+          shown.map(({ lane, frame }) =>
+            reachedLegFeatures(lane.timeline, lanes.indexOf(lane), frame),
           ),
         ),
       );
@@ -1407,7 +1455,7 @@ export function TrajectoryMap({
       const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
       onPlace(layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null);
     }
-  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace]);
+  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace, fullRoute]);
 
   // La ficha técnica: de quién es (con el color con que se pinta en el
   // mapa) y lo que dice. Se arma en cada render: cambiar un color la repinta.

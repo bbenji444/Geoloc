@@ -640,6 +640,10 @@ export const CASE_TEXTS = {
   viewModeLabel: 'Cómo se ve el trayecto',
   controlsBigger: 'Mandos con etiquetas',
   controlsSmaller: 'Mandos compactos (solo íconos)',
+  // Benji, 04/12/2026: apagado, la ruta y las paradas salen conforme avanza.
+  fullRoute: 'Todo el trazado',
+  fullRouteHint:
+    'Encendido, la ruta y todas las paradas desde el inicio; apagado, salen conforme avanza la reproducción',
   viewModeRoute: 'Recorrido',
   viewModeHeat: 'Mapa de calor',
   heatLegendTitle: 'Tiempo en la antena',

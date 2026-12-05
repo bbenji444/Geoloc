@@ -2369,6 +2369,17 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   min-width: 30px;
   padding: 4px;
 }
+/* Con el dedo, 44 px también compactos (especificación 9.6): la regla de
+   arriba pesa más que «Para el dedo» y dejaba el globo y el tamaño en 30 px
+   de ancho. Igual el selector de a quién sigue la cámara. */
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-mandos-camara[data-compact='true'] .trayecto-camara {
+    min-width: 44px;
+  }
+  .trayecto-camara-quien .hud-select {
+    min-height: 44px;
+  }
+}
 .trayecto-camara-texto {
   white-space: nowrap;
 }

@@ -1271,6 +1271,22 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.8px;
 }
+/* El día y la fecha, claros y casi del tamaño de la hora (Benji, 05/12/2026:
+   en 9 px y gris casi no se leían); el día, en cian, se distingue de un
+   vistazo. En un renglón: la letra de Orbitron es ancha y en el panel de
+   152 px no cabría más grande. */
+.trayecto-hud-fecha {
+  margin-top: 2px;
+  font: 500 11px/1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.trayecto-hud-dia {
+  color: var(--hud-cyan);
+  font-weight: 700;
+  text-transform: uppercase;
+}
 /* El lugar en dos renglones a lo más (el nombre completo, en la ficha de
    la parada). */
 .trayecto-hud-lugar {
@@ -1354,6 +1370,10 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   .trayecto-hud-hora {
     font-size: 13px;
   }
+  .trayecto-hud-fecha {
+    font-size: 10.5px;
+    letter-spacing: 0.2px;
+  }
   .trayecto-hud-lugar {
     font-size: 10.5px;
   }
@@ -1377,6 +1397,9 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   }
   .trayecto-hud-hora {
     font-size: 17px;
+  }
+  .trayecto-hud-fecha {
+    font-size: 12.5px;
   }
   .trayecto-hud-lugar {
     font-size: 12px;

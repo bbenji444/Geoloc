@@ -17,7 +17,8 @@
  *   coordenadas» o «Automática» si aplica. Si el número aún no tiene
  *   consultas a esa hora, «Empieza el 02/12 09:00» (su marcador espera en
  *   su primera ubicación; Benji, 03/12/2026);
- * - la hora y la fecha que marca el reloj (Ciudad de México);
+ * - la hora y, debajo, el día de la semana con la fecha («Mar 01/12/2026»),
+ *   claros y casi del mismo tamaño, que marca el reloj (Ciudad de México);
  * - el lugar bajo el marcador, con el radio de la antena;
  * - lo recorrido y el total, en un renglón chico.
  *
@@ -206,7 +207,11 @@ export function TrajectoryHud({
               </dt>
               <dd aria-live="off">
                 <span className="trayecto-hud-hora">{clock.time}</span>
-                <span className="trayecto-hud-detalle">{clock.date}</span>
+                {/* La fecha con su día, clara y casi del tamaño de la hora
+                    (Benji, 05/12/2026: chica y gris casi no se leía). */}
+                <span className="trayecto-hud-fecha">
+                  <span className="trayecto-hud-dia">{clock.weekday}</span> {clock.date}
+                </span>
               </dd>
             </div>
             <div className="trayecto-hud-dato">

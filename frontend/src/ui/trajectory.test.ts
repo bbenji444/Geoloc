@@ -184,7 +184,10 @@ describe('pasos y textos', () => {
     expect(formatHudClock(Date.parse('2026-12-01T20:34:10Z'))).toEqual({
       date: '01/12/2026',
       time: '14:34:10',
+      weekday: 'Mar',
     });
+    // Pasada la medianoche en UTC sigue siendo el día anterior en la Ciudad de México.
+    expect(formatHudClock(Date.parse('2026-12-07T05:00:00Z')).weekday).toBe('Dom');
   });
 
   it('cuándo empieza un número que espera, corto y en la Ciudad de México', () => {

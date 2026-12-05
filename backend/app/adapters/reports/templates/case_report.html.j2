@@ -19,9 +19,15 @@
         QR, red, dispositivo, mapa de la última ubicación, su trayecto y la
         ficha del equipo (sheet.py);
      b. sus «Consultas», de la más nueva a la más vieja.
-  3. Cierre: «¿Dónde pasó más tiempo?» (dwell.py), «Coincidencias» (500 m y
-     30 min) y «Antenas compartidas» (coincidences.py), búsquedas automáticas, datos del reporte
-     (en una consulta) y cómo leerlo.
+  3. Cierre: «¿Dónde se registraron más geos?» (geo_counts.py),
+     «Coincidencias» (el radio del reporte y 30 min) y «Antenas compartidas»
+     (coincidences.py), búsquedas automáticas, datos del reporte (en una
+     consulta) y cómo leerlo.
+
+  Desde el 04/12/2026 (Benji) cada número trae todas sus consultas del
+  periodo elegido («Periodo: del … al …») y el radio de las coincidencias
+  se elige al pedir el reporte; los dos salen en el subtítulo y en los datos
+  de la carpeta.
 
   Todo el texto se escapa; solo los SVG (mapas y QR, armados en Python con
   cifras, etiquetas propias y la liga a Google Maps) van tal cual.
@@ -68,7 +74,11 @@
       <th>Carpeta</th><td>Nº {{ data.case.case_id }}{% if data.case.owner_name and not data.case.own %} · creada por {{ data.case.owner_name }}{% endif %}</td>
     </tr>
     <tr>
-      <th>Periodo con ubicación</th><td>{% if t.started_at %}{{ t.started_at | mx_datetime }} – {{ t.ended_at | mx_datetime }}{% else %}Sin consultas con ubicación{% endif %}</td>
+      <th>Periodo</th><td>{{ period }}</td>
+      <th>Radio de coincidencia</th><td>{{ coincidence_m }}</td>
+    </tr>
+    <tr>
+      <th>Primera y última ubicación</th><td>{% if t.started_at %}{{ t.started_at | mx_datetime }} – {{ t.ended_at | mx_datetime }}{% else %}Sin consultas con ubicación{% endif %}</td>
       <th>Consultas</th><td>{{ t.points }} · {{ t.located }} con ubicación</td>
     </tr>
     <tr>
@@ -215,7 +225,7 @@
 <section class="history">
   <div class="band">Número {{ sheet.phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %}</div>
   <h1 class="page-title">Consultas</h1>
-  <p class="page-sub">{% if view.letter %}{{ swatch(view) }}{% endif %}{{ view.number.query | phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %} · {{ view.stops | length }} {{ "consulta" if view.stops | length == 1 else "consultas" }}, {{ view.located | length }} con ubicación · horas de la Ciudad de México{% if view.number.added_at %} · en la carpeta desde el {{ view.number.added_at | mx_datetime }}{% endif %}</p>
+  <p class="page-sub">{% if view.letter %}{{ swatch(view) }}{% endif %}{{ view.number.query | phone }}{% if view.number.label %} · {{ view.number.label }}{% endif %} · {{ view.stops | length }} {{ "consulta" if view.stops | length == 1 else "consultas" }}, {{ view.located | length }} con ubicación · periodo: {{ period_phrase }}{% if view.number.truncated %} (solo las {{ view.stops | length }} más recientes){% endif %} · horas de la Ciudad de México{% if view.number.added_at %} · en la carpeta desde el {{ view.number.added_at | mx_datetime }}{% endif %}</p>
   <table class="grid history-table">
     <thead>
       <tr><th class="center col-mark">Ubicación</th><th class="col-tag">N.º</th><th class="col-when">Fecha y hora</th><th class="col-company">Compañía</th><th>Coordenadas</th><th class="num col-radius">Radio</th><th class="num col-leg">Tramo</th></tr>
@@ -226,14 +236,14 @@
         <tr class="{{ 'latest' if loop.first }}{{ ' unlocated' if not p.located }}">
           <td class="center">{{ mark(p.located) }}</td>
           <td><span class="tag">{{ stop.tag }}</span></td>
-          <td class="when">{{ p.at | mx_seconds }}{% if p.automatic %}<br><small>Automática</small>{% endif %}{% if not p.in_case %}<br><small>Antes del caso</small>{% endif %}</td>
+          <td class="when">{{ p.at | mx_seconds }}{% if p.automatic %}<br><small>Automática</small>{% endif %}</td>
           <td class="carriers">{{ carrier(p.source) }}</td>
           <td>{% if p.located %}<span class="coords">{{ coords(p.lat, p.lng) }}</span>{% else %}{{ p.status | status_name }}{% endif %}{% if p.cell_id or p.lac %}<br><small>LAC {{ p.lac or "—" }} · Cell ID {{ p.cell_id or "—" }}{% if p.mcc or p.mnc %} · MCC-MNC {{ p.mcc or "—" }}-{{ p.mnc or "—" }}{% endif %}</small>{% endif %}</td>
           <td class="num">{{ p.radius_m | distance if p.radius_m else "—" }}</td>
           <td class="num">{% if stop.leg %}{{ stop.leg.distance_m | distance }}{% if stop.leg.kmh is not none %}<br><small>{{ stop.leg.kmh | speed }}</small>{% endif %}{% else %}—{% endif %}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="muted">Sin consultas{% if data.case and not data.include_all %} desde que entró a la carpeta{% endif %}.</td></tr>
+        <tr><td colspan="7" class="muted">Sin consultas{% if data.case and data.period.bounded %} en el periodo ({{ period_phrase }}){% endif %}.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -247,24 +257,24 @@
 
   {% if heat_svg %}
     <div class="figure-block">
-      <h1 class="page-title">¿Dónde pasó más tiempo?</h1>
-      <p class="page-sub">Cada mancha es una antena. Pesa el tiempo que pasó hasta la siguiente consulta del mismo número (hasta {{ dwell_cap }} por consulta): mientras más grande y más cálida, más tiempo estuvo ahí. No cuenta cuántas veces se consultó.</p>
+      <h1 class="page-title">¿Dónde se registraron más geos?</h1>
+      <p class="page-sub">Cada mancha es una antena y cada geo es una consulta con ubicación que cayó ahí. Mientras más geos de un número en una antena, más grande y más cálida la mancha: la más caliente es la antena con más geos del reporte y las demás se comparan con ella.</p>
       <figure class="map-figure">{{ heat_svg }}</figure>
     </div>
     <table class="grid places">
       <thead>
-        <tr><th class="num">#</th><th>Número</th><th>Lugar (antena)</th><th>Coordenadas</th><th class="num">Tiempo estimado</th><th>Consultas</th></tr>
+        <tr><th class="num">#</th><th>Lugar (antena)</th><th class="num">Geos</th><th>Número</th><th>Primera</th><th>Última</th></tr>
       </thead>
       <tbody>
         {% for place in top_places %}
           {% set owner = views[place.number_index] %}
           <tr>
             <td class="num"><span class="rank" style="border-color: {{ place.color }}">{{ loop.index }}</span></td>
-            <td class="phone">{{ swatch(owner) }}{{ owner.number.query | phone }}</td>
-            <td>{{ place.antenna or "—" }}{% if place.radius_m %}<br><small>Radio {{ place.radius_m | distance }}</small>{% endif %}</td>
-            <td class="coords">{{ coords(place.lat, place.lng) }}</td>
-            <td class="num"><b>{{ place.hours | hours }}</b></td>
-            <td>{{ place.tags | join(" · ") }}</td>
+            <td>{{ place.antenna or "—" }}<br><small><span class="coords">{{ coords(place.lat, place.lng) }}</span>{% if place.radius_m %} · Radio {{ place.radius_m | distance }}{% endif %}</small></td>
+            <td class="num"><b>{{ place.geos | geos }}</b></td>
+            <td class="phone">{{ swatch(owner) }}{{ owner.number.query | phone }}{% if owner.number.label %}<br><small>{{ owner.number.label }}</small>{% endif %}</td>
+            <td>{{ place.first_at | mx_datetime }}</td>
+            <td>{{ place.last_at | mx_datetime }}</td>
           </tr>
         {% endfor %}
       </tbody>
@@ -272,11 +282,12 @@
   {% endif %}
 
   {# «Coincidencias» (Benji, 03/12/2026): la misma regla que el registro del
-     trayecto de «Casos» (app/domain/coincidences.py). #}
+     trayecto de «Casos» (app/domain/coincidences.py), con el radio que se
+     eligió al pedir el reporte (Benji, 04/12/2026). #}
   {% if is_case %}
     <div class="keep">
       <h2 class="block-title">Coincidencias</h2>
-      <p class="block-sub">Dos números a menos de {{ coincidence_m }} entre sus antenas y con menos de {{ coincidence_minutes }} min entre sus consultas, la misma regla del trayecto de «Casos». Cada renglón es una coincidencia, en el orden en que ocurrió: al llegar la consulta más reciente de las dos, la otra era la última del otro número.</p>
+      <p class="block-sub">Radio de coincidencia: {{ coincidence_m }}. Dos números a menos de {{ coincidence_m }} entre sus antenas y con menos de {{ coincidence_minutes }} min entre sus consultas, la misma regla del trayecto de «Casos». Cada renglón es una coincidencia, en el orden en que ocurrió: al llegar la consulta más reciente de las dos, la otra era la última del otro número.</p>
       {% if not coincidences %}<p class="no-coincidences">Sin coincidencias.</p>{% endif %}
     </div>
     {% if coincidences %}
@@ -362,7 +373,7 @@
       <li>Cada consulta es una pregunta a la compañía (Telcel o Altán) por la antena a la que estaba conectado el teléfono en ese momento.</li>
       <li>Las coordenadas son las de la <b>antena</b>, no las del teléfono: el dispositivo está dentro del círculo de su <b>radio</b>, no en el punto exacto. El código QR abre esas coordenadas en Google Maps.</li>
       <li>El <b>tramo</b> es la distancia en línea recta entre dos antenas seguidas y la velocidad sale de ese tramo entre el tiempo que pasó. Son estimaciones: el camino real puede ser más largo.</li>
-      <li>{% if data.case %}{% if data.include_all %}Este reporte trae todo el historial de cada número; las consultas de antes de entrar a la carpeta dicen «Antes del caso».{% else %}Este reporte trae lo que cuenta para el caso: las consultas ligadas a mano y las hechas desde que el número entró a la carpeta.{% endif %}{% else %}Este reporte trae una sola consulta del historial de quien lo generó.{% endif %}</li>
+      <li>{% if data.case %}Este reporte trae todas las consultas de cada número que hizo quien creó la carpeta, en el periodo elegido ({{ period_phrase }}){% if data.numbers | selectattr("truncated") | list %}; de un número con más de 500 en ese periodo van las 500 más recientes{% endif %}. Una <b>geo</b> es una consulta con ubicación: el mapa de calor cuenta cuántas geos hubo en cada antena. Hay <b>coincidencia</b> cuando dos números estuvieron a menos de {{ coincidence_m }} y a menos de {{ coincidence_minutes }} min.{% else %}Este reporte trae una sola consulta del historial de quien lo generó.{% endif %}</li>
     </ol>
     <p class="confidential">Documento de uso interno · Confidencial. Contiene números telefónicos y ubicaciones: no lo reenvíe fuera del área ni lo publique. Generarlo quedó registrado en la bitácora del localizador: quién, cuándo, de qué {{ "carpeta" if data.case else "consulta" }} y en qué formato.</p>
   </div>

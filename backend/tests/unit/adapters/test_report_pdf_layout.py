@@ -3,9 +3,12 @@
 Con la carpeta inventada de ``fake_reports`` (sin base, sin internet):
 
 - 5550006666 (A): seis consultas, la tercera sin coordenadas;
-- 5550001111 (B): tres consultas, todas con coordenadas;
-- y, donde hace falta, un tercer número simulado (5550002222) cuyas
+- 5550007777 (B): tres consultas, todas con coordenadas;
+- y, donde hace falta, un tercer número simulado (5550008888) cuyas
   consultas nunca traen coordenadas.
+
+El reporte va sin periodo (todo el historial) y con el radio de fábrica
+(500 m), como sale si no se elige nada.
 
 Se revisa el HTML que WeasyPrint convierte (``pdf_markup``: secciones,
 palomitas y taches, mapas) y el texto del PDF de verdad.
@@ -25,7 +28,7 @@ from pypdf.generic import PdfObject
 from app.adapters.reports.basemap import BASEMAP_CREDIT, Basemap
 from app.adapters.reports.carrier_logos import oraculo_icon_uri
 from app.adapters.reports.coincidences import shared_sites
-from app.adapters.reports.dwell import places
+from app.adapters.reports.geo_counts import places
 from app.adapters.reports.map_text import MAP_FONT_FAMILY, Weight, text_width
 from app.adapters.reports.render import CASE_STYLESHEET, ReportRenderer
 from app.adapters.reports.sheet import (
@@ -64,7 +67,7 @@ from tests.unit.fake_reports import (
 pytestmark = pytest.mark.anyio
 
 ANA = AuthUser(7, "ana", "Ana Analista", Role.USER)
-BLIND_NUMBER = "5550002222"
+BLIND_NUMBER = "5550008888"
 _BLIND_START = datetime(2026, 12, 1, 15, 30, tzinfo=UTC)
 _SHEET = re.compile(r'<section class="sheet">')
 _HISTORY = re.compile(r'<section class="history">')
@@ -101,9 +104,9 @@ def renderer() -> ReportRenderer:
     return ReportRenderer()
 
 
-async def _case_data(*, include_all: bool = True) -> ReportData:
+async def _case_data() -> ReportData:
     world = await sample_world()
-    await world.reports().case(ANA, None, world.case_id, ReportFormat.PDF, include_all=include_all)
+    await world.reports().case(ANA, None, world.case_id, ReportFormat.PDF)
     return world.documents.seen[-1]
 
 
@@ -131,7 +134,6 @@ def _blind_point(lookup_id: int, minutes: int, status: LookupStatus) -> TrackPoi
         lng=None,
         radius_m=None,
         cell_id=None,
-        in_case=True,
         automatic=False,
     )
 
@@ -255,12 +257,16 @@ async def test_cada_numero_lleva_su_hoja_y_su_historico(renderer: ReportRenderer
     assert len(_HISTORY.findall(markup)) == 2
     assert markup.count(_HISTORY_TITLE) == 2
     assert "Número 55 5000 6666 · Sospechoso 1" in markup
-    assert "Número 55 5000 1111 · Acompañante" in markup
+    assert "Número 55 5000 7777 · Acompañante" in markup
     # La carpeta: datos, números, trayecto de todos y el calor al cierre.
     assert 'class="summary"' in markup
     assert "Números del caso" in markup
     assert "Trayecto de los números" in markup
-    assert "¿Dónde pasó más tiempo?" in markup
+    assert "¿Dónde se registraron más geos?" in markup
+    # La ficha de la carpeta dice con qué periodo y radio se armó.
+    assert "<th>Periodo</th><td>Todo el historial</td>" in markup
+    assert "<th>Radio de coincidencia</th><td>500 m</td>" in markup
+    assert "periodo: Todo el historial" in markup
     # Letras del sistema, nada de las del monitor.
     assert "Barlow" not in markup
     # El logo de Oráculo va en la banda de cada hoja, el mismo de la interfaz.
@@ -322,9 +328,9 @@ async def test_el_pdf_tiene_las_secciones_en_su_orden(renderer: ReportRenderer) 
     assert _shows(pages[1], "Trayecto del número")
     assert _shows(pages[2], "Fecha y hora")
     assert _shows(pages[2], "Tramo")
-    assert _shows(pages[3], "Número 55 5000 1111")
+    assert _shows(pages[3], "Número 55 5000 7777")
     assert _shows(pages[4], "Tramo")
-    assert _shows(pages[5], "¿Dónde pasó más tiempo?")
+    assert _shows(pages[5], "¿Dónde se registraron más geos?")
     assert all("Página" in page for page in pages)
     assert all("Uso interno · Confidencial" in page for page in pages)
 
@@ -347,7 +353,7 @@ async def test_la_hoja_del_numero_cabe_en_una_pagina_con_su_equipo(
         "Abrir en Google Maps",
     ):
         assert _shows(sheet_a, text)
-    sheet_b = next(page for page in pages if "Número 55 5000 1111" in page)
+    sheet_b = next(page for page in pages if "Número 55 5000 7777" in page)
     assert "Otra Marca Modelo Z" in sheet_b
 
 
@@ -411,7 +417,7 @@ async def test_sin_coordenadas_lleva_tache_y_ningun_punto(renderer: ReportRender
     assert ">C1<" not in combined
     assert ">C2<" not in combined
     markup = renderer.pdf_markup(data)
-    blind_part = markup[markup.index("Número 55 5000 2222") :]
+    blind_part = markup[markup.index("Número 55 5000 8888") :]
     assert "strip-none" in blind_part
     assert "La compañía no devolvió coordenadas para este número" in blind_part
     history = blind_part[blind_part.index('<section class="history">') :]
@@ -500,7 +506,7 @@ async def test_una_carpeta_sin_numeros_sale_en_una_hoja(renderer: ReportRenderer
     assert "La carpeta todavía no tiene números." in markup
     assert _SHEET.search(markup) is None
     assert _HISTORY.search(markup) is None
-    assert "¿Dónde pasó más tiempo?" not in markup
+    assert "¿Dónde se registraron más geos?" not in markup
     assert len(pages) == 1
     assert _shows(pages[0], "Cómo leer este reporte")
 
@@ -515,7 +521,7 @@ async def test_la_consulta_suelta_no_lleva_hoja_de_carpeta(renderer: ReportRende
 
     assert 'class="summary"' not in markup
     assert len(_SHEET.findall(markup)) == 1
-    assert "¿Dónde pasó más tiempo?" not in markup
+    assert "¿Dónde se registraron más geos?" not in markup
     assert _shows(pages[0], "Número 55 5000 6666")
     assert _shows(pages[-1], "Datos del reporte")
     assert data.code in pages[-1]

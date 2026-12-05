@@ -8,7 +8,9 @@ Los pasos:
 1. Se leen los datos **con los permisos de quien pide** (la seguridad por
    filas ya está en los repositorios):
    - una carpeta: la propia o, si es superusuario, cualquiera; sus números y
-     el trayecto de cada uno (lo del caso o todo su historial);
+     el trayecto de cada uno: todas sus consultas de la dueña de la carpeta
+     en el periodo elegido (el mismo filtro de días que el trayecto de
+     «Casos», Benji 04/12/2026), con el radio de coincidencia elegido;
    - una consulta: solo una propia, igual que el historial.
 2. De los IMEI que trajeron las consultas se toma el TAC y se busca la ficha
    del equipo **ya guardada** (ADR-0004) o, si no hay, la marca y el modelo de
@@ -26,6 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.application.audit import Actor, AuditEntry
+from app.application.clock import MEXICO_CITY
 from app.application.ports.cases import CaseStorePort
 from app.application.ports.device_catalog import DeviceCachePort, TacDirectoryPort
 from app.application.ports.reports import (
@@ -37,7 +40,8 @@ from app.application.ports.reports import (
 )
 from app.domain.access import AuthUser
 from app.domain.automatic_lookups import masked_phone
-from app.domain.cases import TrackPoint, summarize
+from app.domain.cases import TrackPeriod, TrackPoint, summarize
+from app.domain.coincidences import COINCIDENCE_M, coincidence_radius
 from app.domain.devices import DeviceProfile, display_name
 from app.domain.errors import CaseNotFoundError
 from app.domain.lookup_history import LookupRecord
@@ -100,7 +104,6 @@ def point_of(record: LookupRecord) -> TrackPoint:
         lng=found.lng if found else None,
         radius_m=found.radius_m if found else None,
         cell_id=found.cell_id if found else None,
-        in_case=True,
         automatic=record.automatic,
         lac=found.lac if found else None,
         mcc=found.mcc if found else None,
@@ -146,14 +149,15 @@ class GenerateReports:
         self._documents = documents
         self._clock = clock
 
-    async def case(
+    async def case(  # noqa: PLR0913 — persona, IP, carpeta, formato y los dos filtros.
         self,
         user: AuthUser,
         ip: str | None,
         case_id: int,
         fmt: ReportFormat,
         *,
-        include_all: bool = False,
+        period: TrackPeriod | None = None,
+        coincidence_m: float = COINCIDENCE_M,
     ) -> ReportFile:
         """El reporte de una carpeta que quien pide puede ver.
 
@@ -162,14 +166,21 @@ class GenerateReports:
             ip: Su IP, para la bitácora.
             case_id: La carpeta.
             fmt: PDF o HTML.
-            include_all: ``True`` para todo el historial de cada número.
+            period: De qué día a qué día (el mismo filtro que el trayecto);
+                ``None`` o sin límites es todo el historial de cada número.
+            coincidence_m: El radio de las «Coincidencias», en metros (de
+                ``COINCIDENCE_MIN_M`` a ``COINCIDENCE_MAX_M``).
 
         Returns:
             El archivo.
 
         Raises:
             CaseNotFoundError: Si no existe o no puede verla.
+            CaseValidationError: Si el radio está fuera de sus límites.
         """
+        radius = coincidence_radius(coincidence_m)
+        period = period or TrackPeriod()
+        window = period.window(MEXICO_CITY)
         detail = await self._cases.get_case(case_id)
         if detail is None:
             raise CaseNotFoundError(_CASE_NOT_FOUND)
@@ -177,8 +188,8 @@ class GenerateReports:
         # Del más viejo al más nuevo en la carpeta: así el «número 1» es el
         # primero que se agregó.
         for entry in reversed(detail.numbers):
-            points = await self._cases.track(case_id, entry.query, include_all)
-            if points is None:
+            found = await self._cases.track(case_id, entry.query, window)
+            if found is None:
                 # Lo quitaron mientras se armaba el reporte: no va.
                 continue
             numbers.append(
@@ -187,9 +198,10 @@ class GenerateReports:
                     label=entry.label,
                     added_at=entry.added_at,
                     follow=entry.follow,
-                    points=tuple(points),
-                    legs=legs(points),
-                    summary=summarize(points),
+                    points=found.points,
+                    legs=legs(found.points),
+                    summary=summarize(found.points),
+                    truncated=found.truncated,
                 )
             )
         now = self._clock()
@@ -199,7 +211,8 @@ class GenerateReports:
             code=report_code(ReportKind.CASE, case_id, now),
             title=detail.summary.draft.name,
             case=detail.summary,
-            include_all=include_all,
+            period=period,
+            coincidence_m=radius,
             numbers=tuple(numbers),
             devices=await self._devices([p for n in numbers for p in n.points], now),
             totals=totals([number.summary for number in numbers]),
@@ -216,7 +229,10 @@ class GenerateReports:
                 "nombre": detail.summary.draft.name,
                 "numeros": len(numbers),
                 "consultas": data.totals.points,
-                "todo_el_historial": include_all,
+                # El periodo y el radio con que se armó (sin límite: null).
+                "desde": period.from_date.isoformat() if period.from_date else None,
+                "hasta": period.to_date.isoformat() if period.to_date else None,
+                "radio_m": round(radius),
             },
         )
         await self._store.record(audit, ENTITY_CASE, case_id)
@@ -262,7 +278,10 @@ class GenerateReports:
             code=report_code(ReportKind.LOOKUP, lookup_id, now),
             title=f"Consulta {lookup_id}",
             case=None,
-            include_all=False,
+            # Una sola consulta: ni periodo ni coincidencias (el radio queda
+            # en el de siempre, no se usa).
+            period=TrackPeriod(),
+            coincidence_m=COINCIDENCE_M,
             numbers=(number,),
             devices=await self._devices([point], now),
             totals=totals([number.summary]),

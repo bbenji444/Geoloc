@@ -21,9 +21,11 @@
  *   HudSelect) sobre los <select> de la plantilla; las fechas son los días
  *   que tienen consultas.
  * - **Mapa de calor** («Recorrido / Mapa de calor»): la capa heatmap de
- *   MapLibre pesa cada consulta por el tiempo que pasó ahí (``dwellH``, que
- *   calcula dwell.py en Python, con tope) y no por cuántas veces se consultó.
- *   Los chips de número filtran también el calor.
+ *   MapLibre calienta cada antena según cuántas **geos** (consultas con
+ *   ubicación) se registraron ahí, comparadas con las del sitio con más geos
+ *   del reporte (geo_counts.py; Benji, 04/12/2026: «de menos geos a más
+ *   geos»). Los chips de número y los filtros de la tabla filtran también el
+ *   calor.
  * - **Enlace en las dos direcciones**: pasar el mouse por un punto del mapa
  *   enciende su fila, su marca en la línea de tiempo y su barra de velocidad,
  *   y al revés.
@@ -43,8 +45,13 @@
  *   arranca el worker de MapLibre como módulo y sin worker no se dibujan ni
  *   la ruta ni el calor. La dirección del worker termina en «.cjs» para que
  *   MapLibre lo arranque como script clásico (WORKER_SUFFIX).
- * - **Calor con detalle**: tocar una zona del calor abre una ventana con el
- *   tiempo total, las consultas y la primera y última vez en ese lugar.
+ * - **Calor con detalle**: tocar una zona del calor abre una ventana con
+ *   cuántas geos se registraron ahí (y cuántas de cada número), sus
+ *   consultas y la primera y la última vez.
+ * - **Colores mate** (Benji, 04/12/2026, por su jefe: «que no sean tan IA o
+ *   tan brillosos… un poquito más mate»): los de los números vienen del
+ *   JSON (view.PALETTE); la estela y los marcadores llevan una sombra corta
+ *   de relieve en lugar del halo de su color.
  *
  * Todo el texto de los datos entra con textContent: nunca como HTML. Los
  * colores que llegan en el JSON se revisan (#rrggbb) antes de usarlos. La
@@ -87,7 +94,7 @@
   // arrancar un worker módulo desde blob: (comprobado en Chrome 158).
   var WORKER_SUFFIX = ".cjs";
   // En el mapa de calor, un toque a esta distancia (px) de un lugar abre su
-  // ventana: más o menos el radio de su mancha en zoom 11 (dwell.py).
+  // ventana: más o menos el radio de su mancha en zoom 11 (geo_counts.py).
   var HEAT_PICK_PX = 44;
   // La reproducción (ui/trajectory.ts): de una parada a la siguiente y lo que
   // se queda en cada antena, a 1×.
@@ -137,8 +144,15 @@
   // HUD se refrescan a lo más cada tanto; el marcador y la cámara sí van en
   // cada cuadro. ~30 por segundo se ve fluido y deja al mapa respirar a 8×.
   var PLAY_REFRESH_MS = 33;
-  // Cuántos lugares lleva «¿Dónde pasó más tiempo?» (dwell.TOP_PLACES).
+  // Cuántos lugares lleva «¿Dónde se registraron más geos?» (geo_counts.TOP_PLACES).
   var TOP_PLACES = 5;
+  // Las etiquetas de consulta que se escriben de un lugar («A1, A4… y 12
+  // más»): un lugar puede juntar cientos y la ventana se haría una sábana.
+  var MAX_PLACE_TAGS = 8;
+  // Una marca de la leyenda del calor tan cerca del inicio de la barra se
+  // alinea a la izquierda («1 geo» con muchas geos en el tope): centrada se
+  // saldría del recuadro.
+  var TICK_START_EDGE = 0.1;
   var TIP_OFFSET_PX = 14;
   var TIME_ZONE = "America/Mexico_City";
   var CHART_WIDTH = 320;
@@ -150,14 +164,24 @@
   // Espera tras el último cambio de tamaño antes de redibujar la gráfica.
   var CHART_RESIZE_MS = 150;
   var SVG_NS = "http://www.w3.org/2000/svg";
-  // Colores del proyecto (frontend): la escena del trayecto, el cian de
-  // Oráculo, el núcleo de la estela, el gris de lo que falta y el de cada
-  // compañía (SOURCE_COLORS de map/targetLayer.ts).
+  // Colores (frontend): la escena del trayecto, el azul acero de un solo
+  // número (el primero de view.PALETTE, el de la estela de «Casos»), el gris
+  // de lo que falta y el de cada compañía en sus tonos mate del trayecto de
+  // «Casos» (azul para Telcel, ocre para Altán). Mate desde el 04/12/2026
+  // (antes, el cian y el ámbar encendidos de Oráculo).
   var SCENE_COLOR = "#02070b";
-  var CYAN = "#00d2ff";
-  var TRAIL_CORE = "#e6fbff";
+  var LANE_BLUE = "#4a90b8";
   var PENDING_COLOR = "#5f7377";
-  var SOURCE_COLORS = { fuente_a: "#00d2ff", fuente_b: "#ffb020" };
+  var SOURCE_COLORS = { fuente_a: "#4a90b8", fuente_b: "#c4a443" };
+  // La sombra de la estela: negra, corta y corrida hacia abajo, para que se
+  // vea en relieve sobre las calles (en lugar del halo de su color, que se
+  // veía «neón»). [x, y] en px, el difuminado y su opacidad más fuerte.
+  var SHADOW_COLOR = "#000000";
+  var TRAIL_SHADOW_OFFSET = [0, 2];
+  var TRAIL_SHADOW_BLUR = 2;
+  var TRAIL_SHADOW_OPACITY = 0.45;
+  // Las capas de la estela de cada número (addLayers): la sombra y la línea.
+  var TRAIL_LAYERS = ["-sombra", "-line"];
   var HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
   var data = JSON.parse(document.getElementById("report-data").textContent);
@@ -416,7 +440,7 @@
   }
 
   function safeColor(value) {
-    return typeof value === "string" && HEX_COLOR.test(value) ? value : CYAN;
+    return typeof value === "string" && HEX_COLOR.test(value) ? value : LANE_BLUE;
   }
 
   function rgba(hex, alpha) {
@@ -427,19 +451,39 @@
     return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
   }
 
-  // La fórmula del calor llega entera en el JSON (dwell.py: la misma del PDF
-  // y de «Casos»): [peso, color, opacidad], las horas que valen peso 1, las
-  // marcas de la leyenda y la intensidad y el radio por zoom. Aquí no se
-  // inventa ningún número del calor.
+  // La fórmula del calor llega entera en el JSON (geo_counts.py: la misma
+  // del PDF y de «Casos»): [peso, color, opacidad], las geos del sitio más
+  // caliente (peso 1), las marcas de la leyenda y la intensidad y el radio
+  // por zoom. Aquí no se inventa ningún número del calor.
   var heat = data.heat || {};
   var heatRamp = (heat.ramp || []).filter(function (step) {
     return typeof step[0] === "number" && HEX_COLOR.test(step[1]) && typeof step[2] === "number";
   });
-  if (heatRamp.length < 2) heatRamp = [[0, "#005f7f", 0], [1, CYAN, 1]];
-  var heatFullHours = heat.fullHours > 0 ? heat.fullHours : 1;
+  // Sin rampa válida, sus dos extremos mate (geo_counts.HEAT_RAMP).
+  if (heatRamp.length < 2) heatRamp = [[0, "#2f5d78", 0], [1, "#a8473a", 0.9]];
+  // El tope es el del reporte entero, no el de lo que se ve: con o sin
+  // filtros, un color dice siempre las mismas geos, como la leyenda.
+  var heatMaxGeos = heat.maxGeos > 0 ? heat.maxGeos : 1;
 
-  function heatWeight(hours) {
-    return Math.min(Math.max(hours / heatFullHours, 0), 1);
+  /** El peso de un sitio: sus geos entre las del más caliente (geo_counts.heat_weight). */
+  function heatWeight(geos) {
+    return Math.min(Math.max(geos / heatMaxGeos, 0), 1);
+  }
+
+  /** «1 geo», «12 geos» (geo_counts.geos_text). */
+  function geosText(count) {
+    return count === 1 ? "1 geo" : count + " geos";
+  }
+
+  /** Lo que dice la ventana de una zona del calor: «12 geos registradas aquí». */
+  function geosHereText(count) {
+    return count === 1 ? "1 geo registrada aquí" : count + " geos registradas aquí";
+  }
+
+  /** Las etiquetas de las consultas de un lugar, cortas: «A1, A4, A9 y 12 más». */
+  function tagsText(tags) {
+    if (tags.length <= MAX_PLACE_TAGS) return tags.join(", ");
+    return tags.slice(0, MAX_PLACE_TAGS).join(", ") + " y " + (tags.length - MAX_PLACE_TAGS) + " más";
   }
 
   /** [zoom, valor, zoom, valor…] para una expresión interpolate. */
@@ -599,7 +643,7 @@
   // Con varios números, el color dice el número; con uno, la compañía
   // (como el trayecto de «Casos»).
   function stopColor(stop) {
-    return multi ? stop.number.color : SOURCE_COLORS[stop.source] || CYAN;
+    return multi ? stop.number.color : SOURCE_COLORS[stop.source] || LANE_BLUE;
   }
 
   function numberName(number) {
@@ -816,7 +860,9 @@
     ["located", "Con ubicación", intFormat.format],
     ["distance", "Recorrido estimado", distanceText],
     ["kmh", "Velocidad media", speedText],
-    ["hours", "Periodo", hoursText],
+    // De la primera a la última consulta con ubicación: «Lapso» y no
+    // «Periodo», que es el rango de fechas con que se pidió el reporte.
+    ["hours", "Lapso", hoursText],
   ];
   var kpiValues = {};
 
@@ -860,10 +906,16 @@
     if (number.letter) chip.append(el("span", "carril-letra", number.letter));
     chip.append(el("span", "carril-cifra", number.phone));
     if (number.label) chip.append(el("span", "carril-etiqueta", number.label));
+    // Con más de MAX_TRACK_POINTS consultas en el periodo, el reporte trae
+    // las más recientes (cases_repository.py): se dice en el title.
+    var cutNote = number.truncated
+      ? "Solo van las " + number.stops.length + " consultas más recientes del periodo\n"
+      : "";
     if (multi) {
       // La etiqueta se recorta con «…»: entera, en el title.
       chip.title =
         (number.label ? number.phone + " · " + number.label + "\n" : "") +
+        cutNote +
         "Mostrar u ocultar este número en el mapa, el calor y la tabla";
       chip.addEventListener("click", function () {
         var on = state.numbers.has(number.index);
@@ -882,7 +934,8 @@
       });
     } else {
       chip.disabled = true;
-      if (number.label) chip.title = number.phone + " · " + number.label;
+      var single = (number.label ? number.phone + " · " + number.label + "\n" : "") + cutNote;
+      if (single) chip.title = single.trim();
     }
     laneChips.set(number.index, chip);
     lanesBox.append(chip);
@@ -1129,12 +1182,13 @@
   }
 
   function stopTipLines(stop) {
+    var here = stop.site ? geosBySite()[stop.site] : null;
     return [
       stop.atText,
       stop.sourceName + " · " + stop.statusName,
       stop.located ? stop.coords : "Sin coordenadas",
       stop.legKmh != null ? distanceText(stop.legM) + " · " + speedText(stop.legKmh) : null,
-      stop.dwellH != null ? "Tiempo ahí: " + hoursText(stop.dwellH) : null,
+      here ? "Geos en esta antena: " + here : null,
     ];
   }
 
@@ -1160,6 +1214,7 @@
   }
 
   function detailRows(stop) {
+    var here = stop.site ? geosBySite()[stop.site] : null;
     var rows = [
       ["Número", stop.number.phone + (stop.number.label ? " · " + stop.number.label : "")],
       ["Fecha y hora", stop.atText],
@@ -1179,12 +1234,9 @@
       ["Equipo", stop.deviceModel || deviceTitle(stop.tac) || "—"],
       ["Tramo", stop.legM != null ? distanceText(stop.legM) : "—"],
       ["Velocidad", speedText(stop.legKmh)],
-      ["Tiempo ahí", stop.dwellH != null ? hoursText(stop.dwellH) : "—"],
+      ["Geos en esta antena", here ? geosText(here) : "—"],
       ["Origen", stop.automatic ? "Búsqueda automática" : "Consulta manual"],
     ];
-    if (data.kind === "case" && data.includeAll) {
-      rows.push(["En el caso", stop.inCase ? "Sí" : "No (historial)"]);
-    }
     return rows;
   }
 
@@ -1229,10 +1281,19 @@
 
   function renderTable() {
     var list = visibleStops();
+    var here = geosBySite();
+    // Algún número a la vista trae solo sus consultas más recientes del
+    // periodo (más de MAX_TRACK_POINTS): se avisa junto a la cuenta.
+    var cut = data.numbers.some(function (number) {
+      return number.truncated && state.numbers.has(number.index);
+    });
     tbody.replaceChildren();
     rowOf.clear();
     document.getElementById("stops-count").textContent =
-      "· " + list.length + (list.length === 1 ? " consulta" : " consultas");
+      "· " +
+      list.length +
+      (list.length === 1 ? " consulta" : " consultas") +
+      (cut ? " · solo las más recientes del periodo" : "");
     resetButton.hidden = !(state.source || state.from || state.to || state.numbers.size < data.numbers.length);
     if (!list.length) {
       var row = el("tr");
@@ -1252,7 +1313,6 @@
       tagCell.append(tag);
       var when = el("td", "fecha", stop.atText);
       if (stop.automatic) when.append(el("small", null, "Automática"));
-      if (data.includeAll && !stop.inCase) when.append(el("small", null, "Antes del caso"));
       var status = el("td");
       status.append(el("span", statusClass(stop.status), stop.statusName));
       // Antena (LAC · celda) e IMEI en un solo renglón (.antena y
@@ -1275,7 +1335,8 @@
         device,
         el("td", "num", stop.legM != null ? distanceText(stop.legM) : "—"),
         el("td", "num", speedText(stop.legKmh)),
-        el("td", "num", stop.dwellH != null ? hoursText(stop.dwellH) : "—"),
+        // Las geos de su número en esa antena, con los filtros de ahora.
+        el("td", "num", stop.site && here[stop.site] ? geosText(here[stop.site]) : "—"),
       );
       tr.addEventListener("click", function () {
         select(stop, { fly: true, seek: true });
@@ -1393,7 +1454,7 @@
   if (window.ResizeObserver) new ResizeObserver(onChartResize).observe(document.getElementById("speed-chart"));
   window.addEventListener("resize", onChartResize);
 
-  // ------------------------------------------------------------ ¿Dónde pasó más tiempo?
+  // ------------------------------------------------------------ ¿Dónde se registraron más geos?
 
   var placesList = document.getElementById("places");
   var placeItems = new Map();
@@ -1401,18 +1462,35 @@
   var hotSite = null;
   var currentPlaces = [];
 
+  /**
+   * Cuántas geos hay en cada sitio (geo_counts.site_key: el número y sus
+   * coordenadas redondeadas) con los filtros de ahora. Para la columna
+   * «Geos aquí», el detalle y el tooltip de una consulta.
+   */
+  function geosBySite() {
+    var counts = {};
+    located(visibleStops()).forEach(function (stop) {
+      if (stop.site) counts[stop.site] = (counts[stop.site] || 0) + 1;
+    });
+    return counts;
+  }
+
+  /**
+   * Los sitios de lo que se ve, del que tiene más geos al que tiene menos;
+   * a la par, el número de arriba y luego el que se registró antes (como
+   * geo_counts.places). Cada consulta con ubicación es una geo.
+   */
   function rankedPlaces() {
     var sums = {};
     var order = [];
     located(visibleStops()).forEach(function (stop) {
-      if (!stop.site || stop.dwellH == null) return;
+      if (!stop.site) return;
       if (!sums[stop.site]) {
         sums[stop.site] = {
           site: stop.site,
           number: stop.number,
-          hours: 0,
+          geos: 0,
           tags: [],
-          visits: 0,
           firstMs: stop.ms,
           lastMs: stop.ms,
           lat: stop.lat,
@@ -1421,9 +1499,8 @@
         order.push(sums[stop.site]);
       }
       var place = sums[stop.site];
-      place.hours += stop.dwellH;
+      place.geos += 1;
       place.tags.push(stop.tag);
-      place.visits += 1;
       place.firstMs = Math.min(place.firstMs, stop.ms);
       place.lastMs = Math.max(place.lastMs, stop.ms);
     });
@@ -1433,8 +1510,29 @@
         return place;
       })
       .sort(function (a, b) {
-        return b.hours - a.hours || a.number.index - b.number.index || a.first - b.first;
+        return b.geos - a.geos || a.number.index - b.number.index || a.first - b.first;
       });
+  }
+
+  /** Las coordenadas de un sitio, sin el número («0:19.3467,-99.1617» → «19.3467,-99.1617»). */
+  function spotOf(site) {
+    return site.slice(site.indexOf(":") + 1);
+  }
+
+  /**
+   * Los lugares de todos los números que caen en el mismo punto que
+   * ``place`` (sus coordenadas redondeadas), del número de arriba al de
+   * abajo: la ventana de esa zona dice cuántas geos dejó cada uno.
+   */
+  function placesAt(place) {
+    var spot = spotOf(place.site);
+    var here = currentPlaces.filter(function (item) {
+      return spotOf(item.site) === spot;
+    });
+    if (!here.length) here = [place];
+    return here.sort(function (a, b) {
+      return a.number.index - b.number.index;
+    });
   }
 
   function placeLabel(place) {
@@ -1466,24 +1564,24 @@
       placesList.append(el("li", "vacio-aviso", "Ninguna consulta con ubicación con estos filtros."));
       return;
     }
-    var longest = top[0].hours || 1;
+    var most = top[0].geos || 1;
     top.forEach(function (place, i) {
       var item = el("li", "lugar");
       item.tabIndex = 0;
       item.style.setProperty("--c", place.number.color);
-      // El largo de la barra compara con el primero (va en cian: el color
-      // del calor se queda en el mapa y su leyenda).
-      item.style.setProperty("--parte", String(place.hours / longest));
+      // El largo de la barra compara sus geos con las del primero (va en
+      // cian: el color del calor se queda en el mapa y su leyenda).
+      item.style.setProperty("--parte", String(place.geos / most));
       var name = el("span", "lugar-nombre", placeLabel(place));
       var info = placeInfo[place.site];
       item.append(
         el("span", "lugar-rango", i + 1),
         name,
-        el("span", "lugar-tiempo", hoursText(place.hours)),
+        el("span", "lugar-geos", geosText(place.geos)),
         el(
           "span",
           "lugar-detalle",
-          numberName(place.number) + " · " + place.tags.join(", ") + (info ? " · " + info.coords : ""),
+          numberName(place.number) + " · " + tagsText(place.tags) + (info ? " · " + info.coords : ""),
         ),
       );
       var bar = el("span", "lugar-barra");
@@ -1526,7 +1624,7 @@
   });
 
   // La leyenda del calor: la misma rampa del mapa (con su transparencia) y
-  // las horas de verdad debajo.
+  // debajo las geos de verdad («1 geo» … las del sitio más caliente).
   (function buildLegend() {
     var stopsCss = heatRamp
       .map(function (step) {
@@ -1537,14 +1635,16 @@
     var ticks = document.getElementById("heat-ticks");
     (heat.legend || []).forEach(function (mark) {
       if (typeof mark[0] !== "number") return;
-      var tick = el("span", mark[0] >= 1 ? "final" : null, mark[1]);
+      var edge = mark[0] >= 1 ? "final" : mark[0] <= TICK_START_EDGE ? "inicio" : null;
+      var tick = el("span", edge, mark[1]);
       tick.style.left = mark[0] * 100 + "%";
       ticks.append(tick);
     });
     document.getElementById("heat-note").textContent =
-      "Cada antena pesa el tiempo hasta la siguiente consulta del mismo número (hasta " +
-      (heat.capText || "unas horas") +
-      " por consulta), no cuántas veces se consultó. Varias visitas al mismo lugar se suman.";
+      "Cada geo es una consulta con ubicación. Una antena se calienta según cuántas geos se " +
+      "registraron en ella, comparada con la que tiene más en este reporte (" +
+      geosText(heatMaxGeos) +
+      "). Varias consultas en la misma antena se suman.";
   })();
 
   // ------------------------------------------------------------ Equipos, seguimientos y notas
@@ -1725,13 +1825,13 @@
   function coincidenceSide(side) {
     var number = data.numbers[side.number];
     var box = el("span", "coincidencia-lado");
-    box.style.setProperty("--c", number ? number.color : CYAN);
+    box.style.setProperty("--c", number ? number.color : LANE_BLUE);
     var who = el("span", "coincidencia-numero");
     who.append(el("span", "coincidencia-punto"), el("strong", null, number ? numberName(number) : "—"));
     if (number && number.label) who.append(el("span", "coincidencia-etiqueta", number.label));
     var when = el("span", "coincidencia-cuando");
     var tag = el("span", "etiqueta", side.tag);
-    tag.style.setProperty("--c", number ? number.color : CYAN);
+    tag.style.setProperty("--c", number ? number.color : LANE_BLUE);
     when.append(tag, el("span", "fecha", side.atText), carrierLogo(side.source, side.sourceName));
     var where = el("span", "coincidencia-donde", side.coords + (side.antenna ? " · " + side.antenna : ""));
     box.append(who, when, where);
@@ -1875,7 +1975,6 @@
     company.append(carrierLogo(stop.source, stop.sourceName));
     strip.append(company);
     if (!stop.located) strip.append(el("span", "parada-aviso", "Sin coordenadas"));
-    if (data.includeAll && !stop.inCase) strip.append(el("span", "parada-aviso gris", "Antes del caso"));
     if (stop.automatic) strip.append(el("span", "parada-aviso violeta", "Automática"));
     chipsBox.append(strip);
   }
@@ -2141,16 +2240,22 @@
     });
     data.numbers.forEach(function (number) {
       var id = "trail-" + number.index;
-      var color = multi ? number.color : CYAN;
+      var color = multi ? number.color : LANE_BLUE;
       if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: collection([]), lineMetrics: true });
+      // Sin halo de color ni núcleo blanco (se veían «neón»; Benji,
+      // 03/12/2026 y 04/12/2026: «más mate… más formal»): una sombra corta
+      // debajo y la línea del color del número encima.
       add({
-        id: id + "-glow",
+        id: id + "-sombra",
         type: "line",
         source: id,
         layout: { "line-cap": "round", "line-join": "round" },
-        // Un halo apenas visible bajo la estela (antes 16 px al 55 %: se
-        // veía «neón», Benji 03/12/2026).
-        paint: { "line-width": 9, "line-blur": 6, "line-gradient": trailGradient(color, 0, 0.22) },
+        paint: {
+          "line-width": 5,
+          "line-blur": TRAIL_SHADOW_BLUR,
+          "line-translate": TRAIL_SHADOW_OFFSET,
+          "line-gradient": trailGradient(SHADOW_COLOR, 0, TRAIL_SHADOW_OPACITY),
+        },
       });
       add({
         id: id + "-line",
@@ -2159,16 +2264,10 @@
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-width": 4, "line-gradient": trailGradient(color, 0.1, 1) },
       });
-      add({
-        id: id + "-core",
-        type: "line",
-        source: id,
-        layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-width": 1.4, "line-gradient": trailGradient(TRAIL_CORE, 0, 1) },
-      });
     });
-    // La densidad en el centro de un sitio es su peso (dwell.HEAT_UNIT_INTENSITY),
-    // así que cada paso de la rampa cae en sus horas: 15 min tenue, 3 h rojo.
+    // La densidad en el centro de un sitio es su peso (geo_counts.HEAT_UNIT_INTENSITY),
+    // así que cada paso de la rampa cae en sus geos: el sitio con más geos
+    // del reporte, rojo óxido; uno con pocas, azul tenue.
     var ramp = ["interpolate", ["linear"], ["heatmap-density"]];
     heatRamp.forEach(function (step) {
       ramp.push(step[0], rgba(step[1], step[2]));
@@ -2211,7 +2310,7 @@
       .map(function (lane) {
         return {
           type: "Feature",
-          properties: { color: multi ? lane.number.color : "#bfefff", n: lane.number.index },
+          properties: { color: multi ? lane.number.color : LANE_BLUE, n: lane.number.index },
           geometry: {
             type: "LineString",
             coordinates: lane.located.map(function (stop) {
@@ -2221,8 +2320,9 @@
         };
       });
     setData("route", collection(routes));
-    // Un punto por sitio con la suma de su tiempo, en horas de verdad
-    // (dwell.heat_weight): 3 h o más pesan 1; 5 minutos casi no se ven.
+    // Un punto por sitio con sus geos entre las del sitio más caliente del
+    // reporte (geo_counts.heat_weight): ese pesa 1. Donde caen dos números,
+    // sus manchas se suman.
     var sites = rankedPlaces();
     setData(
       "heat",
@@ -2230,7 +2330,7 @@
         sites.map(function (place) {
           return {
             type: "Feature",
-            properties: { w: heatWeight(place.hours), n: place.number.index },
+            properties: { w: heatWeight(place.geos), n: place.number.index },
             geometry: { type: "Point", coordinates: [place.lng, place.lat] },
           };
         }),
@@ -2247,7 +2347,7 @@
     if (map) {
       data.numbers.forEach(function (number) {
         var dim = index != null && number.index !== index;
-        ["-glow", "-line", "-core"].forEach(function (suffix) {
+        TRAIL_LAYERS.forEach(function (suffix) {
           var id = "trail-" + number.index + suffix;
           if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", dim ? 0.2 : 1);
         });
@@ -2305,13 +2405,13 @@
       var button = el("button", "lugar-pin", i + 1);
       button.type = "button";
       button.style.setProperty("--c", place.number.color);
-      button.setAttribute("aria-label", "Lugar " + (i + 1) + ": " + placeLabel(place) + ", " + hoursText(place.hours));
+      button.setAttribute("aria-label", "Lugar " + (i + 1) + ": " + placeLabel(place) + ", " + geosText(place.geos));
       button.addEventListener("mouseenter", function (event) {
         hotPlace(place.site);
         showTip(event, (i + 1) + " · " + placeLabel(place), [
           numberName(place.number),
-          "Tiempo estimado: " + hoursText(place.hours),
-          "Consultas: " + place.tags.join(", "),
+          geosHereText(place.geos),
+          "Consultas: " + tagsText(place.tags),
         ], place.number.color);
       });
       button.addEventListener("mouseleave", function () {
@@ -2381,20 +2481,43 @@
     return best;
   }
 
+  /**
+   * La ventana de una zona del calor (Benji, 04/12/2026: «tiene que decir no
+   * tiempo, sino cuántas geos se han registrado en esta parte»): cuántas
+   * geos hay ahí entre todos los números, cuántas de cada uno con sus
+   * consultas, y la primera y la última.
+   */
   function placeContent(place) {
     var rank = currentPlaces.indexOf(place) + 1;
+    var here = placesAt(place);
+    var total = 0;
+    var firstMs = place.firstMs;
+    var lastMs = place.lastMs;
+    here.forEach(function (item) {
+      total += item.geos;
+      firstMs = Math.min(firstMs, item.firstMs);
+      lastMs = Math.max(lastMs, item.lastMs);
+    });
     var box = el("div", "pop");
     var title = el("div", "pop-titulo", (rank ? rank + " · " : "") + placeLabel(place));
-    box.append(title, el("div", "pop-sub", numberName(place.number)));
+    box.append(title, el("div", "pop-sub", geosHereText(total)));
     var list = el("dl", "pop-datos");
-    [
-      ["Tiempo total", hoursText(place.hours)],
-      ["Consultas ahí", intFormat.format(place.visits) + " · " + place.tags.join(", ")],
-      ["Primera vez", whenFormat.format(new Date(place.firstMs))],
-      ["Última vez", whenFormat.format(new Date(place.lastMs))],
+    var rows = here.map(function (item) {
+      return [numberName(item.number), geosText(item.geos) + " · " + tagsText(item.tags), item.number.color];
+    });
+    rows.push(
+      ["Primera vez", whenFormat.format(new Date(firstMs))],
+      ["Última vez", whenFormat.format(new Date(lastMs))],
       ["Coordenadas", (placeInfo[place.site] || {}).coords || "—"],
-    ].forEach(function (row) {
-      list.append(el("dt", null, row[0]), el("dd", null, row[1]));
+    );
+    rows.forEach(function (row) {
+      var term = el("dt", null, row[0]);
+      // Cada número con el color de su carril (una raya a la izquierda).
+      if (row[2]) {
+        term.className = "pop-numero";
+        term.style.setProperty("--c", safeColor(row[2]));
+      }
+      list.append(term, el("dd", null, row[1]));
     });
     box.append(list);
     return box;
@@ -2434,7 +2557,7 @@
     entry.marker.setLngLat(frame.position);
     if (!entry.shown) entry.marker.addTo(map);
     entry.shown = true;
-    var color = multi ? lane.number.color : frame.arrived ? stopColor(frame.arrived) : CYAN;
+    var color = multi ? lane.number.color : frame.arrived ? stopColor(frame.arrived) : LANE_BLUE;
     entry.node.style.setProperty("--color", color);
     entry.node.style.setProperty("--rumbo", (frame.bearing || 0) + "deg");
     entry.node.classList.toggle("en-movimiento", frame.moving);
@@ -2791,7 +2914,7 @@
         if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", heat ? "none" : "visible");
       });
       data.numbers.forEach(function (number) {
-        ["-glow", "-line", "-core"].forEach(function (suffix) {
+        TRAIL_LAYERS.forEach(function (suffix) {
           var id = "trail-" + number.index + suffix;
           if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", heat ? "none" : "visible");
         });

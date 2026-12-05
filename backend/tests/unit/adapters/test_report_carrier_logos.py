@@ -68,7 +68,7 @@ def renderer() -> ReportRenderer:
 
 async def _case_data() -> ReportData:
     world = await sample_world()
-    await world.reports().case(ANA, None, world.case_id, ReportFormat.PDF, include_all=True)
+    await world.reports().case(ANA, None, world.case_id, ReportFormat.PDF)
     return world.documents.seen[-1]
 
 

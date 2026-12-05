@@ -16,22 +16,27 @@ No hace: no lee nada ni dibuja (``render.py``, ``track_map.py``,
 import string
 from dataclasses import dataclass
 
+from app.adapters.reports.labels import meters_text, period_phrase
 from app.application.ports.reports import ReportData, ReportDevice, ReportNumber
 from app.domain.cases import CaseStatus, TrackPoint
 from app.domain.devices import InvalidImeiError, tac_of
 from app.domain.reports import Leg, ReportKind
 
-# Copia de LANE_COLORS (frontend/src/ui/trajectoryLanes.ts): el cian de
-# Oráculo primero y luego los que se distinguen de él y del ámbar de Altán
-# sobre el mapa oscuro. Si cambian allá, se cambian aquí. Con más números se
-# repiten. Sin dorado (Benji, 02/12/2026: «el dorado no me gusta»).
+# Copia de LANE_COLORS (frontend/src/ui/trajectoryLanes.ts), en el mismo
+# orden. Desde el 04/12/2026 son mate (el jefe de Benji: «que no sean tan IA
+# o tan brillosos… un poquito más mate»): azul acero, rosa viejo, verde
+# olivo, lavanda, terracota, ocre, azul pizarra, verde salvia y naranja
+# tostado. Si cambian allá, se cambian aquí. Con más números se repiten.
 PALETTE = (
-    "#00d2ff",
-    "#ff5ccd",
-    "#b4f05a",
-    "#a78bfa",
-    "#ff7a6b",
-    "#e2e8f0",
+    "#4a90b8",
+    "#b0607e",
+    "#8f9e45",
+    "#8170b8",
+    "#c06a52",
+    "#c4a443",
+    "#5a74b0",
+    "#4f9a7c",
+    "#c57f3e",
 )
 # Con un solo número la etiqueta es solo el orden («3»), sin letra.
 _LETTERS = string.ascii_uppercase
@@ -138,11 +143,22 @@ def device_title(device: ReportDevice) -> str:
 
 
 def subtitle(data: ReportData) -> str:
-    """La línea debajo del título de la portada."""
+    """La línea debajo del título de la portada.
+
+    En una carpeta dice su estado, cuántos números lleva, el periodo de las
+    consultas y el radio de las «Coincidencias» con que se armó (Benji,
+    04/12/2026).
+
+    Example:
+        «Carpeta abierta · 2 números · Periodo: del 01/12/2026 al
+        04/12/2026 · Radio de coincidencia: 500 m»
+    """
     if data.kind is ReportKind.LOOKUP or data.case is None:
         return "Consulta individual del historial"
     state = "abierta" if data.case.status is CaseStatus.OPEN else "cerrada"
     count = len(data.numbers)
     numbers = "1 número" if count == 1 else f"{count} números"
-    scope = "todo el historial de cada número" if data.include_all else "solo lo del caso"
-    return f"Carpeta {state} · {numbers} · {scope}"
+    return (
+        f"Carpeta {state} · {numbers} · Periodo: {period_phrase(data.period)} · "
+        f"Radio de coincidencia: {meters_text(data.coincidence_m)}"
+    )

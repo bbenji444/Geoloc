@@ -11,6 +11,7 @@ import io
 import json
 import re
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -29,13 +30,16 @@ from app.adapters.reports.interactive import (
 from app.adapters.reports.render import (
     MAPLIBRE_MODULE,
     MAPLIBRE_WORKER,
+    WEB_SCRIPT,
     ReportRenderer,
     live_origin,
 )
 from app.adapters.reports.track_map import track_svg
-from app.adapters.reports.view import number_views
+from app.adapters.reports.view import PALETTE, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.access import AuthUser, Role
+from app.domain.cases import TrackPeriod
+from app.domain.coincidences import COINCIDENCE_M
 from app.domain.reports import ReportFormat
 from tests.unit.fake_basemap import (
     LINESTRING,
@@ -76,9 +80,13 @@ def renderer() -> ReportRenderer:
     return ReportRenderer()
 
 
-async def _case_data(*, include_all: bool = False) -> ReportData:
+async def _case_data(
+    *, period: TrackPeriod | None = None, coincidence_m: float = COINCIDENCE_M
+) -> ReportData:
     world = await sample_world()
-    await world.reports().case(ANA, None, world.case_id, ReportFormat.PDF, include_all=include_all)
+    await world.reports().case(
+        ANA, None, world.case_id, ReportFormat.PDF, period=period, coincidence_m=coincidence_m
+    )
     return world.documents.seen[-1]
 
 
@@ -134,7 +142,7 @@ async def test_el_pdf_de_una_consulta(renderer: ReportRenderer) -> None:
 
 
 async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRenderer) -> None:
-    data = await _case_data(include_all=True)
+    data = await _case_data()
 
     page = renderer.html(data)
 
@@ -163,18 +171,21 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
     assert payload["basemap"] is None
     assert payload["live"] is None
     assert payload["code"] == data.code
-    assert payload["includeAll"] is True
+    # Benji, 04/12/2026: todas las consultas del número, sin «todo el
+    # historial» ni consultas ligadas.
+    assert "includeAll" not in payload
     assert payload["numbers"][0]["query"] == DEMO_NUMBER
+    assert payload["numbers"][0]["truncated"] is False
     stops = payload["numbers"][0]["stops"]
-    assert [stop["tag"] for stop in stops][:2] == ["A1", "A2"]
-    assert any(not stop["inCase"] for stop in stops)
+    assert [stop["tag"] for stop in stops] == ["A1", "A2", "A3", "A4", "A5", "A6"]
+    assert not any("inCase" in stop for stop in stops)
     assert payload["devices"][0]["image"].startswith("data:image/png;base64,")
 
 
 async def test_los_filtros_de_la_tabla_son_selectores_con_rotulo(
     renderer: ReportRenderer,
 ) -> None:
-    page = renderer.html(await _case_data(include_all=True))
+    page = renderer.html(await _case_data())
 
     # Sin calendario nativo (cada navegador lo pinta a su modo, fuera del
     # estilo del sistema): las fechas se eligen por día en un selector.
@@ -186,6 +197,96 @@ async def test_los_filtros_de_la_tabla_son_selectores_con_rotulo(
         # que lo reemplaza en pantalla (interactive.js, selector()).
         assert f'aria-labelledby="{field}-label"' in select.group(0)
         assert f'id="{field}-label"' in page
+
+
+async def test_la_portada_dice_el_periodo_y_el_radio() -> None:
+    # Benji, 04/12/2026: el reporte dice con qué periodo y con qué radio de
+    # coincidencia se armó.
+    whole = await _case_data()
+    bounded = await _case_data(
+        period=TrackPeriod(date(2026, 12, 1), date(2026, 12, 4)), coincidence_m=1500
+    )
+    since = await _case_data(period=TrackPeriod(date(2026, 12, 1), None))
+    until = await _case_data(period=TrackPeriod(None, date(2026, 12, 4)))
+
+    assert subtitle(whole) == (
+        "Carpeta abierta · 2 números · Periodo: Todo el historial · Radio de coincidencia: 500 m"
+    )
+    assert subtitle(bounded) == (
+        "Carpeta abierta · 2 números · Periodo: del 01/12/2026 al 04/12/2026 · "
+        "Radio de coincidencia: 1,500 m"
+    )
+    assert "· Periodo: desde el 01/12/2026 ·" in subtitle(since)
+    assert "· Periodo: hasta el 04/12/2026 ·" in subtitle(until)
+    assert subtitle(await _lookup_data()) == "Consulta individual del historial"
+
+
+async def test_el_pdf_lleva_el_periodo_y_el_radio_en_la_ficha_y_las_coincidencias(
+    renderer: ReportRenderer,
+) -> None:
+    data = await _case_data(
+        period=TrackPeriod(date(2026, 12, 1), date(2026, 12, 4)), coincidence_m=800
+    )
+
+    markup = renderer.pdf_markup(data)
+    text = _pdf_text(renderer.pdf(data))
+
+    assert "<th>Periodo</th><td>Del 01/12/2026 al 04/12/2026</td>" in markup
+    assert "<th>Radio de coincidencia</th><td>800 m</td>" in markup
+    assert "Radio de coincidencia: 800 m. Dos números a menos de 800 m entre" in markup
+    assert "periodo: del 01/12/2026 al 04/12/2026" in markup
+    assert re.search(r"Del\s+01/12/2026\s+al\s+04/12/2026", text)
+    assert re.search(r"Radio\s+de\s+coincidencia:\s+800\s+m", text)
+
+
+async def test_un_periodo_sin_consultas_lo_dice(renderer: ReportRenderer) -> None:
+    data = await _case_data(period=TrackPeriod(date(2026, 12, 2), None))
+
+    markup = renderer.pdf_markup(data)
+
+    assert "Sin consultas en el periodo (desde el 02/12/2026)." in markup
+
+
+async def test_el_html_lleva_el_periodo_y_el_radio(renderer: ReportRenderer) -> None:
+    data = await _case_data(period=TrackPeriod(None, date(2026, 12, 4)), coincidence_m=2000)
+
+    page = renderer.html(data)
+
+    content = _payload(page)
+    assert "Periodo: hasta el 04/12/2026 · Radio de coincidencia: 2,000 m" in page
+    assert content["subtitle"] == subtitle(data)
+    assert content["coincidences"]["radiusM"] == 2000
+    assert content["coincidences"]["rule"].startswith("Radio de coincidencia: 2,000 m. ")
+    assert "period" not in content
+
+
+async def test_los_colores_son_mate_y_sin_brillos(renderer: ReportRenderer) -> None:
+    # Benji, 04/12/2026 (por su jefe): «que no sean tan IA o tan
+    # brillosos… un poquito más mate».
+    data = await _case_data()
+
+    content = _payload(renderer.html(data))
+    single = _payload(renderer.html(replace(data, numbers=data.numbers[:1])))
+
+    assert PALETTE == (
+        "#4a90b8",
+        "#b0607e",
+        "#8f9e45",
+        "#8170b8",
+        "#c06a52",
+        "#c4a443",
+        "#5a74b0",
+        "#4f9a7c",
+        "#c57f3e",
+    )
+    assert [number["color"] for number in content["numbers"]] == ["#4a90b8", "#b0607e"]
+    # La ruta de un solo número va en azul acero.
+    assert single["numbers"][0]["color"] == "#4a90b8"
+    # Sin las capas de brillo de la ruta (el halo y el núcleo blanco de antes).
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    assert "-glow" not in script
+    assert "-core" not in script
+    assert 'var LANE_BLUE = "#4a90b8";' in script
 
 
 def _located(data: ReportData) -> list[tuple[float, float]]:

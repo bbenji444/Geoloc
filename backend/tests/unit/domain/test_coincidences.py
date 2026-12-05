@@ -1,14 +1,20 @@
-"""La regla de las «Coincidencias» (500 m y 30 min), la misma que el registro del trayecto."""
+"""La regla de las «Coincidencias» (el radio, 500 m de fábrica, y 30 min), la del trayecto."""
 
 from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from app.domain.cases import TrackPoint, distance_m
 from app.domain.coincidences import (
     COINCIDENCE_M,
+    COINCIDENCE_MAX_M,
+    COINCIDENCE_MIN_M,
     COINCIDENCE_MINUTES,
     COINCIDENCE_SECONDS,
+    coincidence_radius,
     find_coincidences,
 )
+from app.domain.errors import CaseValidationError
 from app.domain.lookup import LookupSource, LookupStatus
 
 T0 = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
@@ -18,6 +24,8 @@ ZOCALO = (19.4326, -99.1332)
 NEAR = (19.4344, -99.1332)
 # A unos 900 m del Zócalo.
 FAR = (19.4407, -99.1332)
+# A unos 790 m del Zócalo: coincide con un radio de 800 m, no con 500 ni 700.
+AT_790 = (19.4397, -99.1332)
 
 
 def _point(lookup_id: int, minutes: float, where: tuple[float, float] | None) -> TrackPoint:
@@ -30,16 +38,51 @@ def _point(lookup_id: int, minutes: float, where: tuple[float, float] | None) ->
         lng=where[1] if where else None,
         radius_m=None,
         cell_id=None,
-        in_case=True,
         automatic=False,
     )
 
 
 def test_los_umbrales_son_los_del_frontend() -> None:
-    # COINCIDENCE_M y COINCIDENCE_MS de frontend/src/ui/trajectoryLanes.ts.
+    # COINCIDENCE_M y COINCIDENCE_MS de frontend/src/ui/trajectoryLanes.ts;
+    # el radio se elige de 100 en 100 entre 100 m y 5 km (Benji, 04/12/2026).
     assert COINCIDENCE_M == 500
+    assert (COINCIDENCE_MIN_M, COINCIDENCE_MAX_M) == (100, 5000)
     assert COINCIDENCE_MINUTES == 30
     assert COINCIDENCE_SECONDS == 1800
+
+
+def test_con_un_radio_mas_grande_coinciden_los_que_estaban_mas_lejos() -> None:
+    # Benji, 04/12/2026: «debemos de poder definir el radio… por defecto a
+    # 0,5 kilómetro, pero eso también debe de ser editable».
+    pair = [[_point(1, 0, ZOCALO)], [_point(2, 10, AT_790)]]
+    meters = distance_m(*ZOCALO, *AT_790)
+    assert 780 < meters < 800
+
+    assert find_coincidences(pair) == ()
+    assert find_coincidences(pair, radius_m=700) == ()
+    (found,) = find_coincidences(pair, radius_m=800)
+    assert found.meters == pytest.approx(meters)
+    assert len(find_coincidences(pair, radius_m=COINCIDENCE_MAX_M)) == 1
+
+
+def test_un_radio_chico_deja_fuera_a_los_de_la_misma_zona() -> None:
+    pair = [[_point(1, 0, ZOCALO)], [_point(2, 10, NEAR)]]
+
+    assert len(find_coincidences(pair)) == 1
+    assert find_coincidences(pair, radius_m=COINCIDENCE_MIN_M) == ()
+
+
+def test_el_radio_va_de_100_m_a_5_km() -> None:
+    assert coincidence_radius(COINCIDENCE_MIN_M) == 100.0
+    assert coincidence_radius(800) == 800.0
+    assert coincidence_radius(COINCIDENCE_MAX_M) == 5000.0
+    for wrong in (99, 5001, 0, -500, float("nan")):
+        with pytest.raises(CaseValidationError) as error:
+            coincidence_radius(wrong)
+        problems = error.value.details["problemas"]
+        assert isinstance(problems, list)
+        assert problems[0]["campo"] == "coincidenceM"
+        assert "de 100 a 5000 m" in str(problems[0]["mensaje"])
 
 
 def test_cerca_en_lugar_y_hora_es_una_coincidencia() -> None:

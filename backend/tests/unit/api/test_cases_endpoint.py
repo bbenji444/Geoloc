@@ -11,7 +11,7 @@ from app.application.clock import MEXICO_CITY
 from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
 from app.application.use_cases.cases import ManageCases
 from app.core.config import Settings
-from app.domain.cases import MAX_LABEL_CHARS, TrackPoint
+from app.domain.cases import MAX_LABEL_CHARS, MAX_TRACK_POINTS, TrackPoint
 from app.domain.lookup import LookupSource, LookupStatus
 from app.main import create_app
 from tests.unit.fake_automatic import FakeAutomaticStore
@@ -63,24 +63,60 @@ async def test_crear_listar_y_ver_en_camel_case(client: httpx2.AsyncClient) -> N
     assert one.json()["entries"] == []
 
 
-async def test_agregar_un_numero_con_su_consulta_y_quitarlo(
+async def test_agregar_un_numero_con_su_etiqueta_y_quitarlo(
     client: httpx2.AsyncClient, store: FakeCaseStore
 ) -> None:
     case_id = await _create(client)
+    store.points[NUMBER] = [_point(0, lat=19.43), _point(1, lat=None), _point(2, lat=19.44)]
 
     added = await client.post(
-        f"{URL}/{case_id}/numbers",
-        json={"query": "55 5000 0001", "label": "Sospechoso", "lookupId": 12},
+        f"{URL}/{case_id}/numbers", json={"query": "55 5000 0001", "label": "Sospechoso"}
     )
     removed = await client.post(f"{URL}/{case_id}/numbers/remove", json={"query": NUMBER})
 
     assert added.status_code == 200
     entry = added.json()["entries"][0]
+    # Benji, 04/12/2026: en lugar de las consultas ligadas, cuántas geos tiene.
+    assert entry.keys() == {"query", "label", "addedAt", "geos", "firstAt", "lastAt", "follow"}
     assert entry["query"] == NUMBER
     assert entry["label"] == "Sospechoso"
-    assert {"addedAt", "linked", "lastAt", "follow"} <= entry.keys()
-    assert store.items[case_id].links == {12}
+    assert entry["geos"] == 2
+    assert entry["firstAt"] == "2026-12-01T16:00:00Z"
+    assert entry["lastAt"] == "2026-12-01T16:02:00Z"
     assert removed.json()["numbers"] == []
+
+
+async def test_un_numero_sin_geos_trae_cero_y_sin_fechas(client: httpx2.AsyncClient) -> None:
+    case_id = await _create(client)
+
+    added = await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+
+    entry = added.json()["entries"][0]
+    assert (entry["geos"], entry["firstAt"], entry["lastAt"]) == (0, None, None)
+
+
+async def test_los_campos_de_ligar_consultas_ya_no_hacen_nada(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    # Una pantalla vieja que todavía mande lo que se quitó el 04/12/2026 no
+    # falla: se ignora y el número entra igual.
+    case_id = await _create(client)
+
+    added = await client.post(
+        f"{URL}/{case_id}/numbers",
+        json={
+            "query": NUMBER,
+            "label": "Víctima",
+            "lookupId": 12,
+            "lookupIds": [4, 6],
+            "linkAll": True,
+            "located": True,
+        },
+    )
+
+    assert added.status_code == 200
+    assert added.json()["entries"][0]["label"] == "Víctima"
+    assert store.audits[-1].payload == {"numero": "55 •••• 0001"}
 
 
 async def test_errores_con_su_codigo(client: httpx2.AsyncClient, store: FakeCaseStore) -> None:
@@ -100,6 +136,21 @@ async def test_errores_con_su_codigo(client: httpx2.AsyncClient, store: FakeCase
     assert invalid.json()["error"]["details"]["problemas"][0]["campo"] == "name"
 
 
+def _point(minutes: int, *, lat: float | None) -> TrackPoint:
+    """Una consulta de la dueña ``minutes`` después de NOW (01/12/2026 10:00 CDMX)."""
+    return TrackPoint(
+        lookup_id=minutes + 1,
+        at=NOW + timedelta(minutes=minutes),
+        source=LookupSource.A,
+        status=LookupStatus.FOUND if lat is not None else LookupStatus.FOUND_WITHOUT_COORDINATES,
+        lat=lat,
+        lng=-99.1332 if lat is not None else None,
+        radius_m=None,
+        cell_id=None,
+        automatic=False,
+    )
+
+
 async def test_el_trayecto_va_por_post_con_el_numero_en_el_cuerpo(
     client: httpx2.AsyncClient, store: FakeCaseStore
 ) -> None:
@@ -115,7 +166,6 @@ async def test_el_trayecto_va_por_post_con_el_numero_en_el_cuerpo(
             lng=-99.1332,
             radius_m=900.0,
             cell_id="2001",
-            in_case=True,
             automatic=index == 1,
             # IMEI inventado (TAC de prueba, no es de nadie).
             imei="350000000000006" if index == 0 else None,
@@ -139,7 +189,96 @@ async def test_el_trayecto_va_por_post_con_el_numero_en_el_cuerpo(
     assert body["located"] == 3
     assert body["distanceM"] > 0
     assert body["averageKmh"] is not None
-    assert body["includeAll"] is False
+    # El contrato del 04/12/2026: el periodo pedido y si se recortó; sin
+    # ``includeAll`` ni ``inCase``.
+    assert body.keys() == {
+        "query",
+        "fromDate",
+        "toDate",
+        "truncated",
+        "points",
+        "located",
+        "distanceM",
+        "startedAt",
+        "endedAt",
+        "averageKmh",
+    }
+    assert (body["fromDate"], body["toDate"], body["truncated"]) == (None, None, False)
+    assert "inCase" not in body["points"][0]
+
+
+async def test_el_trayecto_se_pide_por_periodo_de_dias_completos(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    # Benji, 04/12/2026: «un filtro… de qué rango a qué rango». NOW es el
+    # 01/12/2026 10:00 en la Ciudad de México.
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+    store.points[NUMBER] = [
+        _point(-24 * 60, lat=19.40),  # 30/11 10:00
+        _point(0, lat=19.41),  # 01/12 10:00
+        _point(14 * 60 - 1, lat=19.42),  # 01/12 23:59
+        _point(14 * 60, lat=19.43),  # 02/12 00:00
+    ]
+
+    day = await client.post(
+        f"{URL}/{case_id}/track",
+        json={"query": NUMBER, "fromDate": "2026-12-01", "toDate": "2026-12-01"},
+    )
+    since = await client.post(
+        f"{URL}/{case_id}/track", json={"query": NUMBER, "fromDate": "2026-12-02", "toDate": None}
+    )
+    until = await client.post(
+        f"{URL}/{case_id}/track", json={"query": NUMBER, "toDate": "2026-11-30"}
+    )
+
+    assert day.status_code == 200
+    body = day.json()
+    assert [point["at"] for point in body["points"]] == [
+        "2026-12-01T16:00:00Z",
+        "2026-12-02T05:59:00Z",
+    ]
+    assert (body["fromDate"], body["toDate"]) == ("2026-12-01", "2026-12-01")
+    assert [point["at"] for point in since.json()["points"]] == ["2026-12-02T06:00:00Z"]
+    assert (since.json()["fromDate"], since.json()["toDate"]) == ("2026-12-02", None)
+    assert [point["at"] for point in until.json()["points"]] == ["2026-11-30T16:00:00Z"]
+
+
+async def test_un_periodo_al_reves_o_mal_escrito_da_422(client: httpx2.AsyncClient) -> None:
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+
+    backwards = await client.post(
+        f"{URL}/{case_id}/track",
+        json={"query": NUMBER, "fromDate": "2026-12-08", "toDate": "2026-12-05"},
+    )
+    garbled = await client.post(
+        f"{URL}/{case_id}/track", json={"query": NUMBER, "fromDate": "5 de diciembre"}
+    )
+
+    assert (backwards.status_code, backwards.json()["error"]["code"]) == (422, "invalid_case")
+    (problem,) = backwards.json()["error"]["details"]["problemas"]
+    assert problem["campo"] == "toDate"
+    assert problem["mensaje"] == (
+        "La fecha «hasta» (05/12/2026) es anterior a la fecha «desde» (08/12/2026)."
+    )
+    assert (garbled.status_code, garbled.json()["error"]["code"]) == (422, "invalid_request")
+
+
+async def test_el_trayecto_dice_si_se_recorto(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+    store.points[NUMBER] = [_point(minute, lat=19.43) for minute in range(MAX_TRACK_POINTS + 1)]
+
+    track = await client.post(f"{URL}/{case_id}/track", json={"query": NUMBER})
+
+    body = track.json()
+    assert body["truncated"] is True
+    assert len(body["points"]) == MAX_TRACK_POINTS
+    # Las más recientes: la primera (minuto 0) se queda fuera.
+    assert body["points"][0]["lookupId"] == 2
 
 
 async def test_el_seguimiento_crea_una_busqueda_automatica(client: httpx2.AsyncClient) -> None:
@@ -236,7 +375,6 @@ def _history_point(lookup_id: int, *, lat: float | None) -> TrackPoint:
         lng=-99.1332 if lat is not None else None,
         radius_m=None,
         cell_id=None,
-        in_case=False,
         automatic=False,
     )
 
@@ -248,7 +386,6 @@ async def test_el_desplegable_del_historial_va_por_post_con_el_numero_en_el_cuer
     store.history = {NUMBER: [_history_point(4, lat=19.43), _history_point(5, lat=None)]}
 
     numbers = await client.post(f"{URL}/{case_id}/history/numbers", json={"prefix": "55 50"})
-    lookups = await client.post(f"{URL}/{case_id}/history/lookups", json={"query": NUMBER})
     short = await client.post(f"{URL}/{case_id}/history/numbers", json={"prefix": "5"})
 
     assert numbers.status_code == 200
@@ -261,72 +398,40 @@ async def test_el_desplegable_del_historial_va_por_post_con_el_numero_en_el_cuer
         "lastAt": item["lastAt"],
         "inCase": False,
     }
-    body = lookups.json()
-    assert [point["lookupId"] for point in body["items"]] == [5, 4]
-    assert body["items"][0]["source"] == "fuente_b"
-    assert body["items"][0]["lat"] is None
-    assert body["nextBefore"] is None
     assert (short.status_code, short.json()["error"]["code"]) == (422, "invalid_case")
     assert short.json()["error"]["details"]["problemas"][0]["campo"] == "prefix"
 
 
-async def test_agregar_un_numero_y_ligar_las_consultas_elegidas(
+async def test_las_consultas_para_ligar_a_mano_ya_no_existen(
     client: httpx2.AsyncClient, store: FakeCaseStore
 ) -> None:
+    # Se quitó el 04/12/2026 junto con el botón «Consultas del historial».
     case_id = await _create(client)
-    store.history = {NUMBER: [_history_point(index, lat=19.43) for index in (4, 5, 6)]}
+    store.history = {NUMBER: [_history_point(4, lat=19.43)]}
 
-    added = await client.post(
-        f"{URL}/{case_id}/numbers",
-        json={"query": NUMBER, "label": "Víctima", "lookupIds": [4, 6]},
-    )
-    all_linked = await client.post(
-        f"{URL}/{case_id}/numbers", json={"query": NUMBER, "linkAll": True}
-    )
-    bad = await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER, "lookupIds": [0]})
+    gone = await client.post(f"{URL}/{case_id}/history/lookups", json={"query": NUMBER})
 
-    assert added.status_code == 200
-    assert added.json()["entries"][0]["label"] == "Víctima"
-    assert all_linked.status_code == 200
-    assert store.items[case_id].links == {4, 5, 6}
-    assert store.last_links is not None
-    assert store.last_links.every is True
-    assert bad.status_code == 422
+    assert gone.status_code == 404
 
 
-async def test_el_historial_se_filtra_por_ubicacion_en_el_cuerpo(
+async def test_el_desplegable_se_filtra_por_ubicacion_en_el_cuerpo(
     client: httpx2.AsyncClient, store: FakeCaseStore
 ) -> None:
     case_id = await _create(client)
     store.history = {NUMBER: [_history_point(4, lat=19.43), _history_point(5, lat=None)]}
 
     located = await client.post(
-        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": True}
+        f"{URL}/{case_id}/history/numbers", json={"prefix": "5550", "located": True}
     )
     missing = await client.post(
-        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": False}
-    )
-    every = await client.post(
-        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": None}
-    )
-    numbers = await client.post(
         f"{URL}/{case_id}/history/numbers", json={"prefix": "5550", "located": False}
     )
-    linked = await client.post(
-        f"{URL}/{case_id}/numbers", json={"query": NUMBER, "linkAll": True, "located": True}
-    )
     bad = await client.post(
-        f"{URL}/{case_id}/history/lookups", json={"query": NUMBER, "located": "quizá"}
+        f"{URL}/{case_id}/history/numbers", json={"prefix": "5550", "located": "quizá"}
     )
 
-    assert [point["lookupId"] for point in located.json()["items"]] == [4]
-    assert [point["lookupId"] for point in missing.json()["items"]] == [5]
-    assert [point["lookupId"] for point in every.json()["items"]] == [5, 4]
-    assert [item["query"] for item in numbers.json()["items"]] == [NUMBER]
-    assert linked.status_code == 200
-    assert store.items[case_id].links == {4}
-    assert store.last_links is not None
-    assert store.last_links.located is True
+    assert [item["query"] for item in located.json()["items"]] == [NUMBER]
+    assert [item["query"] for item in missing.json()["items"]] == [NUMBER]
     assert bad.status_code == 422
 
 

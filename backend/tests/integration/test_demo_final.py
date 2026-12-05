@@ -1,9 +1,9 @@
 """La carpeta «Demo final» contra el PostgreSQL de pruebas (``scripts/demo_final.py``).
 
-Revisa que el comando deje 3 números con sus 8 consultas ligadas y con
-coordenadas, que al correrlo otra vez reuse la carpeta y las consultas
-(idempotente), que no toque otra carpeta de la misma persona y que, al
-rehacerla, deje el número que la persona agregó a mano a la carpeta.
+Revisa que el comando deje 3 números con sus 8 consultas con coordenadas
+(sus 8 geos, todas del 01/12/2026), que al correrlo otra vez reuse la carpeta
+y las consultas (idempotente), que no toque otra carpeta de la misma persona
+y que, al rehacerla, deje el número que la persona agregó a mano a la carpeta.
 """
 
 from collections.abc import AsyncIterator, Iterator
@@ -23,7 +23,8 @@ from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
 from app.application.use_cases.cases import CaseForm, ManageCases
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
-from scripts.demo_final import DEMO_CASE_NAME, DEMO_NUMBERS, build_demo_case
+from app.domain.cases import TrackPeriod
+from scripts.demo_final import DEMO_CASE_NAME, DEMO_DAY, DEMO_NUMBERS, build_demo_case
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
@@ -119,17 +120,25 @@ async def test_arma_la_carpeta_y_al_repetirla_no_duplica_ni_toca_otras(
     with as_user(owner):
         listed = [case for case in await cases.visible() if case.draft.name == DEMO_CASE_NAME]
         detail = await cases.get(first)
-        tracks = [
-            await cases.track(first, number.query, include_all=False) for number in DEMO_NUMBERS
+        tracks = [await cases.track(first, number.query) for number in DEMO_NUMBERS]
+        # El día de la demo en la Ciudad de México trae las mismas 8.
+        days = [
+            await cases.track(first, number.query, TrackPeriod(DEMO_DAY, DEMO_DAY))
+            for number in DEMO_NUMBERS
         ]
         untouched = await cases.get(before.summary.case_id)
     assert len(listed) == 1
-    assert [(n.query, n.label, n.linked) for n in detail.numbers] == [
+    assert [(n.query, n.label, n.geos) for n in detail.numbers] == [
         (number.query, number.label, STOPS) for number in DEMO_NUMBERS
     ]
-    for number, track in zip(DEMO_NUMBERS, tracks, strict=True):
+    for number, entry in zip(DEMO_NUMBERS, detail.numbers, strict=True):
+        times = number.stop_times()
+        assert (entry.first_at, entry.last_at) == (times[0], times[-1])
+    for number, track, day in zip(DEMO_NUMBERS, tracks, days, strict=True):
         assert [point.at for point in track.points] == list(number.stop_times())
         assert all(point.lat is not None and point.lng is not None for point in track.points)
+        assert track.truncated is False
+        assert day.points == track.points
     assert untouched == before
 
 

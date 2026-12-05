@@ -3,10 +3,11 @@
 - ``FakeReportStore``: la consulta propia y la bitácora, como la base.
 - ``CapturingDocuments``: guarda el ``ReportData`` que le pasan y devuelve
   un archivo falso (las pruebas del caso de uso no dibujan).
-- ``sample_world``: una carpeta con dos números de ejemplo (el de la demo,
-  5550006666, y otro 555), trayectos en la Ciudad de México, una consulta sin
+- ``sample_world``: una carpeta con dos números de prueba (5550006666 y
+  5550007777), trayectos en la Ciudad de México, una consulta sin
   coordenadas, una automática, un seguimiento y la ficha de un equipo con foto.
-  Ningún dato es real.
+  Ningún dato es real. Cada número trae todas sus consultas (Benji,
+  04/12/2026): ya no hay consultas «antes del caso».
 """
 
 import base64
@@ -14,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from app.application.audit import Actor, AuditEntry
-from app.application.ports.cases import CaseFollow, LookupLinks
+from app.application.ports.cases import CaseFollow
 from app.application.ports.reports import ReportData, ReportDocumentsPort
 from app.application.use_cases.reports import GenerateReports
 from app.domain.cases import CaseDraft, TrackPoint
@@ -34,7 +35,8 @@ from tests.unit.fake_devices import FakeCache, FakeDirectory
 
 NOW = datetime(2026, 12, 2, 21, 30, tzinfo=UTC)
 DEMO_NUMBER = "5550006666"
-OTHER_NUMBER = "5550001111"
+# Otro número de prueba (``SOURCE_TEST_NUMBERS``): nunca uno real.
+OTHER_NUMBER = "5550007777"
 # IMEI inventados: solo importa el TAC (los 8 primeros dígitos).
 DEMO_IMEI = "35000011123456"
 DEMO_TAC = "35000011"
@@ -88,7 +90,6 @@ def point(
     source: LookupSource = LookupSource.A,
     imei: str | None = DEMO_IMEI,
     automatic: bool = False,
-    in_case: bool = True,
 ) -> TrackPoint:
     """Una parada inventada, ``minutes`` después del 01/12/2026 09:00 (CDMX)."""
     located = lat is not None
@@ -101,7 +102,6 @@ def point(
         lng=lng,
         radius_m=_RADIUS_M if located else None,
         cell_id=f"33{lookup_id:04d}",
-        in_case=in_case,
         automatic=automatic,
         lac="1201",
         mcc="334",
@@ -139,8 +139,8 @@ async def sample_world() -> SampleWorld:
     cases = FakeCaseStore()
     notes = "Seguimiento de prueba con datos inventados.\n\nSegunda nota: «Ñandú», acentos y <b>."
     case_id = await cases.create_case(CaseDraft("Robo en Coyoacán <prueba>", notes), _SETUP)
-    await cases.add_number(case_id, DEMO_NUMBER, "Sospechoso 1", LookupLinks(), _SETUP)
-    await cases.add_number(case_id, OTHER_NUMBER, "Acompañante", LookupLinks(), _SETUP)
+    await cases.add_number(case_id, DEMO_NUMBER, "Sospechoso 1", _SETUP)
+    await cases.add_number(case_id, OTHER_NUMBER, "Acompañante", _SETUP)
     await cases.set_follow(case_id, DEMO_NUMBER, 9, _SETUP)
     stored = cases.items[case_id]
     demo = replace(
@@ -157,7 +157,7 @@ async def sample_world() -> SampleWorld:
         point(103, 70, None, None),
         point(104, 95, 19.3700, -99.1650, automatic=True),
         point(105, 140, 19.3905, -99.1712, source=LookupSource.B),
-        point(106, 200, 19.4040, -99.1700, in_case=False),
+        point(106, 200, 19.4040, -99.1700),
     ]
     cases.points[OTHER_NUMBER] = [
         point(201, 10, 19.3500, -99.1500, imei=OTHER_IMEI, source=LookupSource.B),

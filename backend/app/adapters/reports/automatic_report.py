@@ -8,7 +8,10 @@ el número completo), a nombre de la dueña de la búsqueda y sin IP, porque no
 la pidió un navegador.
 
 - Si la búsqueda es el seguimiento de un número de una carpeta: el reporte de
-  **la carpeta** (todos sus números y el trayecto de cada uno).
+  **la carpeta** (todos sus números y el trayecto de cada uno), con todo el
+  historial de cada número (la corrida no elige periodo; de un número con
+  más de 500 consultas van las 500 más recientes) y el radio de coincidencia
+  de fábrica (500 m).
 - Si no, o si la carpeta ya no se puede leer (la borraron entre la corrida y
   el reporte): el de **la consulta** de esa corrida.
 

@@ -13,9 +13,10 @@ No hace: no arma ningún documento.
 """
 
 import math
-from datetime import datetime
+from datetime import date, datetime
 
 from app.application.clock import MEXICO_CITY
+from app.domain.cases import TrackPeriod
 from app.domain.lookup import LookupSource, LookupStatus
 
 # Los nombres que ve el analista (especificación §7.1 y
@@ -42,6 +43,9 @@ _HOURS_PER_DAY = 24
 _PHONE_DIGITS = 10
 # Seis decimales de grado son ~10 cm: más que eso es ruido.
 _COORD_DECIMALS = 6
+# Los días del periodo, como los escribe la pantalla.
+_DAY_FORMAT = "%d/%m/%Y"
+_WHOLE_HISTORY = "Todo el historial"
 
 
 def mexico_datetime(value: datetime | None) -> str:
@@ -150,6 +154,55 @@ def hours_text(hours: float | None) -> str:
         return f"{whole_hours} h {rest} min" if rest else f"{whole_hours} h"
     days, left = divmod(whole_hours, _HOURS_PER_DAY)
     return f"{days} d {left} h" if left else f"{days} d"
+
+
+def meters_text(meters: float) -> str:
+    """Un radio en metros enteros, como se elige en la pantalla («500 m», «1,500 m»).
+
+    Example:
+        >>> meters_text(1500.0)
+        '1,500 m'
+    """
+    return f"{round(meters):,} m"
+
+
+def _day(value: date) -> str:
+    return value.strftime(_DAY_FORMAT)
+
+
+def period_text(period: TrackPeriod) -> str:
+    """El periodo de un reporte, solo (en una celda o un dato).
+
+    Returns:
+        «Del 01/12/2026 al 04/12/2026», «Desde el 01/12/2026», «Hasta el
+        04/12/2026» o «Todo el historial».
+
+    Example:
+        >>> period_text(TrackPeriod(date(2026, 12, 1), date(2026, 12, 4)))
+        'Del 01/12/2026 al 04/12/2026'
+    """
+    start, end = period.from_date, period.to_date
+    if start and end:
+        return f"Del {_day(start)} al {_day(end)}"
+    if start:
+        return f"Desde el {_day(start)}"
+    if end:
+        return f"Hasta el {_day(end)}"
+    return _WHOLE_HISTORY
+
+
+def period_phrase(period: TrackPeriod) -> str:
+    """El periodo dentro de una frase, después de «Periodo:».
+
+    Igual que ``period_text`` pero los límites van en minúscula («Periodo:
+    del 01/12/2026 al 04/12/2026»); «Todo el historial» se queda igual.
+
+    Example:
+        >>> period_phrase(TrackPeriod(date(2026, 12, 1), None))
+        'desde el 01/12/2026'
+    """
+    text = period_text(period)
+    return text if text == _WHOLE_HISTORY else text[0].lower() + text[1:]
 
 
 def coords_text(lat: float | None, lng: float | None) -> str:

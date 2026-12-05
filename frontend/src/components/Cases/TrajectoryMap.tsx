@@ -777,6 +777,31 @@ export function TrajectoryMap({
     else map.easeTo({ ...view, padding, duration, essential: true });
     overviewRef.current = savedOverview.current;
   };
+  // Lo mismo para la ficha de una zona de calor (Benji, 04/12/2026: «al
+  // cerrarla que haga un zoom inverso»): la vista de antes de la primera zona.
+  const heatSavedView = useRef<MapView | null>(null);
+  const heatSavedOverview = useRef(false);
+  const heatSavedPadding = useRef<PaddingOptions | null>(null);
+  /**
+   * Cierra la ficha de la zona de calor. Con `goBack` (la ✕ o Esc) la cámara
+   * vuelve, suave, a la vista de antes de la primera zona tocada.
+   */
+  const closeHeat = (goBack: boolean) => {
+    const map = mapRef.current;
+    const back = goBack ? returnCamera(heatSavedView.current, false, reducedRef.current) : null;
+    heatSavedView.current = null;
+    setPicked(null);
+    if (!map || !back) return;
+    const { duration, ...view } = back;
+    const padding = heatSavedPadding.current ?? undefined;
+    if (duration === 0) map.jumpTo({ ...view, padding });
+    else map.easeTo({ ...view, padding, duration, essential: true });
+    overviewRef.current = heatSavedOverview.current;
+  };
+  const closeHeatRef = useRef(closeHeat);
+  useEffect(() => {
+    closeHeatRef.current = closeHeat;
+  });
   const closeTrackRef = useRef(closeTrack);
   useEffect(() => {
     closeTrackRef.current = closeTrack;
@@ -1070,11 +1095,26 @@ export function TrajectoryMap({
     if (map.getLayer(HEAT_PICKED_LAYER)) map.setFilter(HEAT_PICKED_LAYER, pickedFilter(openKey));
     if (!openAt) {
       flownTo.current = null;
+      // Cerrada sin regresar (tocar fuera, cambiar de modo o de trayectos).
+      heatSavedView.current = null;
       popupRef.current?.remove();
       return undefined;
     }
     if (flownTo.current !== openAt) {
       flownTo.current = openAt;
+      // La vista de antes de la primera zona: a ella se regresa al cerrar.
+      const center = map.getCenter();
+      const view: MapView = {
+        center: [center.lng, center.lat],
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      };
+      if (!heatSavedView.current) {
+        heatSavedOverview.current = overviewRef.current;
+        heatSavedPadding.current = map.getPadding();
+      }
+      heatSavedView.current = rememberView(heatSavedView.current, view);
       flyToSite(map, heatSiteCamera(openAt, map.getZoom(), reduced), layoutRef.current);
       // La cámara ya no está en la vista general: un cambio de tamaño no la
       // regresa a toda la ruta.
@@ -1133,7 +1173,7 @@ export function TrajectoryMap({
       // ignora las teclas ya atendidas).
       event.preventDefault();
       event.stopPropagation();
-      setPicked(null);
+      closeHeatRef.current(true);
       closeTrackRef.current(true);
     };
     document.addEventListener('keydown', onEscape, true);
@@ -1310,7 +1350,7 @@ export function TrajectoryMap({
             site={site}
             place={picked?.place ?? null}
             onClose={() => {
-              setPicked(null);
+              closeHeat(true);
             }}
           />,
           cardNode,

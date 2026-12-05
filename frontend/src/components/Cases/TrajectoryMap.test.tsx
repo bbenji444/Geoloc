@@ -322,6 +322,21 @@ describe('tocar una zona del mapa de calor', () => {
     expect(map.jumpTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: HEAT_SITE_ZOOM }));
   });
 
+  it('la ✕ del detalle regresa, suave, a la vista de antes (Benji, 04/12/2026)', () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    map.zoom = 11;
+    touch(map);
+    map.easeTo.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el detalle' }));
+    expect(screen.queryByRole('region', { name: 'Detalle de la zona' })).toBeNull();
+    expect(map.easeTo).toHaveBeenCalledTimes(1);
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({
+      center: [-99.2, 19.4],
+      zoom: 11,
+      duration: POINT_CARD_RETURN_MS,
+    });
+  });
+
   it('tocar fuera de las zonas no mueve la cámara', () => {
     const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
     act(() => {

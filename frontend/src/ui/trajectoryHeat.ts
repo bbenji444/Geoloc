@@ -236,11 +236,12 @@ export const HEAT_LEGEND = {
 } as const;
 
 /**
- * Zoom al que se acerca el mapa al tocar una zona de calor: nivel calle,
- * donde ya se leen las cuadras alrededor de la antena (Benji, 03/12/2026:
- * al tocar una zona «que haga zoom a esa zona»).
+ * Zoom al que se acerca el mapa al tocar una zona de calor: se ven la zona
+ * y sus cuadras de alrededor (Benji, 03/12/2026: al tocar una zona «que haga
+ * zoom a esa zona»; 04/12/2026: igual que las paradas, ni tan cerca ni tan
+ * lejos, y al cerrar la ficha regresa a la vista de antes).
  */
-export const HEAT_SITE_ZOOM = 16;
+export const HEAT_SITE_ZOOM = 15;
 /** Lo que tarda el vuelo suave hasta la zona tocada, en milisegundos. */
 export const HEAT_SITE_FLY_MS = 900;
 
@@ -268,7 +269,7 @@ export interface HeatSiteCamera {
  *   El centro, el zoom y la duración del vuelo (0 si hay que saltar).
  *
  * @example heatSiteCamera([-99.13, 19.43], 11, false)
- * // { center: [-99.13, 19.43], zoom: 16, duration: 900 }
+ * // { center: [-99.13, 19.43], zoom: 15, duration: 900 }
  */
 export function heatSiteCamera(
   position: Position,

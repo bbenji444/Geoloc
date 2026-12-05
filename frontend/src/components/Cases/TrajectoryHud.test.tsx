@@ -2,8 +2,8 @@
 /**
  * Plegar y desplegar el HUD del trayecto (Benji, 04/12/2026): el chevrón lo
  * deja en una línea («Siguiendo a …» y la hora) y lo vuelve a abrir; la
- * elección se recuerda en la pestaña y la comparten todos los HUD (los
- * paneles de la «Vista dividida» también).
+ * elección se recuerda en la pestaña y la comparten todos los HUD (el del
+ * mapa y el de la «Vista en globo»).
  *
  * El número es el de prueba de la demo y las coordenadas, ficticias
  * alrededor del Zócalo.
@@ -36,10 +36,8 @@ const timeline = buildTimeline([POINT]);
 const frame = frameAt(timeline, 0);
 const LANE = { name: 'Demo', color: '#22d3ee' };
 
-function hud(compact = false) {
-  return (
-    <TrajectoryHud timeline={timeline} frame={frame} place={null} lane={LANE} compact={compact} />
-  );
+function hud() {
+  return <TrajectoryHud timeline={timeline} frame={frame} place={null} lane={LANE} />;
 }
 
 beforeEach(() => {
@@ -88,7 +86,7 @@ describe('plegar el HUD del trayecto', () => {
     render(
       <>
         {hud()}
-        {hud(true)}
+        {hud()}
       </>,
     );
     const [first] = screen.getAllByRole('button', { name: 'Plegar el panel de datos' });

@@ -43,8 +43,7 @@ export const SPEEDS = [1, 2, 4, 8] as const;
 export type Speed = (typeof SPEEDS)[number];
 /**
  * La velocidad con la que arranca la reproducción (Benji, 03/12/2026: que
- * por omisión vaya a 2×): al abrir el trayecto, en la vista dividida y en la
- * vista en globo.
+ * por omisión vaya a 2×): al abrir el trayecto y en la vista en globo.
  */
 export const DEFAULT_SPEED: Speed = 2;
 

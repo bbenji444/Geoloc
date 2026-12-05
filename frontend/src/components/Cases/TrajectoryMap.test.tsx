@@ -3,10 +3,9 @@
  * La cámara de `TrajectoryMap` contra un MapLibre falso (jsdom no tiene
  * WebGL): lo que se le pide al mapa, no cómo se ve.
  *
- * - «Vista general» en un panel chico de la «Vista dividida», en la página
- *   (no en el globo): con 3 o 4 paneles cada mapa mide unos 100 px de alto
- *   y el aire de 64 px arriba y abajo no cabía; MapLibre se negaba a
- *   encuadrar y el botón no hacía nada (Benji, 03/12/2026).
+ * - «Vista general» en un mapa chico, en la página (no en el globo): con
+ *   unos 100 px de alto el aire de 64 px arriba y abajo no cabía; MapLibre
+ *   se negaba a encuadrar y el botón no hacía nada (Benji, 03/12/2026).
  * - Tocar una zona del «Mapa de calor» acerca el mapa a ella, a nivel calle
  *   (vuelo suave, o salto con «Reducir movimiento»).
  * - Tocar una parada numerada o la línea de un número acerca el mapa y abre
@@ -28,8 +27,8 @@ import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
 
 // El MapLibre falso va en `vi.hoisted`: `vi.mock` se sube arriba de los imports.
 const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
-  // El alto y el ancho de un panel con 3 paneles en la página (medido en el
-  // navegador a 800 px de ancho, 03/12/2026).
+  // El alto y el ancho de un mapa chico (medidos en el navegador a 800 px de
+  // ancho con tres mapas en la página, 03/12/2026).
   const PANEL_HEIGHT = 99;
   const PANEL_WIDTH = 321;
 
@@ -224,7 +223,7 @@ interface Options {
   reduced: boolean;
 }
 
-/** Un panel de la vista dividida, en la página (no en el globo). */
+/** Un mapa chico (`PANEL_WIDTH` × `PANEL_HEIGHT`), en la página (no en el globo). */
 function panel({ follow, overviewKey, heat, reduced }: Options) {
   return (
     <TrajectoryMap
@@ -240,7 +239,6 @@ function panel({ follow, overviewKey, heat, reduced }: Options) {
       onPlace={() => undefined}
       covers={COVERS}
       heat={heat}
-      close
     />
   );
 }
@@ -276,7 +274,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe('«Vista general» en un panel chico de la vista dividida', () => {
+describe('«Vista general» en un mapa chico', () => {
   it('encuadra la ruta con márgenes que caben en el panel (antes no encuadraba)', () => {
     const options = { follow: true, overviewKey: 0, heat: false, reduced: true };
     const { map, rerender } = mount(options);

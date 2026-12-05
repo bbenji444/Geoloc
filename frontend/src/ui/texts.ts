@@ -785,16 +785,6 @@ export const CASE_TEXTS = {
   hudStartsAt: (when: string) => `Empieza el ${when}`,
   hudStartsAtHint:
     'Este número todavía no tiene consultas a esta hora: su marcador espera en su primera ubicación y arranca al llegar su primera consulta.',
-  // «Vista dividida» (Benji, 03/12/2026: «que se divida el mapa en dos y se
-  // muestren las dos vistas de los dos usuarios… si son 4, en 4»).
-  splitView: 'Vista dividida',
-  splitViewExit: 'Vista de un solo mapa',
-  splitViewShort: 'Dividir',
-  splitViewNeedsTwo:
-    'Vista dividida: muestra al menos dos números (con su ojo) para verlos lado a lado.',
-  splitPanelLabel: (name: string) => `Trayecto de ${name}`,
-  splitLimit: (shown: number, total: number) =>
-    `Se ven ${String(shown)} de ${String(total)} mapas: oculta algún número con su ojo para ver los demás.`,
   coincidence: (a: string, b: string, meters: string, minutes: number) =>
     `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
   coincidenceHint: (meters: number, minutes: number) =>

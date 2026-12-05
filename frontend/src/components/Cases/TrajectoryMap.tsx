@@ -29,8 +29,7 @@
  * que la persona eligió seguir (`primary`) y de nadie más: si su primera
  * consulta aún no llega, la cámara se queda quieta en su primera antena, y
  * tras la última, en la última (`cameraTarget`); cambiarlo no vuelve a
- * encuadrar. En la «Vista dividida» hay un mapa como este por número, cada
- * uno con un solo número y la cámara de cerca (`close`).
+ * encuadrar.
  * Entre dos marcadores que coinciden se dibuja una línea tenue
  * (`relations`). Con un solo número todo se ve como siempre (colores de la
  * compañía y la estela cian con degradado), salvo que la persona le haya
@@ -46,15 +45,15 @@
  * (`HeatSiteCard`, en un `Popup` de MapLibre con un portal de React): el
  * lugar, la antena, el tiempo, las consultas y cada número que estuvo ahí;
  * un anillo marca la zona elegida. Cada zona es un círculo invisible del
- * tamaño de la mancha (`heatSiteLayers`). Igual en cada panel de la «Vista
- * dividida» y en la «Vista en globo»: todos son este mismo mapa.
+ * tamaño de la mancha (`heatSiteLayers`). Igual en la «Vista en globo»: es
+ * este mismo mapa.
  *
  * **Ficha técnica** (Benji, 04/12/2026): en el recorrido, tocar una parada
  * numerada o la línea de un número acerca el mapa a esa zona a nivel barrio
  * (`pointCardCamera`: nunca se aleja si ya estaba más cerca) y abre
  * su ficha (`TrackPointCard`, `ui/trajectoryPoint.ts`) junto al punto, en
- * un `Popup` como el del calor; en un mapa chico (paneles de la «Vista
- * dividida») va abajo, a lo ancho. Cada tramo es una línea invisible y ancha
+ * un `Popup` como el del calor; en un mapa chico (`pointCardDock`) va fija
+ * en una esquina. Cada tramo es una línea invisible y ancha
  * (`LEG_HIT_LAYER`) para atinarle sin apuntar al pixel. Se cierra con su
  * equis, con Esc o tocando fuera; tocar deja de seguir con la cámara (si no,
  * el siguiente cuadro la regresaría al marcador). Con la equis o Esc la
@@ -124,6 +123,7 @@ import {
   trajectoryLayers,
 } from '../../map/trajectoryLayer';
 import { useGlobeStore } from '../../store/globe';
+import { fitPadding } from '../../ui/mapFit';
 import {
   chaseZoom,
   type Frame,
@@ -152,7 +152,6 @@ import {
   stopDetail,
   type TrackPick,
 } from '../../ui/trajectoryPoint';
-import { fitPadding, splitChaseZoom } from '../../ui/trajectorySplit';
 import { HeatSiteCard } from './HeatSiteCard';
 import { type PointCardDetail, type PointCardLane, TrackPointCard } from './TrackPointCard';
 
@@ -292,8 +291,8 @@ function fitOverview(
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
   map.fitBounds(bounds, {
     // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista. En
-    // un panel chico de la vista dividida el aire se achica (`fitPadding`):
-    // si no cabía, MapLibre no encuadraba y «Vista general» no hacía nada.
+    // un mapa chico el aire se achica (`fitPadding`): si no cabía, MapLibre
+    // no encuadraba y «Vista general» no hacía nada.
     padding: fitPadding(width, height, {
       top: Math.max(OVERVIEW_PADDING, covered(height, covers.top.current, 'top')),
       bottom: Math.max(OVERVIEW_PADDING, covered(height, covers.bottom.current, 'bottom')),
@@ -329,11 +328,6 @@ interface TrajectoryMapProps {
   onPickLane?: (query: string) => void;
   /** Lo que tapa el mapa arriba y abajo: la cámara encuadra entre los dos. */
   covers: MapCovers;
-  /**
-   * Panel de la «Vista dividida»: al seguir, la cámara va de cerca (a nivel
-   * calle detenido, sin alejarse de la colonia viajando; `splitChaseZoom`).
-   */
-  close?: boolean;
   /** Modo «Mapa de calor»: el tiempo en cada antena en vez del recorrido. */
   heat?: boolean;
 }
@@ -503,7 +497,7 @@ function overflowOf(
  * abajo.
  *
  * Args:
- *   map: El mapa (el del recuadro, el de un panel o el de pantalla completa).
+ *   map: El mapa (el del recuadro o el de pantalla completa).
  *   camera: A dónde y en cuánto (`heatSiteCamera` o `pointCardCamera`);
  *     `duration` 0 salta (`jumpTo`) en vez de volar.
  *   layout: Lo que tapan arriba y abajo (`Layout`).
@@ -513,7 +507,7 @@ function flyToSite(
   { center, zoom, duration }: { center: Position; zoom: number; duration: number },
   layout: Layout,
 ) {
-  // En un panel chico lo que tapa se achica: la zona siempre queda a la vista.
+  // En un mapa chico lo que tapa se achica: la zona siempre queda a la vista.
   const padding = fitPadding(layout.width, layout.height, {
     top: layout.top,
     bottom: layout.bottom,
@@ -661,7 +655,6 @@ export function TrajectoryMap({
   onPickLane,
   covers,
   heat = false,
-  close = false,
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -1274,8 +1267,7 @@ export function TrajectoryMap({
       const cam = camera.current;
       const leg = legAt(lead.timeline, frame.t);
       const layout = layoutRef.current;
-      const chase = chaseZoom(leg?.distanceM ?? 0, position[1], layout.width);
-      const targetZoom = close ? splitChaseZoom(chase, frame.moving) : chase;
+      const targetZoom = chaseZoom(leg?.distanceM ?? 0, position[1], layout.width);
       const targetBearing = frame.bearing ?? lead.timeline.legs[0]?.bearing ?? cam.bearing;
       // La primera vez (o con «Reducir movimiento»), directo; después, suave.
       const share =
@@ -1320,7 +1312,7 @@ export function TrajectoryMap({
       const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
       onPlace(layers.length > 0 ? placeOf(map.queryRenderedFeatures(point, { layers })) : null);
     }
-  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace, close]);
+  }, [frames, lanes, primary, relations, ready, follow, reduced, onPlace]);
 
   // La ficha técnica: de quién es (con el color con que se pinta en el
   // mapa) y lo que dice. Se arma en cada render: cambiar un color la repinta.

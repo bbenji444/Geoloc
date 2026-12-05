@@ -21,9 +21,6 @@
  * Con varios números, «Siguiendo a …» es la cabeza del panel, a lo ancho
  * sobre las celdas, con el cuadrito de color del número.
  *
- * En la «Vista dividida» cada panel lleva su HUD compacto (`compact`): solo
- * el lugar y lo recorrido; la hora es común y se dice una sola vez arriba.
- *
  * Se pliega (Benji, 04/12/2026): el botón con el chevrón lo deja en una sola
  * línea («Siguiendo a …» y la hora) para ver más mapa, y lo vuelve a
  * desplegar. La elección es la misma para todos los HUD y dura la pestaña
@@ -148,7 +145,7 @@ function StopChips({ timeline, index, moving, lane, startsAt = null }: StopChips
 }
 
 /**
- * Abajo: hora, lugar, recorrido y velocidad (compacto: lugar y recorrido).
+ * Abajo: hora, lugar, recorrido y velocidad.
  * El lugar es el del marcador; si espera su primera consulta, el de su
  * primera ubicación (`spot`).
  */
@@ -159,7 +156,6 @@ export function TrajectoryHud({
   hudRef,
   lane,
   spot = null,
-  compact = false,
 }: TrajectoryHudProps & {
   /** Para que el globo sepa cuánto tapa el HUD (encuadra arriba de él). */
   hudRef?: Ref<HTMLDivElement>;
@@ -167,8 +163,6 @@ export function TrajectoryHud({
   lane?: { name: string; color: string };
   /** Dónde está su marcador (también esperando), si `frame` aún no lo dice. */
   spot?: readonly [number, number] | null;
-  /** Panel de la vista dividida: sin hora ni velocidad. */
-  compact?: boolean;
 }) {
   const clock = formatHudClock(frame.clock);
   const position = frame.position ?? spot;
@@ -181,7 +175,7 @@ export function TrajectoryHud({
   return (
     <div
       ref={hudRef}
-      className={`trayecto-hud${compact ? ' trayecto-hud--panel' : ''}`}
+      className="trayecto-hud"
       data-collapsed={collapsed}
       style={lane ? ({ '--carril-color': lane.color } as CSSProperties) : undefined}
     >
@@ -219,15 +213,13 @@ export function TrajectoryHud({
           con animación (`grid-template-rows` de 1fr a 0fr). */}
       <div className="trayecto-hud-cuerpo" id={bodyId} aria-hidden={collapsed}>
         <div className="trayecto-hud-celdas">
-          {!compact && (
-            <Gauge
-              icon="schedule"
-              label={CASE_TEXTS.hudTime}
-              value={clock.time}
-              detail={clock.date}
-              live
-            />
-          )}
+          <Gauge
+            icon="schedule"
+            label={CASE_TEXTS.hudTime}
+            value={clock.time}
+            detail={clock.date}
+            live
+          />
           <Gauge
             icon="place"
             label={CASE_TEXTS.hudPlace}
@@ -245,16 +237,14 @@ export function TrajectoryHud({
             detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
             live
           />
-          {!compact && (
-            <Gauge
-              icon="speed"
-              label={CASE_TEXTS.hudSpeed}
-              value={formatSpeed(frame.speedKmh)}
-              detail={CASE_TEXTS.hudSpeedEstimated}
-              title={CASE_TEXTS.hudSpeedHint}
-              live
-            />
-          )}
+          <Gauge
+            icon="speed"
+            label={CASE_TEXTS.hudSpeed}
+            value={formatSpeed(frame.speedKmh)}
+            detail={CASE_TEXTS.hudSpeedEstimated}
+            title={CASE_TEXTS.hudSpeedHint}
+            live
+          />
         </div>
       </div>
     </div>

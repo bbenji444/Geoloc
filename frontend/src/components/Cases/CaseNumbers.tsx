@@ -582,7 +582,8 @@ export function CaseNumbers({ detail, editable, watching, onFollow }: CaseNumber
   const laneOf = (query: string, index: number): RowLane | undefined =>
     detail.entries.length > 1
       ? {
-          color: laneColors[laneColorKey(detail.id, query)] ?? laneColor(index),
+          color:
+            laneColors[laneColorKey(detail.id, query)] ?? laneColor(index, detail.entries.length),
           on: visible.includes(query),
           last: visible.length === 1,
           onToggle: () => {

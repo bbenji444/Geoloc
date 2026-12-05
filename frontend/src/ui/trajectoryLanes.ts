@@ -8,9 +8,10 @@
  *   Cada número tiene su propia línea (`ui/trajectory.ts`) con sus paradas en
  *   los turnos que les tocan: al dar Play, cada marcador llega a cada antena
  *   cuando el reloj común marca la hora de esa consulta.
- * - **Un color por número** (`laneColor`): el de su lugar en la carpeta, para
- *   que el mismo número tenga siempre el mismo color en los chips, la ruta,
- *   la estela y el marcador. La persona puede cambiarlo con la paleta
+ * - **Un color por número** (`laneColor`): el de su orden de alta en la
+ *   carpeta (el primero que entró, el primer color), para que el mismo
+ *   número tenga siempre el mismo color en los chips, la ruta, la estela y
+ *   el marcador, aunque se agreguen otros. La persona puede cambiarlo con la paleta
  *   (`LANE_COLORS`; Benji, 02/12/2026: «que el usuario pueda personalizar
  *   los colores… según el número»): `tintLanes` aplica lo elegido sin
  *   rearmar la reproducción.
@@ -46,8 +47,8 @@ import {
 } from './trajectory';
 
 /**
- * Los colores de los números: los de fábrica, en el orden de la carpeta, y la
- * paleta para cambiarlos. Tonos **mate** (Benji, 04/12/2026: «que no sean
+ * Los colores de los números: los de fábrica, en el orden en que entran a la
+ * carpeta (`laneColor`), y la paleta para cambiarlos. Tonos **mate** (Benji, 04/12/2026: «que no sean
  * tan neones… un poquito más mate… mucho más formal»; su jefe: «que no sean
  * tan IA o tan brillosos»): saturación media y luz media, en vez del cian,
  * el rosa y el lima encendidos de antes. El primero, el azul acero, es
@@ -118,10 +119,28 @@ export function clampCoincidenceM(meters: number): number {
   return Math.min(COINCIDENCE_MAX_M, Math.max(COINCIDENCE_MIN_M, stepped));
 }
 
-/** El color del número en el lugar `index` de la carpeta (se repiten al acabarse). */
-export function laneColor(index: number): string {
+/**
+ * El color de fábrica del número en el lugar `index` de la lista de una
+ * carpeta de `count` números. Sale de su **orden de alta**, no de su lugar
+ * en la lista: la lista pone arriba el más reciente (el servidor la ordena
+ * por `addedAt` y luego por id, del más nuevo al más viejo), así que el de
+ * abajo es el primero que entró y lleva el primer color. Al agregar un
+ * número, el nuevo toma el color siguiente y los demás se quedan con el
+ * suyo (revisión del 05/12/2026: antes todos cambiaban de color en el mapa,
+ * la lista, «Cámara:» y el reporte); al quitar uno, los que entraron
+ * después bajan un color. Con más números que colores, se repiten. El
+ * reporte usa la misma regla (`lane_color` en
+ * `backend/app/adapters/reports/view.py`).
+ *
+ * @param index Su lugar en la lista (0, el de arriba).
+ * @param count Cuántos números tiene la carpeta.
+ * @example laneColor(2, 3) // LANE_COLORS[0]: el de abajo entró primero
+ * @example laneColor(0, 3) // LANE_COLORS[2]: el de arriba, el más reciente
+ */
+export function laneColor(index: number, count: number): string {
   const size = LANE_COLORS.length;
-  return LANE_COLORS[((index % size) + size) % size] ?? LANE_COLORS[0];
+  const order = count - 1 - index;
+  return LANE_COLORS[((order % size) + size) % size] ?? LANE_COLORS[0];
 }
 
 /** Un número que se reproduce: sus puntos y cómo se ve. */
@@ -213,11 +232,13 @@ export function buildLanes(inputs: readonly LaneInput[]): LaneSet {
 }
 
 /**
- * La reproducción de los números que se ven, con el color de su lugar en la
- * carpeta. Un trayecto que todavía es el de otro número (mientras llega el
- * nuevo, la caché enseña el anterior) no se usa: ese número queda sin puntos.
+ * La reproducción de los números que se ven, con su color de fábrica (el de
+ * su orden de alta, `laneColor`). Un trayecto que todavía es el de otro
+ * número (mientras llega el nuevo, la caché enseña el anterior) no se usa:
+ * ese número queda sin puntos.
  *
- * @param entries Los números de la carpeta, en su orden (dan color y etiqueta).
+ * @param entries Los números de la carpeta, en el orden de su lista (el más
+ *   reciente arriba; dan color y etiqueta).
  * @param visible Los que se ven, en el orden de sus pistas (a la misma hora,
  *   manda el primero).
  * @param tracks El trayecto de cada uno de `visible` (o `undefined` si no ha llegado).
@@ -234,7 +255,7 @@ export function buildLanesFor(
       return {
         query,
         label: entries[index]?.label ?? '',
-        color: laneColor(index),
+        color: laneColor(index, entries.length),
         points: track?.query === query ? track.points : [],
       };
     }),
@@ -268,8 +289,9 @@ export function laneColorKey(caseId: number, query: string): string {
 /**
  * Los colores que la persona les cambió a los números de una carpeta, para
  * que el reporte los pinte igual (Benji, 05/12/2026: el mismo color en la
- * pantalla y en el PDF o el HTML). Con un solo número no hay: su ruta va
- * del color de su compañía y no tiene selector.
+ * pantalla y en el PDF o el HTML). Los de fábrica no viajan: el reporte los
+ * saca con la misma regla del orden de alta (`laneColor`). Con un solo
+ * número no hay: su ruta va del color de su compañía y no tiene selector.
  *
  * @param caseId La carpeta.
  * @param queries Sus números (los 10 dígitos).

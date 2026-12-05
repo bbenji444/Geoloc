@@ -48,13 +48,13 @@ const LANES = buildLanes([
   {
     query: '5550006666',
     label: 'Objetivo',
-    color: laneColor(0),
+    color: laneColor(0, 2),
     points: [point(0, ZOCALO, 1, 'fuente_a'), point(20, ZOCALO, 3, 'fuente_a')],
   },
   {
     query: '5550007777',
     label: '',
-    color: laneColor(1),
+    color: laneColor(1, 2),
     points: [point(10, NEAR, 2, 'fuente_b')],
   },
 ]).lanes;
@@ -137,12 +137,12 @@ describe('TrajectoryCoincidences', () => {
     );
     const [left, right] = sides;
     // Cada lado con su color y lo suyo: nombre completo, número, logo y hora.
-    expect((left as HTMLElement).style.getPropertyValue('--carril-color')).toBe(laneColor(0));
+    expect((left as HTMLElement).style.getPropertyValue('--carril-color')).toBe(laneColor(0, 2));
     expect(left?.querySelector('.trayecto-coinc-nombre')?.textContent).toBe('Objetivo');
     expect(left?.textContent).toContain(formatPhone('5550006666'));
     expect(left?.querySelector('.operador-logo--fuente_a')).toBeTruthy();
     expect(left?.textContent).toContain('01/12/2026 09:00:00');
-    expect((right as HTMLElement).style.getPropertyValue('--carril-color')).toBe(laneColor(1));
+    expect((right as HTMLElement).style.getPropertyValue('--carril-color')).toBe(laneColor(1, 2));
     expect(right?.querySelector('.trayecto-coinc-nombre')?.textContent).toBe(
       formatPhone('5550007777'),
     );
@@ -156,8 +156,8 @@ describe('TrajectoryCoincidences', () => {
     const first = screen.getAllByRole('button', { name: ROW_NAME })[0];
     const beads = [...(first?.querySelectorAll<HTMLElement>('.color-3d') ?? [])];
     expect(beads.map((bead) => bead.style.getPropertyValue('--color-3d'))).toEqual([
-      laneColor(0),
-      laneColor(1),
+      laneColor(0, 2),
+      laneColor(1, 2),
     ]);
     expect(beads.every((bead) => bead.getAttribute('aria-hidden') === 'true')).toBe(true);
   });

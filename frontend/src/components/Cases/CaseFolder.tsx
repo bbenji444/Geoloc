@@ -71,7 +71,8 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   // el mismo radio de coincidencias que el registro de abajo.
   const period = useCasePeriod(caseId);
   const coincidenceM = useCoincidenceRadius(caseId);
-  // Y cada número del color que se le eligió en la pantalla.
+  // Y cada número del color que se le eligió en la pantalla; los de fábrica
+  // el reporte los saca con la misma regla del orden de alta (`laneColor`).
   const laneColors = useCasesStore((s) => s.laneColors);
   const [editing, setEditing] = useState(false);
   const startEditing = () => {

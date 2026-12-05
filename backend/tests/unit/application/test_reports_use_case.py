@@ -18,10 +18,12 @@ from tests.unit.fake_reports import (
     DEMO_NUMBER,
     DEMO_TAC,
     LOOKUP_ID,
+    NEW_NUMBER,
     OTHER_NUMBER,
     OTHER_TAC,
     TINY_PNG,
     SampleWorld,
+    add_newest,
     sample_world,
 )
 
@@ -213,6 +215,20 @@ async def test_el_color_elegido_en_la_pantalla_va_en_su_numero(world: SampleWorl
         DEMO_NUMBER: None,
         OTHER_NUMBER: "#c06a52",
     }
+
+
+async def test_un_numero_que_se_agrega_va_arriba_y_sin_color(world: SampleWorld) -> None:
+    # Revisión del 05/12/2026: los números van como la lista de «Casos», del
+    # más reciente al más viejo (el nuevo es la «A»). De ese orden saca el
+    # dibujo el orden de alta y con él el color de fábrica
+    # (``view.lane_color``): aquí no se le pone ninguno.
+    await add_newest(world, NEW_NUMBER, "Chofer")
+
+    await world.reports().case(ANA, IP, world.case_id, ReportFormat.HTML)
+
+    data = world.documents.seen[-1]
+    assert [number.query for number in data.numbers] == [NEW_NUMBER, DEMO_NUMBER, OTHER_NUMBER]
+    assert [number.color for number in data.numbers] == [None, None, None]
 
 
 async def test_un_color_mal_escrito_no_arma_nada(world: SampleWorld) -> None:

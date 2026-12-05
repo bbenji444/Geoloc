@@ -6,7 +6,7 @@ El reporte de una carpeta de caso o de una consulta del historial ([ADR-0005](..
 | --- | --- |
 | `automatic_report.py` | `GeneratedAutomaticReport`: el PDF que se adjunta al correo de cada corrida automática («Enviar reporte a»), con este mismo `GenerateReports`: el de la carpeta si la búsqueda es seguimiento de una, si no el de la consulta. |
 | `render.py` | `ReportRenderer`: llena las plantillas y devuelve el PDF (WeasyPrint, solo lee `file:` y `data:`) o el HTML interactivo. |
-| `view.py` | El color (la paleta mate de los números, copia de `LANE_COLORS` del frontend), la letra y la etiqueta de cada consulta («A3»), y el subtítulo con el periodo y el radio de coincidencia. |
+| `view.py` | El color (la paleta mate de los números, copia de `LANE_COLORS` del frontend, por orden de alta: `lane_color`), la letra y la etiqueta de cada consulta («A3»), y el subtítulo con el periodo y el radio de coincidencia. |
 | `labels.py` | Textos y fechas en español: compañía, estado, distancia, velocidad, lapso, radio («500 m»), periodo («Del 01/12/2026 al 04/12/2026», «Todo el historial»), coordenadas y número con espacios. |
 | `carrier_logos.py`, `logos/` | Los logos de Telcel y Altán como `data:image/svg+xml` para los dos reportes, y el de Oráculo para el encabezado del HTML (ver abajo). |
 | `sheet.py` | La hoja de cada número en el PDF: renglones de «Ubicación de la antena», «Red» y «Dispositivo» (rótulos propios del PDF, con las palabras de la pantalla), el QR al enlace de Google Maps (con `segno`), sus dos mapas y la ficha del equipo. |

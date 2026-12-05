@@ -6,10 +6,10 @@ el mapa, la tabla y la línea de tiempo hablan de lo mismo, en el PDF y en el
 HTML.
 
 Los colores son los mismos de los números en el trayecto de «Casos»
-(``LANE_COLORS`` de ``frontend/src/ui/trajectoryLanes.ts``, por su lugar en
-la carpeta), o el que el analista le eligió a un número en la pantalla
-(``ReportNumber.color``): el mismo número se ve del mismo color en la
-pantalla, en el PDF y en el HTML.
+(``LANE_COLORS`` de ``frontend/src/ui/trajectoryLanes.ts``, por su orden de
+alta en la carpeta: ``lane_color``), o el que el analista le eligió a un
+número en la pantalla (``ReportNumber.color``): el mismo número se ve del
+mismo color en la pantalla, en el PDF y en el HTML.
 
 No hace: no lee nada ni dibuja (``render.py``, ``track_map.py``,
 ``interactive.py``).
@@ -25,10 +25,11 @@ from app.domain.devices import InvalidImeiError, tac_of
 from app.domain.reports import Leg, ReportKind
 
 # Copia de LANE_COLORS (frontend/src/ui/trajectoryLanes.ts), en el mismo
-# orden. Desde el 04/12/2026 son mate (el jefe de Benji: «que no sean tan IA
-# o tan brillosos… un poquito más mate»): azul acero, rosa viejo, verde
-# olivo, lavanda, terracota, ocre, azul pizarra, verde salvia y naranja
-# tostado. Si cambian allá, se cambian aquí. Con más números se repiten.
+# orden: el del primer número que entra a la carpeta, el del segundo… Desde
+# el 04/12/2026 son mate (el jefe de Benji: «que no sean tan IA o tan
+# brillosos… un poquito más mate»): azul acero, rosa viejo, verde olivo,
+# lavanda, terracota, ocre, azul pizarra, verde salvia y naranja tostado. Si
+# cambian allá, se cambian aquí. Con más números se repiten.
 PALETTE = (
     "#4a90b8",
     "#b0607e",
@@ -94,8 +95,38 @@ def _tac(point: TrackPoint) -> str | None:
         return None
 
 
+def lane_color(index: int, count: int) -> str:
+    """El color de fábrica del número en el lugar ``index`` de la carpeta.
+
+    Es la misma regla que ``laneColor`` de la pantalla: el color sale del
+    **orden de alta**, no del lugar en la lista. La lista (y el reporte) va
+    del más reciente al más viejo (``ORDER BY added_at DESC, id DESC``), así
+    que el de abajo es el primero que entró y lleva ``PALETTE[0]``. Al
+    agregar un número, el nuevo toma el color siguiente y los demás se
+    quedan con el suyo (revisión del 05/12/2026: antes todos cambiaban de
+    color); al quitar uno, los que entraron después bajan un color. Con más
+    números que colores, se repiten.
+
+    Args:
+        index: Su lugar en la lista (0, el de arriba).
+        count: Cuántos números lleva el reporte.
+
+    Returns:
+        Su color, ``#rrggbb``.
+
+    Example:
+        >>> lane_color(1, 2) == PALETTE[0]
+        True
+    """
+    return PALETTE[(count - 1 - index) % len(PALETTE)]
+
+
 def number_views(data: ReportData) -> tuple[NumberView, ...]:
     """La letra, el color y las etiquetas de cada número.
+
+    La letra sale de su lugar en la lista (la «A» es el de arriba, el más
+    reciente); el color, del que se le eligió en la pantalla o, sin él, del
+    de fábrica por su orden de alta (``lane_color``).
 
     Args:
         data: El reporte.
@@ -104,7 +135,8 @@ def number_views(data: ReportData) -> tuple[NumberView, ...]:
         Un ``NumberView`` por número, en el orden del reporte.
 
     """
-    single = len(data.numbers) == 1
+    count = len(data.numbers)
+    single = count == 1
     views: list[NumberView] = []
     for index, number in enumerate(data.numbers):
         letter = "" if single else _LETTERS[index % len(_LETTERS)]
@@ -114,7 +146,7 @@ def number_views(data: ReportData) -> tuple[NumberView, ...]:
                 zip(number.points, number.legs, strict=True), start=1
             )
         )
-        color = number.color or PALETTE[index % len(PALETTE)]
+        color = number.color or lane_color(index, count)
         views.append(NumberView(letter, color, number, stops))
     return tuple(views)
 

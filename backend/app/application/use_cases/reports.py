@@ -195,10 +195,10 @@ class GenerateReports:
         numbers: list[ReportNumber] = []
         # En el orden de la carpeta (el más reciente arriba), el mismo de la
         # lista de «Casos»: así cada número lleva la misma letra en la tabla
-        # y el mismo color que en la pantalla (``laneColor`` por su lugar en
-        # la lista; ``view.number_views``). Antes iban al revés y el número
-        # de arriba salía de otro color en el reporte (revisión del
-        # 05/12/2026).
+        # y el mismo color que en la pantalla. De este orden sale también su
+        # orden de alta, y con él su color de fábrica (``laneColor`` y
+        # ``view.lane_color``). Antes iban al revés y el número de arriba
+        # salía de otro color en el reporte (revisión del 05/12/2026).
         for entry in detail.numbers:
             found = await self._cases.track(case_id, entry.query, window)
             if found is None:

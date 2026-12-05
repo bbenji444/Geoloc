@@ -48,6 +48,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Corregido
 
+- **Los números de una carpeta ya no cambian de color al agregar otro (F7):** el color de fábrica de cada número sale de su orden de alta: el primero que entró va en azul acero y cada número nuevo toma el color siguiente. Antes dependía de su lugar en la lista (el más reciente arriba), así que al agregar uno los demás cambiaban de color en el mapa, la lista, «Cámara:» y el reporte. La lista y las letras del reporte no cambian (la A sigue siendo el de arriba), y el color elegido a mano sigue mandando. En las carpetas que ya existían los colores de fábrica se invierten (en «Demo final», el 5550009999 queda en azul acero y el 5550006666 pasa a lavanda). Al quitar un número, los que entraron después bajan un color.
 - **El mapa del HTML del reporte no cargaba** al abrir el archivo descargado en Chrome: el worker de MapLibre no arrancaba desde `file://` y las calles se pedían a internet al abrirlo. Ahora el worker es clásico y las calles van dentro del archivo (se ve igual sin red).
 
 ## [0.7.0] - 2026-12-02

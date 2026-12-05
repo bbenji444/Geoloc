@@ -127,9 +127,11 @@ class DemoNumber:
         return tuple(datetime.combine(DEMO_DAY, stop, DEMO_TZ) for stop in self.stops)
 
 
-# En el orden en que se ven en la carpeta (y en el de sus colores de fábrica,
-# mate desde el 04/12/2026: azul acero, rosa, oliva y lavanda, ``LANE_COLORS``
-# de ``frontend/src/ui/trajectoryLanes.ts``).
+# En el orden en que se ven en la carpeta. Se agregan al revés, así que el
+# color de fábrica (por orden de alta desde el 05/12/2026, ``laneColor`` de
+# ``frontend/src/ui/trajectoryLanes.ts``; mate desde el 04/12/2026) va de
+# abajo hacia arriba: 9999 azul acero, 8888 rosa vino, 7777 oliva y 6666
+# lavanda.
 # Inicios escalonados 20 minutos (09:00, 09:20, 09:40, 10:00) para que los recorridos se
 # traslapen en la reproducción; paradas de 20 a 40 minutos y una larga por
 # número (100, 80, 65 y 75 minutos). Cada parada es una geo en una antena

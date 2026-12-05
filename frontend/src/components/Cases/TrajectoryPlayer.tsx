@@ -251,7 +251,7 @@ const LaneChips = memo(function LaneChips({
       {entries.map((item, index) => {
         const lead = item.query === leadQuery;
         const on = visible.includes(item.query);
-        const color = chosenColor(item.query) ?? laneColor(index);
+        const color = chosenColor(item.query) ?? laneColor(index, entries.length);
         const short = laneShortName(item);
         // El chip ya no muestra la etiqueta: va al principio del `title`.
         const hint = lead ? CASE_TEXTS.lanePrimaryHint : CASE_TEXTS.laneFollowHint;

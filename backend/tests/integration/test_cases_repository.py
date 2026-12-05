@@ -430,6 +430,47 @@ async def test_quitar_un_numero_y_su_seguimiento(
     assert after.summary.numbers == ()
 
 
+async def test_una_automatica_pausada_se_ve_y_una_borrada_no_deja_rastro(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    # Benji, 04/12/2026: borró la automática y el número seguía diciendo
+    # «Seguimiento en pausa».
+    store = PostgresCases(api_engine)
+    with sync_engine.begin() as conn:
+        automatic_id = conn.execute(
+            text(
+                "INSERT INTO automatic_lookups (user_id, source, query, times, ends_on) "
+                "VALUES (:u, 'fuente_a', :q, '{540}', current_date + 7) RETURNING id"
+            ),
+            {"u": ana.user_id, "q": NUMBER},
+        ).scalar_one()
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        await store.add_number(case_id, NUMBER, "", LookupLinks(), _audit(ana))
+        await store.set_follow(case_id, NUMBER, automatic_id, _audit(ana))
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE automatic_lookups SET is_active = false WHERE id = :id"),
+            {"id": automatic_id},
+        )
+    with as_user(ana):
+        paused = await store.get_case(case_id)
+    # Como la borra «Automáticas» (``PostgresAutomaticLookups.delete``).
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE automatic_lookups SET deleted_at = now() WHERE id = :id"),
+            {"id": automatic_id},
+        )
+    with as_user(ana):
+        deleted = await store.get_case(case_id)
+
+    assert paused is not None
+    assert paused.numbers[0].follow is not None
+    assert paused.numbers[0].follow.is_active is False
+    assert deleted is not None
+    assert deleted.numbers[0].follow is None
+
+
 async def test_cambiar_la_etiqueta_de_un_numero_solo_la_duena(
     api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser, pepe: AuthUser, jefe: AuthUser
 ) -> None:

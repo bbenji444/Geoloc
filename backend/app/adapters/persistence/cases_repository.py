@@ -109,10 +109,13 @@ _GET = text(
 _NUMBERS = text(
     f"""
     SELECT n.query, n.label, n.added_at, n.automatic_lookup_id,
-           a.times, a.ends_on, (a.is_active AND a.deleted_at IS NULL) AS follow_active,
+           a.times, a.ends_on, a.is_active AS follow_active,
            s.linked, s.last_at
     FROM case_numbers n
-    LEFT JOIN automatic_lookups a ON a.id = n.automatic_lookup_id
+    -- Una automática borrada no deja rastro en la carpeta (Benji, 04/12/2026:
+    -- «si lo eliminas ya no tiene que pasar nada»); solo una pausada se ve así.
+    LEFT JOIN automatic_lookups a
+        ON a.id = n.automatic_lookup_id AND a.deleted_at IS NULL
     LEFT JOIN LATERAL (
         SELECT count(*) AS linked, max(l.created_at) AS last_at
         FROM lookups l

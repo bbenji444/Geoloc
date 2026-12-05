@@ -20,7 +20,8 @@
  *   seguimiento o en pausa, abre la misma ventana «Nueva búsqueda
  *   automática» de «Automáticas» (`FollowModal`), con el número, su compañía
  *   y la nota del caso. Con uno activo se queda, encendido en verde y
- *   desactivado (`aria-disabled`).
+ *   desactivado (`aria-disabled`). Debajo de los datos va el estado del
+ *   seguimiento, con pausar o reanudar y eliminar (`FollowStatus`).
  * - Editar (lápiz, `edit`): cambia la etiqueta del número (`RenameNumberModal`).
  * - Historial (reloj con flecha, `history`): «Consultas del historial» abre
  *   la lista de sus consultas de antes para ligar las que se elijan (o
@@ -48,14 +49,21 @@
  */
 import { type CSSProperties, useId, useState } from 'react';
 
+import { useAutomaticLookups } from '../../hooks/useAutomaticLookups';
 import {
   useAddCaseNumber,
+  useFollowControls,
   useRemoveCaseNumber,
   useRenameCaseNumber,
   useTracks,
 } from '../../hooks/useCases';
 import { type LookupSource, sourceName } from '../../services/lookups';
-import { type CaseDetail, caseFieldErrors, type CaseNumber } from '../../services/cases';
+import {
+  type CaseDetail,
+  caseFieldErrors,
+  type CaseFollow,
+  type CaseNumber,
+} from '../../services/cases';
 import {
   choicePayload,
   DEFAULT_LOOKUP_FILTER,
@@ -66,6 +74,7 @@ import {
 import { useCasesStore } from '../../store/cases';
 import { carriersOf, followGap } from '../../ui/cases';
 import { formatWhen } from '../../ui/history';
+import { maskPhone } from '../../ui/notify';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
 import { laneColor, laneColorKey } from '../../ui/trajectoryLanes';
@@ -217,12 +226,15 @@ function NumberRow({
         )}
         <span>{CASE_TEXTS.linked(entry.linked)}</span>
         {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
-        {entry.follow && (
-          <span className="caso-numero-seguimiento" data-active={entry.follow.isActive}>
-            {entry.follow.isActive ? CASE_TEXTS.following(followText) : CASE_TEXTS.followPaused}
-          </span>
-        )}
       </p>
+      {entry.follow && (
+        <FollowStatus
+          follow={entry.follow}
+          text={followText}
+          query={entry.query}
+          editable={editable}
+        />
+      )}
       {renaming && (
         <RenameNumberModal
           caseId={detail.id}
@@ -240,6 +252,72 @@ function NumberRow({
             setLinking(false);
           }}
         />
+      )}
+    </div>
+  );
+}
+
+interface FollowStatusProps {
+  follow: CaseFollow;
+  /** Cada cuánto va («cada 1 hora») o sus horas. */
+  text: string;
+  query: string;
+  editable: boolean;
+}
+
+/**
+ * El seguimiento de un número, en su propio renglón: «Seguimiento activo ·
+ * cada 1 hora» en cian o «Seguimiento en pausa» en ámbar y, junto a él,
+ * pausar o reanudar y eliminar (con confirmación, como en «Automáticas»).
+ * Benji, 04/12/2026: «si lo eliminas ya no tiene que pasar nada; si lo
+ * pausas, ok». Uno eliminado ya no llega aquí: el servidor lo quita.
+ */
+function FollowStatus({ follow, text, query, editable }: FollowStatusProps) {
+  const { toggle, remove } = useFollowControls();
+  // Pausar manda la búsqueda completa: se lee de «Automáticas».
+  const list = useAutomaticLookups();
+  const item = list.data?.items.find((one) => one.id === follow.automaticLookupId);
+  const error = toggle.error ?? remove.error;
+  const busy = toggle.isPending || remove.isPending;
+  const toggleLabel = follow.isActive ? CASE_TEXTS.followPause : CASE_TEXTS.followResume;
+  return (
+    <div className="caso-seguimiento" data-active={follow.isActive}>
+      <span className="caso-seguimiento-estado">
+        <span className="caso-seguimiento-luz" aria-hidden="true" />
+        {follow.isActive ? CASE_TEXTS.following(text) : CASE_TEXTS.followPaused}
+      </span>
+      {editable && (
+        <span className="caso-seguimiento-acciones">
+          <button
+            type="button"
+            className="hud-icon-btn"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            disabled={item === undefined || busy}
+            onClick={() => {
+              if (item) toggle.mutate({ item, isActive: !follow.isActive });
+            }}
+          >
+            <CaseIcon name={follow.isActive ? 'pause' : 'play_arrow'} />
+          </button>
+          <span className="caso-numero-quitar">
+            <ConfirmDelete
+              what={CASE_TEXTS.followDeleteWhat(maskPhone(query))}
+              label={CASE_TEXTS.followDelete}
+              verb="eliminar"
+              busy={remove.isPending}
+              icon={<CaseIcon name="close" />}
+              onConfirm={() => {
+                remove.mutate(follow.automaticLookupId);
+              }}
+            />
+          </span>
+        </span>
+      )}
+      {error && (
+        <p role="alert" className="caso-seguimiento-error">
+          {error.message}
+        </p>
       )}
     </div>
   );

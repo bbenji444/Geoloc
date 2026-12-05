@@ -631,6 +631,63 @@ describe('el panel de números', () => {
     expect(await within(panel).findByText('Demo — Galaxy S23')).toBeTruthy();
   });
 
+  it('el seguimiento se pausa y se elimina desde el renglón del número', async () => {
+    const followed = {
+      ...OTHER_ENTRY,
+      follow: {
+        automaticLookupId: 5,
+        times: ['10:00', '11:00'],
+        endsOn: '2026-12-31',
+        isActive: true,
+      },
+    };
+    const calls = fakeApi(undefined, [ENTRY, followed]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    const [plain, row] = await within(panel).findAllByRole('listitem');
+    if (!plain || !row) throw new Error('faltan renglones');
+    expect(within(row).getByText('Seguimiento activo · cada 1 hora')).toBeTruthy();
+    // Sin seguimiento no hay estado ni controles.
+    expect(within(plain).queryByRole('button', { name: 'Pausar seguimiento' })).toBeNull();
+
+    const pause = within(row).getByRole('button', { name: 'Pausar seguimiento' });
+    await waitFor(() => {
+      expect((pause as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(pause);
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'PUT')).toBe(true);
+    });
+    const put = calls.find((call) => call.method === 'PUT');
+    expect(put?.url).toMatch(/automatic-lookups\/5$/);
+    expect(put?.body).toMatchObject({ query: OTHER, times: ['10:00', '11:00'], isActive: false });
+
+    // Eliminar pide confirmación en el mismo lugar.
+    fireEvent.click(within(row).getByRole('button', { name: /^Eliminar seguimiento / }));
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
+    fireEvent.click(within(row).getByRole('button', { name: 'Sí, eliminar' }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'DELETE')).toBe(true);
+    });
+    expect(calls.find((call) => call.method === 'DELETE')?.url).toMatch(/automatic-lookups\/5$/);
+  });
+
+  it('un seguimiento en pausa lo dice y se reanuda', async () => {
+    const paused = {
+      ...OTHER_ENTRY,
+      follow: { automaticLookupId: 5, times: ['10:00'], endsOn: '2026-12-31', isActive: false },
+    };
+    fakeApi(undefined, [paused]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    expect(await within(panel).findByText('Seguimiento en pausa')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Reanudar seguimiento' })).toBeTruthy();
+  });
+
   it('cada número muestra el logo de la compañía de sus consultas', async () => {
     fakeApi();
     useCasesStore.getState().open(3);

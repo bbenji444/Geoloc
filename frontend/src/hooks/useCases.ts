@@ -5,7 +5,8 @@
  *
  * Lo que cambia una carpeta vuelve a pedir la lista y esa carpeta (y el
  * trayecto, porque agregar un número desde una consulta liga esa consulta al
- * caso). Seguir un número también refresca «Automáticas», porque crea una
+ * caso). Seguir un número, o pausar o eliminar su seguimiento, también refresca
+ * «Automáticas», porque es una
  * búsqueda automática allá. La caché se vacía al cambiar de persona
  * (`useAuth`).
  *
@@ -21,7 +22,13 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { type AutomaticInput } from '../services/automaticLookups';
+import {
+  type AutomaticInput,
+  type AutomaticLookup,
+  deleteAutomatic,
+  inputOf,
+  updateAutomatic,
+} from '../services/automaticLookups';
 import {
   addCaseNumber,
   type CaseInput,
@@ -197,6 +204,25 @@ export function useFollowNumber() {
     mutationFn: ({ id, input }: { id: number; input: AutomaticInput }) => followNumber(id, input),
     onSuccess: refreshBoth,
   });
+}
+
+/**
+ * Pausa, reanuda o elimina el seguimiento de un número desde la carpeta: es
+ * su búsqueda automática, así que se usan las de «Automáticas» y se refrescan
+ * las dos secciones (una eliminada ya no se ve en la carpeta).
+ */
+export function useFollowControls() {
+  const refreshBoth = useRefreshWithAutomatic();
+  const toggle = useMutation({
+    mutationFn: ({ item, isActive }: { item: AutomaticLookup; isActive: boolean }) =>
+      updateAutomatic(item.id, { ...inputOf(item), isActive }),
+    onSuccess: refreshBoth,
+  });
+  const remove = useMutation({
+    mutationFn: (automaticId: number) => deleteAutomatic(automaticId),
+    onSuccess: refreshBoth,
+  });
+  return { toggle, remove };
 }
 
 function useRefreshWithAutomatic() {

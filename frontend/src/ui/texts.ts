@@ -586,8 +586,15 @@ export const CASE_TEXTS = {
   watching: 'En pantalla',
   follow: 'Seguir',
   followHint: 'Consultarlo solo cada cierto tiempo (búsqueda automática)',
-  following: (every: string) => `Seguimiento ${every}`,
+  // El estado del seguimiento junto a sus datos, con pausar y eliminar ahí
+  // mismo (Benji, 04/12/2026: «si lo eliminas ya no tiene que pasar nada; si
+  // lo pausas, ok… tienes que poner la opción de pausar y la de eliminar»).
+  following: (every: string) => `Seguimiento activo · ${every}`,
   followPaused: 'Seguimiento en pausa',
+  followPause: 'Pausar seguimiento',
+  followResume: 'Reanudar seguimiento',
+  followDelete: 'Eliminar seguimiento',
+  followDeleteWhat: (number: string) => `de ${number} (su búsqueda automática)`,
   // «Editar» un número de la carpeta (Benji, 04/12/2026: «debe de haber una
   // opción para editar el nombre de cada número»).
   editNumber: 'Editar',
@@ -716,7 +723,7 @@ export const CASE_TEXTS = {
   // no entendía por qué un número tenía «Seguir» y otro no).
   followAction: 'Seguir cada cierto tiempo',
   followActive: (every: string) => `Seguimiento activo ${every}`,
-  followActiveHint: 'Ya se consulta solo; se cambia o se pausa en «Automáticas».',
+  followActiveHint: 'Ya se consulta solo; se pausa o se elimina aquí abajo o en «Automáticas».',
   carriersLabel: (names: string) => `Compañía: ${names}`,
   linkFromHistory: 'Consultas del historial',
   linkFromHistoryHint: 'Agregar al caso consultas que ya habías hecho de este número',

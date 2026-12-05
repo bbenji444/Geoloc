@@ -8,7 +8,9 @@
  * Cada corrida es una consulta real; así nadie programa de más por un clic.
  * Tiene la forma de `Locate/ConfirmLookups` (la ventana del monitor y sus
  * botones): se cierra con «Cancelar», Esc, «×» o un clic en el fondo, y
- * «Confirmar» queda enfocado para confirmar con Enter.
+ * «Confirmar» queda enfocado para confirmar con Enter; Enter también
+ * confirma con el foco en otra parte de la ventana (`Modal` con `onEnter`),
+ * una sola vez aunque se apriete de nuevo mientras guarda.
  *
  * Si el formulario tenía avisos de algo que funciona a medias («Los martes
  * no caen entre esas fechas…»), se repiten aquí con su triángulo amarillo
@@ -55,6 +57,14 @@ export function ConfirmAutomatic({
   const today = todayInMexico();
   const text = planSentence(formatPhone(input.query), sourceName(input.source), input, today);
   const summary = countSentence(runSpan(input), today);
+  // Una sola vez: un Enter repetido antes de que llegue `pending` no guarda
+  // dos veces (si falla, el formulario vuelve y esta ventana se arma de nuevo).
+  const sent = useRef(false);
+  const confirm = () => {
+    if (pending || sent.current) return;
+    sent.current = true;
+    onConfirm();
+  };
 
   // La ventana enfoca su panel al abrirse (después de este efecto): en el
   // cuadro siguiente se pasa a «Confirmar».
@@ -68,7 +78,7 @@ export function ConfirmAutomatic({
   }, []);
 
   return (
-    <Modal title={TEXTS.automaticConfirmTitle} onClose={onCancel}>
+    <Modal title={TEXTS.automaticConfirmTitle} onClose={onCancel} onEnter={confirm}>
       <p className="text-sm text-slate-200">
         {text && <CarrierText text={text} source={input.source} />}
       </p>
@@ -89,7 +99,7 @@ export function ConfirmAutomatic({
           ref={confirmRef}
           type="button"
           disabled={pending}
-          onClick={onConfirm}
+          onClick={confirm}
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton"
         >
           {pending ? TEXTS.automaticSaving : TEXTS.confirm}

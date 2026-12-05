@@ -18,6 +18,8 @@
  * la regla (recibe el problema en `problem`, de `intervalProblem`, y la
  * cuenta hecha en `tally`) ni guarda.
  */
+import { useRef } from 'react';
+
 import {
   everyLabel,
   INTERVAL_CHOICES,
@@ -63,6 +65,14 @@ export function IntervalFields({
   blocking = null,
   notices,
 }: IntervalFieldsProps) {
+  // Al tocar «Otro», el cursor pasa a su caja para escribir los minutos (y
+  // Enter los acepta, `AutomaticForm`). Al abrir uno ya guardado, no.
+  const justPicked = useRef(false);
+  const focusOnOpen = (input: HTMLInputElement | null) => {
+    if (!input || !justPicked.current) return;
+    justPicked.current = false;
+    input.focus();
+  };
   const set = (change: Partial<IntervalDraft>) => {
     onChange({ ...value, ...change });
   };
@@ -99,6 +109,7 @@ export function IntervalFields({
             type="button"
             aria-pressed={value.custom}
             onClick={() => {
+              justPicked.current = !value.custom;
               set({ custom: true });
             }}
             className="automatica-opcion"
@@ -108,6 +119,8 @@ export function IntervalFields({
         </div>
         {value.custom && (
           <input
+            ref={focusOnOpen}
+            data-campo="every"
             aria-label={TEXTS.automaticIntervalCustom}
             type="number"
             inputMode="numeric"
@@ -131,7 +144,7 @@ export function IntervalFields({
           onChange={(start) => {
             set({ start });
           }}
-          className="automatica-hora"
+          className="automatica-hora automatica-hora-desde"
         />
         {messages('intervalStart')}
       </SentenceRow>
@@ -148,6 +161,7 @@ export function IntervalFields({
           />
           {value.endBy === 'count' ? (
             <input
+              data-campo="count"
               aria-label={TEXTS.automaticIntervalCount}
               type="number"
               inputMode="numeric"
@@ -167,7 +181,7 @@ export function IntervalFields({
               onChange={(until) => {
                 set({ until });
               }}
-              className="automatica-hora"
+              className="automatica-hora automatica-hora-hasta"
             />
           )}
         </div>

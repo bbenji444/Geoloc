@@ -59,6 +59,9 @@ export function ReportEmailsField({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Con la caja vacía, Enter sigue de largo: el formulario pasa a lo que
+    // falta o programa (`AutomaticForm`).
+    if (event.key === 'Enter' && draft.trim() === '') return;
     if (event.key === 'Enter' || event.key === ',') {
       // Enter no manda el formulario: agrega el correo.
       event.preventDefault();
@@ -92,6 +95,7 @@ export function ReportEmailsField({
         ))}
         <input
           id={`${id}-email`}
+          data-campo="report"
           // Texto y no «email»: así el navegador no frena «Programar» con su
           // propio globo por lo que quedó a medias en la caja.
           type="text"

@@ -1169,3 +1169,93 @@ describe('los pasos y la tarjeta de resumen (Benji, 04/12/2026)', () => {
     expect(automaticasCss).not.toMatch(/violet|9b8cff|155 140 255|cfc8ff/i);
   });
 });
+
+describe('Enter acepta y avanza (Benji, 04/12/2026)', () => {
+  it('Enter en «Otro» acepta los minutos y pasa a «desde las»', async () => {
+    const calls = fakeApi();
+    show();
+    const dialog = await newEvery();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Otro' }));
+    const minutes = within(dialog).getByLabelText('Minutos entre consultas');
+    // Al tocar «Otro», el cursor ya está en su caja.
+    expect(document.activeElement).toBe(minutes);
+    fireEvent.change(minutes, { target: { value: '4' } });
+    fireEvent.keyDown(minutes, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole('button', { name: /^Desde las/ }),
+      );
+    });
+    expect((minutes as HTMLInputElement).value).toBe('4');
+    expect(screen.queryByRole('dialog', { name: 'Confirmar búsqueda automática' })).toBeNull();
+    expect(saves(calls)).toHaveLength(0);
+  });
+
+  it('con Shift, Enter no avanza', async () => {
+    fakeApi();
+    show();
+    const dialog = await newEvery();
+    const number = within(dialog).getByLabelText('Número');
+    number.focus();
+    fireEvent.keyDown(number, { key: 'Enter', shiftKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.activeElement).toBe(number);
+  });
+
+  it('con el formulario incompleto, Enter no programa: pasa a lo que falta', async () => {
+    const calls = fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Nueva búsqueda' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nueva búsqueda automática' });
+    const number = within(dialog).getByLabelText('Número');
+    fireEvent.change(number, { target: { value: '5550008888' } });
+    fireEvent.keyDown(number, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole('button', { name: /^Agregar hora/ }),
+      );
+    });
+    expect(screen.queryByRole('dialog', { name: 'Confirmar búsqueda automática' })).toBeNull();
+    expect(saves(calls)).toHaveLength(0);
+  });
+
+  it('con todo listo, Enter abre la confirmación y Enter ahí confirma una sola vez', async () => {
+    const calls = fakeApi();
+    show();
+    const dialog = await newEvery();
+    pickTime('Desde las', '14:00');
+    const count = within(dialog).getByLabelText('Número de consultas');
+    fireEvent.change(count, { target: { value: '6' } });
+    fireEvent.keyDown(count, { key: 'Enter' });
+
+    const confirm = await screen.findByRole('dialog', { name: 'Confirmar búsqueda automática' });
+    expect(saves(calls)).toHaveLength(0);
+    // Enter con el foco en la ventana (no en un botón) confirma; el segundo
+    // Enter, mientras guarda, ya no manda otra.
+    fireEvent.keyDown(confirm, { key: 'Enter' });
+    fireEvent.keyDown(confirm, { key: 'Enter' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(saves(calls)).toHaveLength(1);
+    expect(saves(calls)[0]).toEqual(expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('Esc en la confirmación regresa al formulario sin guardar', async () => {
+    const calls = fakeApi();
+    show();
+    const dialog = await newEvery();
+    pickTime('Desde las', '14:00');
+    const count = within(dialog).getByLabelText('Número de consultas');
+    fireEvent.change(count, { target: { value: '6' } });
+    fireEvent.keyDown(count, { key: 'Enter' });
+    const confirm = await screen.findByRole('dialog', { name: 'Confirmar búsqueda automática' });
+    fireEvent.keyDown(confirm, { key: 'Escape' });
+
+    expect(await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' })).toBeTruthy();
+    expect(saves(calls)).toHaveLength(0);
+  });
+});

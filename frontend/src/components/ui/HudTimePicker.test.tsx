@@ -33,7 +33,7 @@ afterEach(cleanup);
 
 describe('HudTimePicker', () => {
   // Benji, 04/12/2026: giraba la rueda a las 11:30, tocaba «Listo» y se
-  // quedaba en 09:00. jsdom no dibuja: se le da a cada renglón su lugar.
+  // quedaba en la hora propuesta. jsdom no dibuja: se le da a cada renglón su lugar.
   /** Pone la columna como si estuviera girada hasta `index` (renglones de 30 px). */
   function scrollTo(name: 'Horas' | 'Minutos', index: number) {
     const ROW = 30;
@@ -105,14 +105,14 @@ describe('HudTimePicker', () => {
   }
 
   // 04/12/2026 (QA): «2», «1», derecha, «3», «0» y Enter de inmediato
-  // guardaba 09:00: Enter leía la hora que aún pasaba bajo la banda mientras
+  // guardaba la hora propuesta: Enter leía la hora que aún pasaba bajo la banda mientras
   // la columna se deslizaba hacia la elegida.
   it('Enter mientras la columna se desliza sola elige la hora tecleada', () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);
 
     fireEvent.click(trigger());
-    midGlide('Horas', 9);
+    midGlide('Horas', 12);
     midGlide('Minutos', 0);
     fireEvent.keyDown(column('Horas'), { key: '2' });
     fireEvent.keyDown(column('Horas'), { key: '1' });
@@ -131,7 +131,7 @@ describe('HudTimePicker', () => {
     render(<Harness onChange={onChange} />);
 
     fireEvent.click(trigger());
-    midGlide('Horas', 9);
+    midGlide('Horas', 12);
     fireEvent.keyDown(column('Horas'), { key: 'ArrowDown' });
     fireEvent.wheel(column('Horas'));
     scrollTo('Horas', 15);
@@ -183,13 +183,13 @@ describe('HudTimePicker', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('sin hora muestra el hueco y abre en el inicio de la jornada', () => {
+  it('sin hora muestra el hueco y abre en el mediodía', () => {
     render(<Harness />);
 
     expect(trigger().textContent).toContain('--:--');
     fireEvent.click(trigger());
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
-    expect(selected('Horas')).toBe('09');
+    expect(selected('Horas')).toBe('12');
     expect(selected('Minutos')).toBe('00');
   });
 
@@ -266,6 +266,21 @@ describe('HudTimePicker', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // Benji, 04/12/2026: sin hora, la rueda empieza en las 12:00 (antes 09:00);
+  // nada se elige hasta aceptar.
+  it('sin hora propone las 12:00 y Enter la acepta', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+
+    fireEvent.click(trigger());
+    expect(selected('Horas')).toBe('12');
+    expect(selected('Minutos')).toBe('00');
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(column('Horas'), { key: 'Enter' });
+
+    expect(onChange).toHaveBeenCalledWith('12:00');
   });
 
   it('«Listo» elige la hora armada', () => {

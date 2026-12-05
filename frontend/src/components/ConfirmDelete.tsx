@@ -8,8 +8,10 @@
  * Con `icon`, el botón inicial es solo ese ícono (los renglones compactos de
  * los números de una carpeta, 02/12/2026); la confirmación es la misma.
  *
- * Teclado (03/12/2026): al preguntar, el foco va a «Cancelar» (Enter no borra
- * por error); Esc cancela, y al cancelar el foco regresa al botón inicial. El
+ * Teclado: al preguntar, el foco va a «Sí, eliminar» y Enter confirma (Benji,
+ * 04/12/2026: «que Enter ya da por hecho que es aprobar»; antes, 03/12/2026,
+ * iba a «Cancelar»): el primer clic ya pregunta, así que no borra por error.
+ * Esc cancela, y al cancelar el foco regresa al botón inicial. El
  * Esc queda atendido (`preventDefault`): la ventana de afuera no se cierra.
  *
  * Lo usan el Historial y el detalle de un caso. No hace: no llama a la API
@@ -97,10 +99,10 @@ export function ConfirmDelete({
       <span className="font-display text-[10px] tracking-[0.18em] text-rose-200 uppercase">
         ¿{verb.charAt(0).toUpperCase() + verb.slice(1)}?
       </span>
-      <HudButton variant="danger" size="sm" disabled={busy} onClick={onConfirm}>
+      <HudButton variant="danger" size="sm" disabled={busy} autoFocus onClick={onConfirm}>
         Sí, {verb}
       </HudButton>
-      <HudButton variant="ghost" size="sm" disabled={busy} autoFocus onClick={cancel}>
+      <HudButton variant="ghost" size="sm" disabled={busy} onClick={cancel}>
         Cancelar
       </HudButton>
     </span>

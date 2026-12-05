@@ -6,7 +6,8 @@
  *
  * Usa la ventana del monitor (`Deliveries/Modal`) con sus botones. Se cierra
  * con «Cancelar», Esc, «×» o un clic en el fondo; «Confirmar» queda
- * enfocado, para confirmar con Enter.
+ * enfocado, para confirmar con Enter; Enter también confirma con el foco en
+ * otra parte de la ventana (`Modal` con `onEnter`), y una sola vez.
  *
  * No hace: no lanza la consulta (lo hace quien la abre, en `onConfirm`).
  */
@@ -49,6 +50,13 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
   const close = useCallback(() => {
     cancelRef.current();
   }, []);
+  // Una sola vez: un Enter repetido no lanza la búsqueda dos veces.
+  const sent = useRef(false);
+  const confirm = () => {
+    if (sent.current) return;
+    sent.current = true;
+    onConfirm();
+  };
 
   // La ventana enfoca su panel al abrirse (después de este efecto): en el
   // cuadro siguiente se pasa a «Confirmar».
@@ -62,7 +70,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
   }, []);
 
   return (
-    <Modal title={TEXTS.confirmTitle} onClose={close}>
+    <Modal title={TEXTS.confirmTitle} onClose={close} onEnter={confirm}>
       <p className="text-sm text-slate-200">
         {queries.length === 1 && first !== undefined ? (
           <>
@@ -94,7 +102,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
         <button
           ref={confirmRef}
           type="button"
-          onClick={onConfirm}
+          onClick={confirm}
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton"
         >
           {TEXTS.confirm}

@@ -41,8 +41,16 @@
  * Lo usa `AutomaticEditor` (en «Automáticas» y en «Seguir» de las carpetas,
  * con el número fijo: `queryLocked`), dentro de la ventana de «Nueva» o «Editar». No
  * hace: no guarda ni confirma el gasto (avisa con `onSubmit`).
+ *
+ * Enter (Benji, 04/12/2026: «si le doy Enter ya debería quedarse listo»):
+ * en un campo donde se escribe, acepta lo escrito y pasa al primero que
+ * falta (`nextField`, el mismo orden de la tarjeta); con todo listo, es
+ * «Programar» (abre la confirmación). Al elegir con Enter en el selector de
+ * hora o el calendario, también pasa al que falta; si ya no falta nada, el
+ * cursor queda en «Programar» (así se pueden agregar más horas). Nunca manda
+ * un formulario incompleto ni se queda sin hacer nada.
  */
-import { type CSSProperties, useId, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 
 import {
   type AutomaticInput,
@@ -82,6 +90,7 @@ import {
   stepsDone,
 } from '../../ui/automaticSummary';
 import { todayInMexico } from '../../ui/calendar';
+import { isPlainEnter, isTypingField } from '../../ui/enterKey';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { scheduleProblem } from '../Deliveries/schedule';
@@ -95,6 +104,7 @@ import { DaysField, type DaysMode } from './DaysField';
 import { FieldMessages } from './FieldMessages';
 import { FixedTimesField } from './FixedTimesField';
 import { IntervalFields } from './IntervalFields';
+import { nextField } from './nextField';
 import { PlanSummary } from './PlanSummary';
 import { ReportEmailsField } from './ReportEmailsField';
 import { SentenceRow } from './SentenceRow';
@@ -343,9 +353,64 @@ export function AutomaticForm({
     buttonText = TEXTS.automaticSubmitBlocked(TEXTS.automaticMissingAction[missing], submitVerb);
   }
 
+  // Enter: lo de este dibujo, para leerlo después de que se acomode lo que
+  // la tecla eligió (una hora, un día del calendario).
+  const formRef = useRef<HTMLFormElement>(null);
+  const target = nextField({
+    missing,
+    mode,
+    draft,
+    ruleField: ruleProblem?.field ?? null,
+    datesField: datesProblem?.field ?? null,
+  });
+  const latest = useRef({ ready, target });
+  useEffect(() => {
+    latest.current = { ready, target };
+  });
+  const enterTimer = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      window.clearTimeout(enterTimer.current);
+    },
+    [],
+  );
+  // `submit`: en un campo, con todo listo, Enter es «Programar»; tras elegir
+  // en un selector solo se lleva el cursor a «Programar».
+  const advance = (submit: boolean) => {
+    window.clearTimeout(enterTimer.current);
+    // Después de la tecla: el clic de un día del calendario y lo que eligió
+    // el selector de hora ya están en el estado y en `latest`.
+    enterTimer.current = window.setTimeout(() => {
+      const form = formRef.current;
+      if (!form) return;
+      const { ready: isReady, target: selector } = latest.current;
+      if (isReady && submit) {
+        form.requestSubmit();
+        return;
+      }
+      form.querySelector<HTMLElement>(selector)?.focus();
+    }, 0);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (!isPlainEnter({ ...event, isComposing: event.nativeEvent.isComposing })) return;
+    const element = event.target as Node;
+    // Los selectores se dibujan fuera del formulario (portal): Enter ahí ya
+    // eligió una hora o un día.
+    if (!event.currentTarget.contains(element)) {
+      advance(false);
+      return;
+    }
+    // Un campo que ya usó Enter (agregar un correo) se queda como está.
+    if (event.defaultPrevented || !isTypingField(element)) return;
+    event.preventDefault();
+    advance(true);
+  };
+
   return (
     <form
+      ref={formRef}
       className="automatica-form"
+      onKeyDown={onKeyDown}
       onSubmit={(event) => {
         event.preventDefault();
         if (!ready || query === null) return;
@@ -385,6 +450,7 @@ export function AutomaticForm({
             <div className="automatica-campo" data-valido={query !== null || undefined}>
               <input
                 id={`${id}-phone`}
+                data-campo="phone"
                 value={phone}
                 inputMode="tel"
                 autoComplete="off"

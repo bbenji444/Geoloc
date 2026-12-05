@@ -20,10 +20,11 @@ export const MINUTES_PER_HOUR = 60;
  */
 export const DEFAULT_MINUTE_STEP = 1;
 /**
- * La hora que se propone al abrir sin valor: el inicio de la jornada de
- * oficina, para no empezar en la medianoche.
+ * La hora que se propone al abrir sin valor: el mediodía (Benji, 04/12/2026;
+ * antes, las 09:00), para no empezar en la medianoche. Solo se propone en la
+ * rueda: el formulario no guarda ninguna hora hasta que se elige o se acepta.
  */
-export const DEFAULT_TIME = '09:00';
+export const DEFAULT_TIME = '12:00';
 
 /**
  * Medidas del selector abierto, en píxeles (para decidir hacia dónde abre).

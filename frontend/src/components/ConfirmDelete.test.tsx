@@ -34,16 +34,16 @@ describe('eliminar con confirmación', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
-  it('al preguntar, el foco va a «Cancelar»; Esc cancela y regresa al botón', () => {
+  it('al preguntar, el foco va a «Sí, eliminar»; Esc cancela y regresa al botón', () => {
     const onConfirm = vi.fn();
     const outside = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
     window.addEventListener('keydown', outside);
     render(<ConfirmDelete what="la búsqueda" onConfirm={onConfirm} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar la búsqueda' }));
-    const cancel = screen.getByRole('button', { name: 'Cancelar' });
-    expect(document.activeElement).toBe(cancel);
-    fireEvent.keyDown(cancel, { key: 'Escape' });
+    const yes = screen.getByRole('button', { name: 'Sí, eliminar' });
+    expect(document.activeElement).toBe(yes);
+    fireEvent.keyDown(yes, { key: 'Escape' });
     window.removeEventListener('keydown', outside);
 
     expect(onConfirm).not.toHaveBeenCalled();

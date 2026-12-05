@@ -200,7 +200,13 @@ async def test_cada_30_minutos_corre_sus_horas_y_ninguna_mas(
     launched: list[int] = []
     for hour, minute in ((15, 1), (15, 31), (16, 1)):
         moment = datetime(2026, 12, 1, hour, minute, tzinfo=MEXICO_CITY)
-        clock = RunAutomaticLookups(runs, lookup, ScopeSwitch(), lambda at=moment: at, None)
+
+        # Una función con el momento fijo (mypy no infiere el tipo de una
+        # lambda con valor por omisión).
+        def now(at: datetime = moment) -> datetime:
+            return at
+
+        clock = RunAutomaticLookups(runs, lookup, ScopeSwitch(), now, None)
         tasks = await clock.tick()
         launched.append(len(tasks))
         await asyncio.gather(*tasks)

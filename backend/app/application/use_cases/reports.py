@@ -185,9 +185,13 @@ class GenerateReports:
         if detail is None:
             raise CaseNotFoundError(_CASE_NOT_FOUND)
         numbers: list[ReportNumber] = []
-        # Del más viejo al más nuevo en la carpeta: así el «número 1» es el
-        # primero que se agregó.
-        for entry in reversed(detail.numbers):
+        # En el orden de la carpeta (el más reciente arriba), el mismo de la
+        # lista de «Casos»: así cada número lleva la misma letra en la tabla
+        # y el mismo color que en la pantalla (``laneColor`` por su lugar en
+        # la lista; ``view.number_views``). Antes iban al revés y el número
+        # de arriba salía de otro color en el reporte (revisión del
+        # 05/12/2026).
+        for entry in detail.numbers:
             found = await self._cases.track(case_id, entry.query, window)
             if found is None:
                 # Lo quitaron mientras se armaba el reporte: no va.

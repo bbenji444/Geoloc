@@ -47,7 +47,8 @@ async def test_reporte_de_carpeta_con_todas_las_consultas(world: SampleWorld) ->
     assert data.title == "Robo en Coyoacán <prueba>"
     assert data.generated_by == "Ana Analista"
     assert data.generated_by_username == "ana"
-    # El primero que se agregó es el número 1.
+    # En el orden de la carpeta, como la lista de «Casos» (el más reciente
+    # arriba): cada número sale con la letra y el color de la pantalla.
     assert [number.query for number in data.numbers] == [DEMO_NUMBER, OTHER_NUMBER]
     demo = data.numbers[0]
     # Benji, 04/12/2026: todas las consultas del número, sin ligarlas.

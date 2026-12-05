@@ -145,12 +145,13 @@ async def sample_world() -> SampleWorld:
     stored = cases.items[case_id]
     demo = replace(
         stored.numbers[DEMO_NUMBER],
-        added_at=_START + timedelta(minutes=60),
+        added_at=_START + timedelta(minutes=70),
         follow=CaseFollow(9, (540, 660, 780), "2026-12-07", True),
     )
-    other = replace(stored.numbers[OTHER_NUMBER], added_at=_START + timedelta(minutes=70))
-    # Del más nuevo al más viejo, como los devuelve la base (``_NUMBERS``).
-    stored.numbers = {OTHER_NUMBER: other, DEMO_NUMBER: demo}
+    other = replace(stored.numbers[OTHER_NUMBER], added_at=_START + timedelta(minutes=60))
+    # Del más nuevo al más viejo, como los devuelve la base (``_NUMBERS``)
+    # y como los lista «Casos»: el de prueba va arriba, así que es el «A».
+    stored.numbers = {DEMO_NUMBER: demo, OTHER_NUMBER: other}
     cases.points[DEMO_NUMBER] = [
         point(101, 0, 19.3467, -99.1617),
         point(102, 35, 19.3554, -99.1630),

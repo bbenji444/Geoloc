@@ -855,10 +855,10 @@ main[data-seccion='casos'] {
 }
 /* Solo en la «Vista en globo» (en la carpeta, el ojo y el color van en la
    lista de la izquierda): «Trayecto» en un renglón; los números (un chip
-   por número, o el número) en el siguiente. Cuando caben, todo en un
-   renglón: con un solo número desde 720 px; con chips desde 1000 px (dos
-   chips con su etiqueta miden ~620 px). En el globo, el mapa se lleva el
-   alto que sobra (flex), así que no hace falta restarle este renglón. */
+   por número, o el número) en el siguiente. Desde 720 px, todo en un
+   renglón: cada chip lleva solo el número, el ojo y el color (~180 px; si
+   no caben todos, bajan dentro de su lugar). En el globo, el mapa se lleva
+   el alto que sobra (flex), así que no hace falta restarle este renglón. */
 .trayecto-cabeza {
   display: grid;
   grid-template-areas:
@@ -870,12 +870,6 @@ main[data-seccion='casos'] {
   margin-bottom: 8px;
 }
 @container trayecto (min-width: 720px) {
-  .trayecto-cabeza:not(:has(.trayecto-carriles)) {
-    grid-template-areas: 'titulo numeros';
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-}
-@container trayecto (min-width: 1000px) {
   .trayecto-cabeza {
     grid-template-areas: 'titulo numeros';
     grid-template-columns: auto minmax(0, 1fr);
@@ -1580,11 +1574,17 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   .caso-pagina .hud-input,
   .caso-formulario .hud-input,
   .caso-pagina .hud-seg > button,
-  .caso-formulario .hud-seg > button {
+  .caso-formulario .hud-seg > button,
+  .trayecto--pantalla .hud-seg > button {
     min-height: 44px;
   }
-  .trayecto-camara {
+  .trayecto-camara,
+  .trayecto-velocidad .hud-seg > button {
     min-width: 44px;
+  }
+  .trayecto-carril .trayecto-carril-mostrar {
+    width: 44px;
+    height: 44px;
   }
   .caso-fila {
     min-height: 60px;
@@ -2999,10 +2999,18 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
 }
 /* Celular (la página baja): el mapa mide algo más de media pantalla, sin
    importar cuánto midan los chips y los mandos de arriba (antes salía de
-   restarle a la ventana una reserva: unos 360 px en 375×812). */
+   restarle a la ventana una reserva: unos 360 px en 375×812). Igual en la
+   «Vista en globo», donde el mapa se llevaba lo que sobraba y quedaba en
+   menos de 120 px: ahí baja la vista misma, con el dedo fuera del mapa. */
 @media (max-width: 639px) {
-  .caso-columna-trayecto > .trayecto:not(.trayecto--pantalla) > .trayecto-escena {
+  .trayecto--pantalla {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .caso-columna-trayecto > .trayecto:not(.trayecto--pantalla) > .trayecto-escena,
+  .trayecto--pantalla > .trayecto-escena {
     --trayecto-escena-celular: 58svh;
+    flex: none;
     height: clamp(
       var(--trayecto-alto-min),
       var(--trayecto-escena-celular),

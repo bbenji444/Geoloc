@@ -471,12 +471,22 @@ describe('una carpeta abierta', () => {
     render(withClient(<CasesPage />));
 
     const player = () => screen.getByRole('region', { name: /55 5000 0001/ });
-    fireEvent.click(await screen.findByRole('button', { name: 'Vista en globo' }));
+    const sizeToggle = () =>
+      within(player()).queryByRole('button', { name: /^Mandos (con etiquetas|compactos)/ });
+    // En la carpeta los mandos van compactos (de entrada) y se pueden agrandar.
+    expect(await screen.findByRole('button', { name: 'Mandos con etiquetas' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
     // Va al body (un portal), encima de todo, con su globo, su línea de tiempo y Play.
     expect(player().classList.contains('trayecto--pantalla')).toBe(true);
     expect(player().parentElement).toBe(document.body);
     expect(within(player()).getByTestId('globo-del-trayecto')).toBeTruthy();
     expect(document.body.style.overflow).toBe('hidden');
+    // En el globo los mandos siempre llevan etiqueta: la salida se lee y el
+    // botón de tamaño no sale (no cambiaría nada).
+    expect(within(player()).getByRole('button', { name: 'Salir del globo' }).textContent).toContain(
+      'Salir del globo',
+    );
+    expect(sizeToggle()).toBeNull();
 
     // Play solo reproduce: la cámara se queda en la vista general, como en
     // el recuadro (Benji, 04/12/2026).
@@ -491,6 +501,7 @@ describe('una carpeta abierta', () => {
     fireEvent.click(within(player()).getByRole('button', { name: 'Salir del globo' }));
     expect(player().classList.contains('trayecto--pantalla')).toBe(false);
     expect(document.body.style.overflow).toBe('');
+    expect(sizeToggle()).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
     expect(player().classList.contains('trayecto--pantalla')).toBe(true);

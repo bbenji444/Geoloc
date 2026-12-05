@@ -358,10 +358,12 @@ function CameraButton({
 /**
  * La barra de mandos, **fuera del mapa** (Benji, 02/12/2026: encima del
  * globo tapaban mucho): arriba, en su renglón, el periodo; debajo, recorrido
- * o calor, el modo de la cámara y a quién sigue, y la «Vista en globo». Compacta (solo íconos con su nombre al
- * pasar el ratón) o con etiquetas cortas, a gusto; el modo de la cámara
- * siempre lleva su nombre: es una elección que se tiene que ver. Memorizada:
- * no cambia con el reloj.
+ * o calor, el modo de la cámara y a quién sigue, y la «Vista en globo».
+ * Compacta (solo íconos con su nombre al pasar el ratón) o con etiquetas
+ * cortas, a gusto; en la «Vista en globo», siempre con etiquetas (la salida
+ * se tiene que ver) y sin el botón de tamaño. El modo de la cámara siempre
+ * lleva su nombre: es una elección que se tiene que ver. Memorizada: no
+ * cambia con el reloj.
  */
 const CameraControls = memo(function CameraControls({
   period,
@@ -382,7 +384,7 @@ const CameraControls = memo(function CameraControls({
   onToggleCompact,
 }: CameraControlsProps) {
   return (
-    <div className="trayecto-mandos-camara" data-compact={compact}>
+    <div className="trayecto-mandos-camara" data-compact={compact && !globe}>
       {period}
       <HudSegmented
         label={CASE_TEXTS.viewModeLabel}
@@ -451,16 +453,20 @@ const CameraControls = memo(function CameraControls({
           <HudSwitch checked={fullRoute} onChange={onFullRoute} label={CASE_TEXTS.fullRoute} />
         </label>
       )}
-      <button
-        type="button"
-        className="trayecto-camara trayecto-camara--tamano"
-        aria-pressed={!compact}
-        aria-label={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
-        title={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
-        onClick={onToggleCompact}
-      >
-        <CaseIcon name={compact ? 'unfold_more' : 'unfold_less'} />
-      </button>
+      {/* En el globo los mandos siempre llevan etiqueta (arriba): el botón
+          no cambiaría nada y quedaba solo en un renglón del celular. */}
+      {!globe && (
+        <button
+          type="button"
+          className="trayecto-camara trayecto-camara--tamano"
+          aria-pressed={!compact}
+          aria-label={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
+          title={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
+          onClick={onToggleCompact}
+        >
+          <CaseIcon name={compact ? 'unfold_more' : 'unfold_less'} />
+        </button>
+      )}
     </div>
   );
 });

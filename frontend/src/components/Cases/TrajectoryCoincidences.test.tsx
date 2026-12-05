@@ -204,6 +204,23 @@ describe('TrajectoryCoincidences', () => {
     expect(container.querySelector('ol')?.hidden).toBe(false);
   });
 
+  it('tocar cualquier parte de la cabeza también pliega y abre (Benji, 04/12/2026)', () => {
+    const { container } = render(
+      <TrajectoryCoincidences
+        lanes={LANES}
+        log={LOG}
+        reached={1}
+        playing={false}
+        onJump={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByText(CASE_TEXTS.coincidenceLogTitle));
+    expect(container.querySelector('ol')?.hidden).toBe(true);
+    fireEvent.click(screen.getByText(CASE_TEXTS.coincidenceLogCount(1, 2)));
+    expect(container.querySelector('ol')?.hidden).toBe(false);
+  });
+
   it('sin coincidencias lo dice', () => {
     render(
       <TrajectoryCoincidences

@@ -151,7 +151,20 @@ export const TrajectoryCoincidences = memo(function TrajectoryCoincidences({
       title={hint}
       data-folded={folded}
     >
-      <div className="trayecto-coinc-cabeza">
+      {/* Toda la cabeza pliega y despliega (Benji, 04/12/2026: «seleccionando
+          cualquier parte del recuadro»); el botón de la flecha la lleva al
+          teclado y al lector de pantalla, y su clic sube hasta aquí. */}
+      <div
+        className="trayecto-coinc-cabeza"
+        data-plegable={log.length > 0 || undefined}
+        onClick={
+          log.length > 0
+            ? () => {
+                setFolded((current) => !current);
+              }
+            : undefined
+        }
+      >
         <span className="trayecto-coinc-titulo">{CASE_TEXTS.coincidenceLogTitle}</span>
         {log.length > 0 && (
           <>
@@ -164,9 +177,6 @@ export const TrajectoryCoincidences = memo(function TrajectoryCoincidences({
               aria-expanded={!folded}
               aria-label={folded ? CASE_TEXTS.coincidenceLogShow : CASE_TEXTS.coincidenceLogHide}
               title={folded ? CASE_TEXTS.coincidenceLogShow : CASE_TEXTS.coincidenceLogHide}
-              onClick={() => {
-                setFolded((current) => !current);
-              }}
             >
               <CaseIcon name={folded ? 'expand_more' : 'expand_less'} />
             </button>

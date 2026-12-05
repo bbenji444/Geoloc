@@ -328,3 +328,9 @@ li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
     transform: none;
   }
 }
+
+/* Toda la cabeza pliega y despliega con un clic, no solo la flecha. */
+.trayecto-coinc-cabeza[data-plegable] {
+  cursor: pointer;
+  user-select: none;
+}

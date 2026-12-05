@@ -122,6 +122,14 @@ class FakeCaseStore:
         self.audits.append(audit)
         return True
 
+    async def set_label(self, case_id: int, query: str, label: str, audit: AuditEntry) -> bool:
+        stored = self._own(case_id)
+        if stored is None or query not in stored.numbers:
+            return False
+        stored.numbers[query] = replace(stored.numbers[query], label=label)
+        self.audits.append(audit)
+        return True
+
     async def set_follow(
         self, case_id: int, query: str, automatic_lookup_id: int, audit: AuditEntry
     ) -> bool:

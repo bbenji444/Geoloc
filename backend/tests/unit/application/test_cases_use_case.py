@@ -8,7 +8,7 @@ import pytest
 
 from app.application.audit import AuditEntry
 from app.application.clock import MEXICO_CITY
-from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
+from app.application.use_cases.automatic_lookups import AutomaticLookupForm, ManageAutomaticLookups
 from app.application.use_cases.cases import (
     ACTION_CLOSED,
     ACTION_CREATED,
@@ -16,15 +16,22 @@ from app.application.use_cases.cases import (
     ACTION_FOLLOW_STARTED,
     ACTION_NUMBER_ADDED,
     ACTION_NUMBER_REMOVED,
+    ACTION_NUMBER_RENAMED,
     ACTION_REOPENED,
     ACTION_UPDATED,
     CaseForm,
-    FollowForm,
     ManageCases,
     follow_note,
 )
 from app.domain.access import AuthUser, Role
-from app.domain.cases import HISTORY_PAGE_SIZE, MAX_LINK_LOOKUPS, CaseStatus, TrackPoint
+from app.domain.automatic_plan import IntervalRequest, ScheduleMode
+from app.domain.cases import (
+    HISTORY_PAGE_SIZE,
+    MAX_LABEL_CHARS,
+    MAX_LINK_LOOKUPS,
+    CaseStatus,
+    TrackPoint,
+)
 from app.domain.errors import (
     CaseClosedError,
     CaseForbiddenError,
@@ -209,18 +216,22 @@ async def test_el_trayecto_del_caso_o_con_todo_el_historial(
         await cases.track(case_id, "5550000004", include_all=False)
 
 
-FOLLOW = FollowForm(
+# El seguimiento usa el mismo formulario que «Automáticas» (04/12/2026).
+FOLLOW = AutomaticLookupForm(
     query=NUMBER,
     source=LookupSource.A,
-    start=540,
-    every_minutes=60,
-    count=3,
+    note="",
+    times=(540, 600, 660),
+    days=(),
     ends_on=date(2026, 12, 7),
     notify_email=False,
+    is_active=True,
 )
+# Ocho horas fijas, una cada hora desde las 00:00: el máximo de un día.
+EIGHT_TIMES = tuple(range(0, 8 * 60, 60))
 
 
-def _follow(**changes: Any) -> FollowForm:
+def _follow(**changes: Any) -> AutomaticLookupForm:
     return replace(FOLLOW, **changes)
 
 
@@ -230,16 +241,56 @@ async def test_el_seguimiento_crea_una_busqueda_automatica_con_la_nota_del_caso(
     case_id = await _new(cases, "Robo en Centro")
     await cases.add_number(ANA, IP, case_id, NUMBER)
 
-    detail, created = await cases.follow(ANA, IP, case_id, _follow())
+    detail, created = await cases.follow(
+        ANA, IP, case_id, _follow(query="+52 55 5000 0001", is_active=False)
+    )
 
     draft = created.stored.draft
     assert draft.note == "Caso: Robo en Centro"
     assert draft.schedule.times == (540, 600, 660)
     assert draft.query == NUMBER
+    # Un seguimiento siempre empieza prendido.
+    assert draft.is_active is True
     assert detail.numbers[0].follow is not None
     assert detail.numbers[0].follow.automatic_lookup_id == created.stored.lookup_id
     assert store.audits[-1].action == ACTION_FOLLOW_STARTED
+    assert store.audits[-1].payload == {
+        "numero": "55 •••• 0001",
+        "busqueda_automatica": created.stored.lookup_id,
+    }
     assert len(automatic.items) == 1
+
+
+async def test_el_seguimiento_acepta_todo_lo_de_automaticas(
+    cases: ManageCases, automatic: FakeAutomaticStore
+) -> None:
+    # Cada X minutos, días, rango de fechas, correos y una nota propia.
+    case_id = await _new(cases, "Robo en Centro")
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+
+    _, created = await cases.follow(
+        ANA,
+        IP,
+        case_id,
+        _follow(
+            note="  Vigilar de noche ",
+            times=(),
+            mode=ScheduleMode.INTERVAL,
+            interval=IntervalRequest(start=1200, every=120, count=3),
+            days=(1, 3, 5),
+            starts_on=date(2026, 12, 2),
+            report_emails=("ana@example.com",),
+            notify_email=True,
+        ),
+    )
+
+    draft = created.stored.draft
+    assert draft.note == "Vigilar de noche"
+    assert draft.schedule.times == (0, 1200, 1320)
+    assert draft.schedule.days == (1, 3, 5)
+    assert draft.starts_on == date(2026, 12, 2)
+    assert draft.report_emails == ("ana@example.com",)
+    assert draft.notify_email is True
 
 
 async def test_el_seguimiento_respeta_el_tope_y_el_numero(
@@ -253,13 +304,30 @@ async def test_el_seguimiento_respeta_el_tope_y_el_numero(
     # Una persona normal tiene 12 al día: 8 + 8 no caben (en dos números,
     # porque el mismo no se puede seguir dos veces).
     await cases.add_number(ANA, IP, case_id, OTHER)
-    await cases.follow(ANA, IP, case_id, _follow(count=8, start=0))
+    await cases.follow(ANA, IP, case_id, _follow(times=EIGHT_TIMES))
     with pytest.raises(ScheduleValidationError):
-        await cases.follow(ANA, IP, case_id, _follow(query=OTHER, count=8, start=0))
-    with pytest.raises(CaseValidationError):
-        await cases.follow(ANA, IP, case_id, _follow(every_minutes=15))
+        await cases.follow(ANA, IP, case_id, _follow(query=OTHER, times=EIGHT_TIMES))
+    # Horas encimadas (cada 15 minutos) y fin a más de 30 días: las reglas de F6.
+    with pytest.raises(ScheduleValidationError):
+        await cases.follow(ANA, IP, case_id, _follow(query=OTHER, times=(540, 555)))
+    with pytest.raises(ScheduleValidationError):
+        await cases.follow(ANA, IP, case_id, _follow(query=OTHER, ends_on=date(2027, 3, 1)))
 
     assert len(automatic.items) == 1
+
+
+async def test_el_seguimiento_solo_en_carpeta_propia_y_abierta(
+    cases: ManageCases, store: FakeCaseStore, automatic: FakeAutomaticStore
+) -> None:
+    foreign = store.seed_foreign()
+    with pytest.raises(CaseForbiddenError):
+        await cases.follow(ANA, IP, foreign, _follow())
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    await cases.update(ANA, IP, case_id, CaseForm("Robo en Centro", "", CaseStatus.CLOSED))
+    with pytest.raises(CaseClosedError):
+        await cases.follow(ANA, IP, case_id, _follow())
+    assert automatic.items == {}
 
 
 async def test_no_se_sigue_dos_veces_un_numero_con_seguimiento_prendido(
@@ -291,6 +359,47 @@ async def test_si_el_numero_se_quita_a_la_mitad_la_busqueda_no_queda_huerfana(
     with pytest.raises(CaseNotFoundError):
         await cases.follow(ANA, IP, case_id, _follow())
     assert automatic.items == {}
+
+
+# --- «Editar» la etiqueta de un número (04/12/2026) --------------------------
+
+
+async def test_editar_la_etiqueta_de_un_numero(cases: ManageCases, store: FakeCaseStore) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER, label="Sospechoso 1")
+
+    detail = await cases.rename_number(ANA, IP, case_id, "+52 55 5000 0001", "  Demo   Galaxy ")
+
+    assert detail.numbers[0].label == "Demo Galaxy"
+    assert store.audits[-1].action == ACTION_NUMBER_RENAMED
+    assert store.audits[-1].payload == {"numero": "55 •••• 0001", "etiqueta": "Demo Galaxy"}
+    # Vacía la quita.
+    cleared = await cases.rename_number(ANA, IP, case_id, NUMBER, "")
+    assert cleared.numbers[0].label == ""
+
+
+async def test_editar_la_etiqueta_revisa_largo_numero_y_carpeta(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER, label="Sospechoso 1")
+    audits = len(store.audits)
+
+    with pytest.raises(CaseValidationError):
+        await cases.rename_number(ANA, IP, case_id, NUMBER, "x" * (MAX_LABEL_CHARS + 1))
+    with pytest.raises(CaseValidationError):
+        await cases.rename_number(ANA, IP, case_id, "123", "Otro")
+    with pytest.raises(CaseNotFoundError):
+        await cases.rename_number(ANA, IP, case_id, OTHER, "Otro")
+    with pytest.raises(CaseForbiddenError):
+        await cases.rename_number(ANA, IP, store.seed_foreign(), NUMBER, "Otro")
+    await cases.update(ANA, IP, case_id, CaseForm("Robo en Centro", "", CaseStatus.CLOSED))
+    audits += 1
+    with pytest.raises(CaseClosedError):
+        await cases.rename_number(ANA, IP, case_id, NUMBER, "Otro")
+
+    assert len(store.audits) == audits
+    assert (await cases.get(case_id)).numbers[0].label == "Sospechoso 1"
 
 
 def test_la_nota_del_seguimiento_se_recorta() -> None:

@@ -17,10 +17,11 @@
   páginas (``before``), con su fecha, compañía y si traen coordenadas.
   Las dos listas del historial aceptan ``located`` (con ubicación, sin
   ella o todas).
+- ``PATCH /{id}/numbers``: cambia la etiqueta de un número («Editar»).
 - ``POST /{id}/numbers/remove``: quita un número.
 - ``POST /{id}/track``: el trayecto de un número (los puntos para la
   reproducción), del caso o con todo su historial (``includeAll``).
-- ``POST /{id}/follow``: seguimiento «cada X minutos» (una búsqueda
+- ``POST /{id}/follow``: seguimiento con el formulario de «Automáticas» (una búsqueda
   automática de la F6).
 
 El número va **siempre en el cuerpo**, nunca en la URL (especificación,
@@ -33,7 +34,7 @@ invisible: 404 ``case_not_found``.
 No hace: no aplica las reglas (``ManageCases``) ni consulta a las compañías.
 """
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Response, status
@@ -42,12 +43,11 @@ from pydantic.alias_generators import to_camel
 
 from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
-from app.api.v1.automatic_lookups import AutomaticLookupOut
+from app.api.v1.automatic_lookups import AutomaticLookupIn, AutomaticLookupOut
 from app.application.ports.cases import CaseDetail, CaseNumber, CaseSummary, HistoryNumber
 from app.application.use_cases.cases import (
     CaseForm,
     CaseTrack,
-    FollowForm,
     HistoryPage,
     ManageCases,
 )
@@ -60,7 +60,7 @@ from app.domain.cases import (
     TrackPoint,
 )
 from app.domain.lookup import LookupSource, LookupStatus
-from app.domain.schedule import MAX_RUNS_PER_DAY, MINUTES_PER_DAY, format_time, parse_time
+from app.domain.schedule import format_time
 
 
 def _no_store(response: Response) -> None:
@@ -166,31 +166,21 @@ class TrackIn(NumberRef):
     )
 
 
-class FollowIn(NumberRef):
-    """Seguimiento «cada X minutos» de un número de la carpeta."""
+class FollowIn(AutomaticLookupIn):
+    """Seguimiento de un número de la carpeta: lo mismo que una búsqueda automática.
 
-    source: LookupSource = Field(description="La compañía: fuente_a (Telcel) o fuente_b (Altán).")
-    start: str = Field(max_length=5, description="Primera hora «HH:MM» (Ciudad de México).")
-    every_minutes: int = Field(ge=1, le=MINUTES_PER_DAY, description="Cada cuántos minutos.")
-    count: int = Field(ge=1, le=MAX_RUNS_PER_DAY * 2, description="Cuántas consultas al día.")
-    ends_on: date = Field(description="Último día (a 30 días o menos).")
-    notify_email: bool = False
+    La pantalla usa el formulario de «Automáticas» (horas fijas o cada X
+    minutos, días, fechas, correos y nota). Sin nota, la búsqueda lleva
+    «Caso: <nombre>»; siempre queda prendida (``isActive`` se ignora).
+    """
 
-    def form(self) -> FollowForm:
-        """Como lo pide el caso de uso.
 
-        Raises:
-            ScheduleValidationError: Si la hora no es «HH:MM».
-        """
-        return FollowForm(
-            query=self.query,
-            source=self.source,
-            start=parse_time(self.start),
-            every_minutes=self.every_minutes,
-            count=self.count,
-            ends_on=self.ends_on,
-            notify_email=self.notify_email,
-        )
+class NumberLabelIn(NumberRef):
+    """La etiqueta nueva de un número de la carpeta («Editar»)."""
+
+    label: str = Field(
+        max_length=MAX_LABEL_CHARS * 2, description="Etiqueta («Sospechoso 1»); vacía la quita."
+    )
 
 
 class CaseSummaryOut(_CamelModel):
@@ -540,7 +530,7 @@ async def track(case_id: CaseId, body: TrackIn, _user: CurrentUser, cases: Cases
     "/{case_id}/follow",
     response_model=FollowResultOut,
     status_code=status.HTTP_201_CREATED,
-    summary="Seguir un número cada X minutos",
+    summary="Seguir un número con una búsqueda automática",
     responses=_ERRORS,
 )
 async def follow(
@@ -550,4 +540,19 @@ async def follow(
     detail, automatic = await cases.follow(user, client_ip(request), case_id, body.form())
     return FollowResultOut(
         case=CaseOut.of_detail(detail), automatic=AutomaticLookupOut.of(automatic)
+    )
+
+
+@router.patch(
+    "/{case_id}/numbers",
+    response_model=CaseOut,
+    summary="Cambiar la etiqueta de un número de la carpeta",
+    responses=_ERRORS,
+)
+async def rename_number(
+    case_id: CaseId, body: NumberLabelIn, request: Request, user: CurrentUser, cases: Cases
+) -> CaseOut:
+    """La acción «Editar» de «Números del caso»; el número va en el cuerpo."""
+    return CaseOut.of_detail(
+        await cases.rename_number(user, client_ip(request), case_id, body.query, body.label)
     )

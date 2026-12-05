@@ -109,10 +109,13 @@ _GET = text(
 _NUMBERS = text(
     f"""
     SELECT n.query, n.label, n.added_at, n.automatic_lookup_id,
-           a.times, a.ends_on, (a.is_active AND a.deleted_at IS NULL) AS follow_active,
+           a.times, a.ends_on, a.is_active AS follow_active,
            s.linked, s.last_at
     FROM case_numbers n
-    LEFT JOIN automatic_lookups a ON a.id = n.automatic_lookup_id
+    -- Una automática borrada no deja rastro en la carpeta (Benji, 04/12/2026:
+    -- «si lo eliminas ya no tiene que pasar nada»); solo una pausada se ve así.
+    LEFT JOIN automatic_lookups a
+        ON a.id = n.automatic_lookup_id AND a.deleted_at IS NULL
     LEFT JOIN LATERAL (
         SELECT count(*) AS linked, max(l.created_at) AS last_at
         FROM lookups l
@@ -225,6 +228,13 @@ _UNLINK = text(
 )
 _REMOVE_NUMBER = text(
     "DELETE FROM case_numbers WHERE case_id = :id AND query = :query AND user_id = app_user_id()"
+)
+# La etiqueta de un número («Editar» en «Números del caso»).
+_SET_LABEL = text(
+    """
+    UPDATE case_numbers SET label = :label
+    WHERE case_id = :id AND query = :query AND user_id = app_user_id()
+    """
 )
 _SET_FOLLOW = text(
     """
@@ -431,6 +441,16 @@ class PostgresCases:
                 return False
             # Sus consultas ligadas a mano dejan de contar para el caso.
             await conn.execute(_UNLINK, values)
+            await conn.execute(_TOUCH, {"id": case_id})
+            await _audit(conn, audit, case_id)
+        return True
+
+    async def set_label(self, case_id: int, query: str, label: str, audit: AuditEntry) -> bool:
+        """Ver ``CaseStorePort.set_label``."""
+        values = {"id": case_id, "query": query, "label": label}
+        async with self._engine.begin() as conn:
+            if (await conn.execute(_SET_LABEL, values)).rowcount == 0:
+                return False
             await conn.execute(_TOUCH, {"id": case_id})
             await _audit(conn, audit, case_id)
         return True

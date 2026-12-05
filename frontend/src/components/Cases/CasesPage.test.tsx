@@ -185,20 +185,58 @@ const HISTORY_LOOKUPS = {
   nextBefore: null,
 };
 
+// La búsqueda automática que sigue a un número (para pausarla o eliminarla).
+const FOLLOW_AUTOMATIC = {
+  id: 5,
+  query: OTHER,
+  source: 'fuente_a',
+  note: 'Caso: Robo en Centro',
+  times: ['10:00', '11:00'],
+  days: [],
+  endsOn: '2026-12-31',
+  notifyEmail: false,
+  isActive: true,
+  expired: false,
+  runsPerDay: 2,
+  totalRuns: 40,
+  upcoming: [],
+  lastRun: null,
+};
+
 function fakeApi(items: unknown[] = [OPEN, CLOSED, FOREIGN], entries: unknown[] = [ENTRY]) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) =>
     Promise.resolve(
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      status === 204
+        ? new Response(null, { status })
+        : new Response(JSON.stringify(body), {
+            status,
+            headers: { 'Content-Type': 'application/json' },
+          }),
     );
   const spy = vi.fn<typeof fetch>((input, init) => {
     const url = input as string;
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : undefined;
     calls.push({ url, method, body });
+    // «Automáticas»: el seguimiento de un número es una de ellas.
+    if (url.includes('automatic-lookups')) {
+      if (method === 'DELETE') return json(null, 204);
+      if (method === 'PUT') return json({ ...FOLLOW_AUTOMATIC, ...(body as object) });
+      return json({ items: [FOLLOW_AUTOMATIC], dailyRuns: 2, dailyLimit: 12 });
+    }
+    if (url.endsWith('/follow')) {
+      return json({ case: { ...OPEN, entries }, automatic: FOLLOW_AUTOMATIC }, 201);
+    }
+    // «Editar» la etiqueta: la carpeta vuelve con la nueva.
+    if (method === 'PATCH' && url.endsWith('/numbers')) {
+      const { query, label } = body as { query: string; label: string };
+      // Se queda guardada: la carpeta que se vuelve a pedir ya la trae.
+      entries = (entries as (typeof ENTRY)[]).map((entry) =>
+        entry.query === query ? { ...entry, label } : entry,
+      );
+      return json({ ...OPEN, entries });
+    }
     // El trayecto es del número que se pidió.
     if (url.endsWith('/track')) return json({ ...TRACK, query: (body as { query: string }).query });
     // Antes que `/numbers`: `/history/numbers` también termina así.
@@ -397,7 +435,7 @@ describe('una carpeta abierta', () => {
 });
 
 describe('el panel de números', () => {
-  it('cada número lleva las mismas tres acciones; con seguimiento activo, la suya se queda encendida y no abre otro', async () => {
+  it('cada número lleva las mismas cuatro acciones; con seguimiento activo, la suya se queda encendida y no abre otro', async () => {
     const followed = {
       ...OTHER_ENTRY,
       follow: {
@@ -421,6 +459,7 @@ describe('el panel de números', () => {
     expect(follow.getAttribute('aria-disabled')).toBe('false');
     expect(within(plain).getByRole('button', { name: 'Consultas del historial' })).toBeTruthy();
     expect(within(plain).getByRole('button', { name: /^Quitar / })).toBeTruthy();
+    expect(within(plain).getByRole('button', { name: 'Editar 55 5000 0001' })).toBeTruthy();
     // Con seguimiento activo: el mismo botón, encendido y desactivado, que dice cuál es.
     const active = within(followedRow).getByRole('button', {
       name: 'Seguimiento activo cada 1 hora',
@@ -435,7 +474,218 @@ describe('el panel de números', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(follow);
-    expect(await screen.findByRole('dialog')).toBeTruthy();
+    // La misma ventana que «Automáticas».
+    expect(await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' })).toBeTruthy();
+  });
+
+  it('«Seguir» abre la ventana de «Automáticas» llena y, al confirmar, crea el seguimiento', async () => {
+    // 01/12/2026 a las 12:00 en la Ciudad de México: las 23:00 de hoy faltan.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T18:00:00Z'));
+    try {
+      const calls = fakeApi();
+      useCasesStore.getState().open(3);
+      render(withClient(<CasesPage />));
+
+      const panel = await screen.findByRole('region', { name: /Números del caso/ });
+      // El trayecto es de Telcel: la ventana llega con esa compañía.
+      await within(panel).findByRole('img', { name: 'Telcel' });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Seguir cada cierto tiempo' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' });
+      // El número de la carpeta, fijo; la nota del caso ya escrita.
+      const phone = within(dialog).getByLabelText<HTMLInputElement>('Número');
+      expect(phone.value).toBe('55 5000 0001');
+      expect(phone.readOnly).toBe(true);
+      expect(within(dialog).getByLabelText<HTMLInputElement>('Nota (opcional)').value).toBe(
+        'Caso: Robo en Centro',
+      );
+      // Los tres pasos, como en «Automáticas».
+      expect(within(dialog).getByRole('group', { name: 'Paso 2: ¿Cuándo?' })).toBeTruthy();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Agregar hora/ }));
+      const picker = screen.getByRole('dialog', { name: 'Elegir hora: Agregar hora' });
+      fireEvent.click(
+        within(within(picker).getByRole('listbox', { name: 'Horas' })).getByRole('option', {
+          name: '23',
+        }),
+      );
+      fireEvent.click(
+        within(within(picker).getByRole('listbox', { name: 'Minutos' })).getByRole('option', {
+          name: '00',
+        }),
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
+      const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
+      expect(calls.filter((call) => call.url.endsWith('/follow'))).toHaveLength(0);
+      fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }));
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+      const sent = calls.find((call) => call.url.endsWith('/follow'));
+      expect(sent?.url).toMatch(/cases\/3\/follow$/);
+      expect(sent?.body).toEqual({
+        query: NUMBER,
+        source: 'fuente_a',
+        note: 'Caso: Robo en Centro',
+        mode: 'times',
+        times: ['23:00'],
+        interval: null,
+        days: [],
+        startsOn: null,
+        endsOn: '2026-12-01',
+        notifyEmail: false,
+        isActive: true,
+        reportEmails: [],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('un 422 del seguimiento sale junto a su campo, como en «Automáticas»', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T18:00:00Z'));
+    try {
+      fakeApi();
+      // El servidor dice que pasa del tope diario (en las horas).
+      const plain = vi.mocked(fetch);
+      const answer = plain.getMockImplementation();
+      plain.mockImplementation((input, init) =>
+        (input as string).endsWith('/follow')
+          ? Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  error: {
+                    code: 'invalid_schedule',
+                    message: 'Revisa el horario.',
+                    details: { problemas: [{ campo: 'times', mensaje: 'Pasas del tope diario.' }] },
+                  },
+                }),
+                { status: 422, headers: { 'Content-Type': 'application/json' } },
+              ),
+            )
+          : (answer as typeof fetch)(input, init),
+      );
+      useCasesStore.getState().open(3);
+      render(withClient(<CasesPage />));
+
+      const panel = await screen.findByRole('region', { name: /Números del caso/ });
+      fireEvent.click(
+        await within(panel).findByRole('button', { name: 'Seguir cada cierto tiempo' }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' });
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Agregar hora/ }));
+      const picker = screen.getByRole('dialog', { name: 'Elegir hora: Agregar hora' });
+      fireEvent.click(
+        within(within(picker).getByRole('listbox', { name: 'Horas' })).getByRole('option', {
+          name: '23',
+        }),
+      );
+      fireEvent.click(
+        within(within(picker).getByRole('listbox', { name: 'Minutos' })).getByRole('option', {
+          name: '00',
+        }),
+      );
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' })).getByRole(
+          'button',
+          { name: 'Confirmar' },
+        ),
+      );
+
+      // De vuelta al formulario, con el mensaje en el paso del horario.
+      const back = await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' });
+      const when = within(back).getByRole('group', { name: 'Paso 2: ¿Cuándo?' });
+      expect(await within(when).findByText('Pasas del tope diario.')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('«Editar» cambia la etiqueta de un número y se ve al guardar', async () => {
+    const calls = fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Editar 55 5000 0001' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar número' });
+    const label = within(dialog).getByLabelText<HTMLInputElement>('Etiqueta (opcional)');
+    expect(label.value).toBe('Sospechoso');
+    const save = within(dialog).getByRole('button', { name: 'Guardar' });
+    // Sin cambios no hay nada que guardar.
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(label, { target: { value: 'Demo — Galaxy S23' } });
+    fireEvent.click(save);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Editar número' })).toBeNull();
+    });
+    const patch = calls.find((call) => call.method === 'PATCH');
+    expect(patch?.url).toMatch(/cases\/3\/numbers$/);
+    expect(patch?.url).not.toContain(NUMBER);
+    expect(patch?.body).toEqual({ query: NUMBER, label: 'Demo — Galaxy S23' });
+    // La carpeta se vuelve a pedir: la etiqueta nueva se ve en el renglón.
+    expect(await within(panel).findByText('Demo — Galaxy S23')).toBeTruthy();
+  });
+
+  it('el seguimiento se pausa y se elimina desde el renglón del número', async () => {
+    const followed = {
+      ...OTHER_ENTRY,
+      follow: {
+        automaticLookupId: 5,
+        times: ['10:00', '11:00'],
+        endsOn: '2026-12-31',
+        isActive: true,
+      },
+    };
+    const calls = fakeApi(undefined, [ENTRY, followed]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    const [plain, row] = await within(panel).findAllByRole('listitem');
+    if (!plain || !row) throw new Error('faltan renglones');
+    expect(within(row).getByText('Seguimiento activo · cada 1 hora')).toBeTruthy();
+    // Sin seguimiento no hay estado ni controles.
+    expect(within(plain).queryByRole('button', { name: 'Pausar seguimiento' })).toBeNull();
+
+    const pause = within(row).getByRole('button', { name: 'Pausar seguimiento' });
+    await waitFor(() => {
+      expect((pause as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(pause);
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'PUT')).toBe(true);
+    });
+    const put = calls.find((call) => call.method === 'PUT');
+    expect(put?.url).toMatch(/automatic-lookups\/5$/);
+    expect(put?.body).toMatchObject({ query: OTHER, times: ['10:00', '11:00'], isActive: false });
+
+    // Eliminar pide confirmación en el mismo lugar.
+    fireEvent.click(within(row).getByRole('button', { name: /^Eliminar seguimiento / }));
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
+    fireEvent.click(within(row).getByRole('button', { name: 'Sí, eliminar' }));
+    await waitFor(() => {
+      expect(calls.some((call) => call.method === 'DELETE')).toBe(true);
+    });
+    expect(calls.find((call) => call.method === 'DELETE')?.url).toMatch(/automatic-lookups\/5$/);
+  });
+
+  it('un seguimiento en pausa lo dice y se reanuda', async () => {
+    const paused = {
+      ...OTHER_ENTRY,
+      follow: { automaticLookupId: 5, times: ['10:00'], endsOn: '2026-12-31', isActive: false },
+    };
+    fakeApi(undefined, [paused]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    expect(await within(panel).findByText('Seguimiento en pausa')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Reanudar seguimiento' })).toBeTruthy();
   });
 
   it('cada número muestra el logo de la compañía de sus consultas', async () => {

@@ -191,11 +191,9 @@ export const TEXTS = {
   timePickerDone: 'Listo',
   timePickerEmpty: '--:--',
   automaticRemoveTime: (time: string) => `Quitar las ${time}`,
+  // El número fijo al seguir un número de una carpeta (Cases/FollowModal).
+  automaticPhoneLocked: 'Es el número de la carpeta: no se cambia aquí.',
   automaticMaxTimes: (max: number) => `Máximo ${String(max)} horas al día.`,
-  // Lo usa «Seguir este número» de las carpetas (Cases/FollowModal).
-  automaticEndsOn: '¿Hasta qué día?',
-  automaticEndsOnHint: (maxDays: number) =>
-    `Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
   // «Cada X minutos» y el rango de fechas (ADR-0006; Benji, 02/12/2026: «quiero
   // también opciones como intervalo de cada 20 minutos, cada 30, etcétera, y
   // que pongamos un intervalo de fechas»).
@@ -327,11 +325,6 @@ export const TEXTS = {
     `Son muchas: ${String(total)} consultas reales en total. Revisa que de verdad las necesites.`,
   automaticOverDailyLimit:
     'Pasas de las consultas al día que permite tu cuenta: baja la frecuencia o quita horas.',
-  // Junto al botón de «Seguir este número» de las carpetas (Cases/FollowModal),
-  // cuando falta algo.
-  automaticBlocked: (reason: string) => `No se puede guardar: ${reason}.`,
-  automaticBlockedTimes: 'elige al menos una hora',
-  automaticBlockedEndsOn: 'elige hasta qué día',
   // La regla en palabras: «Los jueves, cada 30 minutos de 14:00 a 16:30 (6
   // consultas), hasta el 31/12/2026.»
   automaticRuleEveryDay: 'todos los días',
@@ -593,21 +586,26 @@ export const CASE_TEXTS = {
   watching: 'En pantalla',
   follow: 'Seguir',
   followHint: 'Consultarlo solo cada cierto tiempo (búsqueda automática)',
-  following: (every: string) => `Seguimiento ${every}`,
+  // El estado del seguimiento junto a sus datos, con pausar y eliminar ahí
+  // mismo (Benji, 04/12/2026: «si lo eliminas ya no tiene que pasar nada; si
+  // lo pausas, ok… tienes que poner la opción de pausar y la de eliminar»).
+  following: (every: string) => `Seguimiento activo · ${every}`,
   followPaused: 'Seguimiento en pausa',
+  followPause: 'Pausar seguimiento',
+  followResume: 'Reanudar seguimiento',
+  followDelete: 'Eliminar seguimiento',
+  followDeleteWhat: (number: string) => `de ${number} (su búsqueda automática)`,
+  // «Editar» un número de la carpeta (Benji, 04/12/2026: «debe de haber una
+  // opción para editar el nombre de cada número»).
+  editNumber: 'Editar',
+  editNumberHint: 'Cambiar su etiqueta',
+  editNumberTitle: 'Editar número',
+  editNumberSave: 'Guardar',
+  editNumberSaving: 'Guardando…',
+  editNumberEmptyHint: 'Déjala vacía para quitarla.',
   remove: 'Quitar',
   removeWhat: (number: string) => `${number} de la carpeta`,
   removeHint: 'Su búsqueda automática, si tiene, sigue en «Automáticas».',
-  // El seguimiento (cada X minutos).
-  followTitle: 'Seguir número',
-  followIntro: (masked: string) =>
-    `Se crea una búsqueda automática de ${masked} con la nota del caso. La ves y la pausas en «Automáticas».`,
-  followStart: 'Primera consulta',
-  followEvery: 'Cada',
-  followCount: 'Consultas al día',
-  followTimes: (times: string) => `Horas: ${times}.`,
-  followFits: (count: number) => `Con esta frecuencia caben hasta ${String(count)} al día.`,
-  followSave: 'Empezar seguimiento',
   everyMinutes: (minutes: number) =>
     minutes % 60 === 0
       ? `cada ${String(minutes / 60)} ${minutes === 60 ? 'hora' : 'horas'}`
@@ -725,7 +723,7 @@ export const CASE_TEXTS = {
   // no entendía por qué un número tenía «Seguir» y otro no).
   followAction: 'Seguir cada cierto tiempo',
   followActive: (every: string) => `Seguimiento activo ${every}`,
-  followActiveHint: 'Ya se consulta solo; se cambia o se pausa en «Automáticas».',
+  followActiveHint: 'Ya se consulta solo; se pausa o se elimina aquí abajo o en «Automáticas».',
   carriersLabel: (names: string) => `Compañía: ${names}`,
   linkFromHistory: 'Consultas del historial',
   linkFromHistoryHint: 'Agregar al caso consultas que ya habías hecho de este número',

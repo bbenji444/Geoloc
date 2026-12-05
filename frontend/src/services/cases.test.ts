@@ -16,6 +16,7 @@ import {
   parseCase,
   parseTrack,
   removeCaseNumber,
+  renameCaseNumber,
   searchHistoryNumbers,
   updateCase,
 } from './cases';
@@ -285,15 +286,49 @@ describe('lo que se manda', () => {
     const result = await followNumber(3, {
       query: NUMBER,
       source: 'fuente_a',
-      start: '09:00',
-      everyMinutes: 60,
-      count: 2,
+      note: '  Caso: Robo en Centro ',
+      mode: 'interval',
+      // En cada X minutos las horas no viajan: las saca el servidor.
+      times: ['09:00'],
+      interval: { start: '09:00', everyMinutes: 60, count: 2, until: null },
+      days: [1, 3],
+      startsOn: null,
       endsOn: '2026-12-07',
       notifyEmail: false,
+      isActive: true,
+      reportEmails: ['ana@example.com'],
     });
     expect(sent(spy).url).toMatch(/cases\/3\/follow$/);
+    // El mismo cuerpo que crear una de «Automáticas».
+    expect(sent(spy).body).toEqual({
+      query: NUMBER,
+      source: 'fuente_a',
+      note: 'Caso: Robo en Centro',
+      mode: 'interval',
+      times: [],
+      interval: { start: '09:00', everyMinutes: 60, count: 2, until: null },
+      days: [1, 3],
+      startsOn: null,
+      endsOn: '2026-12-07',
+      notifyEmail: false,
+      isActive: true,
+      reportEmails: ['ana@example.com'],
+    });
     expect(result.automatic.note).toBe('Caso: Robo en Centro');
     expect(result.case.id).toBe(3);
+  });
+});
+
+describe('editar la etiqueta', () => {
+  it('va por PATCH con el número en el cuerpo, nunca en la URL', async () => {
+    const spy = reply(DETAIL);
+    const detail = await renameCaseNumber(3, NUMBER, '  Demo — Galaxy S23 ');
+    const request = sent(spy);
+    expect(request.url).toMatch(/cases\/3\/numbers$/);
+    expect(request.url).not.toContain(NUMBER);
+    expect(request.method).toBe('PATCH');
+    expect(request.body).toEqual({ query: NUMBER, label: 'Demo — Galaxy S23' });
+    expect(detail.id).toBe(3);
   });
 });
 

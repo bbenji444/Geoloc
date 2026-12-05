@@ -11,15 +11,18 @@
  * puntos de su trayecto; si hubo de las dos, los dos logos; sin consultas,
  * ninguno).
  *
- * Las acciones son siempre las mismas tres, cuadradas, con su nombre en el
+ * Las acciones son siempre las mismas cuatro, cuadradas, con su nombre en el
  * `title` y el `aria-label` (Benji, 03/12/2026: un número tenía dos relojes
  * y el otro solo uno, y no se entendía por qué):
  *
  * - Seguimiento (calendario, `calendar_today`, el mismo ícono de
- *   «Automáticas» en el riel: seguir es crear una búsqueda automática): sin seguimiento o en pausa, abre
- *   «Seguir cada cierto tiempo» (`FollowModal`). Con uno activo se queda,
- *   encendido en verde y desactivado (`aria-disabled`), y su `title` dice
- *   la frecuencia y que se cambia o pausa en «Automáticas».
+ *   «Automáticas» en el riel: seguir es crear una búsqueda automática): sin
+ *   seguimiento o en pausa, abre la misma ventana «Nueva búsqueda
+ *   automática» de «Automáticas» (`FollowModal`), con el número, su compañía
+ *   y la nota del caso. Con uno activo se queda, encendido en verde y
+ *   desactivado (`aria-disabled`). Debajo de los datos va el estado del
+ *   seguimiento, con pausar o reanudar y eliminar (`FollowStatus`).
+ * - Editar (lápiz, `edit`): cambia la etiqueta del número (`RenameNumberModal`).
  * - Historial (reloj con flecha, `history`): «Consultas del historial» abre
  *   la lista de sus consultas de antes para ligar las que se elijan (o
  *   todas) al caso. El reloj se queda solo aquí.
@@ -46,9 +49,21 @@
  */
 import { type CSSProperties, useId, useState } from 'react';
 
-import { useAddCaseNumber, useRemoveCaseNumber, useTracks } from '../../hooks/useCases';
+import { useAutomaticLookups } from '../../hooks/useAutomaticLookups';
+import {
+  useAddCaseNumber,
+  useFollowControls,
+  useRemoveCaseNumber,
+  useRenameCaseNumber,
+  useTracks,
+} from '../../hooks/useCases';
 import { type LookupSource, sourceName } from '../../services/lookups';
-import { type CaseDetail, caseFieldErrors, type CaseNumber } from '../../services/cases';
+import {
+  type CaseDetail,
+  caseFieldErrors,
+  type CaseFollow,
+  type CaseNumber,
+} from '../../services/cases';
 import {
   choicePayload,
   DEFAULT_LOOKUP_FILTER,
@@ -59,6 +74,7 @@ import {
 import { useCasesStore } from '../../store/cases';
 import { carriersOf, followGap } from '../../ui/cases';
 import { formatWhen } from '../../ui/history';
+import { maskPhone } from '../../ui/notify';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
 import { laneColor, laneColorKey } from '../../ui/trajectoryLanes';
@@ -74,6 +90,9 @@ import { HistoryLookupList, HistoryNumberField, LookupFilterControl } from './Hi
 const MAX_STAGGER = 12;
 // El mismo tope que el servidor (`backend/app/domain/cases.py`).
 const MAX_LABEL_CHARS = 80;
+// Sin consultas en el caso (o con las dos compañías), «Seguir» llega con
+// Telcel, como una nueva de «Automáticas».
+const DEFAULT_SOURCE: LookupSource = 'fuente_a';
 
 interface NumberRowProps {
   detail: CaseDetail;
@@ -85,7 +104,7 @@ interface NumberRowProps {
   /** Las compañías que respondieron por él en el caso. */
   carriers: readonly LookupSource[];
   onWatch: () => void;
-  onFollow: () => void;
+  onFollow: (source: LookupSource) => void;
 }
 
 function NumberRow({
@@ -100,6 +119,7 @@ function NumberRow({
 }: NumberRowProps) {
   const remove = useRemoveCaseNumber();
   const [linking, setLinking] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const every = entry.follow ? followGap(entry.follow.times) : null;
   const followText = entry.follow
     ? every === null
@@ -146,9 +166,27 @@ function NumberRow({
                 ? `${followLabel}. ${CASE_TEXTS.followActiveHint}`
                 : `${followLabel}: ${CASE_TEXTS.followHint}`
             }
-            onClick={followActive ? undefined : onFollow}
+            onClick={
+              followActive
+                ? undefined
+                : () => {
+                    // Llega con la compañía que respondió por él en el caso.
+                    onFollow(carriers.length === 1 && carriers[0] ? carriers[0] : DEFAULT_SOURCE);
+                  }
+            }
           >
             <CaseIcon name="calendar_today" />
+          </button>
+          <button
+            type="button"
+            className="hud-icon-btn"
+            aria-label={`${CASE_TEXTS.editNumber} ${formatPhone(entry.query)}`}
+            title={`${CASE_TEXTS.editNumber}: ${CASE_TEXTS.editNumberHint}`}
+            onClick={() => {
+              setRenaming(true);
+            }}
+          >
+            <CaseIcon name="edit" />
           </button>
           <button
             type="button"
@@ -188,12 +226,24 @@ function NumberRow({
         )}
         <span>{CASE_TEXTS.linked(entry.linked)}</span>
         {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
-        {entry.follow && (
-          <span className="caso-numero-seguimiento" data-active={entry.follow.isActive}>
-            {entry.follow.isActive ? CASE_TEXTS.following(followText) : CASE_TEXTS.followPaused}
-          </span>
-        )}
       </p>
+      {entry.follow && (
+        <FollowStatus
+          follow={entry.follow}
+          text={followText}
+          query={entry.query}
+          editable={editable}
+        />
+      )}
+      {renaming && (
+        <RenameNumberModal
+          caseId={detail.id}
+          entry={entry}
+          onClose={() => {
+            setRenaming(false);
+          }}
+        />
+      )}
       {linking && (
         <LinkHistoryModal
           caseId={detail.id}
@@ -204,6 +254,146 @@ function NumberRow({
         />
       )}
     </div>
+  );
+}
+
+interface FollowStatusProps {
+  follow: CaseFollow;
+  /** Cada cuánto va («cada 1 hora») o sus horas. */
+  text: string;
+  query: string;
+  editable: boolean;
+}
+
+/**
+ * El seguimiento de un número, en su propio renglón: «Seguimiento activo ·
+ * cada 1 hora» en cian o «Seguimiento en pausa» en ámbar y, junto a él,
+ * pausar o reanudar y eliminar (con confirmación, como en «Automáticas»).
+ * Benji, 04/12/2026: «si lo eliminas ya no tiene que pasar nada; si lo
+ * pausas, ok». Uno eliminado ya no llega aquí: el servidor lo quita.
+ */
+function FollowStatus({ follow, text, query, editable }: FollowStatusProps) {
+  const { toggle, remove } = useFollowControls();
+  // Pausar manda la búsqueda completa: se lee de «Automáticas».
+  const list = useAutomaticLookups();
+  const item = list.data?.items.find((one) => one.id === follow.automaticLookupId);
+  const error = toggle.error ?? remove.error;
+  const busy = toggle.isPending || remove.isPending;
+  const toggleLabel = follow.isActive ? CASE_TEXTS.followPause : CASE_TEXTS.followResume;
+  return (
+    <div className="caso-seguimiento" data-active={follow.isActive}>
+      <span className="caso-seguimiento-estado">
+        <span className="caso-seguimiento-luz" aria-hidden="true" />
+        {follow.isActive ? CASE_TEXTS.following(text) : CASE_TEXTS.followPaused}
+      </span>
+      {editable && (
+        <span className="caso-seguimiento-acciones">
+          <button
+            type="button"
+            className="hud-icon-btn"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            disabled={item === undefined || busy}
+            onClick={() => {
+              if (item) toggle.mutate({ item, isActive: !follow.isActive });
+            }}
+          >
+            <CaseIcon name={follow.isActive ? 'pause' : 'play_arrow'} />
+          </button>
+          <span className="caso-numero-quitar">
+            <ConfirmDelete
+              what={CASE_TEXTS.followDeleteWhat(maskPhone(query))}
+              label={CASE_TEXTS.followDelete}
+              verb="eliminar"
+              busy={remove.isPending}
+              icon={<CaseIcon name="close" />}
+              onConfirm={() => {
+                remove.mutate(follow.automaticLookupId);
+              }}
+            />
+          </span>
+        </span>
+      )}
+      {error && (
+        <p role="alert" className="caso-seguimiento-error">
+          {error.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface RenameNumberModalProps {
+  caseId: number;
+  entry: CaseNumber;
+  onClose: () => void;
+}
+
+/**
+ * «Editar» un número: su etiqueta («Demo — Galaxy S23»). Es lo único del
+ * número que se guarda en el servidor (el color de su ruta se elige en el
+ * trayecto y vive en la pantalla). Al guardar, la etiqueta se ve al día en
+ * todo el caso (la carpeta se vuelve a pedir).
+ */
+function RenameNumberModal({ caseId, entry, onClose }: RenameNumberModalProps) {
+  const id = useId();
+  const rename = useRenameCaseNumber();
+  const [label, setLabel] = useState(entry.label);
+  const fields = caseFieldErrors(rename.error);
+  const unchanged = label.trim() === entry.label;
+  return (
+    <Modal title={CASE_TEXTS.editNumberTitle} onClose={onClose}>
+      <form
+        className="caso-formulario space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (unchanged || rename.isPending) return;
+          rename.mutate({ id: caseId, query: entry.query, label }, { onSuccess: onClose });
+        }}
+      >
+        <p className="caso-editar-cifra">{formatPhone(entry.query)}</p>
+        <div>
+          <label htmlFor={`${id}-label`} className="hud-label">
+            {CASE_TEXTS.label}
+          </label>
+          <input
+            id={`${id}-label`}
+            value={label}
+            maxLength={MAX_LABEL_CHARS}
+            autoComplete="off"
+            placeholder={CASE_TEXTS.labelPlaceholder}
+            onChange={(event) => {
+              setLabel(event.target.value);
+            }}
+            className="hud-input"
+          />
+          <p className="mt-1 text-xs text-slate-400">{CASE_TEXTS.editNumberEmptyHint}</p>
+          {(fields.label ?? []).map((message) => (
+            <p key={message} className="mt-1 text-xs text-rose-300">
+              {message}
+            </p>
+          ))}
+        </div>
+        {rename.error && fields.label === undefined && (
+          <p role="alert" className="text-xs text-rose-300">
+            {rename.error.message}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <HudButton variant="ghost" size="sm" onClick={onClose}>
+            {TEXTS.cancel}
+          </HudButton>
+          <HudButton
+            type="submit"
+            variant="solid"
+            size="sm"
+            disabled={unchanged || rename.isPending}
+          >
+            {rename.isPending ? CASE_TEXTS.editNumberSaving : CASE_TEXTS.editNumberSave}
+          </HudButton>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -389,7 +579,7 @@ interface CaseNumbersProps {
   editable: boolean;
   watching: string | null;
   onWatch: (query: string) => void;
-  onFollow: (query: string) => void;
+  onFollow: (query: string, source: LookupSource) => void;
 }
 
 export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: CaseNumbersProps) {
@@ -466,8 +656,8 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
               onWatch={() => {
                 onWatch(entry.query);
               }}
-              onFollow={() => {
-                onFollow(entry.query);
+              onFollow={(source) => {
+                onFollow(entry.query, source);
               }}
             />
           </li>

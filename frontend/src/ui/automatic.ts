@@ -12,7 +12,8 @@
  * API.
  */
 import type { ChipTone } from '../components/ui/HudChip';
-import type { RunStatus } from '../services/automaticLookups';
+import type { AutomaticInput, AutomaticLookup, RunStatus } from '../services/automaticLookups';
+import type { PlanRule } from './automaticPlan';
 import type { HistoryStatus } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
 import { historyStatusText, historySucceeded } from './history';
@@ -141,4 +142,40 @@ export interface SpendSummary {
 export function spendText(summary: SpendSummary): string {
   const { query, company, runsPerDay, total } = summary;
   return TEXTS.automaticSpend(formatPhone(query), company, runsPerDay, datesText(summary), total);
+}
+
+/**
+ * Una búsqueda nueva: con lo que se sabe (número, compañía, nota) o vacía.
+ * Sin ninguna hora y con hoy como último día (Benji, 04/12/2026: «para que no
+ * se queden automáticas olvidadas»): la hora se elige a propósito y alargarla
+ * también. La usan «Automáticas» y «Seguir» en las carpetas.
+ */
+export function blankAutomaticInput(
+  draft: Partial<Pick<AutomaticInput, 'query' | 'source' | 'note'>> = {},
+): AutomaticInput {
+  return {
+    query: draft.query ?? '',
+    source: draft.source ?? 'fuente_a',
+    note: draft.note ?? '',
+    mode: 'times',
+    times: [],
+    interval: null,
+    days: [],
+    startsOn: null,
+    endsOn: todayInMexico(),
+    notifyEmail: false,
+    isActive: true,
+    reportEmails: [],
+  };
+}
+
+/**
+ * Las reglas de las demás búsquedas que sí corren (para el tope diario por
+ * fecha): prendidas y con alguna consulta por hacer (`totalRuns`, lo que
+ * falta según el servidor). Una que hoy ya hizo su última no suma.
+ */
+export function otherRules(items: readonly AutomaticLookup[], exceptId: number | null): PlanRule[] {
+  return items.filter(
+    (item) => item.id !== exceptId && item.isActive && !item.expired && item.totalRuns > 0,
+  );
 }

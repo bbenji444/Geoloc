@@ -216,6 +216,20 @@ class CaseStorePort(Protocol):
         """
         ...
 
+    async def set_label(self, case_id: int, query: str, label: str, audit: AuditEntry) -> bool:
+        """Cambia la etiqueta de un número de una propia (con su auditoría).
+
+        Args:
+            case_id: La carpeta.
+            query: Los 10 dígitos.
+            label: La etiqueta nueva, ya revisada (vacía = sin etiqueta).
+            audit: Su registro de auditoría.
+
+        Returns:
+            ``False`` si la carpeta no es suya o el número no está.
+        """
+        ...
+
     async def set_follow(
         self, case_id: int, query: str, automatic_lookup_id: int, audit: AuditEntry
     ) -> bool:

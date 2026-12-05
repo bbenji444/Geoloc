@@ -430,6 +430,79 @@ async def test_quitar_un_numero_y_su_seguimiento(
     assert after.summary.numbers == ()
 
 
+async def test_una_automatica_pausada_se_ve_y_una_borrada_no_deja_rastro(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    # Benji, 04/12/2026: borró la automática y el número seguía diciendo
+    # «Seguimiento en pausa».
+    store = PostgresCases(api_engine)
+    with sync_engine.begin() as conn:
+        automatic_id = conn.execute(
+            text(
+                "INSERT INTO automatic_lookups (user_id, source, query, times, ends_on) "
+                "VALUES (:u, 'fuente_a', :q, '{540}', current_date + 7) RETURNING id"
+            ),
+            {"u": ana.user_id, "q": NUMBER},
+        ).scalar_one()
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        await store.add_number(case_id, NUMBER, "", LookupLinks(), _audit(ana))
+        await store.set_follow(case_id, NUMBER, automatic_id, _audit(ana))
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE automatic_lookups SET is_active = false WHERE id = :id"),
+            {"id": automatic_id},
+        )
+    with as_user(ana):
+        paused = await store.get_case(case_id)
+    # Como la borra «Automáticas» (``PostgresAutomaticLookups.delete``).
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE automatic_lookups SET deleted_at = now() WHERE id = :id"),
+            {"id": automatic_id},
+        )
+    with as_user(ana):
+        deleted = await store.get_case(case_id)
+
+    assert paused is not None
+    assert paused.numbers[0].follow is not None
+    assert paused.numbers[0].follow.is_active is False
+    assert deleted is not None
+    assert deleted.numbers[0].follow is None
+
+
+async def test_cambiar_la_etiqueta_de_un_numero_solo_la_duena(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser, pepe: AuthUser, jefe: AuthUser
+) -> None:
+    store = PostgresCases(api_engine)
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        await store.add_number(case_id, NUMBER, "Sospechoso 1", LookupLinks(), _audit(ana))
+        renamed = await store.set_label(
+            case_id, NUMBER, "Demo — Galaxy S23", _audit(ana, "case.number_renamed")
+        )
+        not_there = await store.set_label(case_id, OTHER, "Otro", _audit(ana))
+    with as_user(pepe):
+        pepe_renames = await store.set_label(case_id, NUMBER, "De Pepe", _audit(pepe))
+    with as_user(jefe):
+        jefe_renames = await store.set_label(case_id, NUMBER, "Del jefe", _audit(jefe))
+    with as_user(ana):
+        detail = await store.get_case(case_id)
+
+    assert (renamed, not_there, pepe_renames, jefe_renames) == (True, False, False, False)
+    assert detail is not None
+    assert detail.numbers[0].label == "Demo — Galaxy S23"
+    with sync_engine.begin() as conn:
+        actions = conn.execute(
+            text(
+                "SELECT count(*) FROM audit_log WHERE action = 'case.number_renamed' "
+                "AND entity_id = :id"
+            ),
+            {"id": str(case_id)},
+        ).scalar_one()
+    assert actions == 1
+
+
 def test_la_base_vuelve_a_revisar_numero_estado_y_nombre(
     sync_engine: Engine, ana: AuthUser
 ) -> None:

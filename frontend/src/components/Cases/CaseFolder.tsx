@@ -38,6 +38,7 @@
 import { useState } from 'react';
 
 import { useCase, useDeleteCase, useSaveCase } from '../../hooks/useCases';
+import type { LookupSource } from '../../services/lookups';
 import { useCasesStore } from '../../store/cases';
 import { formatWhen } from '../../ui/history';
 import { CASE_TEXTS } from '../../ui/texts';
@@ -65,7 +66,8 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const startEditing = () => {
     setEditing(true);
   };
-  const [following, setFollowing] = useState<string | null>(null);
+  // El número que se va a seguir y la compañía con que llega la ventana.
+  const [following, setFollowing] = useState<{ query: string; source: LookupSource } | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const data = detail.data;
 
@@ -233,7 +235,9 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
             editable={editable}
             watching={entry?.query ?? null}
             onWatch={watch}
-            onFollow={setFollowing}
+            onFollow={(query, source) => {
+              setFollowing({ query, source });
+            }}
           />
         </div>
       </div>
@@ -252,7 +256,9 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
       {following !== null && (
         <FollowModal
           caseId={data.id}
-          query={following}
+          caseName={data.name}
+          query={following.query}
+          source={following.source}
           onClose={() => {
             setFollowing(null);
           }}

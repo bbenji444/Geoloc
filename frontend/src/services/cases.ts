@@ -13,7 +13,9 @@
  *   para el desplegable de «Agregar número».
  * - `fetchTrack` trae los puntos del trayecto de un número: solo las
  *   consultas ligadas al caso.
- * - `followNumber` crea la búsqueda automática que lo sigue cada X minutos.
+ * - `renameCaseNumber` cambia la etiqueta de un número («Editar»).
+ * - `followNumber` crea la búsqueda automática que lo sigue, con lo mismo que
+ *   una de «Automáticas» (`AutomaticInput`).
  * - `caseFieldErrors` reparte los 422 (`invalid_case`, `invalid_schedule`)
  *   por campo, para mostrar cada mensaje junto a lo que hay que corregir.
  *
@@ -25,7 +27,12 @@
  * (el servidor decide) ni calcula el trayecto animado (`ui/trajectory.ts`).
  */
 import { apiUrl } from '../config/api';
-import { type AutomaticLookup, parseAutomatic } from './automaticLookups';
+import {
+  automaticBody,
+  type AutomaticInput,
+  type AutomaticLookup,
+  parseAutomatic,
+} from './automaticLookups';
 import { ApiError, badFormat, requestJson } from './http';
 import type { HistoryStatus, LookupSource } from './lookups';
 import { LOOKUP_SOURCES } from './lookups';
@@ -110,19 +117,6 @@ export interface Track {
   startedAt: string | null;
   endedAt: string | null;
   averageKmh: number | null;
-}
-
-/** Lo que se manda para seguir un número cada X minutos. */
-export interface FollowInput {
-  query: string;
-  source: LookupSource;
-  /** Primera hora «HH:MM» (Ciudad de México). */
-  start: string;
-  everyMinutes: number;
-  count: number;
-  /** Último día (`AAAA-MM-DD`). */
-  endsOn: string;
-  notifyEmail: boolean;
 }
 
 /** Lo que regresa seguir un número: la carpeta al día y la búsqueda creada. */
@@ -361,6 +355,23 @@ export async function addCaseNumber(id: number, input: NumberInput): Promise<Cas
   return parseCase(await requestJson(caseUrl(id, '/numbers'), { method: 'POST', body }));
 }
 
+/**
+ * Cambia la etiqueta de un número de una carpeta propia y abierta (vacía la
+ * quita). El número va en el cuerpo, como al quitarlo.
+ */
+export async function renameCaseNumber(
+  id: number,
+  query: string,
+  label: string,
+): Promise<CaseDetail> {
+  return parseCase(
+    await requestJson(caseUrl(id, '/numbers'), {
+      method: 'PATCH',
+      body: { query, label: label.trim() },
+    }),
+  );
+}
+
 /** Un número del historial propio que empieza con lo escrito. */
 export interface HistoryNumber {
   query: string;
@@ -467,13 +478,17 @@ export async function fetchTrack(id: number, query: string, signal?: AbortSignal
 }
 
 /**
- * Sigue un número cada X minutos con una búsqueda automática (F6).
+ * Sigue un número con una búsqueda automática (F6), armada con el mismo
+ * formulario de «Automáticas».
  *
  * @throws {ApiError} `invalid_case` o `invalid_schedule` (422) si no cumple
  *   las reglas; sus problemas por campo salen con `caseFieldErrors`.
  */
-export async function followNumber(id: number, input: FollowInput): Promise<FollowResult> {
-  const body = await requestJson(caseUrl(id, '/follow'), { method: 'POST', body: input });
+export async function followNumber(id: number, input: AutomaticInput): Promise<FollowResult> {
+  const body = await requestJson(caseUrl(id, '/follow'), {
+    method: 'POST',
+    body: automaticBody(input),
+  });
   if (!isObject(body)) throw badFormat();
   return { case: parseCase(body.case), automatic: parseAutomatic(body.automatic) };
 }

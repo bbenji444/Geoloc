@@ -11,7 +11,7 @@ from app.application.clock import MEXICO_CITY
 from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
 from app.application.use_cases.cases import ManageCases
 from app.core.config import Settings
-from app.domain.cases import TrackPoint
+from app.domain.cases import MAX_LABEL_CHARS, TrackPoint
 from app.domain.lookup import LookupSource, LookupStatus
 from app.main import create_app
 from tests.unit.fake_automatic import FakeAutomaticStore
@@ -146,35 +146,84 @@ async def test_el_seguimiento_crea_una_busqueda_automatica(client: httpx2.AsyncC
     case_id = await _create(client)
     await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
 
+    # El mismo cuerpo que crear una automática (modo cada X minutos).
     follow = await client.post(
         f"{URL}/{case_id}/follow",
         json={
             "query": NUMBER,
             "source": "fuente_a",
-            "start": "09:00",
-            "everyMinutes": 60,
-            "count": 3,
+            "mode": "interval",
+            "interval": {"start": "09:00", "everyMinutes": 60, "count": 3},
             "endsOn": "2026-12-07",
+            "notifyEmail": False,
         },
     )
-    bad = await client.post(
+    again = await client.post(
         f"{URL}/{case_id}/follow",
-        json={
-            "query": NUMBER,
-            "source": "fuente_a",
-            "start": "9 am",
-            "everyMinutes": 60,
-            "count": 3,
-            "endsOn": "2026-12-07",
-        },
+        json={"query": NUMBER, "source": "fuente_a", "times": ["12:00"], "endsOn": "2026-12-07"},
     )
 
     assert follow.status_code == 201
     body = follow.json()
     assert body["automatic"]["times"] == ["09:00", "10:00", "11:00"]
+    assert body["automatic"]["mode"] == "interval"
     assert body["automatic"]["note"] == "Caso: Robo en Centro"
     assert body["case"]["entries"][0]["follow"]["automaticLookupId"] == body["automatic"]["id"]
-    assert bad.status_code == 422
+    # Ya tiene uno prendido: 422 con el campo, como en «Automáticas».
+    assert (again.status_code, again.json()["error"]["code"]) == (422, "invalid_case")
+
+
+async def test_el_seguimiento_da_422_con_el_campo_como_automaticas(
+    client: httpx2.AsyncClient,
+) -> None:
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+    base = {"query": NUMBER, "source": "fuente_a", "endsOn": "2026-12-07"}
+
+    bad_time = await client.post(f"{URL}/{case_id}/follow", json={**base, "times": ["9 am"]})
+    too_far = await client.post(
+        f"{URL}/{case_id}/follow", json={**base, "times": ["09:00"], "endsOn": "2027-03-01"}
+    )
+    bad_email = await client.post(
+        f"{URL}/{case_id}/follow",
+        json={**base, "times": ["09:00"], "reportEmails": ["no-es-correo"]},
+    )
+
+    for response in (bad_time, too_far, bad_email):
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "invalid_schedule"
+    fields = [
+        response.json()["error"]["details"]["problemas"][0]["campo"]
+        for response in (too_far, bad_email)
+    ]
+    assert fields == ["endsOn", "reportEmails"]
+
+
+async def test_editar_la_etiqueta_va_por_patch_con_el_numero_en_el_cuerpo(
+    client: httpx2.AsyncClient, store: FakeCaseStore
+) -> None:
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER, "label": "Viejo"})
+
+    renamed = await client.patch(
+        f"{URL}/{case_id}/numbers", json={"query": "55 5000 0001", "label": "Demo — Galaxy S23"}
+    )
+    too_long = await client.patch(
+        f"{URL}/{case_id}/numbers", json={"query": NUMBER, "label": "x" * (MAX_LABEL_CHARS + 1)}
+    )
+    missing = await client.patch(
+        f"{URL}/{case_id}/numbers", json={"query": "5550000009", "label": "Otro"}
+    )
+    foreign = await client.patch(
+        f"{URL}/{store.seed_foreign()}/numbers", json={"query": NUMBER, "label": "Otro"}
+    )
+
+    assert renamed.status_code == 200
+    assert renamed.headers["cache-control"] == "no-store"
+    assert renamed.json()["entries"][0]["label"] == "Demo — Galaxy S23"
+    assert (too_long.status_code, too_long.json()["error"]["code"]) == (422, "invalid_case")
+    assert too_long.json()["error"]["details"]["problemas"][0]["campo"] == "label"
+    assert (missing.status_code, foreign.status_code) == (404, 403)
 
 
 def _history_point(lookup_id: int, *, lat: float | None) -> TrackPoint:

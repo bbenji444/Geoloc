@@ -636,23 +636,59 @@ main[data-seccion='casos'] {
 .caso-numero-companias .operador-logo {
   border-radius: 2px;
 }
-/* El seguimiento, como etiqueta rectangular de su estado (verde activo,
-   gris en pausa) en vez de texto suelto tras un punto. */
-.caso-numero-datos > .caso-numero-seguimiento::before {
-  content: none;
+/* El seguimiento en su propio renglón, estilo HUD (Benji, 04/12/2026: no la
+   caja gris de antes): una luz y el estado en cian si está activo, en ámbar
+   apagado si está en pausa, y junto a él pausar o reanudar y eliminar. */
+.caso-seguimiento {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 2px;
+  color: var(--hud-cyan);
+  font-size: 10.5px;
+  letter-spacing: 0.4px;
 }
-.caso-numero-seguimiento {
-  padding: 0 6px;
-  border-radius: 2px;
-  box-shadow: inset 0 0 0 1px rgb(148 163 184 / 0.35);
-  color: #cbd5e1;
-  font-size: 9.5px;
-  letter-spacing: 0.5px;
+.caso-seguimiento[data-active='false'] {
+  color: rgb(251 191 36 / 0.75);
 }
-.caso-numero-seguimiento[data-active='true'] {
-  background: rgb(0 255 157 / 0.06);
-  box-shadow: inset 0 0 0 1px rgb(0 255 157 / 0.35);
-  color: var(--hud-green);
+.caso-seguimiento-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.caso-seguimiento-luz {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+  box-shadow: 0 0 6px currentcolor;
+}
+.caso-seguimiento[data-active='false'] .caso-seguimiento-luz {
+  box-shadow: none;
+}
+.caso-seguimiento-acciones {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.caso-seguimiento-acciones .hud-icon-btn {
+  color: inherit;
+}
+.caso-seguimiento-error {
+  flex-basis: 100%;
+  color: #fda4af;
+}
+/* «Editar número»: el número arriba, fijo. */
+.caso-editar-cifra {
+  color: var(--hud-ink);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
 }
 /* «Agregar número»: el filtro de las consultas y los campos. */
 .caso-agregar-cabeza {

@@ -27,8 +27,7 @@ persona) ni sabe de HTTP.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
 
 from app.application.audit import Actor, AuditEntry
 from app.application.ports.cases import (
@@ -56,7 +55,6 @@ from app.domain.cases import (
     TrackSummary,
     case_label,
     case_phone,
-    follow_times,
     history_prefix,
     link_ids,
     summarize,
@@ -68,7 +66,6 @@ from app.domain.errors import (
     CaseNotFoundError,
     CaseValidationError,
 )
-from app.domain.lookup import LookupSource
 
 ACTION_CREATED = "case.created"
 ACTION_UPDATED = "case.updated"
@@ -77,6 +74,7 @@ ACTION_REOPENED = "case.reopened"
 ACTION_DELETED = "case.deleted"
 ACTION_NUMBER_ADDED = "case.number_added"
 ACTION_NUMBER_REMOVED = "case.number_removed"
+ACTION_NUMBER_RENAMED = "case.number_renamed"
 ACTION_FOLLOW_STARTED = "case.follow_started"
 # La nota de la búsqueda automática dice de qué carpeta salió.
 FOLLOW_NOTE_PREFIX = "Caso: "
@@ -98,29 +96,6 @@ class CaseForm:
     def validated(self) -> CaseDraft:
         """Las reglas de ``CaseDraft.validated``."""
         return CaseDraft.validated(self.name, self.notes, self.status)
-
-
-@dataclass(frozen=True, slots=True)
-class FollowForm:
-    """Seguimiento «cada X minutos» de un número de la carpeta, sin revisar.
-
-    Attributes:
-        query: El número.
-        source: La compañía a la que se pregunta.
-        start: Minuto del día de la primera consulta.
-        every_minutes: Cada cuánto.
-        count: Cuántas al día.
-        ends_on: Último día.
-        notify_email: Si avisa por correo (sin ubicación, ADR-0002).
-    """
-
-    query: str
-    source: LookupSource
-    start: int
-    every_minutes: int
-    count: int
-    ends_on: date
-    notify_email: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,6 +363,34 @@ class ManageCases:
         await self._changed(user, case_id)
         return await self.get(case_id)
 
+    async def rename_number(
+        self, user: AuthUser, ip: str | None, case_id: int, query: str, label: str
+    ) -> CaseDetail:
+        """Cambia la etiqueta de un número de una carpeta propia y abierta.
+
+        Es la acción «Editar» de «Números del caso» (Benji, 04/12/2026: «debe
+        de haber una opción para editar el nombre de cada número»). Una
+        etiqueta vacía la borra (el número se ve solo con sus dígitos).
+
+        Raises:
+            CaseNotFoundError: Si no existe, no puede verla o el número no está.
+            CaseForbiddenError: Si no es suya.
+            CaseClosedError: Si está cerrada.
+            CaseValidationError: Si el número o la etiqueta no cumplen.
+        """
+        clean = case_phone(query)
+        clean_label = case_label(label)
+        await self._open(case_id)
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_NUMBER_RENAMED,
+            {"numero": masked_phone(clean), "etiqueta": clean_label},
+        )
+        if not await self._store.set_label(case_id, clean, clean_label, audit):
+            raise CaseNotFoundError(_NOT_IN_CASE)
+        await self._changed(user, case_id)
+        return await self.get(case_id)
+
     async def track(self, case_id: int, query: str, *, include_all: bool) -> CaseTrack:
         """El trayecto de un número de la carpeta (también para el superusuario).
 
@@ -405,21 +408,23 @@ class ManageCases:
         return CaseTrack(clean, include_all, tuple(points), summarize(points))
 
     async def follow(
-        self, user: AuthUser, ip: str | None, case_id: int, form: FollowForm
+        self, user: AuthUser, ip: str | None, case_id: int, form: AutomaticLookupForm
     ) -> tuple[CaseDetail, AutomaticLookupView]:
-        """Crea el seguimiento «cada X minutos» de un número de la carpeta.
+        """Crea el seguimiento de un número de la carpeta.
 
-        Es una búsqueda automática de la F6 a nombre de quien pide, con la
-        nota «Caso: <nombre>»: pasa por sus reglas (tope diario, fecha de fin
-        a 30 días o menos) y queda también en «Automáticas».
+        Es una búsqueda automática de la F6 a nombre de quien pide, armada con
+        el mismo formulario de «Automáticas» (horas fijas o cada X minutos,
+        días, rango de fechas, correos): pasa por sus reglas (tope diario,
+        fecha de fin a 30 días o menos) y queda también en «Automáticas».
+        Sin nota, lleva «Caso: <nombre>»; siempre queda prendida.
 
         Raises:
             CaseNotFoundError: Si no existe, no puede verla o el número no está.
             CaseForbiddenError: Si no es suya.
             CaseClosedError: Si está cerrada.
-            CaseValidationError: Si cada cuánto o cuántas no tienen sentido, o
-                si el número ya tiene un seguimiento prendido.
-            ScheduleValidationError: Si no cumple el horario o el tope diario.
+            CaseValidationError: Si el número ya tiene un seguimiento prendido.
+            ScheduleValidationError: Si no cumple el horario, las fechas o el
+                tope diario de las búsquedas automáticas.
         """
         clean = case_phone(form.query)
         detail = await self._open(case_id)
@@ -434,20 +439,9 @@ class ManageCases:
             for number in detail.numbers
         ):
             raise CaseValidationError(_ALREADY_FOLLOWED)
-        times = follow_times(form.start, form.every_minutes, form.count)
+        note = form.note.strip() or follow_note(detail.summary.draft.name)
         automatic = await self._automatic.create(
-            user,
-            ip,
-            AutomaticLookupForm(
-                query=clean,
-                source=form.source,
-                note=follow_note(detail.summary.draft.name),
-                times=times,
-                days=(),
-                ends_on=form.ends_on,
-                notify_email=form.notify_email,
-                is_active=True,
-            ),
+            user, ip, replace(form, query=clean, note=note, is_active=True)
         )
         automatic_id = automatic.stored.lookup_id
         audit = AuditEntry(

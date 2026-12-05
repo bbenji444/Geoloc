@@ -1792,7 +1792,8 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   cursor: default;
   opacity: 0.45;
 }
-/* «Cámara: [número]»: a quién sigue, con la mira de su color. */
+/* «Cámara: [número]»: a quién sigue. El color lo dice la cuenta de cada
+   número, en el campo y en la lista (abajo); la mira va neutra. */
 .trayecto-camara-quien {
   display: inline-flex;
   align-items: center;
@@ -2356,6 +2357,14 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   min-width: 30px;
   padding: 4px;
 }
+/* «Cámara: [número]» del alto de los botones de al lado (30 px): con el
+   relleno del menú y su flecha medía 33 y la cápsula crecía al aparecer
+   (con dos números o más). Con el dedo, 44 (abajo). */
+.trayecto-camara-quien .hud-select {
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
 /* Con el dedo, 44 px también compactos (especificación 9.6): la regla de
    arriba pesa más que «Para el dedo» y dejaba el globo y el tamaño en 30 px
    de ancho. Igual el selector de a quién sigue la cámara. */
@@ -2527,10 +2536,16 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   max-width: 100%;
   min-width: 0;
 }
-/* La mira de «Cámara:», del color del número que sigue. */
+/* La mira de «Cámara:», neutra: el color ya va en la cuenta de al lado. */
 .trayecto-camara-quien-icono {
-  color: var(--carril-color);
+  color: rgb(148 163 184 / 0.9);
   font-size: 16px;
+}
+/* La cuenta de color de cada número en «Cámara:», antes de su nombre, en
+   el campo y en cada opción (la lista va en un portal al body: sin
+   antepasado de la carpeta). Cómo se ve lo da `.color-3d` (colores3d.css). */
+.trayecto-camara-cuenta {
+  margin-right: 6px;
 }
 /* El modo de la cámara (Benji, 04/12/2026: «que sea una elección del
    usuario»): «Vista general» y «Seguir» juntos en una cápsula, como un

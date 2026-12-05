@@ -1420,6 +1420,32 @@ describe('la cámara la elige la persona', () => {
     expect(pressed('Vista general')).toBe(true);
   });
 
+  it('en «Cámara:», cada número lleva la cuenta de su color, en el campo y en la lista', async () => {
+    // Colores elegidos a mano (los de la carpeta), para no depender de la paleta.
+    const lead = '#3b82c4';
+    const other = '#c45a9a';
+    useCasesStore.setState({ laneColors: { [`3:${NUMBER}`]: lead, [`3:${OTHER}`]: other } });
+    await openWithTwo();
+    const camera = () => screen.getByRole('combobox', { name: 'A quién sigue la cámara' });
+    const beadOf = (root: Element) => {
+      const bead = root.querySelector<HTMLElement>('.color-3d');
+      return bead && [bead.style.getPropertyValue('--color-3d'), bead.getAttribute('aria-hidden')];
+    };
+    // Cerrado: la del que sigue, antes de su nombre (escondida al lector).
+    expect(beadOf(camera())).toEqual([lead, 'true']);
+    expect(camera().textContent).toBe('Sospechoso');
+
+    fireEvent.click(camera());
+    expect(
+      screen.getAllByRole('option').map((option) => [option.textContent, beadOf(option)]),
+    ).toEqual([
+      ['Sospechoso', [lead, 'true']],
+      ['Testigo', [other, 'true']],
+    ]);
+    fireEvent.mouseDown(screen.getByRole('option', { name: 'Testigo' }));
+    expect(beadOf(camera())).toEqual([other, 'true']);
+  });
+
   it('elegir a quién seguir en «Cámara:» es pedir «Seguir»; tocar un número de la lista no', async () => {
     const group = await openWithTwo();
     // El renglón de la lista cambia de principal, no el modo.

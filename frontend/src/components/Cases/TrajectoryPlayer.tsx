@@ -300,8 +300,9 @@ interface CameraControlsProps {
    */
   period: ReactNode;
   /** Con varios números: a quién sigue la cámara (para cambiarlo). */
-  lead?: { query: string; color: string };
-  options: readonly { value: string; label: string }[];
+  lead?: { query: string };
+  /** A quién puede seguir: cada número a la vista, con su nombre y su color. */
+  options: readonly { value: string; label: string; color: string }[];
   camera: CameraMode;
   globe: boolean;
   mode: ViewMode;
@@ -384,6 +385,19 @@ const CameraControls = memo(function CameraControls({
   onToggleCompact,
 }: CameraControlsProps) {
   const fullRouteShown = located && mode === 'route';
+  // En «Cámara:», cada número lleva la cuenta de su color, en el campo y en
+  // la lista: se reconoce como en la lista de la carpeta y en el mapa.
+  const colors = new Map(options.map((option) => [option.value, option.color]));
+  const renderTarget = (option: { value: string; label: string }) => (
+    <>
+      <span
+        className="color-3d trayecto-camara-cuenta"
+        style={{ '--color-3d': colors.get(option.value) } as CSSProperties}
+        aria-hidden="true"
+      />
+      {option.label}
+    </>
+  );
   return (
     <div className="trayecto-mandos-camara" data-compact={compact && !globe}>
       {period}
@@ -418,10 +432,7 @@ const CameraControls = memo(function CameraControls({
           {/* Con varios números, a cuál sigue (también lo cambian su
               renglón, su chip o su marcador). */}
           {lead && (
-            <span
-              className="trayecto-camara-quien"
-              style={{ '--carril-color': lead.color } as CSSProperties}
-            >
+            <span className="trayecto-camara-quien">
               <CaseIcon name="gps_fixed" className="trayecto-camara-quien-icono" />
               <HudSelect
                 size="sm"
@@ -429,6 +440,7 @@ const CameraControls = memo(function CameraControls({
                 value={lead.query}
                 options={options}
                 onChange={onFollow}
+                renderOption={renderTarget}
               />
             </span>
           )}
@@ -665,11 +677,11 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     [pause, mode, changeMode, seek, lanes, leadQuery, watch],
   );
   const cameraLead = useMemo(
-    () => (multi && leadLane ? { query: leadLane.query, color: leadLane.color } : undefined),
+    () => (multi && leadLane ? { query: leadLane.query } : undefined),
     [multi, leadLane],
   );
   const cameraOptions = useMemo(
-    () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane) })),
+    () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane), color: lane.color })),
     [lanes],
   );
   // Los números a la vista cuyo trayecto cortó el servidor en este periodo

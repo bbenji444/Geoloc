@@ -1705,9 +1705,10 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   font-size: 12px;
 }
 /* ── Varios números en el trayecto ────────────────────────────────────── */
-/* Un chip por número con su color (--carril-color): el número (la cámara lo
-   sigue), el ojo (lo muestra u oculta) y el círculo de su color. El color va
-   en el punto, el borde y la mira, sin brillos (rediseño del 02/12/2026). El
+/* Un chip por número con su color (--carril-color), solo en la «Vista en
+   globo»: el número (la cámara lo sigue), el ojo (lo muestra u oculta) y el
+   círculo de su color; sin etiqueta ni «Principal» (Benji, 04/12/2026). El
+   principal, con el borde de su color, un tinte y la mira; sin brillos. El
    último a la vista no se apaga. */
 .trayecto-carriles {
   display: flex;
@@ -1823,20 +1824,6 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
 .trayecto-carril-cifra {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.trayecto-carril-etiqueta {
-  min-width: 0;
-  max-width: 14ch;
-  overflow: hidden;
-  color: #a5f3fc;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trayecto-carril-principal {
-  color: var(--carril-color);
-  font-size: 9px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
 }
 
 /* El color del número: un círculo y, al tocarlo, la paleta debajo. */

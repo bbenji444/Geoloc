@@ -1041,6 +1041,63 @@ describe('varios números en el trayecto', () => {
     });
   });
 
+  it('en el globo, cada chip muestra solo el número, el ojo y su color', async () => {
+    // Benji, 04/12/2026: sin etiqueta ni «Principal» a la vista; el principal
+    // se distingue por su borde y la mira. El lector de pantalla sí los oye.
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    await numbersPanel();
+    const player = () => screen.getByRole('region', { name: /55 5000 0001/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    const chips = within(player()).getByRole('group', { name: 'Números en el trayecto' });
+    // Lo que se ve, sin el texto para el lector de pantalla.
+    const shown = (button: HTMLElement) =>
+      [...button.childNodes]
+        .filter((node) => !(node instanceof HTMLElement && node.classList.contains('sr-only')))
+        .map((node) => node.textContent)
+        .join('');
+    const chipOf = (button: HTMLElement) => {
+      const chip = button.closest<HTMLElement>('.trayecto-carril');
+      if (!chip) throw new Error('El botón no está en un chip');
+      return chip;
+    };
+
+    const lead = within(chips).getByRole('button', { name: '55 5000 0001, Sospechoso, Principal' });
+    const other = within(chips).getByRole('button', { name: '55 5000 0004, Testigo' });
+    expect(shown(lead)).toBe('55 5000 0001');
+    expect(shown(other)).toBe('55 5000 0004');
+    expect(lead.getAttribute('aria-pressed')).toBe('true');
+    expect(other.getAttribute('aria-pressed')).toBe('false');
+    // La mira solo en el principal; la etiqueta, al pasar el ratón.
+    expect(lead.querySelector('[data-icon="gps_fixed"]')).not.toBeNull();
+    expect(other.querySelector('[data-icon="gps_fixed"]')).toBeNull();
+    expect(lead.getAttribute('title')).toMatch(/^Sospechoso · Principal/);
+    expect(other.getAttribute('title')).toMatch(/^Testigo · Seguir a este número/);
+    expect(chipOf(lead).dataset.lead).toBe('true');
+    expect(chipOf(other).dataset.lead).toBe('false');
+    // Junto al número, el ojo y el color; nada más.
+    const otherChip = chipOf(other);
+    expect(
+      within(otherChip)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label') ?? button.textContent),
+    ).toEqual([
+      '55 5000 0004, Testigo',
+      'Ver en el mapa: Testigo',
+      expect.stringMatching(/^Color de Testigo/),
+    ]);
+
+    // Seguir al otro le pasa la mira y el «Principal» del lector.
+    fireEvent.click(other);
+    await lanesReady(2);
+    expect(
+      within(chips).getByRole('button', { name: '55 5000 0004, Testigo, Principal' }),
+    ).toBeTruthy();
+    expect(within(chips).getByRole('button', { name: '55 5000 0001, Sospechoso' })).toBeTruthy();
+    expect(within(chips).queryByText('Principal')).toBeNull();
+  });
+
   it('con un solo número en la carpeta no hay ojo ni color: siempre se ve', async () => {
     fakeApi();
     useCasesStore.getState().open(3);

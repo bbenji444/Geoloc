@@ -737,6 +737,8 @@ export const CASE_TEXTS = {
   // Benji, 02/12/2026: «el usuario tiene que poder elegir de qué número o
   // persona; o sea, alternar entre uno y otro».
   laneFollowHint: 'Seguir a este número: la cámara y las cifras de abajo serán las suyas.',
+  // El del chip principal en la «Vista en globo» (ahí ya no dice «Principal»).
+  lanePrimaryHint: 'Principal: la cámara y las cifras de abajo son las suyas.',
   laneShow: (name: string) => `Ver en el mapa: ${name}`,
   watchCardHint: 'Seguir este número en el trayecto',
   cameraTarget: 'Cámara:',

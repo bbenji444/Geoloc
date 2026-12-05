@@ -211,6 +211,12 @@ interface LaneChipsProps {
  * Los chips de los números (seguir, mostrar u ocultar y color), solo en la
  * «Vista en globo»: ahí la lista «Números del caso» no se ve. No dependen
  * del reloj: memorizados, no se repintan en cada cuadro de la reproducción.
+ *
+ * Cada chip lleva solo el número, el ojo y su color (Benji, 04/12/2026: sin
+ * etiqueta ni «Principal», para que no se amontonen). El principal se
+ * distingue por el borde de su color y la mira. La etiqueta y «Principal»
+ * siguen en el nombre del botón para el lector de pantalla, y la etiqueta en
+ * el `title`.
  */
 const LaneChips = memo(function LaneChips({
   caseId,
@@ -234,6 +240,8 @@ const LaneChips = memo(function LaneChips({
         const on = visible.includes(item.query);
         const color = chosenColor(item.query) ?? laneColor(index);
         const short = laneShortName(item);
+        // El chip ya no muestra la etiqueta: va al principio del `title`.
+        const hint = lead ? CASE_TEXTS.lanePrimaryHint : CASE_TEXTS.laneFollowHint;
         return (
           <div
             key={item.query}
@@ -247,19 +255,15 @@ const LaneChips = memo(function LaneChips({
               type="button"
               className="trayecto-carril-ver"
               aria-pressed={lead}
-              title={CASE_TEXTS.laneFollowHint}
+              title={item.label ? `${item.label} · ${hint}` : hint}
               onClick={() => {
                 onFollow(item.query);
               }}
             >
-              {lead ? (
-                <CaseIcon name="gps_fixed" className="trayecto-carril-mira" />
-              ) : (
-                <span className="trayecto-carril-punto" aria-hidden="true" />
-              )}
+              {lead && <CaseIcon name="gps_fixed" className="trayecto-carril-mira" />}
               <span className="trayecto-carril-cifra">{formatPhone(item.query)}</span>
-              {item.label && <span className="trayecto-carril-etiqueta">{item.label}</span>}
-              {lead && <span className="trayecto-carril-principal">{CASE_TEXTS.lanePrimary}</span>}
+              {item.label && <span className="sr-only">{`, ${item.label}`}</span>}
+              {lead && <span className="sr-only">{`, ${CASE_TEXTS.lanePrimary}`}</span>}
             </button>
             <button
               type="button"

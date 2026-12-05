@@ -1,5 +1,6 @@
 /**
- * El cliente de `/reports` (F7, ADR-0005): POST con el id en el cuerpo, el
+ * El cliente de `/reports` (F7, ADR-0005): POST con el id en el cuerpo (y,
+ * el de una carpeta, con su periodo y el radio de las coincidencias), el
  * archivo con el nombre que sugiere la API y los errores en español.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -35,21 +36,41 @@ afterEach(() => {
 });
 
 describe('reportes', () => {
-  it('pide el de una carpeta por POST con el id en el cuerpo', async () => {
+  it('pide el de una carpeta por POST con el id y el periodo en el cuerpo', async () => {
     const spy = stubFile();
 
-    const file = await fetchCaseReport(7, 'pdf', true);
+    const file = await fetchCaseReport(7, 'pdf', {
+      fromDate: '2026-11-28',
+      toDate: '2026-12-04',
+    });
 
     const [url, init] = spy.mock.calls[0] ?? [];
     expect(url as string).toMatch(/reports\/case$/);
     expect(init?.method).toBe('POST');
+    // Sin radio elegido, no viaja: el servidor usa el suyo.
     expect(JSON.parse(init?.body as string)).toEqual({
       caseId: 7,
       format: 'pdf',
-      includeAll: true,
+      fromDate: '2026-11-28',
+      toDate: '2026-12-04',
     });
     expect(file.filename).toBe('reporte-caso-7-20261202-1530.pdf');
     expect(await file.blob.text()).toBe('%PDF-falso');
+  });
+
+  it('«Todo» va con los días en null; el radio, si se eligió', async () => {
+    const spy = stubFile();
+
+    await fetchCaseReport(7, 'html', { fromDate: null, toDate: null, coincidenceM: 250 });
+
+    const [, init] = spy.mock.calls[0] ?? [];
+    expect(JSON.parse(init?.body as string)).toEqual({
+      caseId: 7,
+      format: 'html',
+      fromDate: null,
+      toDate: null,
+      coincidenceM: 250,
+    });
   });
 
   it('pide el de una consulta', async () => {
@@ -66,7 +87,7 @@ describe('reportes', () => {
   it('da el error de la API en español', async () => {
     stubFile(404);
 
-    const failure = fetchCaseReport(999, 'html');
+    const failure = fetchCaseReport(999, 'html', { fromDate: null, toDate: null });
 
     await expect(failure).rejects.toBeInstanceOf(ApiError);
     await expect(failure).rejects.toMatchObject({

@@ -39,7 +39,6 @@ function point(
     lat: at[1],
     radiusM: 900,
     cellId,
-    inCase: true,
     automatic: false,
   };
 }

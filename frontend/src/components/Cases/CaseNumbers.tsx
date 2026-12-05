@@ -1,7 +1,7 @@
 /**
  * Los números de una carpeta (F7): cada uno con su etiqueta, cuántas
- * consultas cuentan para el caso, su seguimiento y sus acciones; y el
- * formulario para agregar otro.
+ * geolocalizaciones tiene en el periodo elegido, su seguimiento y sus
+ * acciones; y el formulario para agregar otro.
  *
  * Rediseño compacto (Benji, 02/12/2026: «muy amontonado, son fichas muy
  * grandes»): un panel con un renglón por número. El renglón entero lo pone en
@@ -21,7 +21,7 @@
  * del mapa; se quitaron para darle ese alto. Cuáles se ven lo comparte con
  * el reproductor (`useShownLanes`).
  *
- * Las acciones son siempre las mismas cuatro, cuadradas, con su nombre en el
+ * Las acciones son siempre las mismas tres, cuadradas, con su nombre en el
  * `title` y el `aria-label` (Benji, 03/12/2026: un número tenía dos relojes
  * y el otro solo uno, y no se entendía por qué):
  *
@@ -33,21 +33,22 @@
  *   desactivado (`aria-disabled`). Debajo de los datos va el estado del
  *   seguimiento, con pausar o reanudar y eliminar (`FollowStatus`).
  * - Editar (lápiz, `edit`): cambia la etiqueta del número (`RenameNumberModal`).
- * - Historial (reloj con flecha, `history`): «Consultas del historial» abre
- *   la lista de sus consultas de antes para ligar las que se elijan (o
- *   todas) al caso. El reloj se queda solo aquí.
  * - Quitar (`close`): pide confirmación en el mismo lugar
  *   (`ConfirmDelete`); su búsqueda automática, si tiene, se queda en
  *   «Automáticas».
- * - «Agregar número» (se despliega con su botón; abierto si la carpeta no
- *   tiene números) busca en el historial propio mientras se escribe (un
- *   desplegable con los números que empiezan así) y, con el número
- *   completo, muestra sus consultas para escoger cuáles cuentan para el
- *   caso (`HistoryPicker`). Benji, 02/12/2026: agregó un número que ya
- *   había buscado y le salió «0 consultas en el caso». Arriba, el filtro
- *   «Con ubicación · Sin ubicación · Todas» (de entrada, «Con ubicación»)
- *   vale para el desplegable, la lista y «Todas sus consultas»; también en
- *   «Consultas del historial».
+ *
+ * «Agregar número» (se despliega con su botón; abierto si la carpeta no
+ * tiene números) es solo el número, con el desplegable del historial propio
+ * mientras se escribe (`HistoryNumberField`), y su etiqueta opcional.
+ * Benji, 04/12/2026: ya no se eligen consultas para ligar al caso («Consultas
+ * del historial» se quitó); la carpeta muestra todas las geolocalizaciones
+ * de cada número, filtradas por el periodo de arriba del mapa.
+ *
+ * **Geolocalizaciones en el periodo** (Benji, 04/12/2026): cada renglón dice
+ * cuántas consultas con coordenadas tiene el número en el periodo elegido
+ * (las de su trayecto en esos días; con «+» si el periodo trae más de las
+ * que se cargaron) y la última de todo su historial. Con «Todo», la cuenta
+ * del servidor (`geos`).
  *
  * Cada renglón: a la izquierda el ojo y el color; en medio, arriba el número
  * (nunca se parte) y su etiqueta (recortada si no cabe), abajo sus datos; a
@@ -75,15 +76,11 @@ import {
   caseFieldErrors,
   type CaseFollow,
   type CaseNumber,
+  type Track,
+  type TrackPeriod,
 } from '../../services/cases';
-import {
-  choicePayload,
-  DEFAULT_LOOKUP_FILTER,
-  type LookupChoice,
-  type LookupFilter,
-  NO_CHOICE,
-} from '../../ui/caseHistory';
-import { useCasesStore } from '../../store/cases';
+import { useCasePeriod, useCasesStore } from '../../store/cases';
+import { isAllTime, isTrackFor, periodRange } from '../../ui/casePeriod';
 import { carriersOf, followGap } from '../../ui/cases';
 import { formatWhen } from '../../ui/history';
 import { maskPhone } from '../../ui/notify';
@@ -96,7 +93,7 @@ import { CarrierLogo } from '../ui/CarrierLogo';
 import { HudButton } from '../ui/HudButton';
 import { HudPanel } from '../ui/HudPanel';
 import { CaseIcon } from './CaseIcon';
-import { HistoryLookupList, HistoryNumberField, LookupFilterControl } from './HistoryPicker';
+import { HistoryNumberField } from './HistoryNumberField';
 import { LaneColorPicker } from './LaneColorPicker';
 
 // Las entradas escalonadas se cortan aquí, como en «Automáticas».
@@ -106,6 +103,31 @@ const MAX_LABEL_CHARS = 80;
 // Sin consultas en el caso (o con las dos compañías), «Seguir» llega con
 // Telcel, como una nueva de «Automáticas».
 const DEFAULT_SOURCE: LookupSource = 'fuente_a';
+
+/** Cuántas geolocalizaciones tiene un número en el periodo (lo que dice su renglón). */
+interface RowGeos {
+  count: number;
+  /** El periodo trae más de las que se cargaron (la cuenta es «al menos»). */
+  more: boolean;
+  /** Es de un periodo con fechas (no «Todo»). */
+  inPeriod: boolean;
+}
+
+/**
+ * Las geolocalizaciones de un número en el periodo: con «Todo», la cuenta del
+ * servidor; con fechas, las de su trayecto en esos días. `null` mientras
+ * llega el trayecto del periodo elegido (el de antes no cuenta).
+ */
+function geosOf(
+  entry: CaseNumber,
+  track: Track | undefined,
+  period: TrackPeriod,
+  all: boolean,
+): RowGeos | null {
+  if (all) return { count: entry.geos, more: false, inPeriod: false };
+  if (!isTrackFor(track, entry.query, period)) return null;
+  return { count: track.located, more: track.truncated, inPeriod: true };
+}
 
 /** Cómo se ve un número en el mapa (solo con varios en la carpeta). */
 interface RowLane {
@@ -128,6 +150,8 @@ interface NumberRowProps {
   lane?: RowLane;
   /** Las compañías que respondieron por él en el caso. */
   carriers: readonly LookupSource[];
+  /** Sus geolocalizaciones en el periodo (`null` mientras llegan). */
+  geos: RowGeos | null;
   onWatch: () => void;
   onFollow: (source: LookupSource) => void;
 }
@@ -139,12 +163,12 @@ function NumberRow({
   watching,
   lane,
   carriers,
+  geos,
   onWatch,
   onFollow,
 }: NumberRowProps) {
   const short = laneShortName(entry);
   const remove = useRemoveCaseNumber();
-  const [linking, setLinking] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const every = entry.follow ? followGap(entry.follow.times) : null;
   const followText = entry.follow
@@ -232,17 +256,6 @@ function NumberRow({
           >
             <CaseIcon name="edit" />
           </button>
-          <button
-            type="button"
-            className="hud-icon-btn"
-            aria-label={CASE_TEXTS.linkFromHistory}
-            title={`${CASE_TEXTS.linkFromHistory}: ${CASE_TEXTS.linkFromHistoryHint}`}
-            onClick={() => {
-              setLinking(true);
-            }}
-          >
-            <CaseIcon name="history" />
-          </button>
           <span className="caso-numero-quitar" title={CASE_TEXTS.removeHint}>
             <ConfirmDelete
               what={CASE_TEXTS.removeWhat(formatPhone(entry.query))}
@@ -275,7 +288,11 @@ function NumberRow({
             ))}
           </span>
         )}
-        <span>{CASE_TEXTS.linked(entry.linked)}</span>
+        {geos && (
+          <span className="caso-numero-geos" title={CASE_TEXTS.geosHint}>
+            {CASE_TEXTS.geos(geos.count, geos.inPeriod, geos.more)}
+          </span>
+        )}
         {entry.lastAt && <span>{CASE_TEXTS.lastAt(formatWhen(entry.lastAt))}</span>}
       </p>
       {entry.follow && (
@@ -292,15 +309,6 @@ function NumberRow({
           entry={entry}
           onClose={() => {
             setRenaming(false);
-          }}
-        />
-      )}
-      {linking && (
-        <LinkHistoryModal
-          caseId={detail.id}
-          query={entry.query}
-          onClose={() => {
-            setLinking(false);
           }}
         />
       )}
@@ -449,88 +457,15 @@ function RenameNumberModal({ caseId, entry, onClose }: RenameNumberModalProps) {
 }
 
 /**
- * La elección de consultas de un número; se olvida al cambiar de número o de
- * filtro (las marcadas con otro filtro ya no se verían en la lista).
+ * «Agregar número»: el número (con el desplegable del historial) y su
+ * etiqueta opcional; Enter en cualquiera de los dos lo agrega.
  */
-function useChoiceFor(
-  query: string | null,
-  filter: LookupFilter,
-): [LookupChoice, (choice: LookupChoice) => void] {
-  const key = query === null ? null : `${query}|${filter}`;
-  const [state, setState] = useState<{ key: string | null; choice: LookupChoice }>({
-    key,
-    choice: NO_CHOICE,
-  });
-  if (state.key !== key) setState({ key, choice: NO_CHOICE });
-  const choice = state.key === key ? state.choice : NO_CHOICE;
-  return [
-    choice,
-    (next) => {
-      setState({ key, choice: next });
-    },
-  ];
-}
-
-interface LinkHistoryModalProps {
-  caseId: number;
-  query: string;
-  onClose: () => void;
-}
-
-/** «Consultas del historial» desde la tarjeta de un número que ya está en la carpeta. */
-function LinkHistoryModal({ caseId, query, onClose }: LinkHistoryModalProps) {
-  const add = useAddCaseNumber();
-  const [filter, setFilter] = useState<LookupFilter>(DEFAULT_LOOKUP_FILTER);
-  const [choice, setChoice] = useChoiceFor(query, filter);
-  const empty = !choice.all && choice.ids.size === 0;
-  return (
-    <Modal title={CASE_TEXTS.linkFromHistoryTitle} onClose={onClose}>
-      <form
-        className="caso-formulario"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (empty || add.isPending) return;
-          add.mutate(
-            { id: caseId, input: { query, ...choicePayload(choice, filter) } },
-            { onSuccess: onClose },
-          );
-        }}
-      >
-        <LookupFilterControl value={filter} onChange={setFilter} />
-        <HistoryLookupList
-          caseId={caseId}
-          query={query}
-          choice={choice}
-          onChange={setChoice}
-          filter={filter}
-        />
-        {add.error && (
-          <p role="alert" className="mt-2 text-xs text-rose-300">
-            {add.error.message}
-          </p>
-        )}
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <HudButton variant="ghost" size="sm" onClick={onClose}>
-            {TEXTS.cancel}
-          </HudButton>
-          <HudButton type="submit" variant="solid" size="sm" disabled={empty || add.isPending}>
-            {add.isPending ? CASE_TEXTS.linking : CASE_TEXTS.linkSave}
-          </HudButton>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
 function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: string) => void }) {
   const id = useId();
   const add = useAddCaseNumber();
   const [phone, setPhone] = useState('');
   const [label, setLabel] = useState('');
   const query = normalizePhone(phone);
-  // El mismo filtro para el desplegable y para la lista de sus consultas.
-  const [filter, setFilter] = useState<LookupFilter>(DEFAULT_LOOKUP_FILTER);
-  const [choice, setChoice] = useChoiceFor(query, filter);
   const fields = caseFieldErrors(add.error);
   return (
     <form
@@ -539,7 +474,7 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
         event.preventDefault();
         if (query === null || add.isPending) return;
         add.mutate(
-          { id: caseId, input: { query, label, ...choicePayload(choice, filter) } },
+          { id: caseId, input: { query, label } },
           {
             onSuccess: () => {
               setPhone('');
@@ -550,9 +485,6 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
         );
       }}
     >
-      <div className="caso-agregar-cabeza">
-        <LookupFilterControl value={filter} onChange={setFilter} />
-      </div>
       <div className="caso-agregar-campos">
         <div>
           <label htmlFor={`${id}-phone`} className="sr-only">
@@ -563,7 +495,6 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
             id={`${id}-phone`}
             value={phone}
             placeholder={TEXTS.queryPlaceholder}
-            filter={filter}
             onChange={setPhone}
             onPick={(number) => {
               setPhone(formatPhone(number.query));
@@ -598,17 +529,6 @@ function AddNumberForm({ caseId, onAdded }: { caseId: number; onAdded: (query: s
       {phone.trim() !== '' && query === null && (
         <p className="mt-1 text-xs text-amber-200">{TEXTS.invalidPhone}</p>
       )}
-      {/* Con el número completo (elegido o escrito), sus consultas de antes
-          para escoger cuáles cuentan para el caso. */}
-      {query !== null && (
-        <HistoryLookupList
-          caseId={caseId}
-          query={query}
-          choice={choice}
-          onChange={setChoice}
-          filter={filter}
-        />
-      )}
       {Object.values(fields)
         .flat()
         .map((message) => (
@@ -640,11 +560,16 @@ export function CaseNumbers({ detail, editable, watching, onFollow }: CaseNumber
   // Tocar un número (o agregar uno) lo vuelve el principal y lo suma al mapa.
   const { visible, toggle, follow } = useShownLanes(detail.entries, lead);
   const empty = detail.entries.length === 0;
-  // Los trayectos de todos sus números, para saber la compañía de cada uno:
-  // la misma llave que el reproductor, así se comparten en la caché.
+  // Los trayectos de todos sus números en el periodo de arriba del mapa, para
+  // contar sus geolocalizaciones y saber la compañía de cada uno: la misma
+  // llave que el reproductor, así se comparten en la caché.
+  const period = useCasePeriod(detail.id);
+  const range = periodRange(period);
+  const all = isAllTime(period);
   const tracks = useTracks(
     detail.id,
     detail.entries.map((entry) => entry.query),
+    range,
   );
   // «Agregar número» se despliega con su botón (Benji, 02/12/2026: la
   // columna se veía amontonada con el formulario siempre abierto); sin
@@ -719,6 +644,7 @@ export function CaseNumbers({ detail, editable, watching, onFollow }: CaseNumber
               watching={watching === entry.query}
               lane={laneOf(entry.query, index)}
               carriers={carriersOf(tracks.data[index])}
+              geos={geosOf(entry, tracks.data[index], range, all)}
               onWatch={() => {
                 follow(entry.query);
               }}

@@ -184,7 +184,7 @@ describe('heatLegendMarks: de «Menos geos» a «Más geos», en geos reales', (
 
 describe('heatLaneInputs: los números como los pide el calor', () => {
   it('toma la hora, las coordenadas y la antena de cada consulta', () => {
-    const common = { source: 'fuente_a', status: 'found', inCase: true, automatic: false } as const;
+    const common = { source: 'fuente_a', status: 'found', automatic: false } as const;
     const timeline = buildTimeline([
       {
         ...common,

@@ -8,7 +8,9 @@
  * - El superusuario ve las de todos; las ajenas, solo para leer (lo dice un
  *   aviso arriba).
  * - Quien la ve (dueño o superusuario) baja su reporte en PDF o HTML
- *   interactivo con «Generar reporte» (ADR-0005).
+ *   interactivo con «Generar reporte» (ADR-0005), con las consultas del
+ *   periodo elegido arriba del mapa y el radio de coincidencias elegido en
+ *   su registro (`store/coincidenceRadius.ts`).
  * - Encabezado compacto (rediseño del 02/12/2026): el nombre, su estado y
  *   las acciones en un renglón; las notas, debajo, en pocos renglones.
  * - Arriba, las migas: «← Volver a carpetas» es un botón HUD destacado, con
@@ -39,7 +41,9 @@ import { useState } from 'react';
 
 import { useCase, useDeleteCase, useSaveCase } from '../../hooks/useCases';
 import type { LookupSource } from '../../services/lookups';
-import { useCasesStore } from '../../store/cases';
+import { useCasePeriod, useCasesStore } from '../../store/cases';
+import { useCoincidenceRadius } from '../../store/coincidenceRadius';
+import { periodRange } from '../../ui/casePeriod';
 import { formatWhen } from '../../ui/history';
 import { CASE_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
@@ -61,6 +65,10 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const remove = useDeleteCase();
   const watching = useCasesStore((s) => s.watching);
   const back = useCasesStore((s) => s.back);
+  // El reporte lleva el mismo periodo que el mapa y la lista de números, y
+  // el mismo radio de coincidencias que el registro de abajo.
+  const period = useCasePeriod(caseId);
+  const coincidenceM = useCoincidenceRadius(caseId);
   const [editing, setEditing] = useState(false);
   const startEditing = () => {
     setEditing(true);
@@ -144,7 +152,15 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
             </p>
           </div>
           <div className="caso-acciones">
-            <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />
+            <ReportButton
+              subject={{
+                kind: 'case',
+                caseId: data.id,
+                name: data.name,
+                period: periodRange(period),
+              }}
+              coincidenceM={coincidenceM}
+            />
             {data.own && (
               <>
                 <HudButton size="sm" title={CASE_TEXTS.editNameHint} onClick={startEditing}>

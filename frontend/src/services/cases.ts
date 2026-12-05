@@ -6,13 +6,14 @@
  *   superusuario, todas, las ajenas solo para leer: `own=false`).
  * - `getCase`, `createCase`, `updateCase` (cerrar o reabrir es `status`) y
  *   `deleteCase` manejan una carpeta.
- * - `addCaseNumber` y `removeCaseNumber` agregan o quitan un número (con la
- *   consulta de donde salió, las elegidas de su historial o todas); un
- *   número puede estar en varios casos.
- * - `searchHistoryNumbers` y `fetchHistoryLookups` leen el historial propio
- *   para el desplegable de «Agregar número».
- * - `fetchTrack` trae los puntos del trayecto de un número: solo las
- *   consultas ligadas al caso.
+ * - `addCaseNumber` y `removeCaseNumber` agregan o quitan un número (solo
+ *   el número y su etiqueta: la carpeta muestra todas sus geolocalizaciones,
+ *   Benji, 04/12/2026); un número puede estar en varios casos.
+ * - `searchHistoryNumbers` lee el historial propio para el desplegable de
+ *   «Agregar número».
+ * - `fetchTrack` trae los puntos del trayecto de un número en un periodo
+ *   (`fromDate` y `toDate`, días de la Ciudad de México): las 500 más
+ *   recientes, con `truncated` si había más.
  * - `renameCaseNumber` cambia la etiqueta de un número («Editar»).
  * - `followNumber` crea la búsqueda automática que lo sigue, con lo mismo que
  *   una de «Automáticas» (`AutomaticInput`).
@@ -73,10 +74,13 @@ export interface CaseFollow {
 export interface CaseNumber {
   query: string;
   label: string;
-  /** Desde cuándo sus consultas cuentan para el caso. */
+  /** Cuándo entró a la carpeta. */
   addedAt: string;
-  /** Cuántas consultas suyas cuentan para el caso. */
-  linked: number;
+  /** Cuántas geolocalizaciones tiene (consultas con coordenadas), de todo su historial. */
+  geos: number;
+  /** Su primera geolocalización (`null` si no tiene). */
+  firstAt: string | null;
+  /** Su geolocalización más reciente (`null` si no tiene). */
   lastAt: string | null;
   follow: CaseFollow | null;
 }
@@ -102,16 +106,29 @@ export interface TrackPoint {
   imei?: string | null;
   /** Modelo que dijo la compañía, si lo envió. */
   deviceModel?: string | null;
-  /** Cuenta para el caso (no solo está en su historial). */
-  inCase: boolean;
   automatic: boolean;
 }
 
-/** El trayecto de un número, con su resumen. */
-export interface Track {
+/**
+ * Cuántas consultas trae a lo más el trayecto de un número en un periodo (las
+ * más recientes): el mismo `MAX_TRACK_POINTS` de `backend/app/domain/cases.py`.
+ * Solo es para decirlo en pantalla; quien corta es el servidor (`truncated`).
+ */
+export const MAX_TRACK_POINTS = 500;
+
+/** De qué día a qué día (`AAAA-MM-DD`, Ciudad de México; `null` = sin límite). */
+export interface TrackPeriod {
+  fromDate: string | null;
+  toDate: string | null;
+}
+
+/** El trayecto de un número en un periodo, con su resumen. */
+export interface Track extends TrackPeriod {
   query: string;
-  includeAll: boolean;
+  /** En el periodo había más de `MAX_TRACK_POINTS`: van solo las más recientes. */
+  truncated: boolean;
   points: TrackPoint[];
+  /** Cuántos puntos tienen coordenadas. */
   located: number;
   distanceM: number;
   startedAt: string | null;
@@ -143,6 +160,13 @@ function isDate(value: unknown): value is string {
 
 function isOptionalDate(value: unknown): value is string | null {
   return value === null || isDate(value);
+}
+
+// Un día del periodo, como lo manda y lo recibe la API.
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function isOptionalDay(value: unknown): value is string | null {
+  return value === null || (typeof value === 'string' && DAY_PATTERN.test(value));
 }
 
 function isOptionalText(value: unknown): value is string | null {
@@ -206,12 +230,11 @@ function parseFollow(body: unknown): CaseFollow | null {
 
 function parseNumber(body: unknown): CaseNumber {
   if (!isObject(body)) throw badFormat();
-  const { query, label, addedAt, linked, lastAt, follow } = body;
+  const { query, label, addedAt, geos, firstAt, lastAt, follow } = body;
   if (typeof query !== 'string' || typeof label !== 'string') throw badFormat();
-  if (!isDate(addedAt) || typeof linked !== 'number' || !isOptionalDate(lastAt)) {
-    throw badFormat();
-  }
-  return { query, label, addedAt, linked, lastAt, follow: parseFollow(follow) };
+  if (!isDate(addedAt) || typeof geos !== 'number') throw badFormat();
+  if (!isOptionalDate(firstAt) || !isOptionalDate(lastAt)) throw badFormat();
+  return { query, label, addedAt, geos, firstAt, lastAt, follow: parseFollow(follow) };
 }
 
 /**
@@ -228,7 +251,7 @@ export function parseCase(body: unknown): CaseDetail {
 
 function parsePoint(body: unknown): TrackPoint {
   if (!isObject(body)) throw badFormat();
-  const { lookupId, at, source, status, lat, lng, radiusM, cellId, inCase, automatic } = body;
+  const { lookupId, at, source, status, lat, lng, radiusM, cellId, automatic } = body;
   const imei = body.imei ?? null;
   const deviceModel = body.deviceModel ?? null;
   if (!isOptionalText(imei) || !isOptionalText(deviceModel)) throw badFormat();
@@ -237,9 +260,7 @@ function parsePoint(body: unknown): TrackPoint {
   if (!isOptionalNumber(lat) || !isOptionalNumber(lng) || !isOptionalNumber(radiusM)) {
     throw badFormat();
   }
-  if (!isOptionalText(cellId) || typeof inCase !== 'boolean' || typeof automatic !== 'boolean') {
-    throw badFormat();
-  }
+  if (!isOptionalText(cellId) || typeof automatic !== 'boolean') throw badFormat();
   // Media coordenada no sirve para pintar: se toma como sin coordenadas.
   const located = lat !== null && lng !== null;
   return {
@@ -253,7 +274,6 @@ function parsePoint(body: unknown): TrackPoint {
     cellId,
     imei,
     deviceModel,
-    inCase,
     automatic,
   };
 }
@@ -265,8 +285,10 @@ function parsePoint(body: unknown): TrackPoint {
  */
 export function parseTrack(body: unknown): Track {
   if (!isObject(body)) throw badFormat();
-  const { query, includeAll, points, located, distanceM, startedAt, endedAt, averageKmh } = body;
-  if (typeof query !== 'string' || typeof includeAll !== 'boolean') throw badFormat();
+  const { query, fromDate, toDate, truncated, points, located, distanceM } = body;
+  const { startedAt, endedAt, averageKmh } = body;
+  if (typeof query !== 'string' || typeof truncated !== 'boolean') throw badFormat();
+  if (!isOptionalDay(fromDate) || !isOptionalDay(toDate)) throw badFormat();
   if (!Array.isArray(points) || typeof located !== 'number' || typeof distanceM !== 'number') {
     throw badFormat();
   }
@@ -275,7 +297,9 @@ export function parseTrack(body: unknown): Track {
   }
   return {
     query,
-    includeAll,
+    fromDate,
+    toDate,
+    truncated,
     points: points.map(parsePoint),
     located,
     distanceM,
@@ -322,36 +346,23 @@ function bodyOf(input: CaseInput): CaseInput {
   return { name: input.name.trim(), notes: input.notes.trim(), status: input.status };
 }
 
-/** Lo que se manda al agregar un número a una carpeta. */
+/**
+ * Lo que se manda al agregar un número a una carpeta: el número y su
+ * etiqueta. Benji, 04/12/2026: ya no se ligan consultas; la carpeta muestra
+ * todas las geolocalizaciones del número, filtradas por el periodo.
+ */
 export interface NumberInput {
   query: string;
   label?: string;
-  /** La consulta de donde salió (historial o ficha): queda ligada al caso. */
-  lookupId?: number | null;
-  /** Las consultas de su historial elegidas en «Agregar número». */
-  lookupIds?: readonly number[];
-  /** Todas sus consultas (la casilla «Todas»), aunque no se hayan cargado. */
-  linkAll?: boolean;
-  /**
-   * Con `linkAll`, el filtro de la lista: `true` solo las que traen
-   * ubicación, `false` solo las que no; `null` o sin él, todas.
-   */
-  located?: boolean | null;
 }
 
-/** Agrega un número a una carpeta propia y abierta (si ya estaba, solo liga las consultas). */
+/**
+ * Agrega un número a una carpeta propia y abierta («Agregar número» o
+ * «Agregar a caso»). Si ya estaba, el servidor solo cambia su etiqueta (si
+ * se manda una).
+ */
 export async function addCaseNumber(id: number, input: NumberInput): Promise<CaseDetail> {
-  const body: Record<string, unknown> = {
-    query: input.query,
-    label: (input.label ?? '').trim(),
-    lookupId: input.lookupId ?? null,
-  };
-  // Solo si se eligieron: «Agregar a caso» manda la forma de siempre.
-  if (input.lookupIds && input.lookupIds.length > 0) body.lookupIds = [...input.lookupIds];
-  if (input.linkAll) {
-    body.linkAll = true;
-    if (typeof input.located === 'boolean') body.located = input.located;
-  }
+  const body = { query: input.query, label: (input.label ?? '').trim() };
   return parseCase(await requestJson(caseUrl(id, '/numbers'), { method: 'POST', body }));
 }
 
@@ -382,15 +393,6 @@ export interface HistoryNumber {
   lastAt: string;
   /** Ya está en la carpeta. */
   inCase: boolean;
-}
-
-/** Una página de las consultas de un número en el historial propio. */
-export interface HistoryLookupPage {
-  query: string;
-  /** De la más nueva a la más vieja; `inCase` dice si ya cuenta para la carpeta. */
-  items: TrackPoint[];
-  /** El cursor de la siguiente página (`null` si no hay más). */
-  nextBefore: number | null;
 }
 
 function parseHistoryNumber(body: unknown): HistoryNumber {
@@ -431,33 +433,6 @@ export async function searchHistoryNumbers(
   return body.items.map(parseHistoryNumber);
 }
 
-/**
- * Las consultas propias de un número, de 50 en 50 (`before` = `nextBefore` de
- * la anterior).
- *
- * @param located `true`: solo las que traen ubicación; `false`: solo las que
- *   no; `null`: todas. El servidor filtra, así ninguna página sale vacía.
- */
-export async function fetchHistoryLookups(
-  id: number,
-  query: string,
-  before: number | null,
-  signal?: AbortSignal,
-  located: boolean | null = null,
-): Promise<HistoryLookupPage> {
-  const body = await requestJson(caseUrl(id, '/history/lookups'), {
-    method: 'POST',
-    body: { query, before, ...locatedFilter(located) },
-    signal,
-  });
-  if (!isObject(body) || typeof body.query !== 'string' || !Array.isArray(body.items)) {
-    throw badFormat();
-  }
-  const { nextBefore } = body;
-  if (nextBefore !== null && typeof nextBefore !== 'number') throw badFormat();
-  return { query: body.query, items: body.items.map(parsePoint), nextBefore };
-}
-
 /** Quita un número de la carpeta (su búsqueda automática sigue en «Automáticas»). */
 export async function removeCaseNumber(id: number, query: string): Promise<CaseDetail> {
   const body = { query };
@@ -465,15 +440,22 @@ export async function removeCaseNumber(id: number, query: string): Promise<CaseD
 }
 
 /**
- * El trayecto de un número del caso: solo las consultas ligadas a la carpeta.
+ * El trayecto de un número del caso en un periodo (Benji, 04/12/2026: el
+ * filtro «Hoy · 7 días · 30 días · Todo» o «Del … al …» de arriba del
+ * mapa): todas sus consultas de la dueña de la carpeta en esos días de la
+ * Ciudad de México, las 500 más recientes (`truncated` si había más).
  *
- * Benji quitó «Todo su historial» del reproductor el 03/12/2026 («solo
- * estamos trabajando con las geos que estamos seleccionando»): se manda
- * `includeAll: false` explícito para no depender del valor por omisión de
- * la API. Las consultas de antes se suman al caso con «Agregar número».
+ * @param period `fromDate` y `toDate` (`AAAA-MM-DD`, los dos inclusive;
+ *   `null` = sin límite de ese lado).
+ * @throws {ApiError} `invalid_case` (422) si `fromDate` va después de `toDate`.
  */
-export async function fetchTrack(id: number, query: string, signal?: AbortSignal): Promise<Track> {
-  const body = { query, includeAll: false };
+export async function fetchTrack(
+  id: number,
+  query: string,
+  period: TrackPeriod,
+  signal?: AbortSignal,
+): Promise<Track> {
+  const body = { query, fromDate: period.fromDate, toDate: period.toDate };
   return parseTrack(await requestJson(caseUrl(id, '/track'), { method: 'POST', body, signal }));
 }
 

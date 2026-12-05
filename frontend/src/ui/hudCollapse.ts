@@ -2,10 +2,10 @@
  * Si el HUD del trayecto va plegado (una sola línea) o desplegado (Benji,
  * 04/12/2026: que el panel de abajo se pueda esconder para ver el mapa).
  *
- * La elección es una sola para todos los HUD (el del mapa, los de cada panel
- * de la «Vista dividida» y el de la «Vista en globo») y dura lo que dura la
- * pestaña: se guarda en `sessionStorage`. Si el navegador no deja guardar
- * (modo privado, almacenamiento bloqueado), funciona igual, solo en memoria.
+ * La elección es una sola para todos los HUD (el del mapa y el de la «Vista
+ * en globo») y dura lo que dura la pestaña: se guarda en `sessionStorage`.
+ * Si el navegador no deja guardar (modo privado, almacenamiento bloqueado),
+ * funciona igual, solo en memoria.
  *
  * Lo usa `components/Cases/TrajectoryHud.tsx` con `useSyncExternalStore`
  * (`subscribeHudCollapsed` y `isHudCollapsed`). No hace: no pinta nada.

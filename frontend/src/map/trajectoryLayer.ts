@@ -853,3 +853,53 @@ export function trajectoryLayers(): (
     },
   ];
 }
+
+// --- «Todo el trazado» apagado (Benji, 04/12/2026) ------------------------
+// La ruta y las paradas salen conforme las alcanza el reloj; la estela sigue
+// igual (dibuja el tramo en curso). El mapa las vuelve a armar solo al
+// llegar a otra antena, no en cada cuadro.
+
+/** El tramo ya se recorrió completo: el reloj llegó a su antena de llegada. */
+function legReached(leg: Timeline['legs'][number], frame: Frame): boolean {
+  return frame.arrivedIndex !== null && leg.to <= frame.arrivedIndex;
+}
+
+/**
+ * La ruta hasta la última antena a la que llegó el reloj, sin el tramo en
+ * curso (ese lo dibuja la estela). Con «Todo el trazado» apagado.
+ *
+ * @param color El color del número, como en `routeFeatures`.
+ */
+export function reachedRouteFeatures(
+  timeline: Timeline,
+  frame: Frame,
+  color?: string,
+): TrajectoryCollection {
+  const legs = timeline.legs.filter((leg) => legReached(leg, frame));
+  return routeFeatures({ ...timeline, legs }, color);
+}
+
+/**
+ * Los tramos que se tocan, solo los ya recorridos: lo que no se ve tampoco
+ * se toca. Con «Todo el trazado» apagado.
+ */
+export function reachedLegFeatures(
+  timeline: Timeline,
+  lane: number,
+  frame: Frame,
+): TrajectoryCollection {
+  return collection(
+    legFeatures(timeline, lane).features.filter(({ properties }) => {
+      const leg = typeof properties.leg === 'number' ? timeline.legs[properties.leg] : undefined;
+      return leg !== undefined && legReached(leg, frame);
+    }),
+  );
+}
+
+/**
+ * Solo las antenas a las que ya llegó el reloj (la actual y las pasadas), de
+ * lo que arma `stopFeatures`. Con «Todo el trazado» apagado.
+ */
+export function onlyReached(stops: TrajectoryCollection): TrajectoryCollection {
+  return collection(stops.features.filter(({ properties }) => properties.state !== 'pending'));
+}

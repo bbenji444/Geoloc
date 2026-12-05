@@ -675,7 +675,7 @@ main[data-seccion='casos'] {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-/* Abajo: «N consultas en el caso · última … · seguimiento». */
+/* Abajo: «N geos (en el periodo) · última …» y el seguimiento. */
 .caso-numero-datos {
   display: flex;
   flex-wrap: wrap;
@@ -775,15 +775,7 @@ main[data-seccion='casos'] {
   font-variant-numeric: tabular-nums;
   letter-spacing: 1px;
 }
-/* «Agregar número»: el filtro de las consultas y los campos. */
-.caso-agregar-cabeza {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-/* Número, etiqueta y botón: uno debajo del otro en la columna angosta; en un
+/* «Agregar número»: número, etiqueta y botón: uno debajo del otro en la columna angosta; en un
    renglón cuando la columna de números es ancha (tableta). */
 .caso-agregar-campos {
   display: grid;
@@ -865,10 +857,10 @@ main[data-seccion='casos'] {
 }
 /* Solo en la «Vista en globo» (en la carpeta, el ojo y el color van en la
    lista de la izquierda): «Trayecto» en un renglón; los números (un chip
-   por número, o el número) en el siguiente. Cuando caben, todo en un
-   renglón: con un solo número desde 720 px; con chips desde 1000 px (dos
-   chips con su etiqueta miden ~620 px). En el globo, el mapa se lleva el
-   alto que sobra (flex), así que no hace falta restarle este renglón. */
+   por número, o el número) en el siguiente. Desde 720 px, todo en un
+   renglón: cada chip lleva solo el número, el ojo y el color (~180 px; si
+   no caben todos, bajan dentro de su lugar). En el globo, el mapa se lleva
+   el alto que sobra (flex), así que no hace falta restarle este renglón. */
 .trayecto-cabeza {
   display: grid;
   grid-template-areas:
@@ -880,12 +872,6 @@ main[data-seccion='casos'] {
   margin-bottom: 8px;
 }
 @container trayecto (min-width: 720px) {
-  .trayecto-cabeza:not(:has(.trayecto-carriles)) {
-    grid-template-areas: 'titulo numeros';
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-}
-@container trayecto (min-width: 1000px) {
   .trayecto-cabeza {
     grid-template-areas: 'titulo numeros';
     grid-template-columns: auto minmax(0, 1fr);
@@ -946,6 +932,13 @@ main[data-seccion='casos'] {
 .trayecto--pantalla .trayecto-linea {
   margin-top: 0;
 }
+/* Las listas y los calendarios de los mandos van en un portal al body con
+   z-index 70 (hud.css): con la «Vista en globo» abierta se abrían debajo de
+   ella, sin verse («A quién sigue la cámara» y el «Del … al …» del
+   periodo). Mientras está abierta van encima, como la paleta del color. */
+body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
+  z-index: 110;
+}
 .trayecto-escena {
   position: relative;
   /* Lo que queda de la ventana (svh: sin contar la barra del navegador del
@@ -976,7 +969,8 @@ main[data-seccion='casos'] {
     linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom right / var(--w) var(--c);
   background-repeat: no-repeat;
 }
-/* Arriba: la parada y las coincidencias (a la derecha, los botones del mapa). */
+/* Arriba: las coincidencias, a la derecha del panel de datos (a la derecha
+   de todo, los botones del mapa). */
 .trayecto-arriba {
   position: absolute;
   top: 8px;
@@ -991,77 +985,6 @@ main[data-seccion='casos'] {
 }
 .trayecto-arriba > * {
   pointer-events: auto;
-}
-/* La parada en una sola tira: «Parada 3 de 12 | ● Testigo | Telcel». Va
-   con el mismo vidrio y corchete que el HUD de abajo (rediseño del
-   03/12/2026): rectangular, rótulo de consola en Orbitron. Benji pidió
-   chips rectangulares, «que se vea menos IA»: nada de píldoras. */
-.trayecto-parada {
-  position: relative;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  max-width: 100%;
-  padding: 3px 10px;
-  border-radius: var(--trayecto-hud-radio);
-  background: var(--trayecto-hud-fondo);
-  box-shadow:
-    inset 0 0 0 1px var(--trayecto-hud-borde),
-    var(--trayecto-hud-sombra);
-  color: #cbd5e1;
-  font: 400 9.5px/1.7 var(--font-display);
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
-}
-.trayecto-parada::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(var(--hud-cyan), var(--hud-cyan)) top left / var(--trayecto-hud-corchete) 2px,
-    linear-gradient(var(--hud-cyan), var(--hud-cyan)) top left / 2px var(--trayecto-hud-corchete);
-  background-repeat: no-repeat;
-}
-.trayecto-parada > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-/* Separador: una raya vertical, como entre las cifras de abajo. */
-.trayecto-parada > span + span::before {
-  content: '';
-  align-self: stretch;
-  width: 1px;
-  margin: 2px 8px;
-  background: var(--trayecto-hud-separador);
-}
-.trayecto-parada-n {
-  color: var(--hud-cyan);
-}
-/* El nombre del número va como lo escribieron, no en mayúsculas. */
-.trayecto-parada-quien {
-  letter-spacing: 0.5px;
-  text-transform: none;
-}
-.trayecto-parada-quien .trayecto-carril-punto {
-  width: 7px;
-  height: 7px;
-}
-.trayecto-parada-fuente {
-  color: var(--hud-cyan);
-}
-.trayecto-parada-fuente[data-source='fuente_b'] {
-  color: var(--hud-amber);
-}
-/* El logo de la compañía, rectangular aquí como el resto del HUD (en las
-   demás pantallas sigue su pastilla de operadores.css). */
-.trayecto-parada .operador-logo {
-  border-radius: 2px;
-}
-.trayecto-parada-aviso {
-  color: var(--hud-amber);
 }
 .trayecto-camara {
   display: inline-flex;
@@ -1111,41 +1034,64 @@ main[data-seccion='casos'] {
   text-align: center;
   transform: translate(-50%, -50%);
 }
+/* «Elige otras fechas o «Todo».», debajo del aviso de un periodo vacío. */
+.trayecto-aviso-pista {
+  display: block;
+  margin-top: 4px;
+  color: #94a3b8;
+  font-size: 12px;
+}
 
-/* El HUD de abajo (rediseño del 03/12/2026; Benji: «no me gusta su
-   diseño… algo más acorde al sistema»). Es un panel del sistema en chico:
-   el vidrio oscuro de --hud-panel, borde cian tenue, esquinas casi rectas y
-   los dos corchetes de .hud-panel. Cada medida es una celda con su rótulo
-   de consola arriba (ícono y «HORA», «LUGAR»… en Orbitron chico, mayúsculas
-   espaciadas) y la cifra en Orbitron debajo, como los KPI del Localizar.
-   Mide casi lo mismo de alto que la tira de antes y es opaco: se lee igual
-   sobre el mapa claro de día que sobre el de noche. */
+/* El panel de datos (`TrajectoryHud`; rediseño del 05/12/2026). Benji:
+   «preferiría que fuera de manera vertical pegada al lado izquierdo del
+   mapa, con un diseño todavía un poquito mejor, mucho más futurista, sin
+   ocupar tanto espacio». Antes eran dos piezas, la tira de la parada arriba
+   y las cifras abajo a lo ancho; ahora es un solo panel angosto, arriba a
+   la izquierda dentro del mapa:
+   - vidrio oscuro con un degradado leve de arriba abajo, el filo cian fino
+     de los paneles, una sombra suave que lo despega del mapa claro y los
+     dos corchetes de .hud-panel; nada brilla (sin halos ni sombras de
+     texto: formal, como pidió su jefe);
+   - la cabeza (la cuenta del color, el número y su etiqueta) es el botón
+     de plegar: plegado queda solo ella;
+   - debajo, la parada y un dato por renglón: su ícono a la izquierda (el
+     rótulo, solo para el lector de pantalla), la cifra en Orbitron y su
+     detalle en chico.
+   Mide 188 px de ancho; en un reproductor angosto (la tableta de ~900 px y
+   el celular), 152, y en uno ancho (1100 px o más), 212. El mapa lo mide y
+   encuadra a su lado (TrajectoryMap). */
 .trayecto-escena {
-  /* Vidrio de los HUD sobre el mapa: --hud-panel un poco más opaco para que
-     el mapa claro no se transparente bajo las cifras. */
+  /* Vidrio de lo que va sobre el mapa (el aviso de una coincidencia lo usa):
+     --hud-panel un poco más opaco para que el mapa claro no se transparente
+     bajo las letras. */
   --trayecto-hud-fondo: rgb(0 14 22 / 0.92);
   --trayecto-hud-borde: rgb(0 210 255 / 0.28);
   --trayecto-hud-separador: rgb(0 210 255 / 0.16);
   /* La sombra lo despega del mapa claro sin agrandarlo. */
   --trayecto-hud-sombra: 0 4px 14px rgb(0 0 0 / 0.35);
   --trayecto-hud-radio: 2px;
-  /* Corchetes a la escala del HUD (los de los paneles miden 20 px). */
+  /* Corchetes a la escala del panel (los de los paneles miden 20 px). */
   --trayecto-hud-corchete: 10px;
+  /* El ancho del panel de datos y su aire con la orilla del mapa. */
+  --trayecto-hud-ancho: 188px;
+  --trayecto-hud-orilla: 8px;
 }
 .trayecto-hud {
+  --trayecto-hud-plegado-ms: 220ms;
   position: absolute;
-  bottom: 8px;
-  left: 8px;
+  top: var(--trayecto-hud-orilla);
+  left: var(--trayecto-hud-orilla);
   z-index: 2;
   display: flex;
   flex-direction: column;
-  max-width: calc(100% - 16px);
+  width: var(--trayecto-hud-ancho);
+  max-height: calc(100% - 2 * var(--trayecto-hud-orilla));
   border-radius: var(--trayecto-hud-radio);
-  background: var(--trayecto-hud-fondo);
+  background: linear-gradient(180deg, rgb(9 27 39 / 0.95), rgb(2 12 19 / 0.95));
   box-shadow:
     inset 0 0 0 1px var(--trayecto-hud-borde),
-    var(--trayecto-hud-sombra);
-  pointer-events: none;
+    0 8px 22px rgb(0 0 0 / 0.4);
+  color: var(--hud-ink);
 }
 .trayecto-hud::after {
   content: '';
@@ -1161,107 +1107,298 @@ main[data-seccion='casos'] {
       var(--trayecto-hud-corchete);
   background-repeat: no-repeat;
 }
-.trayecto-hud-celdas {
+/* La cabeza: la cuenta, el número y su etiqueta debajo, y el chevrón. Todo
+   el renglón es el botón de plegar (su ::after lo cubre): con el dedo mide
+   44 px de alto sin ensanchar el panel (especificación 9.6). */
+.trayecto-hud-cabeza {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 5px 6px 5px 10px;
+  border-bottom: 1px solid var(--trayecto-hud-separador);
+  background: linear-gradient(180deg, rgb(0 210 255 / 0.07), rgb(0 210 255 / 0.02));
+  transition: border-color var(--trayecto-hud-plegado-ms) ease;
+}
+.trayecto-hud[data-collapsed='true'] .trayecto-hud-cabeza {
+  border-bottom-color: transparent;
+}
+.trayecto-hud-cuenta {
+  --color-3d-lado: 12px;
+}
+.trayecto-hud-quien {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+.trayecto-hud-numero {
+  font: 500 12px/1.35 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+.trayecto-hud-etiqueta {
+  overflow: hidden;
+  color: rgb(148 163 184);
+  font: 400 10px/1.35 var(--font-display);
+  letter-spacing: 0.4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trayecto-hud-plegar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 2px;
+  color: rgb(0 210 255 / 0.7);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.trayecto-hud-plegar .hud-icon {
+  font-size: 18px;
+}
+.trayecto-hud-plegar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.trayecto-hud-cabeza:hover .trayecto-hud-plegar {
+  background: rgb(0 210 255 / 0.1);
+  color: var(--hud-ink);
+}
+.trayecto-hud-plegar:focus-visible {
+  outline: none;
+}
+.trayecto-hud-plegar:focus-visible::after {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .trayecto-hud-cabeza {
+    min-height: 44px;
+  }
+}
+/* Lo demás se cierra con `grid-template-rows` (de 1fr a 0fr), sin medir
+   alturas. */
+.trayecto-hud-cuerpo {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--trayecto-hud-plegado-ms) ease;
+}
+.trayecto-hud[data-collapsed='true'] .trayecto-hud-cuerpo {
+  grid-template-rows: 0fr;
+}
+.trayecto-hud-datos {
+  min-height: 0;
+  overflow: hidden;
+}
+/* La parada: «PARADA 3 DE 12» en el rótulo de consola cian; debajo, el logo
+   de la compañía y lo que la distingue o, si aún no empieza, cuándo empieza,
+   en ámbar. */
+.trayecto-hud-parada {
+  display: grid;
+  gap: 4px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--trayecto-hud-separador);
+}
+.trayecto-hud-parada-n {
+  margin: 0;
+  color: var(--hud-cyan);
+  font: 500 9.5px/1.3 var(--font-display);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+/* El logo con su tamaño propio (sus medidas van en em): el de los chips. */
+.trayecto-hud-parada .operador-logo {
+  border-radius: 2px;
+  font-size: 12px;
+}
+.trayecto-hud-marcas,
+.trayecto-hud-espera {
+  margin: 0;
+  font: 400 8.5px/1.4 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.trayecto-hud-marcas {
   display: flex;
   flex-wrap: wrap;
-  align-items: stretch;
+  align-items: center;
+  gap: 4px 8px;
+  color: rgb(148 163 184);
 }
-/* Rótulo arriba; cifra y detalle debajo, en un renglón. */
-.trayecto-medidor {
+.trayecto-hud-aviso,
+.trayecto-hud-espera {
+  color: var(--hud-amber);
+}
+/* Un dato por renglón: el ícono en su columna; la cifra y su detalle. */
+.trayecto-hud-lista {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px 9px;
+}
+.trayecto-hud-dato {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+}
+.trayecto-hud-dato > dt {
+  display: flex;
+  padding-top: 1px;
+  color: rgb(0 210 255 / 0.7);
+}
+.trayecto-hud-dato > dt .hud-icon {
+  font-size: 14px;
+}
+.trayecto-hud-dato > dd {
   display: grid;
   min-width: 0;
-  grid-template-areas:
-    'rotulo rotulo'
-    'valor detalle';
-  grid-template-columns: minmax(0, auto) auto;
-  align-items: baseline;
-  column-gap: 6px;
-  padding: 3px 12px 4px;
-  pointer-events: auto;
+  margin: 0;
 }
-.trayecto-medidor + .trayecto-medidor {
-  border-left: 1px solid var(--trayecto-hud-separador);
-}
-.trayecto-medidor-rotulo {
-  display: flex;
-  grid-area: rotulo;
-  align-items: center;
-  gap: 4px;
-  color: rgb(0 210 255 / 0.75);
-  font: 400 8px/1.25 var(--font-display);
-  letter-spacing: 1.6px;
-  text-transform: uppercase;
-}
-.trayecto-medidor-rotulo .hud-icon {
-  font-size: 11px;
-}
-.trayecto-medidor-rotulo-texto {
-  white-space: nowrap;
-}
-.trayecto-medidor-valor {
-  grid-area: valor;
-  max-width: 22ch;
-  overflow: hidden;
-  color: var(--hud-ink);
-  font: 500 12.5px/1.25 var(--font-display);
+.trayecto-hud-hora {
+  font: 500 15px/1.2 var(--font-display);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.6px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trayecto-medidor-detalle {
-  grid-area: detalle;
-  overflow: hidden;
-  color: var(--hud-muted);
-  font: 400 8.5px/1.25 var(--font-display);
   letter-spacing: 0.8px;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
-/* Angosto (celular): la tira a lo ancho, en dos renglones de dos celdas;
-   el rótulo se queda en su ícono (el texto, solo para el lector de
-   pantalla) y la cifra a su lado, sin detalles, para no tapar más mapa. */
+/* El lugar en dos renglones a lo más (el nombre completo, en la ficha de
+   la parada). */
+.trayecto-hud-lugar {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 400 11px/1.35 var(--font-display);
+  letter-spacing: 0.3px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* El detalle en minúsculas: «Radio 900 m», «/ 2.5 km» (en mayúsculas, la
+   «M» de metros se leía como otra unidad). */
+.trayecto-hud-detalle {
+  color: var(--hud-muted);
+  font: 400 9px/1.4 var(--font-display);
+  letter-spacing: 0.6px;
+}
+/* Lo recorrido, en un renglón chico: «2.3 KM / 14.1 KM». */
+.trayecto-hud-dato--chico > dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 4px;
+}
+.trayecto-hud-dato--chico > dt .hud-icon {
+  font-size: 13px;
+}
+.trayecto-hud-recorrido {
+  font: 400 10.5px/1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+/* Nada encima de nada: las coincidencias de arriba van a la derecha del
+   panel, y los avisos del centro, centrados en lo que queda. */
+.trayecto-escena:has(> .trayecto-hud) > .trayecto-arriba {
+  left: calc(var(--trayecto-hud-orilla) + var(--trayecto-hud-ancho) + 8px);
+}
+/* Ahí el aviso largo de una coincidencia baja de renglón dentro de su lugar,
+   en vez de seguir de largo bajo los botones del mapa. */
+.trayecto-arriba .hud-chip {
+  max-width: 100%;
+  white-space: normal;
+}
+.trayecto-escena:has(> .trayecto-hud) > .trayecto-aviso {
+  left: calc(50% + (var(--trayecto-hud-orilla) + var(--trayecto-hud-ancho)) / 2);
+  width: min(26rem, calc(100% - var(--trayecto-hud-orilla) - var(--trayecto-hud-ancho) - 32px));
+}
+/* En un mapa chico la ficha de una parada va fija arriba a la izquierda,
+   donde está el panel (`.punto-ficha-abajo`): mientras está abierta el
+   panel se esconde, para que no se asome debajo de ella (la ficha dice más
+   que él). */
+.trayecto-escena:has(.punto-ficha-abajo:not(:empty)) > .trayecto-hud {
+  visibility: hidden;
+}
+/* Angosto (la tableta de ~900 px y el celular): el panel más angosto y su
+   letra un poco más chica, para tapar lo menos posible del mapa. */
 @container trayecto (max-width: 639px) {
-  .trayecto-hud {
-    right: 6px;
-    bottom: 6px;
-    left: 6px;
-    max-width: none;
-  }
-  .trayecto-medidor {
-    flex: 1 1 45%;
-    grid-template-areas: 'rotulo valor';
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    padding: 5px 8px;
-  }
-  .trayecto-medidor:nth-child(odd of .trayecto-medidor) {
-    border-left: 0;
-  }
-  .trayecto-medidor:nth-child(n + 3 of .trayecto-medidor) {
-    border-top: 1px solid var(--trayecto-hud-separador);
-  }
-  .trayecto-medidor-rotulo .hud-icon {
-    font-size: 13px;
-  }
-  .trayecto-medidor-rotulo-texto {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .trayecto-medidor-valor {
-    max-width: none;
-    font-size: 11px;
-  }
-  .trayecto-medidor-detalle {
-    display: none;
+  .trayecto-escena {
+    --trayecto-hud-ancho: 152px;
+    --trayecto-hud-orilla: 6px;
   }
   .trayecto-arriba {
     top: 6px;
-    left: 6px;
+  }
+  .trayecto-hud-cabeza {
+    gap: 6px;
+    padding: 4px 4px 4px 8px;
+  }
+  .trayecto-hud-cuenta {
+    --color-3d-lado: 10px;
+  }
+  .trayecto-hud-numero {
+    font-size: 11px;
+  }
+  .trayecto-hud-parada {
+    padding: 6px 8px;
+  }
+  .trayecto-hud-lista {
+    gap: 6px;
+    padding: 7px 8px 8px;
+  }
+  .trayecto-hud-dato {
+    column-gap: 6px;
+  }
+  .trayecto-hud-hora {
+    font-size: 13px;
+  }
+  .trayecto-hud-lugar {
+    font-size: 10.5px;
+  }
+}
+/* Ancho (el reproductor de 1100 px o más: el escritorio grande y la «Vista
+   en globo»): el panel y su letra un poco más grandes, para leerse de lejos
+   sin dejar de ser angosto (a 1800×950 el de 188 px quedaba chico en un
+   mapa de 1300; medido el 05/12/2026). */
+@container trayecto (min-width: 1100px) {
+  .trayecto-escena {
+    --trayecto-hud-ancho: 212px;
+  }
+  .trayecto-hud-numero {
+    font-size: 13px;
+  }
+  .trayecto-hud-etiqueta {
+    font-size: 10.5px;
+  }
+  .trayecto-hud-parada-n {
+    font-size: 10px;
+  }
+  .trayecto-hud-hora {
+    font-size: 17px;
+  }
+  .trayecto-hud-lugar {
+    font-size: 12px;
+  }
+  .trayecto-hud-detalle {
+    font-size: 9.5px;
+  }
+  .trayecto-hud-recorrido {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trayecto-hud-cabeza,
+  .trayecto-hud-cuerpo,
+  .trayecto-hud-plegar {
+    transition: none;
   }
 }
 
@@ -1596,11 +1733,17 @@ main[data-seccion='casos'] {
   .caso-pagina .hud-input,
   .caso-formulario .hud-input,
   .caso-pagina .hud-seg > button,
-  .caso-formulario .hud-seg > button {
+  .caso-formulario .hud-seg > button,
+  .trayecto--pantalla .hud-seg > button {
     min-height: 44px;
   }
-  .trayecto-camara {
+  .trayecto-camara,
+  .trayecto-velocidad .hud-seg > button {
     min-width: 44px;
+  }
+  .trayecto-carril .trayecto-carril-mostrar {
+    width: 44px;
+    height: 44px;
   }
   .caso-fila {
     min-height: 60px;
@@ -1700,93 +1843,11 @@ main[data-seccion='casos'] {
   color: #94a3b8;
   font-size: 12px;
 }
-/* Las consultas del número, con su casilla. */
-.caso-historial {
-  margin-top: 12px;
-}
-.caso-historial-titulo {
-  margin-bottom: 4px;
-  color: #a5f3fc;
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-}
-.caso-historial-nota {
-  margin-bottom: 8px;
-  color: #94a3b8;
-  font-size: 12px;
-}
-.caso-historial-todas {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  color: #e2e8f0;
-  font-size: 12px;
-  cursor: pointer;
-}
-/* Unas 6 consultas a la vista; las demás, desplazando la lista. */
-.caso-historial-lista {
-  max-height: 16rem;
-  overflow-y: auto;
-  border-top: 1px solid rgb(0 210 255 / 0.15);
-  border-bottom: 1px solid rgb(0 210 255 / 0.15);
-}
-.caso-historial-renglon {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-height: 36px;
-  padding: 4px 4px;
-  border-bottom: 1px solid rgb(148 163 184 / 0.1);
-  cursor: pointer;
-}
-.caso-historial-renglon:hover {
-  background: rgb(0 210 255 / 0.06);
-}
-.caso-historial-renglon[data-linked='true'] {
-  cursor: default;
-  opacity: 0.7;
-}
-.caso-historial-cuando {
-  color: #e2e8f0;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.caso-historial-pie {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  color: #cbd5e1;
-  font-size: 12px;
-}
-@media (pointer: coarse) {
-  .caso-historial-todas,
-  .caso-historial-renglon {
-    min-height: 44px;
-  }
-}
-/* «Con ubicación · Sin ubicación · Todas»: el segmentado del HUD, del ancho
-   de su texto (en la ventana, a todo lo ancho para el dedo). */
-.caso-historial-filtro {
-  display: flex;
-  max-width: 100%;
-}
-.caso-formulario > .caso-historial-filtro {
-  margin-bottom: 4px;
-}
-.caso-formulario > .caso-historial-filtro > .hud-seg {
-  flex: 1;
-}
-
 /* ── Varios números en el trayecto ────────────────────────────────────── */
-/* Un chip por número con su color (--carril-color): el número (la cámara lo
-   sigue), el ojo (lo muestra u oculta) y el círculo de su color. El color va
-   en el punto, el borde y la mira, sin brillos (rediseño del 02/12/2026). El
+/* Un chip por número con su color (--carril-color), solo en la «Vista en
+   globo»: el número (la cámara lo sigue), el ojo (lo muestra u oculta) y el
+   círculo de su color; sin etiqueta ni «Principal» (Benji, 04/12/2026). El
+   principal, con el borde de su color, un tinte y la mira; sin brillos. El
    último a la vista no se apaga. */
 .trayecto-carriles {
   display: flex;
@@ -1870,7 +1931,8 @@ main[data-seccion='casos'] {
   cursor: default;
   opacity: 0.45;
 }
-/* «Cámara: [número]»: a quién sigue, con la mira de su color. */
+/* «Cámara: [número]»: a quién sigue. El color lo dice la cuenta de cada
+   número, en el campo y en la lista (abajo); la mira va neutra. */
 .trayecto-camara-quien {
   display: inline-flex;
   align-items: center;
@@ -1910,20 +1972,6 @@ main[data-seccion='casos'] {
 .trayecto-carril-cifra {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.trayecto-carril-etiqueta {
-  min-width: 0;
-  max-width: 14ch;
-  overflow: hidden;
-  color: #a5f3fc;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trayecto-carril-principal {
-  color: var(--carril-color);
-  font-size: 9px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
 }
 
 /* El color del número: su cuenta y, al tocarla, la paleta debajo. */
@@ -2119,126 +2167,6 @@ main[data-seccion='casos'] {
   }
 }
 
-/* «Siguiendo a …»: la cabeza del panel del HUD, a lo ancho sobre las
-   celdas (antes, una celda más de la tira). Rótulo de consola en gris y el
-   nombre del número con su cuadrito de color; sin brillo (Benji,
-   03/12/2026: sobrio, del sistema). */
-.trayecto-hud-quien {
-  display: flex;
-  flex: 1 1 100%;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 3px 12px;
-  border-bottom: 1px solid var(--trayecto-hud-separador);
-  background: rgb(0 210 255 / 0.05);
-  color: var(--hud-ink);
-  font: 400 9.5px/1.4 var(--font-display);
-  letter-spacing: 0.5px;
-  white-space: nowrap;
-}
-.trayecto-hud-quien .trayecto-carril-punto {
-  width: 8px;
-  height: 8px;
-  border-radius: 1px;
-  box-shadow: none;
-}
-
-/* Plegar el HUD (Benji, 04/12/2026): la cabeza lleva «Siguiendo a …», la
-   hora cuando va plegado y el chevrón a la derecha; las celdas se cierran
-   con `grid-template-rows` (de 1fr a 0fr), sin medir alturas. */
-.trayecto-hud {
-  --trayecto-hud-plegado-ms: 220ms;
-}
-.trayecto-hud-cabeza {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  border-bottom: 1px solid var(--trayecto-hud-separador);
-  transition: border-color var(--trayecto-hud-plegado-ms) ease;
-}
-.trayecto-hud[data-collapsed='true'] .trayecto-hud-cabeza {
-  border-bottom-color: transparent;
-}
-.trayecto-hud-cabeza .trayecto-hud-quien {
-  flex: 1 1 auto;
-  min-width: 0;
-  border-bottom: 0;
-}
-.trayecto-hud-resumen {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 3px 12px;
-  color: var(--hud-ink);
-  font: 500 10.5px/1.4 var(--font-display);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.6px;
-  white-space: nowrap;
-}
-.trayecto-hud-quien + .trayecto-hud-resumen {
-  flex: none;
-  padding-left: 0;
-}
-.trayecto-hud-resumen .hud-icon {
-  color: rgb(0 210 255 / 0.75);
-  font-size: 12px;
-}
-.trayecto-hud-resumen-fecha {
-  color: var(--hud-muted);
-  font-size: 8.5px;
-  letter-spacing: 0.8px;
-}
-/* El chevrón: chico y sobrio, a la derecha de la cabeza. El HUD deja pasar
-   el ratón al mapa; el botón no. */
-.trayecto-hud-plegar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  min-height: 20px;
-  margin-left: auto;
-  border-left: 1px solid var(--trayecto-hud-separador);
-  color: rgb(0 210 255 / 0.75);
-  font-size: 16px;
-  pointer-events: auto;
-}
-.trayecto-hud-plegar:hover {
-  background: rgb(0 210 255 / 0.08);
-  color: var(--hud-ink);
-}
-.trayecto-hud-plegar:focus-visible {
-  outline: 2px solid var(--hud-cyan);
-  outline-offset: -2px;
-}
-.trayecto-hud-cuerpo {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows var(--trayecto-hud-plegado-ms) ease;
-}
-.trayecto-hud-cuerpo > .trayecto-hud-celdas {
-  min-height: 0;
-  overflow: hidden;
-}
-.trayecto-hud[data-collapsed='true'] .trayecto-hud-cuerpo {
-  grid-template-rows: 0fr;
-}
-/* Con dedo, el chevrón mide 44 px de ancho (especificación 9.6). */
-@media (pointer: coarse) {
-  .trayecto-hud-plegar {
-    width: 44px;
-    min-height: 32px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .trayecto-hud-cabeza,
-  .trayecto-hud-cuerpo {
-    transition: none;
-  }
-}
-
 /* La ficha técnica de una parada o un tramo (`TrackPointCard`): la misma
    ficha del calor, con de quién es arriba (su cuenta de color, `.color-3d`). */
 .punto-ficha-color {
@@ -2293,8 +2221,8 @@ main[data-seccion='casos'] {
   margin-top: 2px;
   font-weight: 400;
 }
-/* En un mapa chico (paneles de la vista dividida, o el mapa normal de unos
-   370 px de alto) la ficha no flota junto al punto: va fija en la esquina de
+/* En un mapa chico (el mapa normal de unos 370 px de alto, o el celular) la
+   ficha no flota junto al punto: va fija en la esquina de
    arriba a la izquierda, del ancho de una ficha y no más (Benji, 04/12/2026:
    «abarca toda la pantalla… más chiquito, proporcional al mapa»), y se
    desplaza si no cabe a lo alto. */
@@ -2465,6 +2393,25 @@ main[data-seccion='casos'] {
   min-width: 30px;
   padding: 4px;
 }
+/* «Cámara: [número]» del alto de los botones de al lado (30 px): con el
+   relleno del menú y su flecha medía 33 y la cápsula crecía al aparecer
+   (con dos números o más). Con el dedo, 44 (abajo). */
+.trayecto-camara-quien .hud-select {
+  min-height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+/* Con el dedo, 44 px también compactos (especificación 9.6): la regla de
+   arriba pesa más que «Para el dedo» y dejaba el globo y el tamaño en 30 px
+   de ancho. Igual el selector de a quién sigue la cámara. */
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-mandos-camara[data-compact='true'] .trayecto-camara {
+    min-width: 44px;
+  }
+  .trayecto-camara-quien .hud-select {
+    min-height: 44px;
+  }
+}
 .trayecto-camara-texto {
   white-space: nowrap;
 }
@@ -2478,17 +2425,188 @@ main[data-seccion='casos'] {
 .trayecto-mandos-camara .trayecto-camara--salir:hover {
   background: rgb(0 210 255 / 0.3);
 }
-.trayecto-camara--tamano {
+/* «Todo el trazado» y el botón de tamaño, a la derecha de los mandos y
+   juntos: si no caben, bajan de renglón juntos (el botón solo quedaba
+   suelto abajo a la izquierda, a 1280 px con un número). */
+.trayecto-mandos-fin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
+}
+/* «Todo el trazado» (Benji, 04/12/2026): el interruptor con su nombre; el
+   renglón entero se toca. Mismo alto y letra que los botones de cámara,
+   sin brillo. */
+.trayecto-trazado {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 4px 0 8px;
+  border-radius: 4px;
+  color: rgb(203 213 225 / 0.9);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.trayecto-trazado:hover {
+  color: #e6fbff;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-trazado {
+    min-height: 44px;
+  }
+}
+/* El periodo (Benji, 04/12/2026): su propio renglón arriba de los mandos
+   (CasePeriodFilter): «Periodo», «Hoy · 7 días · 30 días · Todo · Fechas»
+   y, con «Fechas», «Del [fecha] al [fecha]» (en la misma línea si cabe); a
+   la derecha, si el servidor cortó algún trayecto, el aviso. Mismo alto
+   (30 px) y letra que los mandos, sin brillo. */
+.trayecto-periodo {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.trayecto-periodo-titulo,
+.trayecto-periodo-rotulo {
+  color: rgb(148 163 184 / 0.9);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.trayecto-periodo > .hud-seg > button {
+  padding: 0.45rem 0.6rem;
+  white-space: nowrap;
+}
+/* La franja del destello (destello.css) sale de la caja al barrer: con
+   `clip` en vez de `hidden` la caja recorta igual pero no se puede
+   desplazar (un scrollIntoView la corría y escondía «Hoy»). */
+.trayecto-mandos-camara .hud-seg {
+  overflow: clip;
+}
+.trayecto-periodo-fechas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.trayecto-periodo .hud-date {
+  min-height: 30px;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+/* Discreto: ámbar tenue, sin brillo; el detalle (qué números) en el title.
+   Corto o largo según el ancho del reproductor (abajo). */
+.trayecto-periodo-aviso {
+  margin-left: auto;
+  padding: 3px 8px;
+  border: 1px solid rgb(251 191 36 / 0.3);
+  border-radius: 4px;
+  background: rgb(251 191 36 / 0.06);
+  color: rgb(253 230 138 / 0.9);
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: help;
+}
+.trayecto-periodo-aviso-corto {
+  display: none;
+}
+/* El aviso largo cabe junto a los atajos desde 720 px de reproductor. Más
+   angosto, «Últimas 500»; el largo se queda para el lector de pantalla (como
+   `sr-only`). En el celular (480 px o menos) el aviso va en su propio
+   renglón y el largo sí cabe. */
+@container trayecto (min-width: 481px) and (max-width: 719px) {
+  .trayecto-periodo-aviso-largo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .trayecto-periodo-aviso-corto {
+    display: inline;
+  }
+}
+/* La columna del reproductor en la tableta (900 px de ventana: 504 px): sin
+   el rótulo «Periodo», los atajos y «Últimas 500» caben en un renglón y el
+   mapa no pierde alto. Los atajos se explican solos; el grupo se sigue
+   llamando «Periodo» y su explicación queda en el `title` del renglón. */
+@container trayecto (min-width: 481px) and (max-width: 599px) {
+  .trayecto-periodo-titulo {
+    display: none;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-periodo > .hud-seg > button,
+  .trayecto-periodo .hud-date {
+    min-height: 44px;
+  }
+}
+/* Reproductor angosto (celular): los cinco botones a todo lo ancho, con
+   menos aire, para que quepan sin desbordar; el grupo ya se llama
+   «Periodo» para el lector de pantalla. */
+@container trayecto (max-width: 480px) {
+  .trayecto-periodo-titulo {
+    display: none;
+  }
+  .trayecto-periodo > .hud-seg {
+    flex: 1 1 100%;
+  }
+  .trayecto-periodo > .hud-seg > button {
+    padding-right: 0.25rem;
+    padding-left: 0.25rem;
+    letter-spacing: 0.08em;
+  }
 }
 .trayecto-mandos-camara .trayecto-camara-quien {
   max-width: 100%;
   min-width: 0;
 }
-/* La mira de «Cámara:», del color del número que sigue. */
+/* La mira de «Cámara:», neutra: el color ya va en la cuenta de al lado. */
 .trayecto-camara-quien-icono {
-  color: var(--carril-color);
+  color: rgb(148 163 184 / 0.9);
   font-size: 16px;
+}
+/* La cuenta de color de cada número en «Cámara:», antes de su nombre, en
+   el campo y en cada opción (la lista va en un portal al body: sin
+   antepasado de la carpeta). Cómo se ve lo da `.color-3d` (colores3d.css). */
+.trayecto-camara-cuenta {
+  margin-right: 6px;
+}
+/* El modo de la cámara (Benji, 04/12/2026: «que sea una elección del
+   usuario»): «Vista general» y «Seguir» juntos en una cápsula, como un
+   control segmentado, siempre con su nombre; el marcado se distingue sin
+   brillar y, si la persona movió el globo, ninguno va marcado. Dentro, a
+   la derecha, a quién sigue. */
+.trayecto-camara-modo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid rgb(148 163 184 / 0.2);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgb(15 23 42 / 0.55), rgb(2 10 16 / 0.65));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+}
+.trayecto-mandos-camara .trayecto-camara-modo .trayecto-camara {
+  min-width: 0;
+  padding: 4px 10px;
+}
+.trayecto-camara-modo .trayecto-camara-quien {
+  margin-left: 4px;
 }
 .trayecto-calor-leyenda {
   position: absolute;
@@ -2719,157 +2837,6 @@ main[data-seccion='casos'] {
   }
 }
 
-/* ── «Vista dividida» (Benji, 03/12/2026) ──────────────────────────────── */
-/* Un mapa por número a la vista, con la hora común arriba una sola vez.
-   Rejilla según el ancho del reproductor (container query `trayecto`):
-   - angosto (celular, < 640 px): apilados, cada uno de --panel-alto-celular.
-     Lado a lado medirían ~170 px de ancho, donde no caben la ruta ni su HUD;
-     apilados, la carpeta baja como el resto de la página en el celular;
-   - desde 640 px: 2 → lado a lado; 3 → 2 arriba y 1 a lo ancho; 4 → 2×2;
-     5 y 6 → 3 columnas (en 2 columnas serían 3 renglones muy bajos);
-   - desde 1000 px (escritorio ancho): 3 → 3 columnas.
-   En escritorio la escena conserva su alto (sin barra de desplazamiento): los
-   paneles se reparten ese alto. */
-.trayecto-escena--dividida {
-  --panel-alto-celular: 260px;
-  --panel-hueco: 6px;
-  border: 0;
-  background: none;
-}
-.trayecto-escena--dividida::after {
-  content: none;
-}
-.trayecto-dividida {
-  display: flex;
-  flex-direction: column;
-  gap: var(--panel-hueco);
-  height: 100%;
-}
-.trayecto-dividida-cabeza {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.trayecto-dividida-cabeza:empty {
-  display: none;
-}
-.trayecto-dividida-reloj {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  padding: 2px 10px;
-  border-radius: 4px;
-  background: rgb(2 10 16 / 0.85);
-  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
-  font-variant-numeric: tabular-nums;
-}
-.trayecto-dividida-hora {
-  color: var(--hud-ink);
-  font-size: 0.78rem;
-  letter-spacing: 0.5px;
-}
-.trayecto-dividida-fecha {
-  color: #94a3b8;
-  font-size: 9px;
-  letter-spacing: 0.5px;
-}
-.trayecto-dividida-tope {
-  margin: 0;
-  color: var(--hud-amber);
-  font-size: 10px;
-  letter-spacing: 0.5px;
-}
-.trayecto-dividida-rejilla {
-  --paneles-columnas: 1;
-  display: grid;
-  flex: 1 1 auto;
-  grid-template-columns: repeat(var(--paneles-columnas), minmax(0, 1fr));
-  grid-auto-rows: var(--panel-alto-celular);
-  gap: var(--panel-hueco);
-  min-height: 0;
-}
-@container trayecto (max-width: 639px) {
-  .trayecto-escena.trayecto-escena--dividida {
-    height: auto;
-    overflow: visible;
-  }
-  /* A pantalla completa la escena tiene alto fijo: los paneles bajan dentro. */
-  .trayecto--pantalla .trayecto-escena.trayecto-escena--dividida {
-    overflow-y: auto;
-  }
-}
-@container trayecto (min-width: 640px) {
-  .trayecto-dividida-rejilla {
-    --paneles-columnas: 2;
-    grid-auto-rows: minmax(0, 1fr);
-  }
-  .trayecto-dividida:is([data-paneles='5'], [data-paneles='6']) .trayecto-dividida-rejilla {
-    --paneles-columnas: 3;
-  }
-  .trayecto-dividida[data-paneles='3'] .trayecto-panel:last-child {
-    grid-column: 1 / -1;
-  }
-}
-@container trayecto (min-width: 1000px) {
-  .trayecto-dividida[data-paneles='3'] .trayecto-dividida-rejilla {
-    --paneles-columnas: 3;
-  }
-  .trayecto-dividida[data-paneles='3'] .trayecto-panel:last-child {
-    grid-column: auto;
-  }
-}
-/* Cada panel: el borde y el nombre de su número, de su color. */
-.trayecto-panel {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--carril-color) 40%, transparent);
-  border-radius: 4px;
-  background: #02070b;
-}
-.trayecto-panel-nombre {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 3px 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--carril-color) 30%, transparent);
-  background: color-mix(in srgb, var(--carril-color) 12%, #02070b);
-  color: var(--hud-ink);
-  font-size: 10px;
-  letter-spacing: 1px;
-}
-.trayecto-panel-nombre-texto {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.trayecto-panel-mapa {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-/* «Empieza el 02/12 09:00»: el número seguido aún no tiene consulta a esta
-   hora (su marcador espera, tenue, en su primera ubicación). */
-.trayecto-parada-espera {
-  color: var(--hud-amber);
-}
-/* Un mando que ahora no aplica (la vista dividida con un solo número): se
-   ve apagado y su title explica por qué. */
-.trayecto-camara[aria-disabled='true'] {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.trayecto-camara[aria-disabled='true']:hover {
-  background: rgb(0 210 255 / 0.06);
-  color: #a5f3fc;
-}
-
 /* ── Todo a la vista al abrir una carpeta ──────────────────────────────── */
 /* Benji, 04/12/2026: «que de manera inicial yo pueda ver todo; ahorita la
    parte de play queda más abajo». Antes el alto del globo salía de restarle
@@ -2973,6 +2940,14 @@ main[data-seccion='casos'] {
   .caso-carpeta > .caso-cuerpo {
     min-height: var(--caso-cuerpo-min);
     flex: 1 1 auto;
+  }
+  /* Uno debajo del otro (la carpeta angosta, p. ej. a 800 px): el
+     reproductor nunca mide menos que lo suyo. Con varios números, sus
+     mandos, el mapa mínimo, la línea de tiempo y las coincidencias pasaban
+     del alto que le tocaba y se encimaban sobre «Números del caso»; si no
+     cabe, la página baja. En dos columnas (abajo), cada una mide el alto. */
+  .caso-cuerpo {
+    grid-template-rows: minmax(min-content, 1fr) auto;
   }
   /* El reproductor en columna: el mapa se estira, lo demás mide lo suyo. */
   .caso-columna-trayecto {
@@ -3120,10 +3095,18 @@ main[data-seccion='casos'] {
 }
 /* Celular (la página baja): el mapa mide algo más de media pantalla, sin
    importar cuánto midan los chips y los mandos de arriba (antes salía de
-   restarle a la ventana una reserva: unos 360 px en 375×812). */
+   restarle a la ventana una reserva: unos 360 px en 375×812). Igual en la
+   «Vista en globo», donde el mapa se llevaba lo que sobraba y quedaba en
+   menos de 120 px: ahí baja la vista misma, con el dedo fuera del mapa. */
 @media (max-width: 639px) {
-  .caso-columna-trayecto > .trayecto:not(.trayecto--pantalla) > .trayecto-escena {
+  .trayecto--pantalla {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .caso-columna-trayecto > .trayecto:not(.trayecto--pantalla) > .trayecto-escena,
+  .trayecto--pantalla > .trayecto-escena {
     --trayecto-escena-celular: 58svh;
+    flex: none;
     height: clamp(
       var(--trayecto-alto-min),
       var(--trayecto-escena-celular),

@@ -1,11 +1,11 @@
 /**
  * Carpetas de casos con TanStack Query (F7, ADR-0003): la lista, una carpeta
- * abierta, el trayecto de uno o varios números, el historial propio para
- * «Agregar número» y lo que las cambia.
+ * abierta, los trayectos de sus números en el periodo elegido, el historial
+ * propio para «Agregar número» y lo que las cambia.
  *
- * Lo que cambia una carpeta vuelve a pedir la lista y esa carpeta (y el
- * trayecto, porque agregar un número desde una consulta liga esa consulta al
- * caso). Seguir un número, o pausar o eliminar su seguimiento, también refresca
+ * Lo que cambia una carpeta vuelve a pedir la lista, esa carpeta y sus
+ * trayectos (todas las llaves empiezan con `CASES_KEY`; los avisos en vivo
+ * también las refrescan). Seguir un número, o pausar o eliminar su seguimiento, también refresca
  * «Automáticas», porque es una
  * búsqueda automática allá. La caché se vacía al cambiar de persona
  * (`useAuth`).
@@ -15,7 +15,6 @@
  */
 import {
   keepPreviousData,
-  useInfiniteQuery,
   useMutation,
   useQueries,
   useQuery,
@@ -34,7 +33,6 @@ import {
   type CaseInput,
   createCase,
   deleteCase,
-  fetchHistoryLookups,
   fetchTrack,
   followNumber,
   getCase,
@@ -43,6 +41,7 @@ import {
   removeCaseNumber,
   renameCaseNumber,
   searchHistoryNumbers,
+  type TrackPeriod,
   updateCase,
 } from '../services/cases';
 import { AUTOMATIC_KEY } from './useAutomaticLookups';
@@ -75,30 +74,23 @@ export function useCase(id: number | null) {
 }
 
 /**
- * El trayecto de un número del caso (solo sus consultas del caso). Mientras
- * llega uno nuevo, se queda el anterior a la vista (sin parpadeo).
+ * Los trayectos de varios números del caso en un periodo (el reproductor y
+ * la lista de números, que cuenta sus geolocalizaciones). La llave lleva el
+ * número y el periodo: si ya se había pedido (desde el reproductor o desde
+ * la lista), sale de la caché. Mientras llega el de otro periodo, se queda
+ * el anterior a la vista (sin parpadeo). `data` queda en el orden de
+ * `queries` y no cambia de identidad mientras no cambie nada (para no
+ * rearmar la reproducción).
+ *
+ * @param period `fromDate` y `toDate` del periodo (`ui/casePeriod.ts`).
  */
-export function useTrack(id: number, query: string | null) {
-  return useQuery({
-    queryKey: [CASES_KEY, 'track', id, query],
-    queryFn: ({ signal }) => fetchTrack(id, query ?? '', signal),
-    enabled: query !== null,
-    placeholderData: keepPreviousData,
-    refetchInterval: REFRESH_MS,
-  });
-}
-
-/**
- * Los trayectos de varios números del caso a la vez (el reproductor con
- * varios números). Cada uno usa la misma llave que `useTrack`: si ya se había
- * pedido, sale de la caché. `data` queda en el orden de `queries` y no cambia
- * de identidad mientras no cambie nada (para no rearmar la reproducción).
- */
-export function useTracks(id: number, queries: readonly string[]) {
+export function useTracks(id: number, queries: readonly string[], period: TrackPeriod) {
+  const { fromDate, toDate } = period;
   return useQueries({
     queries: queries.map((query) => ({
-      queryKey: [CASES_KEY, 'track', id, query],
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchTrack(id, query, signal),
+      queryKey: [CASES_KEY, 'track', id, query, fromDate, toDate],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        fetchTrack(id, query, { fromDate, toDate }, signal),
       placeholderData: keepPreviousData,
       refetchInterval: REFRESH_MS,
     })),
@@ -128,25 +120,6 @@ export function useHistoryNumbers(
   });
 }
 
-/**
- * Las consultas propias de un número, de 50 en 50 («Ver más» pide la
- * siguiente página), con el filtro de ubicación (`null` = todas).
- */
-export function useHistoryLookups(
-  caseId: number,
-  query: string | null,
-  located: boolean | null = null,
-) {
-  return useInfiniteQuery({
-    queryKey: [CASES_KEY, 'history-lookups', caseId, query, located],
-    queryFn: ({ pageParam, signal }) =>
-      fetchHistoryLookups(caseId, query ?? '', pageParam, signal, located),
-    initialPageParam: null as number | null,
-    getNextPageParam: (page) => page.nextBefore,
-    enabled: query !== null,
-  });
-}
-
 function useRefresh() {
   const client = useQueryClient();
   return () => client.invalidateQueries({ queryKey: [CASES_KEY] });
@@ -167,7 +140,7 @@ export function useDeleteCase() {
   return useMutation({ mutationFn: (id: number) => deleteCase(id), onSuccess: refresh });
 }
 
-/** Agrega un número (con la consulta de donde salió, si hay) a una carpeta. */
+/** Agrega un número (con su etiqueta) a una carpeta. */
 export function useAddCaseNumber() {
   const refresh = useRefresh();
   return useMutation({

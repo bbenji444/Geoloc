@@ -3,12 +3,19 @@
  * La cámara de `TrajectoryMap` contra un MapLibre falso (jsdom no tiene
  * WebGL): lo que se le pide al mapa, no cómo se ve.
  *
- * - «Vista general» en un panel chico de la «Vista dividida», en la página
- *   (no en el globo): con 3 o 4 paneles cada mapa mide unos 100 px de alto
- *   y el aire de 64 px arriba y abajo no cabía; MapLibre se negaba a
- *   encuadrar y el botón no hacía nada (Benji, 03/12/2026).
+ * - «Vista general» en un mapa chico, en la página (no en el globo): con
+ *   unos 100 px de alto el aire de 64 px arriba y abajo no cabía; MapLibre
+ *   se negaba a encuadrar y el botón no hacía nada (Benji, 03/12/2026).
  * - Tocar una zona del «Mapa de calor» acerca el mapa a ella, a nivel calle
  *   (vuelo suave, o salto con «Reducir movimiento»).
+ * - La cámara solo se mueve sola según su modo (Benji, 04/12/2026): en la
+ *   vista general vuelve a encuadrar si cambia lo que se ve; siguiendo o
+ *   libre (la persona la movió) no; el botón siempre encuadra; un mapa que
+ *   nace siguiendo baja directo detrás del marcador.
+ * - «Todo el trazado» apagado: la ruta, las paradas y los tramos que se
+ *   tocan salen conforme los alcanza el reloj (Benji, 04/12/2026).
+ * - Otro periodo sin consultas no deja pintado nada del trayecto de antes
+ *   (ni el destello a medio latir).
  * - Tocar una parada numerada o la línea de un número acerca el mapa y abre
  *   su ficha técnica; Esc y tocar fuera la cierran (Benji, 04/12/2026).
  *   Se acerca a nivel barrio, no calle, y al cerrarla con la ✕ o con Esc la
@@ -17,6 +24,9 @@
  *   encuadra una sola vez (de frente y al norte, sin perseguir) y abre su
  *   ficha; la ✕ y Esc la cierran y regresan, tocar el mapa solo la cierra
  *   (Benji, 04/12/2026).
+ * - La vista general deja libre el panel de datos de la izquierda (Benji,
+ *   05/12/2026): desplegado en un mapa ancho, a su derecha; plegado o en el
+ *   mapa alto del celular, debajo de él.
  *
  * Los números son los de prueba de la demo y las coordenadas, ficticias
  * alrededor del Zócalo.
@@ -24,10 +34,19 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { COINCIDENCE_SOURCE } from '../../map/trajectoryLayer';
+import {
+  COINCIDENCE_SOURCE,
+  FLASH_MS,
+  FLASH_SOURCE,
+  LANES_TRAIL_SOURCE,
+  LEGS_SOURCE,
+  ROUTE_SOURCE,
+  STOPS_SOURCE,
+  TRAIL_SOURCE,
+} from '../../map/trajectoryLayer';
 import type { TrackPoint } from '../../services/cases';
 import { CASE_TEXTS } from '../../ui/texts';
-import { buildTimeline, frameAt, type Position } from '../../ui/trajectory';
+import { buildTimeline, type Frame, frameAt, type Position } from '../../ui/trajectory';
 import {
   COINCIDENCE_FLY_MS,
   COINCIDENCE_MAX_ZOOM,
@@ -41,8 +60,8 @@ import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
 
 // El MapLibre falso va en `vi.hoisted`: `vi.mock` se sube arriba de los imports.
 const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
-  // El alto y el ancho de un panel con 3 paneles en la página (medido en el
-  // navegador a 800 px de ancho, 03/12/2026).
+  // El alto y el ancho de un mapa chico (medidos en el navegador a 800 px de
+  // ancho con tres mapas en la página, 03/12/2026).
   const PANEL_HEIGHT = 99;
   const PANEL_WIDTH = 321;
 
@@ -65,6 +84,7 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
     fitBounds = vi.fn();
     easeTo = vi.fn();
     jumpTo = vi.fn();
+    flyTo = vi.fn();
     panBy = vi.fn();
     setPadding = vi.fn();
     resize = vi.fn();
@@ -110,12 +130,12 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
       this.sources.add(id);
     }
     /** Lo último que se mandó a cada fuente (`setData`). */
-    sourceData = new Map<string, unknown>();
+    data = new Map<string, unknown>();
     getSource(id: string) {
       return this.sources.has(id)
         ? {
-            setData: (data: unknown) => {
-              this.sourceData.set(id, data);
+            setData: (value: unknown) => {
+              this.data.set(id, value);
             },
           }
         : undefined;
@@ -235,7 +255,6 @@ function point(minutes: number, at: Position, lookupId: number): TrackPoint {
     lat: at[1],
     radiusM: 900,
     cellId: '2001',
-    inCase: true,
     automatic: false,
   };
 }
@@ -243,7 +262,17 @@ function point(minutes: number, at: Position, lookupId: number): TrackPoint {
 const timeline = buildTimeline([point(0, ZOCALO, 1), point(40, BELLAS_ARTES, 2)]);
 const LANE: MapLane = { query: '5550006666', name: 'Demo', color: '#22d3ee', timeline };
 const LANES = [LANE];
-const FRAMES = [frameAt(timeline, 0)];
+// Como en el reproductor: el mismo trayecto con el reloj quieto da los
+// mismos cuadros (la misma referencia), y otro trayecto, cuadros nuevos.
+const FRAMES_OF = new WeakMap<readonly MapLane[], readonly Frame[]>();
+
+function framesFor(lanes: readonly MapLane[]): readonly Frame[] {
+  const known = FRAMES_OF.get(lanes);
+  if (known) return known;
+  const frames = lanes.map((lane) => frameAt(lane.timeline, 0));
+  FRAMES_OF.set(lanes, frames);
+  return frames;
+}
 const COVERS: MapCovers = { top: { current: null }, bottom: { current: null } };
 
 interface Options {
@@ -251,25 +280,47 @@ interface Options {
   overviewKey: number;
   heat: boolean;
   reduced: boolean;
+  /** Otros números (por omisión, el de la demo): otro periodo u otro ojo. */
+  lanes?: readonly MapLane[];
+  /** Otro instante (por omisión, el inicio de `lanes`). */
+  frames?: readonly Frame[];
+  onUserMove?: () => void;
+  onOverview?: () => void;
+  /** «Todo el trazado» (por omisión, encendido, como en el reproductor). */
+  fullRoute?: boolean;
+  /** Lo que tapa el mapa (por omisión, nada). */
+  covers?: MapCovers;
 }
 
-/** Un panel de la vista dividida, en la página (no en el globo). */
-function panel({ follow, overviewKey, heat, reduced }: Options) {
+/** Un mapa chico (`PANEL_WIDTH` × `PANEL_HEIGHT`), en la página (no en el globo). */
+function panel({
+  follow,
+  overviewKey,
+  heat,
+  reduced,
+  lanes = LANES,
+  frames,
+  onUserMove = () => undefined,
+  onOverview,
+  fullRoute,
+  covers = COVERS,
+}: Options) {
   return (
     <TrajectoryMap
-      lanes={LANES}
-      frames={FRAMES}
+      lanes={lanes}
+      frames={frames ?? framesFor(lanes)}
       primary={0}
       relations={[]}
       follow={follow}
       globe={false}
       reduced={reduced}
       overviewKey={overviewKey}
-      onUserMove={() => undefined}
+      onUserMove={onUserMove}
+      onOverview={onOverview}
       onPlace={() => undefined}
-      covers={COVERS}
+      covers={covers}
       heat={heat}
-      close
+      fullRoute={fullRoute}
     />
   );
 }
@@ -305,7 +356,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe('«Vista general» en un panel chico de la vista dividida', () => {
+describe('«Vista general» en un mapa chico', () => {
   it('encuadra la ruta con márgenes que caben en el panel (antes no encuadraba)', () => {
     const options = { follow: true, overviewKey: 0, heat: false, reduced: true };
     const { map, rerender } = mount(options);
@@ -322,6 +373,222 @@ describe('«Vista general» en un panel chico de la vista dividida', () => {
     // MapLibre no encuadra si los márgenes se comen todo el mapa.
     expect(fit.padding.top + fit.padding.bottom).toBeLessThan(PANEL_HEIGHT);
     expect(fit.padding.left + fit.padding.right).toBeLessThan(PANEL_WIDTH);
+  });
+});
+
+describe('la vista general deja libre el panel de datos', () => {
+  interface Box {
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  }
+
+  /** El panel con las medidas que da el navegador (jsdom no acomoda nada). */
+  function dataPanel(box: Box): MapCovers {
+    const element = document.createElement('section');
+    Object.defineProperties(element, {
+      offsetTop: { value: box.top },
+      offsetLeft: { value: box.left },
+      offsetWidth: { value: box.width },
+      offsetHeight: { value: box.height },
+    });
+    return { top: { current: null }, left: { current: element } };
+  }
+
+  /** Los márgenes con que encuadra «Vista general» en un mapa de `width` × `height`. */
+  function overviewPadding(covers: MapCovers, width: number, height: number) {
+    const options = { follow: true, overviewKey: 0, heat: false, reduced: true, covers };
+    const { map, rerender } = mount(options);
+    map.canvas.clientWidth = width;
+    map.canvas.clientHeight = height;
+    map.fitBounds.mockClear();
+    rerender(panel({ ...options, follow: false, overviewKey: 1 }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    const [, fit] = map.fitBounds.mock.calls[0] as [
+      unknown,
+      { padding: { top: number; bottom: number; left: number; right: number } },
+    ];
+    return fit.padding;
+  }
+
+  // Medidas del navegador a 1800 × 950 y a 375 × 812 (05/12/2026).
+  const WIDE_MAP = { width: 1300, height: 576 };
+  const PHONE_MAP = { width: 343, height: 471 };
+
+  it('desplegado en un mapa ancho, encuadra a su derecha', () => {
+    const box = { top: 8, left: 8, width: 212, height: 183 };
+    const padding = overviewPadding(dataPanel(box), WIDE_MAP.width, WIDE_MAP.height);
+    expect(padding.left).toBeGreaterThan(box.left + box.width);
+    expect(padding.top).toBeLessThan(box.top + box.height);
+  });
+
+  it('plegado (solo su cabeza), lo cuenta arriba y la izquierda queda libre', () => {
+    const box = { top: 8, left: 8, width: 212, height: 40 };
+    const padding = overviewPadding(dataPanel(box), WIDE_MAP.width, WIDE_MAP.height);
+    expect(padding.left).toBeLessThan(box.left + box.width);
+    expect(padding.top).toBeGreaterThanOrEqual(box.top + box.height);
+  });
+
+  it('en el mapa alto del celular lo cuenta arriba, completo', () => {
+    const box = { top: 6, left: 6, width: 152, height: 168 };
+    const padding = overviewPadding(dataPanel(box), PHONE_MAP.width, PHONE_MAP.height);
+    expect(padding.top).toBeGreaterThan(box.top + box.height);
+    expect(padding.left).toBeLessThan(box.left + box.width);
+  });
+});
+
+describe('la cámara solo se mueve según su modo', () => {
+  // Otro periodo (u otro número a la vista): otra línea de tiempo.
+  const OTHER_PERIOD: readonly MapLane[] = [
+    {
+      ...LANE,
+      timeline: buildTimeline([point(0, BELLAS_ARTES, 3), point(30, ZOCALO, 4)]),
+    },
+  ];
+  const EMPTY_PERIOD: readonly MapLane[] = [{ ...LANE, timeline: buildTimeline([]) }];
+
+  it('en la vista general vuelve a encuadrar cuando cambia lo que se ve', () => {
+    const options = { follow: false, overviewKey: 0, heat: false, reduced: true };
+    const { map, rerender } = mount(options);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    rerender(panel({ ...options, lanes: OTHER_PERIOD }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    // Un periodo sin antenas no la saca de la vista general: el siguiente
+    // trayecto se vuelve a encuadrar.
+    rerender(panel({ ...options, lanes: EMPTY_PERIOD }));
+    rerender(panel({ ...options, lanes: LANES }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(3);
+  });
+
+  it('siguiendo no vuelve a encuadrar: otro periodo no la saca de «Seguir»', () => {
+    const options = { follow: false, overviewKey: 0, heat: false, reduced: true };
+    const { map, rerender } = mount(options);
+    rerender(panel({ ...options, follow: true }));
+    map.fitBounds.mockClear();
+    map.jumpTo.mockClear();
+    rerender(panel({ ...options, follow: true, lanes: OTHER_PERIOD }));
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    // Sigue persiguiendo al marcador, ya en el trayecto nuevo.
+    expect(map.jumpTo).toHaveBeenCalled();
+  });
+
+  it('libre (la persona movió el mapa) no se mueve sola; el botón sí encuadra', () => {
+    const onUserMove = vi.fn();
+    const options = { follow: false, overviewKey: 0, heat: false, reduced: true, onUserMove };
+    const { map, rerender } = mount(options);
+    act(() => {
+      map.emit('dragstart', { originalEvent: {} });
+    });
+    expect(onUserMove).toHaveBeenCalledTimes(1);
+    map.fitBounds.mockClear();
+    rerender(panel({ ...options, lanes: OTHER_PERIOD }));
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    rerender(panel({ ...options, lanes: OTHER_PERIOD, overviewKey: 1 }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+  });
+
+  it('un mapa que nace siguiendo baja directo detrás del marcador (vuelo, sin encuadre)', () => {
+    const { map } = mount({ follow: true, overviewKey: 0, heat: false, reduced: false });
+    expect(map.fitBounds).not.toHaveBeenCalled();
+    expect(map.flyTo).toHaveBeenCalledTimes(1);
+    const [view] = map.flyTo.mock.calls[0] as [{ center: Position; pitch: number }];
+    expect(view.center).toEqual(ZOCALO);
+    expect(view.pitch).toBeGreaterThan(0);
+  });
+});
+
+describe('«Todo el trazado»', () => {
+  interface Sent {
+    features: { geometry: { type: string }; properties: Record<string, unknown> }[];
+  }
+  const sent = (map: InstanceType<typeof FakeMap>, source: string) => map.data.get(source) as Sent;
+  // Los puntos numerados que se ven (sin las zonas de cobertura).
+  const stopNumbers = (map: InstanceType<typeof FakeMap>) =>
+    sent(map, STOPS_SOURCE)
+      .features.filter((feature) => feature.geometry.type === 'Point')
+      .map((feature) => feature.properties.label);
+  // Ya llegó a la segunda (y última) antena.
+  const END: readonly Frame[] = [frameAt(timeline, timeline.durationMs)];
+  const base = { follow: false, overviewKey: 0, heat: false, reduced: true };
+
+  it('encendido (de entrada) se ven la ruta y todas las paradas desde el inicio', () => {
+    const { map } = mount(base);
+    expect(stopNumbers(map)).toEqual(['1', '2']);
+    expect(sent(map, ROUTE_SOURCE).features).toHaveLength(1);
+    expect(sent(map, LEGS_SOURCE).features).toHaveLength(1);
+  });
+
+  it('apagado, solo lo que alcanzó el reloj; al avanzar sale lo demás', () => {
+    const options = { ...base, fullRoute: false };
+    const { map, rerender } = mount(options);
+    // Al inicio, solo la primera antena: ni ruta ni tramos que tocar.
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    expect(sent(map, LEGS_SOURCE).features).toEqual([]);
+    // Al llegar a la segunda salen ella, la ruta y su tramo.
+    rerender(panel({ ...options, frames: END }));
+    expect(stopNumbers(map)).toEqual(['1', '2']);
+    expect(sent(map, ROUTE_SOURCE).features).toHaveLength(1);
+    expect(sent(map, LEGS_SOURCE).features).toHaveLength(1);
+    // De regreso al inicio (con la barra), se vuelven a esconder.
+    rerender(panel(options));
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    expect(sent(map, LEGS_SOURCE).features).toEqual([]);
+  });
+
+  it('prenderlo o apagarlo a medio camino cambia lo que se ve al momento', () => {
+    const { map, rerender } = mount(base);
+    rerender(panel({ ...base, fullRoute: false }));
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    rerender(panel({ ...base, fullRoute: true }));
+    expect(stopNumbers(map)).toEqual(['1', '2']);
+    expect(sent(map, ROUTE_SOURCE).features).toHaveLength(1);
+    expect(sent(map, LEGS_SOURCE).features).toHaveLength(1);
+    // Otra vez apagado, en el mismo instante: se vuelve a recortar.
+    rerender(panel({ ...base, fullRoute: false }));
+    expect(stopNumbers(map)).toEqual(['1']);
+    expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
+    expect(sent(map, LEGS_SOURCE).features).toEqual([]);
+  });
+});
+
+describe('otro periodo borra lo de antes', () => {
+  interface Sent {
+    features: unknown[];
+  }
+  const count = (map: InstanceType<typeof FakeMap>, source: string) =>
+    (map.data.get(source) as Sent | undefined)?.features.length ?? 0;
+  const base = { follow: false, overviewKey: 0, heat: false, reduced: true };
+  // A media onda de la primera antena: el destello se está dibujando.
+  const FLASHING: readonly Frame[] = [frameAt(timeline, FLASH_MS / 2)];
+  const EMPTY: readonly MapLane[] = [{ ...LANE, timeline: buildTimeline([]) }];
+
+  it('un periodo sin consultas no deja el destello, la estela ni las antenas de antes', () => {
+    const { map, rerender } = mount({ ...base, frames: FLASHING });
+    expect(count(map, FLASH_SOURCE)).toBeGreaterThan(0);
+    expect(count(map, STOPS_SOURCE)).toBeGreaterThan(0);
+
+    rerender(panel({ ...base, lanes: EMPTY }));
+    expect(count(map, FLASH_SOURCE)).toBe(0);
+    expect(count(map, STOPS_SOURCE)).toBe(0);
+    expect(count(map, ROUTE_SOURCE)).toBe(0);
+    expect(count(map, LEGS_SOURCE)).toBe(0);
+    expect(count(map, TRAIL_SOURCE)).toBe(0);
+    expect(count(map, LANES_TRAIL_SOURCE)).toBe(0);
+  });
+
+  it('con color elegido (varios números), igual', () => {
+    const tinted = { ...LANE, tinted: true };
+    const { map, rerender } = mount({ ...base, lanes: [tinted], frames: FLASHING });
+    expect(count(map, FLASH_SOURCE)).toBeGreaterThan(0);
+
+    rerender(panel({ ...base, lanes: [{ ...tinted, timeline: buildTimeline([]) }] }));
+    expect(count(map, FLASH_SOURCE)).toBe(0);
+    expect(count(map, LANES_TRAIL_SOURCE)).toBe(0);
+    expect(count(map, STOPS_SOURCE)).toBe(0);
   });
 });
 
@@ -597,7 +864,6 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
         onPlace={() => undefined}
         covers={COVERS}
         heat={false}
-        close
         coincidence={coincidence}
         onCloseCoincidence={onClose}
       />
@@ -632,7 +898,7 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
 
   /** Lo que el mapa tiene dibujado de la coincidencia. */
   const drawn = (map: FakeMap) => {
-    const data = map.sourceData.get(COINCIDENCE_SOURCE) as
+    const data = map.data.get(COINCIDENCE_SOURCE) as
       { features: { properties: Record<string, unknown> }[] } | undefined;
     return data?.features.map((feature) => feature.properties) ?? [];
   };

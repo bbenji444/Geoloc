@@ -579,8 +579,12 @@ export const CASE_TEXTS = {
   labelPlaceholder: 'Ej. Sospechoso 1, víctima…',
   add: 'Agregar',
   adding: 'Agregando…',
-  linked: (count: number) =>
-    count === 1 ? '1 consulta en el caso' : `${String(count)} consultas en el caso`,
+  // Las geolocalizaciones de cada número (consultas con coordenadas), en el
+  // periodo de arriba del mapa (Benji, 04/12/2026); con «+», el periodo trae
+  // más de las que se cargaron.
+  geos: (count: number, inPeriod: boolean, more = false) =>
+    `${String(count)}${more ? '+' : ''} ${count === 1 && !more ? 'geo' : 'geos'}${inPeriod ? ' en el periodo' : ''}`,
+  geosHint: 'Geolocalizaciones: consultas con coordenadas',
   lastAt: (when: string) => `última ${when}`,
   watchTrack: 'Ver trayecto',
   watching: 'En pantalla',
@@ -614,7 +618,28 @@ export const CASE_TEXTS = {
   trackTitle: 'Trayecto',
   trackPick: 'Elige un número para ver su trayecto.',
   trackLoading: 'Trazando el trayecto…',
-  trackEmpty: 'Este número todavía no tiene consultas en el caso.',
+  trackEmpty: 'Este número todavía no tiene consultas.',
+  // El periodo de arriba del mapa (Benji, 04/12/2026).
+  trackEmptyPeriod: 'No hay consultas en este periodo.',
+  trackEmptyPeriodHint: 'Elige otras fechas o «Todo».',
+  trackTruncated: (limit: number) => `Se muestran las ${String(limit)} más recientes`,
+  // El mismo aviso donde no cabe el largo (la tableta).
+  trackTruncatedShort: (limit: number) => `Últimas ${String(limit)}`,
+  trackTruncatedHint: (limit: number, names: string) =>
+    `En este periodo hay más de ${String(limit)} consultas de ${names}: se muestran las ${String(limit)} más recientes. Elige menos días para ver las de antes.`,
+  periodLabel: 'Periodo',
+  periodPresetsLabel: 'Atajos del periodo',
+  periodHint:
+    'De qué días se ven las consultas en el mapa, en la lista de números y en el reporte (días de la Ciudad de México)',
+  periodToday: 'Hoy',
+  periodWeek: '7 días',
+  periodMonth: '30 días',
+  periodAll: 'Todo',
+  periodCustom: 'Fechas',
+  periodFrom: 'Del',
+  periodTo: 'al',
+  periodFromLabel: 'Desde el día',
+  periodToLabel: 'Hasta el día',
   trackNoCoordinates:
     'Ninguna de estas consultas trae coordenadas: la línea de tiempo sigue, pero no hay recorrido que dibujar.',
   play: 'Reproducir',
@@ -624,19 +649,26 @@ export const CASE_TEXTS = {
   next: 'Parada siguiente',
   speed: 'Velocidad',
   timeline: 'Línea de tiempo del trayecto',
+  // El modo de la cámara lo elige la persona (Benji, 04/12/2026): «Vista
+  // general» o «Seguir»; nada más lo cambia.
+  cameraModeLabel: 'Cámara',
   followCamera: 'Cámara: seguir',
   overview: 'Vista general',
   // Benji, 02/12/2026: «que ese mismo seguimiento también se pueda ver en el globo».
   globeView: 'Vista en globo',
   globeViewExit: 'Salir del globo',
-  // Los mismos botones en el celular, donde el texto largo no cabe sobre el mapa.
-  followCameraShort: 'Perseguir',
-  overviewShort: 'Ver todo',
+  // Lo que se lee en los botones (el nombre completo va en el `title`).
+  followCameraShort: 'Seguir',
+  overviewShort: 'Vista general',
   globeViewShort: 'Globo',
   // Modo del trayecto: el recorrido animado o el mapa de calor (02/12/2026).
   viewModeLabel: 'Cómo se ve el trayecto',
   controlsBigger: 'Mandos con etiquetas',
   controlsSmaller: 'Mandos compactos (solo íconos)',
+  // Benji, 04/12/2026: apagado, la ruta y las paradas salen conforme avanza.
+  fullRoute: 'Todo el trazado',
+  fullRouteHint:
+    'Encendido, la ruta y todas las paradas desde el inicio; apagado, salen conforme avanza la reproducción',
   viewModeRoute: 'Recorrido',
   viewModeHeat: 'Mapa de calor',
   // El calor cuenta geos, no tiempo (Benji, 04/12/2026: «tiene que decir no
@@ -662,8 +694,8 @@ export const CASE_TEXTS = {
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',
-  hudSpeed: 'Velocidad',
-  hudSpeedEstimated: 'estimada',
+  // Lo recorrido «2.3 km / 14.1 km»: el total, en chico.
+  hudOfTotal: (total: string) => `/ ${total}`,
   hudStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
   hudNoCoordinates: 'Sin coordenadas',
   hudNoCoordinatesHint: 'Esta consulta no trajo ubicación: el marcador sigue de largo.',
@@ -678,7 +710,7 @@ export const CASE_TEXTS = {
   addToCaseHint: 'Guardar este número en una carpeta de caso',
   addToCaseTitle: 'Agregar a una carpeta',
   addToCaseIntro: (masked: string) =>
-    `Elige la carpeta para ${masked}. Si ya estaba, solo se liga esta consulta.`,
+    `Elige la carpeta para ${masked}. La carpeta muestra todas sus geolocalizaciones.`,
   addToCaseNone: 'No tienes carpetas abiertas. Crea una aquí mismo:',
   addToCaseQuick: 'Nombre de la carpeta nueva',
   addToCaseCreate: 'Crear y agregar',
@@ -690,52 +722,16 @@ export const CASE_TEXTS = {
   // las opciones disponibles, con su respectiva fecha y hora»).
   historyListLabel: 'Números de tu historial',
   historySearching: 'Buscando en tu historial…',
-  historyNoMatches: 'Ningún número de tu historial empieza así.',
+  historyNoMatches: 'Ningún número de tu historial con ubicación empieza así.',
   historyNumberDetail: (lookups: number, located: number, when: string) =>
     `${lookups === 1 ? '1 consulta' : `${String(lookups)} consultas`} · ${String(located)} con ubicación · última ${when}`,
   historyInCase: 'Ya en la carpeta',
-  historyLookupsTitle: (phone: string) => `Consultas de ${phone} en tu historial`,
-  historyLookupsHint:
-    'Marca las que cuentan para el caso. Las que hagas desde que lo agregues cuentan solas.',
-  historyLoading: 'Cargando sus consultas…',
-  historyEmpty:
-    'Este número no tiene consultas en tu historial: cuentan las que hagas desde que lo agregues.',
-  historyAll: 'Todas sus consultas',
-  historyAllHint: 'También las que no se ven en la lista (las más viejas), con el filtro elegido.',
-  // El filtro de las consultas del historial (Benji, 02/12/2026: «por
-  // default siempre solo las que tienen ubicación»).
-  historyFilterLabel: 'Qué consultas ver',
-  historyFilterLocated: 'Con ubicación',
-  historyFilterNotLocated: 'Sin ubicación',
-  historyFilterAll: 'Todas',
-  historyAllFiltered: (located: boolean) =>
-    located ? 'Todas sus consultas con ubicación' : 'Todas sus consultas sin ubicación',
-  historyEmptyFiltered: (located: boolean) =>
-    located
-      ? 'Este número no tiene consultas con ubicación en tu historial. Elige «Todas» para ver las demás.'
-      : 'Este número no tiene consultas sin ubicación en tu historial.',
-  historyNoMatchesFiltered: 'Ningún número de tu historial empieza así con ese filtro.',
-  historyMore: 'Ver más',
-  historyLocated: 'Con ubicación',
-  historyNotLocated: 'Sin ubicación',
-  historyAlreadyLinked: 'Ya cuenta',
-  historyChosen: (count: number) =>
-    count === 1 ? '1 consulta elegida' : `${String(count)} consultas elegidas`,
-  historyRow: (when: string, company: string, located: boolean) =>
-    `${when}, ${company}, ${located ? 'con ubicación' : 'sin ubicación'}`,
   // Las tres acciones de cada número, siempre las tres (Benji, 03/12/2026:
   // no entendía por qué un número tenía «Seguir» y otro no).
   followAction: 'Seguir cada cierto tiempo',
   followActive: (every: string) => `Seguimiento activo ${every}`,
   followActiveHint: 'Ya se consulta solo; se pausa o se elimina aquí abajo o en «Automáticas».',
   carriersLabel: (names: string) => `Compañía: ${names}`,
-  linkFromHistory: 'Consultas del historial',
-  linkFromHistoryHint: 'Agregar al caso consultas que ya habías hecho de este número',
-  linkFromHistoryTitle: 'Agregar consultas del historial',
-  linkSave: 'Ligar al caso',
-  linking: 'Ligando…',
-  linkedDone: (count: number) =>
-    count === 1 ? 'Se ligó 1 consulta al caso.' : `Se ligaron ${String(count)} consultas al caso.`,
   // Varios números en el trayecto (Benji, 02/12/2026: «que tú puedas ver un
   // número, otro o ambos al mismo tiempo»).
   lanesLabel: 'Números en el trayecto',
@@ -744,7 +740,9 @@ export const CASE_TEXTS = {
   lanePrimary: 'Principal',
   // Benji, 02/12/2026: «el usuario tiene que poder elegir de qué número o
   // persona; o sea, alternar entre uno y otro».
-  laneFollowHint: 'Seguir a este número: la cámara y las cifras de abajo serán las suyas.',
+  laneFollowHint: 'Seguir a este número: la cámara y el panel de datos serán los suyos.',
+  // El del chip principal en la «Vista en globo» (ahí ya no dice «Principal»).
+  lanePrimaryHint: 'Principal: la cámara y el panel de datos son los suyos.',
   laneShow: (name: string) => `Ver en el mapa: ${name}`,
   watchCardHint: 'Seguir este número en el trayecto',
   cameraTarget: 'Cámara:',
@@ -759,8 +757,9 @@ export const CASE_TEXTS = {
   laneColorLight: 'Luz',
   laneColorPreview: 'Color elegido',
   laneColorUse: 'Usar este color',
-  hudFollowing: (name: string) => `Siguiendo a ${name}`,
-  // Plegar el HUD a una línea (Benji, 04/12/2026).
+  // El panel de datos, a la izquierda del mapa (Benji, 05/12/2026), y
+  // plegarlo a su cabeza (04/12/2026).
+  hudLabel: 'Panel de datos',
   hudCollapse: 'Plegar el panel de datos',
   hudExpand: 'Desplegar el panel de datos',
   // La ficha técnica de una parada o de un tramo (Benji, 04/12/2026: al
@@ -789,16 +788,6 @@ export const CASE_TEXTS = {
   hudStartsAt: (when: string) => `Empieza el ${when}`,
   hudStartsAtHint:
     'Este número todavía no tiene consultas a esta hora: su marcador espera en su primera ubicación y arranca al llegar su primera consulta.',
-  // «Vista dividida» (Benji, 03/12/2026: «que se divida el mapa en dos y se
-  // muestren las dos vistas de los dos usuarios… si son 4, en 4»).
-  splitView: 'Vista dividida',
-  splitViewExit: 'Vista de un solo mapa',
-  splitViewShort: 'Dividir',
-  splitViewNeedsTwo:
-    'Vista dividida: muestra al menos dos números (con su ojo) para verlos lado a lado.',
-  splitPanelLabel: (name: string) => `Trayecto de ${name}`,
-  splitLimit: (shown: number, total: number) =>
-    `Se ven ${String(shown)} de ${String(total)} mapas: oculta algún número con su ojo para ver los demás.`,
   coincidence: (a: string, b: string, meters: string, minutes: number) =>
     `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
   coincidenceHint: (distance: string, minutes: number) =>
@@ -856,8 +845,8 @@ export const REPORT_TEXTS = {
     'El reporte en PDF (se descarga) o en HTML interactivo con mapa (se abre en otra pestaña)',
   caseTitle: 'Reporte de la carpeta',
   lookupTitle: 'Reporte de la consulta',
-  caseIntro: (name: string) =>
-    `Trae los números de «${name}» con las consultas agregadas al caso, cada una con su hora, compañía, coordenadas, antena e IMEI, la ficha del equipo, el trayecto con distancia y velocidad estimada, y las búsquedas automáticas.`,
+  caseIntro: (name: string, period: string | null) =>
+    `Trae los números de «${name}» con sus consultas ${period ?? 'de todo su historial'}, cada una con su hora, compañía, coordenadas, antena e IMEI, la ficha del equipo, el trayecto con distancia y velocidad estimada, y las búsquedas automáticas.`,
   lookupIntro:
     'Trae la consulta con su hora, compañía, coordenadas, antena e IMEI, y la ficha del equipo.',
   pdf: 'PDF',

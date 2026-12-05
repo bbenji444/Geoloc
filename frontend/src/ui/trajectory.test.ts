@@ -44,7 +44,6 @@ function point(minutes: number, at: [number, number] | null, lookupId = minutes)
     lat: at ? at[1] : null,
     radiusM: 900,
     cellId: '2001',
-    inCase: true,
     automatic: false,
   };
 }

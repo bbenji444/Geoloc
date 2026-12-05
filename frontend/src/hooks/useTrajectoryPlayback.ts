@@ -67,7 +67,7 @@ export function useTrajectoryPlayback(timeline: Timeline, reduced: boolean): Pla
   // Otra línea de tiempo (se ocultó o se mostró un número, o llegaron
   // consultas nuevas): sigue en la misma hora del reloj y, si se estaba
   // reproduciendo, sigue reproduciendo (Benji, 03/12/2026: ocultar un número
-  // en la vista dividida detenía todo y lo regresaba al inicio). Solo se
+  // detenía todo y lo regresaba al inicio). Solo se
   // detiene si la nueva no tiene nada que reproducir o ya terminó. Se ajusta
   // al dibujar, sin esperar a un efecto: así no se ve un cuadro de la anterior.
   const [owner, setOwner] = useState(timeline);

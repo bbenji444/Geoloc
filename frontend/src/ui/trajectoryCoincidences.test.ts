@@ -51,7 +51,6 @@ function point(minutes: number, at: [number, number] | null, lookupId: number): 
     lat: at ? at[1] : null,
     radiusM: 900,
     cellId: '2001',
-    inCase: true,
     automatic: false,
   };
 }
@@ -260,7 +259,7 @@ describe('dónde va la ficha y qué le deja libre el encuadre (revisión del 04/
   });
 
   it('flotando a la derecha, el encuadre le deja su lugar de ese lado', () => {
-    const cover = { top: 40, bottom: 90 };
+    const cover = { top: 40, bottom: 90, left: 0 };
     expect(coincidenceFitPadding(cover, { at: 'right' })).toEqual({
       top: 40 + COINCIDENCE_FIT_GAP_PX,
       bottom: 90 + COINCIDENCE_FIT_GAP_PX,
@@ -269,8 +268,14 @@ describe('dónde va la ficha y qué le deja libre el encuadre (revisión del 04/
     });
   });
 
+  it('flotando, el círculo tampoco cae bajo el panel de datos de la izquierda', () => {
+    const cover = { top: 40, bottom: 0, left: 220 };
+    expect(coincidenceFitPadding(cover, { at: 'right' }).left).toBe(220 + COINCIDENCE_FIT_GAP_PX);
+  });
+
   it('fija a la izquierda, el círculo va a su derecha, entre los chips, el HUD y los botones', () => {
-    const cover = { top: 40, bottom: 90 };
+    // El panel de datos se esconde con la ficha fija: su lado no cuenta.
+    const cover = { top: 40, bottom: 90, left: 220 };
     expect(coincidenceFitPadding(cover, { at: 'left', width: 326 })).toEqual({
       top: 40 + COINCIDENCE_FIT_GAP_PX,
       bottom: 90 + COINCIDENCE_FIT_GAP_PX,
@@ -281,11 +286,11 @@ describe('dónde va la ficha y qué le deja libre el encuadre (revisión del 04/
   });
 
   it('fija arriba (celular), el círculo va debajo de ella o de los chips, lo que baje más', () => {
-    expect(coincidenceFitPadding({ top: 40, bottom: 90 }, { at: 'top', height: 250 }).top).toBe(
-      250 + COINCIDENCE_FIT_GAP_PX,
-    );
-    expect(coincidenceFitPadding({ top: 60, bottom: 90 }, { at: 'top', height: 30 }).top).toBe(
-      60 + COINCIDENCE_FIT_GAP_PX,
-    );
+    expect(
+      coincidenceFitPadding({ top: 40, bottom: 90, left: 0 }, { at: 'top', height: 250 }).top,
+    ).toBe(250 + COINCIDENCE_FIT_GAP_PX);
+    expect(
+      coincidenceFitPadding({ top: 60, bottom: 90, left: 0 }, { at: 'top', height: 30 }).top,
+    ).toBe(60 + COINCIDENCE_FIT_GAP_PX);
   });
 });

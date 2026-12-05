@@ -292,26 +292,30 @@ export function coincidenceDockSide(mapWidth: number, cardRight: number): 'left'
 
 /**
  * El aire del encuadre de la coincidencia: el círculo queda entre lo que
- * tapa el mapa (los chips arriba, el HUD abajo), fuera de su ficha y de los
- * botones del mapa (a la derecha).
+ * tapa el mapa (los chips arriba, el panel de datos a la izquierda, lo de
+ * abajo), fuera de su ficha y de los botones del mapa (a la derecha).
+ * Con la ficha fija (a la izquierda o arriba) el panel de datos se esconde
+ * (`.punto-ficha-abajo`, casos.css), así que su lado ya no cuenta.
  * Quien encuadra lo acota al tamaño del mapa (`fitPadding`).
  *
- * @param cover Lo que tapan arriba y abajo, en pixeles.
+ * @param cover Lo que tapan arriba, abajo y a la izquierda, en pixeles.
  * @param spot Dónde queda la ficha (`CoincidenceCardSpot`).
- * @example coincidenceFitPadding({ top: 40, bottom: 90 }, { at: 'right' })
+ * @example coincidenceFitPadding({ top: 40, bottom: 90, left: 0 }, { at: 'right' })
  * // { top: 64, bottom: 114, left: 24, right: 320 }
- * @example coincidenceFitPadding({ top: 40, bottom: 90 }, { at: 'left', width: 326 })
+ * @example coincidenceFitPadding({ top: 40, bottom: 0, left: 220 }, { at: 'right' })
+ * // { top: 64, bottom: 24, left: 244, right: 320 }
+ * @example coincidenceFitPadding({ top: 40, bottom: 90, left: 220 }, { at: 'left', width: 326 })
  * // { top: 64, bottom: 114, left: 350, right: 52 }
  */
 export function coincidenceFitPadding(
-  cover: { top: number; bottom: number },
+  cover: { top: number; bottom: number; left: number },
   spot: CoincidenceCardSpot,
 ): CoincidencePadding {
   const gap = COINCIDENCE_FIT_GAP_PX;
   return {
     top: (spot.at === 'top' ? Math.max(cover.top, spot.height) : cover.top) + gap,
     bottom: cover.bottom + gap,
-    left: spot.at === 'left' ? spot.width + gap : gap,
+    left: (spot.at === 'left' ? spot.width : spot.at === 'right' ? cover.left : 0) + gap,
     right: spot.at === 'right' ? COINCIDENCE_CARD_ROOM_PX : COINCIDENCE_CONTROLS_ROOM_PX,
   };
 }

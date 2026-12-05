@@ -790,6 +790,11 @@ export const CASE_TEXTS = {
     'Este número todavía no tiene consultas a esta hora: su marcador espera en su primera ubicación y arranca al llegar su primera consulta.',
   coincidence: (a: string, b: string, meters: string, minutes: number) =>
     `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
+  // El mismo aviso en el mapa angosto: «Coincidencia» y, con las cuentas de
+  // color de los dos números, la distancia y los minutos (05/12/2026).
+  coincidenceShortTitle: 'Coincidencia',
+  coincidenceShort: (meters: string, minutes: number) => `${meters} · ${String(minutes)} min`,
+  coincidencePair: (a: string, b: string) => `${a} y ${b}`,
   coincidenceHint: (distance: string, minutes: number) =>
     `Los dos marcadores están a menos de ${distance} y sus consultas se hicieron con menos de ${String(minutes)} minutos de diferencia.`,
   // El registro de «Coincidencias» junto a la línea de tiempo (03/12/2026).

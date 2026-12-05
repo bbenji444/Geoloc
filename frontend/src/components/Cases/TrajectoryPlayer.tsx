@@ -915,22 +915,43 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
                 COINCIDENCE_MS / MS_PER_MINUTE,
               )}
             >
-              {coincidences.map((pair) => (
-                <HudChip
-                  key={`${String(pair.a)}-${String(pair.b)}`}
-                  tone="rose"
-                  dot
-                  live
-                  className="trayecto-coinc-aviso"
-                >
-                  {CASE_TEXTS.coincidence(
-                    laneName(lanes[pair.a]),
-                    laneName(lanes[pair.b]),
-                    formatDistance(pair.meters),
-                    pair.minutes,
-                  )}
-                </HudChip>
-              ))}
+              {coincidences.map((pair) => {
+                const a = lanes[pair.a];
+                const b = lanes[pair.b];
+                const meters = formatDistance(pair.meters);
+                const long = CASE_TEXTS.coincidence(laneName(a), laneName(b), meters, pair.minutes);
+                return (
+                  <HudChip
+                    key={`${String(pair.a)}-${String(pair.b)}`}
+                    tone="rose"
+                    dot
+                    live
+                    className="trayecto-coinc-aviso"
+                  >
+                    {/* Junto al panel de datos, en el mapa angosto, el largo
+                        bajaba a cinco renglones: ahí sale el corto, con la
+                        cuenta de color de cada número (coincidencias.css). */}
+                    <span className="trayecto-coinc-largo">{long}</span>
+                    <span className="trayecto-coinc-corto" title={long}>
+                      {CASE_TEXTS.coincidenceShortTitle}{' '}
+                      <span className="trayecto-coinc-dato">
+                        {[a, b].map((lane, index) => (
+                          <span
+                            key={index}
+                            className="color-3d trayecto-coinc-cuenta"
+                            style={{ '--color-3d': lane?.color } as CSSProperties}
+                            aria-hidden="true"
+                          />
+                        ))}
+                        {CASE_TEXTS.coincidenceShort(meters, pair.minutes)}
+                      </span>
+                      <span className="sr-only">
+                        {CASE_TEXTS.coincidencePair(laneName(a), laneName(b))}
+                      </span>
+                    </span>
+                  </HudChip>
+                );
+              })}
             </div>
           )}
         </div>

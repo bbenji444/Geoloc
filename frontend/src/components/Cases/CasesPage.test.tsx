@@ -446,6 +446,47 @@ describe('una carpeta abierta', () => {
     expect(await screen.findByRole('dialog', { name: 'Editar carpeta' })).toBeTruthy();
   });
 
+  it('el aviso de una coincidencia en vivo trae su versión corta, con la cuenta de color de cada número', async () => {
+    // Los dos números de prueba van por el mismo camino a la misma hora
+    // (`echoTrack`): coinciden en cada antena.
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    const group = await numbersPanel();
+    fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+    // En el inicio aún no llegan a su primera antena: a la siguiente parada,
+    // los dos ya están ahí.
+    fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
+    const chip = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.trayecto-coinc-aviso');
+      if (!found) throw new Error('falta el aviso de la coincidencia');
+      return found;
+    });
+    // El largo, para el mapa ancho; el corto, para el angosto (revisión del
+    // 05/12/2026: junto al panel de datos bajaba a cinco renglones). Cuál se
+    // ve lo decide el CSS por el ancho del reproductor.
+    const long = chip.querySelector('.trayecto-coinc-largo')?.textContent ?? '';
+    const meters = /^Coincidencia: Sospechoso y Testigo a (\d+ m) \(0 min\)$/.exec(long)?.[1];
+    expect(meters).toBeDefined();
+    const short = chip.querySelector<HTMLElement>('.trayecto-coinc-corto');
+    expect(short?.textContent).toBe(`Coincidencia ${meters ?? ''} · 0 minSospechoso y Testigo`);
+    expect(short?.title).toBe(long);
+    // Los nombres, solo para el lector de pantalla; a la vista, una cuenta
+    // del color de cada número.
+    expect(short?.querySelector('.sr-only')?.textContent).toBe('Sospechoso y Testigo');
+    const beads = [...(short?.querySelectorAll<HTMLElement>('.color-3d') ?? [])].map((bead) =>
+      bead.style.getPropertyValue('--color-3d'),
+    );
+    expect(beads).toHaveLength(2);
+    expect(beads[0]).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(beads[1]).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(beads[0]).not.toBe(beads[1]);
+  });
+
   it('el trayecto trae todas las consultas del periodo: no hay interruptor «Todo su historial»', async () => {
     const calls = fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);

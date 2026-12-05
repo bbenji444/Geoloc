@@ -462,6 +462,41 @@ li[data-elegida='true'] > .trayecto-coinc-tarjeta {
   /* En un mapa angosto el aviso largo baja de renglón en vez de salirse. */
   white-space: normal;
 }
+/* Su versión corta («Coincidencia» y «●● 361 m · 10 min», con las cuentas
+   de color de los dos números): en el reproductor angosto (la tableta y el
+   celular) el aviso cabe junto al panel de datos en ~124 a ~290 px y el
+   largo bajaba hasta cinco renglones sobre el mapa (revisión del
+   05/12/2026). El largo queda en el `title`; los nombres, para el lector
+   de pantalla. */
+.trayecto-coinc-corto {
+  display: none;
+}
+/* Las cuentas, la distancia y los minutos no se separan: si no caben junto
+   a «Coincidencia» (el celular), bajan juntos al siguiente renglón. */
+.trayecto-coinc-dato {
+  white-space: nowrap;
+}
+.trayecto-coinc-cuenta {
+  --color-3d-lado: 9px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.trayecto-coinc-cuenta + .trayecto-coinc-cuenta {
+  margin-right: 6px;
+}
+@container trayecto (max-width: 599px) {
+  .trayecto-coinc-largo {
+    display: none;
+  }
+  .trayecto-coinc-corto {
+    display: inline;
+  }
+  /* Las cuentas ya marcan el aviso: sin el punto de la píldora (eran tres
+     puntos seguidos). */
+  .trayecto-coinc-aviso > .hud-dot {
+    display: none;
+  }
+}
 
 /* ── La coincidencia elegida, en el mapa (`CoincidenceCard`) ────────────────
    La misma ficha del calor (`.calor-ficha`, casos.css) en su `Popup`, a la

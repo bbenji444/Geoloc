@@ -4,7 +4,7 @@
  * Junta las piezas: pide los puntos (`useTracks`), arma la línea de tiempo
  * (`ui/trajectory.ts`, y `ui/trajectoryLanes.ts` con varios números), lleva
  * el reloj (`useTrajectoryPlayback`) y pinta el globo (`TrajectoryMap`), el
- * HUD (`TrajectoryHud`) y la barra (`TrajectoryTimeline`).
+ * panel de datos (`TrajectoryHud`) y la barra (`TrajectoryTimeline`).
  *
  * - **El periodo** (Benji, 04/12/2026): en el renglón de arriba de los
  *   mandos, «Hoy · 7 días · 30 días · Todo» o «Del … al …»
@@ -27,15 +27,15 @@
  *   principal es el `watching` de la carpeta. Lo cambian tocar el número
  *   en la lista (o su chip en la «Vista en globo»), tocar su marcador o una
  *   antena suya en el globo, y el selector «Cámara:». La cámara va detrás de
- *   él, su renglón (o su chip) lleva la mira y «Principal», y el HUD dice
- *   sus cifras («Siguiendo a …»). Si ya se veía, cambiar de principal no
+ *   él, su renglón (o su chip) lleva la mira y «Principal», y el panel de
+ *   datos es el suyo, con su número. Si ya se veía, cambiar de principal no
  *   reinicia la reproducción. El ojo lo muestra u oculta: cualquiera,
  *   mientras quede uno a la vista; si se oculta el principal, la cámara pasa
  *   sola al siguiente (`toggleShown`).
  * - **La cámara no salta a otro número** (Benji, 03/12/2026): si el seguido
  *   todavía no tiene consulta a la hora del reloj, la cámara se queda quieta
- *   en su primera ubicación, su marcador espera atenuado y la parada de
- *   arriba dice «Empieza el 02/12 09:00»; al llegar su primera consulta
+ *   en su primera ubicación, su marcador espera atenuado y el panel de
+ *   datos dice «Empieza el 02/12 09:00»; al llegar su primera consulta
  *   arranca, y tras la última se queda en ella (`cameraTarget`). La parada
  *   («Parada N de M»), el lugar y lo recorrido son los del seguido, contados
  *   con sus propias consultas (`followStatus`).
@@ -136,7 +136,7 @@ import { CaseIcon, type CaseIconName } from './CaseIcon';
 import { CasePeriodFilter } from './CasePeriodFilter';
 import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryCoincidences } from './TrajectoryCoincidences';
-import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
+import { TrajectoryHud } from './TrajectoryHud';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
 import { type TimelineLane, TrajectoryTimeline } from './TrajectoryTimeline';
 
@@ -573,7 +573,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       })),
     [lanes],
   );
-  // Las cifras de abajo: con varios números, las del principal con el reloj común.
+  // El panel de datos: con varios números, el del principal con el reloj común.
   const leadLane = lanes[primary];
   const leadFrame = laneFrames[primary] ?? frame;
   const hudTimeline = multi && leadLane ? leadLane.timeline : master;
@@ -591,12 +591,15 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const [overviewKey, setOverviewKey] = useState(0);
   const [place, setPlace] = useState<string | null>(null);
   const [mode, setMode] = useState<ViewMode>('route');
-  // Lo que tapa el globo (las paradas arriba, el HUD abajo): la cámara
-  // encuadra entre los dos. Un solo objeto para que el mapa no reencuadre en
-  // cada cuadro.
+  // Lo que tapa el globo (las coincidencias arriba, el panel de datos a la
+  // izquierda): la cámara encuadra en lo que queda. Un solo objeto para que
+  // el mapa no reencuadre en cada cuadro.
   const topRef = useRef<HTMLDivElement>(null);
-  const hudRef = useRef<HTMLDivElement>(null);
-  const covers = useMemo<MapCovers>(() => ({ top: topRef, bottom: hudRef }), []);
+  const hudRef = useRef<HTMLElement>(null);
+  const covers = useMemo<MapCovers>(() => ({ top: topRef, left: hudRef }), []);
+  // El panel de datos sale solo en el recorrido y con paradas: al aparecer o
+  // irse, el mapa lo vuelve a medir.
+  const hudShown = master.stops.length > 0 && mode === 'route' && leadLane !== undefined;
 
   const located = master.firstLocated !== null;
   // La persona movió el globo: la cámara queda libre, sin modo marcado.
@@ -821,25 +824,14 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             onOverview={onOverviewBack}
             onPlace={onPlace}
             covers={covers}
+            coversKey={hudShown ? 'panel' : ''}
             heat={mode === 'heat'}
             fullRoute={fullRoute}
           />
         </GraphicsBoundary>
         <div ref={topRef} className="trayecto-arriba">
-          {/* La parada y las coincidencias son del recorrido: en calor no
-                hay parada en la que vaya. La parada es la del seguido, con
-                sus propias consultas; si aún no empieza, cuándo empieza. */}
-          {mode === 'route' && (
-            <TrajectoryStopChips
-              timeline={leadTimeline}
-              index={multi ? leadStatus.stop : frame.index}
-              moving={leadFrame.moving}
-              startsAt={multi ? leadStatus.startsAt : null}
-              lane={
-                multi && leadLane ? { name: laneName(leadLane), color: leadLane.color } : undefined
-              }
-            />
-          )}
+          {/* Las coincidencias son del recorrido: en calor no hay. La parada
+                en la que va, en el panel de datos (Benji, 05/12/2026). */}
           {mode === 'route' && coincidences.length > 0 && (
             <div
               className="flex flex-wrap items-center gap-1.5"
@@ -876,16 +868,24 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
         {!empty && !waiting && !located && (
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}
-        {master.stops.length > 0 && mode === 'route' && (
+        {/* El panel de datos, del principal: su parada (con sus propias
+              consultas; si aún no empieza, cuándo empieza), la hora, el
+              lugar y lo recorrido. La cuenta va del color con que el mapa
+              pinta al número; sin color propio, del de su compañía. */}
+        {hudShown && (
           <TrajectoryHud
             timeline={hudTimeline}
             frame={hudFrame}
             place={place}
+            lane={{
+              query: leadLane.query,
+              label: leadLane.label,
+              color: leadLane.tinted === true || colorByNumber ? leadLane.color : null,
+            }}
+            stop={multi ? leadStatus.stop : frame.index}
+            startsAt={multi ? leadStatus.startsAt : null}
             spot={multi ? (leadSpot?.position ?? null) : null}
             hudRef={hudRef}
-            lane={
-              multi && leadLane ? { name: laneName(leadLane), color: leadLane.color } : undefined
-            }
           />
         )}
       </div>

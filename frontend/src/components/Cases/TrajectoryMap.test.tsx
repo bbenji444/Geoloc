@@ -20,6 +20,9 @@
  *   su ficha técnica; Esc y tocar fuera la cierran (Benji, 04/12/2026).
  *   Se acerca a nivel barrio, no calle, y al cerrarla con la ✕ o con Esc la
  *   cámara regresa a la vista de antes de la primera ficha.
+ * - La vista general deja libre el panel de datos de la izquierda (Benji,
+ *   05/12/2026): desplegado en un mapa ancho, a su derecha; plegado o en el
+ *   mapa alto del celular, debajo de él.
  *
  * El número es el de prueba de la demo y las coordenadas, ficticias
  * alrededor del Zócalo.
@@ -264,6 +267,8 @@ interface Options {
   onOverview?: () => void;
   /** «Todo el trazado» (por omisión, encendido, como en el reproductor). */
   fullRoute?: boolean;
+  /** Lo que tapa el mapa (por omisión, nada). */
+  covers?: MapCovers;
 }
 
 /** Un mapa chico (`PANEL_WIDTH` × `PANEL_HEIGHT`), en la página (no en el globo). */
@@ -277,6 +282,7 @@ function panel({
   onUserMove = () => undefined,
   onOverview,
   fullRoute,
+  covers = COVERS,
 }: Options) {
   return (
     <TrajectoryMap
@@ -291,7 +297,7 @@ function panel({
       onUserMove={onUserMove}
       onOverview={onOverview}
       onPlace={() => undefined}
-      covers={COVERS}
+      covers={covers}
       heat={heat}
       fullRoute={fullRoute}
     />
@@ -346,6 +352,68 @@ describe('«Vista general» en un mapa chico', () => {
     // MapLibre no encuadra si los márgenes se comen todo el mapa.
     expect(fit.padding.top + fit.padding.bottom).toBeLessThan(PANEL_HEIGHT);
     expect(fit.padding.left + fit.padding.right).toBeLessThan(PANEL_WIDTH);
+  });
+});
+
+describe('la vista general deja libre el panel de datos', () => {
+  interface Box {
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  }
+
+  /** El panel con las medidas que da el navegador (jsdom no acomoda nada). */
+  function dataPanel(box: Box): MapCovers {
+    const element = document.createElement('section');
+    Object.defineProperties(element, {
+      offsetTop: { value: box.top },
+      offsetLeft: { value: box.left },
+      offsetWidth: { value: box.width },
+      offsetHeight: { value: box.height },
+    });
+    return { top: { current: null }, left: { current: element } };
+  }
+
+  /** Los márgenes con que encuadra «Vista general» en un mapa de `width` × `height`. */
+  function overviewPadding(covers: MapCovers, width: number, height: number) {
+    const options = { follow: true, overviewKey: 0, heat: false, reduced: true, covers };
+    const { map, rerender } = mount(options);
+    map.canvas.clientWidth = width;
+    map.canvas.clientHeight = height;
+    map.fitBounds.mockClear();
+    rerender(panel({ ...options, follow: false, overviewKey: 1 }));
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    const [, fit] = map.fitBounds.mock.calls[0] as [
+      unknown,
+      { padding: { top: number; bottom: number; left: number; right: number } },
+    ];
+    return fit.padding;
+  }
+
+  // Medidas del navegador a 1800 × 950 y a 375 × 812 (05/12/2026).
+  const WIDE_MAP = { width: 1300, height: 576 };
+  const PHONE_MAP = { width: 343, height: 471 };
+
+  it('desplegado en un mapa ancho, encuadra a su derecha', () => {
+    const box = { top: 8, left: 8, width: 212, height: 183 };
+    const padding = overviewPadding(dataPanel(box), WIDE_MAP.width, WIDE_MAP.height);
+    expect(padding.left).toBeGreaterThan(box.left + box.width);
+    expect(padding.top).toBeLessThan(box.top + box.height);
+  });
+
+  it('plegado (solo su cabeza), lo cuenta arriba y la izquierda queda libre', () => {
+    const box = { top: 8, left: 8, width: 212, height: 40 };
+    const padding = overviewPadding(dataPanel(box), WIDE_MAP.width, WIDE_MAP.height);
+    expect(padding.left).toBeLessThan(box.left + box.width);
+    expect(padding.top).toBeGreaterThanOrEqual(box.top + box.height);
+  });
+
+  it('en el mapa alto del celular lo cuenta arriba, completo', () => {
+    const box = { top: 6, left: 6, width: 152, height: 168 };
+    const padding = overviewPadding(dataPanel(box), PHONE_MAP.width, PHONE_MAP.height);
+    expect(padding.top).toBeGreaterThan(box.top + box.height);
+    expect(padding.left).toBeLessThan(box.left + box.width);
   });
 });
 

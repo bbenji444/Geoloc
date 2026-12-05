@@ -192,6 +192,14 @@ async function lanesReady(count: number) {
   });
 }
 
+/**
+ * El panel de datos, a la izquierda del mapa: dice de quién son sus cifras
+ * con el número y su etiqueta (antes, «Siguiendo a …»).
+ */
+function hudPanel() {
+  return within(screen.getByRole('region', { name: 'Panel de datos' }));
+}
+
 /** El instante del reloj común, en la barra que se arrastra. */
 /** La hora común de la reproducción («dd/mm/aaaa hh:mm:ss» de la línea de tiempo), para comparar. */
 function clockText(): string {
@@ -975,7 +983,8 @@ describe('varios números en el trayecto', () => {
     expect(rowOf(leadChip)).not.toContain('Principal');
     expect(leadChip.getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
-    expect(screen.getByText('Siguiendo a Testigo')).toBeTruthy();
+    expect(hudPanel().getByText('55 5000 0004')).toBeTruthy();
+    expect(hudPanel().getByText('Testigo')).toBeTruthy();
     expect(useCasesStore.getState().watching).toBe(OTHER);
     // «Cámara:» dice a quién sigue.
     expect(screen.getByRole('combobox', { name: 'A quién sigue la cámara' }).textContent).toContain(
@@ -997,7 +1006,8 @@ describe('varios números en el trayecto', () => {
     const at = sliderValue();
     fireEvent.click(leadChip);
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(NUMBER);
-    expect(screen.getByText('Siguiendo a Sospechoso')).toBeTruthy();
+    expect(hudPanel().getByText('55 5000 0001')).toBeTruthy();
+    expect(hudPanel().getByText('Sospechoso')).toBeTruthy();
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
     expect(sliderValue()).toBe(at);
     expect(screen.getByRole('region', { name: /55 5000 0001/ })).toBeTruthy();
@@ -1133,8 +1143,8 @@ describe('varios números en el trayecto', () => {
     const at = sliderValue();
     fireEvent.click(screen.getByRole('button', { name: `Marcador ${OTHER}` }));
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
-    expect(screen.getByText('Siguiendo a Testigo')).toBeTruthy();
-    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
+    expect(hudPanel().getByText('55 5000 0004')).toBeTruthy();
+    expect(hudPanel().getByText('Parada 1 de 2')).toBeTruthy();
     expect(sliderValue()).toBe(at);
   });
 

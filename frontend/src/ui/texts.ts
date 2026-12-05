@@ -690,8 +690,8 @@ export const CASE_TEXTS = {
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',
-  hudSpeed: 'Velocidad',
-  hudSpeedEstimated: 'estimada',
+  // Lo recorrido «2.3 km / 14.1 km»: el total, en chico.
+  hudOfTotal: (total: string) => `/ ${total}`,
   hudStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
   hudNoCoordinates: 'Sin coordenadas',
   hudNoCoordinatesHint: 'Esta consulta no trajo ubicación: el marcador sigue de largo.',
@@ -736,9 +736,9 @@ export const CASE_TEXTS = {
   lanePrimary: 'Principal',
   // Benji, 02/12/2026: «el usuario tiene que poder elegir de qué número o
   // persona; o sea, alternar entre uno y otro».
-  laneFollowHint: 'Seguir a este número: la cámara y las cifras de abajo serán las suyas.',
+  laneFollowHint: 'Seguir a este número: la cámara y el panel de datos serán los suyos.',
   // El del chip principal en la «Vista en globo» (ahí ya no dice «Principal»).
-  lanePrimaryHint: 'Principal: la cámara y las cifras de abajo son las suyas.',
+  lanePrimaryHint: 'Principal: la cámara y el panel de datos son los suyos.',
   laneShow: (name: string) => `Ver en el mapa: ${name}`,
   watchCardHint: 'Seguir este número en el trayecto',
   cameraTarget: 'Cámara:',
@@ -753,8 +753,9 @@ export const CASE_TEXTS = {
   laneColorLight: 'Luz',
   laneColorPreview: 'Color elegido',
   laneColorUse: 'Usar este color',
-  hudFollowing: (name: string) => `Siguiendo a ${name}`,
-  // Plegar el HUD a una línea (Benji, 04/12/2026).
+  // El panel de datos, a la izquierda del mapa (Benji, 05/12/2026), y
+  // plegarlo a su cabeza (04/12/2026).
+  hudLabel: 'Panel de datos',
   hudCollapse: 'Plegar el panel de datos',
   hudExpand: 'Desplegar el panel de datos',
   // La ficha técnica de una parada o de un tramo (Benji, 04/12/2026: al

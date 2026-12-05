@@ -35,9 +35,10 @@
  *   alcanza el reloj (`reachedRouteFeatures`, `onlyReached`); la estela
  *   dibuja el tramo en curso, igual que siempre.
  *
- * - La vista general y la persecución encuadran entre lo que tapa el globo
- *   (`covers`: las paradas arriba, el HUD abajo); en el celular el HUD tapa
- *   casi un tercio del mapa.
+ * - La vista general y la persecución encuadran en lo que no tapa el globo
+ *   (`covers`: las coincidencias arriba y el panel de datos arriba a la
+ *   izquierda; desplegado en un mapa ancho se cuenta a la izquierda, y
+ *   plegado o en el mapa alto del celular, arriba).
  *
  * **Varios números a la vez** (`lanes`, el «mapa de relaciones»): cada uno
  * con su ruta, su estela, sus antenas y su marcador, del color de su número.
@@ -200,6 +201,13 @@ const MAX_SMOOTH_DT_MS = 100;
 // Lo que tapa cada orilla cuenta, cuando mucho, 30 % del alto del mapa: con
 // más, en el celular no quedaría dónde encuadrar la ruta.
 const MAX_COVER_SHARE = 0.3;
+// El panel de datos cuenta, cuando mucho, la mitad del ancho o del alto del
+// mapa. En el celular (mapa de 343 × 471) desplegado llega a 174 px de alto
+// y se cuenta arriba, donde quita menos mapa; con el tope de arriba (30 %)
+// quedaba a medias y la vista general podía dejar antenas bajo él. En un
+// mapa bajito se cuenta a la izquierda: llega a 158 px y aún quedan unos 100
+// para encuadrar (medido el 05/12/2026).
+const MAX_SIDE_COVER_SHARE = 0.5;
 // Aire entre lo que tapa y lo que se encuadra.
 const COVER_GAP_PX = 16;
 // Cambios de tamaño menores que esto (redondeos del navegador) no reencuadran.
@@ -216,10 +224,14 @@ const HEAT_CARD_PAN_MS = 300;
 const HEAT_CARD_FIT_TRIES = 3;
 const EMPTY: TrajectoryCollection = { type: 'FeatureCollection', features: [] };
 
-/** Lo que tapa el globo arriba (paradas y cámara) y abajo (el HUD). */
+/**
+ * Lo que tapa el globo: arriba (las coincidencias), abajo (nada en el
+ * recorrido) y el panel de datos, pegado a la izquierda desde arriba.
+ */
 export interface MapCovers {
   top: RefObject<HTMLElement | null>;
-  bottom: RefObject<HTMLElement | null>;
+  bottom?: RefObject<HTMLElement | null>;
+  left?: RefObject<HTMLElement | null>;
 }
 
 /** Un número en el globo: su línea de tiempo y su color. */
@@ -264,9 +276,10 @@ function useSameTimelines(lanes: readonly MapLane[]): readonly Timeline[] {
 interface Layout {
   width: number;
   height: number;
-  /** Lo que tapan arriba y abajo, en pixeles, ya con aire y tope. */
+  /** Lo que tapan arriba, abajo y a la izquierda, en pixeles, ya con aire y tope. */
   top: number;
   bottom: number;
+  left: number;
 }
 
 /** La clave de una línea: cuántos vértices tiene y dónde acaba (cambia si se movió). */
@@ -302,8 +315,43 @@ function covered(height: number, cover: HTMLElement | null, edge: 'top' | 'botto
 }
 
 /**
+ * Lo que tapa el panel de datos desde la esquina de arriba a la izquierda,
+ * contado del lado que menos mapa quita: desplegado en un mapa ancho, a la
+ * izquierda; plegado (una franja baja) o en el mapa alto del celular,
+ * arriba. Con aire y tope.
+ */
+function panelCover(
+  width: number,
+  height: number,
+  panel: HTMLElement | null,
+): { top: number; left: number } {
+  if (!panel) return { top: 0, left: 0 };
+  const left = panel.offsetLeft + panel.offsetWidth + COVER_GAP_PX;
+  const top = panel.offsetTop + panel.offsetHeight + COVER_GAP_PX;
+  // left / width <= top / height, sin dividir entre cero.
+  if (left * height <= top * width) {
+    return { top: 0, left: Math.min(left, width * MAX_SIDE_COVER_SHARE) };
+  }
+  return { top: Math.min(top, height * MAX_SIDE_COVER_SHARE), left: 0 };
+}
+
+/** Lo que tapan las orillas del mapa, en pixeles, ya con aire y tope. */
+function coverInsets(
+  width: number,
+  height: number,
+  covers: MapCovers,
+): { top: number; bottom: number; left: number } {
+  const panel = panelCover(width, height, covers.left?.current ?? null);
+  return {
+    top: Math.max(covered(height, covers.top.current, 'top'), panel.top),
+    bottom: covered(height, covers.bottom?.current ?? null, 'bottom'),
+    left: panel.left,
+  };
+}
+
+/**
  * La vista general: encuadra todas las antenas de los números que se ven,
- * entre lo que tapa el mapa arriba y abajo.
+ * en lo que no tapan las coincidencias ni el panel de datos.
  *
  * @returns `false` si no hay ninguna antena con coordenadas (no se movió).
  */
@@ -327,14 +375,15 @@ function fitOverview(
   // Sin el corrimiento de la persecución (marcador en el tercio de abajo).
   // Va antes del vuelo: cambiarlo después lo cortaría.
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  const inset = coverInsets(width, height, covers);
   map.fitBounds(bounds, {
-    // Abajo, además, lo que tapa el HUD: las antenas quedan a la vista. En
-    // un mapa chico el aire se achica (`fitPadding`): si no cabía, MapLibre
-    // no encuadraba y «Vista general» no hacía nada.
+    // Además del aire, lo que tapa cada orilla: las antenas quedan a la
+    // vista. En un mapa chico se achica (`fitPadding`): si no cabía,
+    // MapLibre no encuadraba y «Vista general» no hacía nada.
     padding: fitPadding(width, height, {
-      top: Math.max(OVERVIEW_PADDING, covered(height, covers.top.current, 'top')),
-      bottom: Math.max(OVERVIEW_PADDING, covered(height, covers.bottom.current, 'bottom')),
-      left: OVERVIEW_PADDING,
+      top: Math.max(OVERVIEW_PADDING, inset.top),
+      bottom: Math.max(OVERVIEW_PADDING, inset.bottom),
+      left: Math.max(OVERVIEW_PADDING, inset.left),
       right: OVERVIEW_PADDING,
     }),
     maxZoom: OVERVIEW_MAX_ZOOM,
@@ -371,7 +420,12 @@ function diveToChase(
     zoom: chaseZoom(leg?.distanceM ?? 0, position[1], layout.width),
     bearing: frame.bearing ?? lead.timeline.legs[0]?.bearing ?? 0,
     pitch: CHASE_PITCH,
-    padding: { top: layout.height * CHASE_TOP_SHARE, bottom: layout.bottom, left: 0, right: 0 },
+    padding: {
+      top: layout.height * CHASE_TOP_SHARE,
+      bottom: layout.bottom,
+      left: layout.left,
+      right: 0,
+    },
   };
   if (duration === 0) map.jumpTo(view);
   else map.flyTo({ ...view, duration, essential: true });
@@ -401,8 +455,13 @@ interface TrajectoryMapProps {
   onPlace: (place: string | null) => void;
   /** Se tocó el marcador o una antena de un número (para seguirlo). */
   onPickLane?: (query: string) => void;
-  /** Lo que tapa el mapa arriba y abajo: la cámara encuadra entre los dos. */
+  /** Lo que tapa el mapa: la cámara encuadra en lo que queda. */
   covers: MapCovers;
+  /**
+   * Cambia cuando aparece o se va algo de lo que tapa (el panel de datos sale
+   * solo en el recorrido y con paradas): el mapa lo vuelve a medir y a vigilar.
+   */
+  coversKey?: string;
   /** Modo «Mapa de calor»: el tiempo en cada antena en vez del recorrido. */
   heat?: boolean;
   /**
@@ -545,17 +604,18 @@ function touchableLayers(map: MapLibreMap, heat: boolean): string[] {
 /**
  * Cuánto hay que correr el mapa (en pixeles, para `panBy`) para que `card`
  * quede completa dentro de `frame`, con aire, sin meterse bajo lo que lo
- * tapa arriba (las paradas) ni abajo (el HUD). `[0, 0]` si ya cabe.
+ * tapa (las coincidencias arriba, el panel de datos a la izquierda).
+ * `[0, 0]` si ya cabe.
  */
 function overflowOf(
   card: HTMLElement,
   frame: HTMLElement,
-  cover: { top: number; bottom: number },
+  cover: { top: number; bottom: number; left: number },
 ): [number, number] {
   const box = card.getBoundingClientRect();
   const frameBox = frame.getBoundingClientRect();
   const bounds = {
-    left: frameBox.left,
+    left: frameBox.left + cover.left,
     right: frameBox.right,
     top: frameBox.top + cover.top,
     bottom: frameBox.bottom - cover.bottom,
@@ -573,14 +633,14 @@ function overflowOf(
 
 /**
  * Acerca el mapa a una zona de calor elegida (o a la parada o el tramo
- * tocado), centrada en lo que no tapan los mandos de arriba ni el HUD de
- * abajo.
+ * tocado), centrada en lo que no tapan las coincidencias ni el panel de
+ * datos.
  *
  * Args:
  *   map: El mapa (el del recuadro o el de pantalla completa).
  *   camera: A dónde y en cuánto (`heatSiteCamera` o `pointCardCamera`);
  *     `duration` 0 salta (`jumpTo`) en vez de volar.
- *   layout: Lo que tapan arriba y abajo (`Layout`).
+ *   layout: Lo que tapan las orillas (`Layout`).
  */
 function flyToSite(
   map: MapLibreMap,
@@ -591,7 +651,7 @@ function flyToSite(
   const padding = fitPadding(layout.width, layout.height, {
     top: layout.top,
     bottom: layout.bottom,
-    left: 0,
+    left: layout.left,
     right: 0,
   });
   if (duration === 0) map.jumpTo({ center, zoom, padding });
@@ -608,7 +668,7 @@ function flyToSite(
  *   popupRef: Dónde se guarda el `Popup` (se crea la primera vez).
  *   node: El nodo donde React pinta la ficha (un portal).
  *   at: Junto a qué punto va.
- *   cover: Lo que tapan arriba y abajo (`Layout`): la ficha no queda debajo.
+ *   cover: Lo que tapan las orillas (`Layout`): la ficha no queda debajo.
  *   reduced: «Reducir movimiento»: el mapa se corre sin animación.
  *
  * Returns:
@@ -619,7 +679,7 @@ function openCardPopup(
   popupRef: { current: Popup | null },
   node: HTMLElement,
   at: Position,
-  cover: { top: number; bottom: number },
+  cover: { top: number; bottom: number; left: number },
   reduced: boolean,
 ): () => void {
   popupRef.current ??= new Popup({
@@ -735,6 +795,7 @@ export function TrajectoryMap({
   onPlace,
   onPickLane,
   covers,
+  coversKey = '',
   heat = false,
   fullRoute = true,
 }: TrajectoryMapProps) {
@@ -770,7 +831,7 @@ export function TrajectoryMap({
   // mismo, no se vuelve a mandar (cada `setData` rehace la fuente en el worker).
   const sent = useRef<SentKeys>({ ...NOTHING_SENT });
   const lastPlace = useRef({ at: 0, key: '' });
-  const layoutRef = useRef<Layout>({ width: 0, height: 0, top: 0, bottom: 0 });
+  const layoutRef = useRef<Layout>({ width: 0, height: 0, top: 0, bottom: 0, left: 0 });
   // La cámara sigue en la vista general (nadie la movió ni la puso a
   // perseguir): si el mapa o lo que lo tapa cambia de tamaño, o cambia lo
   // que se ve, se reencuadra.
@@ -913,7 +974,8 @@ export function TrajectoryMap({
             SPACE_CENTER[1],
           )
         : SPACE_ZOOM,
-      // Los créditos van arriba, bajo los botones del mapa: abajo los tapa el HUD.
+      // Los créditos van arriba, bajo los botones del mapa (antes, abajo los
+      // tapaba el HUD).
       attributionControl: false,
     });
     mapRef.current = map;
@@ -1041,23 +1103,19 @@ export function TrajectoryMap({
     if (!container) return undefined;
     let frame = 0;
     const measure = () => {
-      const height = container.clientHeight;
+      const { clientWidth: width, clientHeight: height } = container;
       const before = layoutRef.current;
-      const next = {
-        width: container.clientWidth,
-        height,
-        top: covered(height, covers.top.current, 'top'),
-        bottom: covered(height, covers.bottom.current, 'bottom'),
-      };
+      const next = { width, height, ...coverInsets(width, height, covers) };
       layoutRef.current = next;
-      const changed = (['width', 'height', 'top', 'bottom'] as const).some(
+      const changed = (['width', 'height', 'top', 'bottom', 'left'] as const).some(
         (side) => Math.abs(next[side] - before[side]) > RESIZE_TOLERANCE_PX,
       );
       // En la vista general, si el mapa o lo que lo tapa cambió de tamaño
-      // (llegó el HUD, se acomodaron los chips, se giró el celular), se
-      // vuelve a encuadrar: antes se quedaba el encuadre viejo y parte de la
-      // ruta del segundo número caía fuera del mapa. En el cuadro siguiente,
-      // cuando MapLibre ya tomó su nuevo tamaño; no durante un vuelo.
+      // (llegó el panel de datos o se plegó, se acomodaron los chips, se
+      // giró el celular), se vuelve a encuadrar: antes se quedaba el
+      // encuadre viejo y parte de la ruta del segundo número caía fuera del
+      // mapa. En el cuadro siguiente, cuando MapLibre ya tomó su nuevo
+      // tamaño; no durante un vuelo.
       const map = mapRef.current;
       if (!changed || !map || !ready || !overviewRef.current) return;
       cancelAnimationFrame(frame);
@@ -1069,14 +1127,17 @@ export function TrajectoryMap({
     };
     measure();
     const observer = new ResizeObserver(measure);
-    for (const element of [container, covers.top.current, covers.bottom.current]) {
+    const watched = [container, covers.top.current, covers.bottom?.current, covers.left?.current];
+    for (const element of watched) {
       if (element) observer.observe(element);
     }
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [covers, ready]);
+    // `coversKey`: lo que tapa cambió de elemento (el panel apareció o se
+    // fue); hay que vigilar el nuevo.
+  }, [covers, coversKey, ready]);
 
   // --- Las rutas, del color de cada número (también al cambiar un color) ---
   useEffect(() => {
@@ -1451,9 +1512,9 @@ export function TrajectoryMap({
         pitch: CHASE_PITCH,
         padding: {
           top: layout.height * CHASE_TOP_SHARE,
-          // El marcador va arriba del HUD, no debajo de él.
           bottom: layout.bottom,
-          left: 0,
+          // El marcador va a la derecha del panel de datos, no debajo de él.
+          left: layout.left,
           right: 0,
         },
       });

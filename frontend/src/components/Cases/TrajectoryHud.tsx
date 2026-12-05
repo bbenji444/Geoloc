@@ -1,200 +1,183 @@
 /**
- * El HUD del trayecto (F7), como el tablero de un videojuego: la hora que
- * marca el reloj, el lugar donde va el marcador, lo recorrido y la velocidad
- * estimada, más la parada en la que va.
+ * El panel de datos del trayecto (F7): de quién son los datos, en qué
+ * parada va, la hora del reloj, el lugar donde va su marcador y, en chico,
+ * lo recorrido.
  *
- * Las cuatro cifras van abajo, sobre el globo, en un panel chico del
- * sistema (rediseño del 03/12/2026, `styles/casos.css`): vidrio oscuro,
- * corchetes cian y, en cada celda, el rótulo de consola arriba («HORA»,
- * «LUGAR»…) y la cifra en Orbitron debajo. En el celular el rótulo se queda
- * en su ícono (el texto, para el lector de pantalla) para tapar lo menos
- * posible del mapa. Arriba, en una tira rectangular con separadores, la parada («Parada 3 de 12») con su
- * compañía y lo que la distingue: sin coordenadas o hecha por una búsqueda
- * automática. Con varios números, también de cuál es la
- * parada (su nombre con su color); el reloj es el común y las cifras de
- * abajo son las del número que sigue la cámara, con «Siguiendo a …» de su
- * color encima, para saber de quién son. La parada de arriba también es la
- * del número seguido («Parada 2 de 5» de sus propias consultas); si a esa
- * hora todavía no tiene ninguna, dice «Empieza el 02/12 09:00» y su marcador
- * espera en su primera ubicación (Benji, 03/12/2026).
+ * Rediseño del 05/12/2026. Benji: «preferiría que fuera de manera vertical
+ * pegada al lado izquierdo del mapa… mucho más futurista, sin ocupar tanto
+ * espacio… no me des información que no me va a servir, sino lo más
+ * primordial». Antes eran dos piezas, la tira de la parada arriba y cuatro
+ * cifras abajo a lo ancho; ahora es un solo panel angosto, arriba a la
+ * izquierda dentro del mapa (`styles/casos.css`), de arriba abajo:
  *
- * Con varios números, «Siguiendo a …» es la cabeza del panel, a lo ancho
- * sobre las celdas, con el cuadrito de color del número.
+ * - la cabeza: la cuenta del color del número (`.color-3d`), el número y su
+ *   etiqueta. Con un solo número sin color elegido el mapa lo pinta con el
+ *   color de su compañía, y la cuenta también (el de su marcador);
+ * - «Parada 3 de 12» y, debajo, el logo de la compañía con «Sin
+ *   coordenadas» o «Automática» si aplica. Si el número aún no tiene
+ *   consultas a esa hora, «Empieza el 02/12 09:00» (su marcador espera en
+ *   su primera ubicación; Benji, 03/12/2026);
+ * - la hora y la fecha que marca el reloj (Ciudad de México);
+ * - el lugar bajo el marcador, con el radio de la antena;
+ * - lo recorrido y el total, en un renglón chico.
  *
- * Se pliega (Benji, 04/12/2026): el botón con el chevrón lo deja en una sola
- * línea («Siguiendo a …» y la hora) para ver más mapa, y lo vuelve a
- * desplegar. La elección es la misma para todos los HUD y dura la pestaña
- * (`ui/hudCollapse.ts`); el cambio se anima (sin animación con «Reducir
- * movimiento», `styles/casos.css`).
+ * La velocidad estimada se quitó (sigue en la ficha de cada parada, con su
+ * advertencia de que es una estimación). Con varios números, todo es del
+ * que sigue la cámara: el reloj es el común y lo demás, suyo.
  *
- * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro).
+ * Se pliega (Benji, 04/12/2026): toda la cabeza es el botón y, plegado,
+ * queda solo ella. La elección es la misma para todos los paneles y dura la
+ * pestaña (`ui/hudCollapse.ts`); el cambio se anima (sin animación con
+ * «Reducir movimiento»).
+ *
+ * Lo usa `TrajectoryPlayer`. No hace: no calcula nada (recibe el cuadro) ni
+ * se acomoda solo (lo coloca `styles/casos.css`; el mapa lo mide para
+ * encuadrar a su lado, `TrajectoryMap`).
  */
 import { type CSSProperties, memo, type Ref, useId, useSyncExternalStore } from 'react';
 
+import { SOURCE_COLORS } from '../../map/targetLayer';
 import { CarrierLogo } from '../ui/CarrierLogo';
 import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
 import { isHudCollapsed, setHudCollapsed, subscribeHudCollapsed } from '../../ui/hudCollapse';
+import { formatPhone } from '../../ui/phone';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
-import {
-  formatHudClock,
-  formatSpeed,
-  formatStartAt,
-  type Frame,
-  type Timeline,
-} from '../../ui/trajectory';
-import { CaseIcon, type CaseIconName } from './CaseIcon';
+import { formatHudClock, formatStartAt, type Frame, type Timeline } from '../../ui/trajectory';
+import { CaseIcon } from './CaseIcon';
 
-interface GaugeProps {
-  icon: CaseIconName;
+/** El número cuyos datos se ven en el panel. */
+export interface HudLane {
+  query: string;
+  /** Su etiqueta («Sospechoso 1»); vacía si no tiene. */
   label: string;
-  value: string;
-  detail?: string;
-  title?: string;
-  /** Cifra que cambia en cada cuadro: el lector de pantalla no la repite. */
-  live?: boolean;
+  /**
+   * Su color en el mapa, o `null` si el mapa lo pinta con el de su compañía
+   * (un solo número sin color elegido).
+   */
+  color: string | null;
 }
 
-function Gauge({ icon, label, value, detail, title, live = false }: GaugeProps) {
-  return (
-    <div className="trayecto-medidor" title={title}>
-      <span className="trayecto-medidor-rotulo">
-        <CaseIcon name={icon} />
-        <span className="trayecto-medidor-rotulo-texto">{label}</span>
-      </span>
-      <span className="trayecto-medidor-valor" aria-live={live ? 'off' : 'polite'}>
-        {value}
-      </span>
-      {detail && <span className="trayecto-medidor-detalle">{detail}</span>}
-    </div>
-  );
-}
-
-interface TrajectoryHudProps {
-  timeline: Timeline;
-  frame: Frame;
-  /** El nombre del lugar bajo el marcador (`null` si no se sabe). */
-  place: string | null;
-}
-
-/** La parada de arriba: de qué número y en cuál va. */
-interface StopChipsProps {
+interface StopLineProps {
   timeline: Timeline;
   /** La parada en la que va (índice en `timeline.stops`), o `null` si aún no empieza. */
   index: number | null;
-  moving: boolean;
-  /** Con varios números: de quién es la parada (su nombre y su color). */
-  lane?: { name: string; color: string };
   /** Su marcador espera su primera consulta: a qué hora empieza. */
-  startsAt?: number | null;
+  startsAt: number | null;
 }
 
 /**
- * Arriba: la parada en la que va y lo que la distingue. Solo cambia al
- * cambiar de parada (o al arrancar o frenar): no se repinta en cada cuadro.
+ * La parada en la que va y lo que la distingue, o cuándo empieza. Solo
+ * cambia al cambiar de parada: no se repinta en cada cuadro del reloj.
  */
-export const TrajectoryStopChips = memo(StopChips, (before, after) => {
+const StopLine = memo(function StopLine({ timeline, index, startsAt }: StopLineProps) {
+  const stop = index === null ? undefined : timeline.stops[index];
+  if (!stop && startsAt === null) return null;
   return (
-    before.timeline === after.timeline &&
-    before.index === after.index &&
-    before.moving === after.moving &&
-    before.startsAt === after.startsAt &&
-    before.lane?.name === after.lane?.name &&
-    before.lane?.color === after.lane?.color
+    <div className="trayecto-hud-parada">
+      {stop && (
+        <p className="trayecto-hud-parada-n">
+          {CASE_TEXTS.hudStop(stop.index + 1, timeline.stops.length)}
+        </p>
+      )}
+      {/* La compañía y lo que distingue a la parada, en su propio renglón:
+          junto a «Parada 9 de 35» el logo cabía y junto a «Parada 10 de 35»
+          ya no, y el panel cambiaba de alto a media reproducción. */}
+      {stop && (
+        <p className="trayecto-hud-marcas">
+          <CarrierLogo source={stop.point.source} />
+          {!stop.position && (
+            <span className="trayecto-hud-aviso" title={CASE_TEXTS.hudNoCoordinatesHint}>
+              {CASE_TEXTS.hudNoCoordinates}
+            </span>
+          )}
+          {stop.point.automatic && (
+            <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>
+          )}
+        </p>
+      )}
+      {startsAt !== null && (
+        <p className="trayecto-hud-espera" title={CASE_TEXTS.hudStartsAtHint}>
+          {CASE_TEXTS.hudStartsAt(formatStartAt(startsAt))}
+        </p>
+      )}
+    </div>
   );
 });
 
-function StopChips({ timeline, index, moving, lane, startsAt = null }: StopChipsProps) {
-  const stop = index === null ? undefined : timeline.stops[index];
-  if (!stop && startsAt === null) return null;
-  // Una sola tira con separadores (antes, un chip de color por dato).
-  return (
-    <div className="trayecto-parada" data-moving={moving}>
-      {stop && (
-        <span className="trayecto-parada-n">
-          {CASE_TEXTS.hudStop(stop.index + 1, timeline.stops.length)}
-        </span>
-      )}
-      {lane && (
-        <span
-          className="trayecto-parada-quien"
-          style={{ '--carril-color': lane.color } as CSSProperties}
-        >
-          <span className="trayecto-carril-punto" aria-hidden="true" />
-          {lane.name}
-        </span>
-      )}
-      {startsAt !== null && (
-        <span className="trayecto-parada-espera" title={CASE_TEXTS.hudStartsAtHint}>
-          {CASE_TEXTS.hudStartsAt(formatStartAt(startsAt))}
-        </span>
-      )}
-      {stop && (
-        <span className="trayecto-parada-fuente" data-source={stop.point.source}>
-          <CarrierLogo source={stop.point.source} />
-        </span>
-      )}
-      {stop && !stop.position && (
-        <span className="trayecto-parada-aviso" title={CASE_TEXTS.hudNoCoordinatesHint}>
-          {CASE_TEXTS.hudNoCoordinates}
-        </span>
-      )}
-      {stop?.point.automatic && <span title={TEXTS.automaticChipHint}>{TEXTS.automaticChip}</span>}
-    </div>
-  );
+interface TrajectoryHudProps {
+  /** La línea de tiempo del número que se ve (la de todos, con uno solo). */
+  timeline: Timeline;
+  /** Su cuadro, con la hora del reloj común. */
+  frame: Frame;
+  /** El nombre del lugar bajo el marcador (`null` si no se sabe). */
+  place: string | null;
+  /** De quién son los datos. */
+  lane: HudLane;
+  /** La parada en la que va (índice en `timeline.stops`), o `null` si aún no empieza. */
+  stop: number | null;
+  /** Su marcador espera su primera consulta: a qué hora empieza. */
+  startsAt?: number | null;
+  /** Dónde está su marcador (también esperando), si `frame` aún no lo dice. */
+  spot?: readonly [number, number] | null;
+  /** Para que el mapa sepa cuánto tapa el panel (encuadra a su lado). */
+  hudRef?: Ref<HTMLElement>;
 }
 
 /**
- * Abajo: hora, lugar, recorrido y velocidad.
+ * El panel de datos, arriba a la izquierda del mapa.
+ *
  * El lugar es el del marcador; si espera su primera consulta, el de su
- * primera ubicación (`spot`).
+ * primera ubicación (`spot`). El radio es el de la última antena a la que
+ * llegó.
  */
 export function TrajectoryHud({
   timeline,
   frame,
   place,
-  hudRef,
   lane,
+  stop,
+  startsAt = null,
   spot = null,
-}: TrajectoryHudProps & {
-  /** Para que el globo sepa cuánto tapa el HUD (encuadra arriba de él). */
-  hudRef?: Ref<HTMLDivElement>;
-  /** Con varios números: el que se sigue (las cifras son las suyas). */
-  lane?: { name: string; color: string };
-  /** Dónde está su marcador (también esperando), si `frame` aún no lo dice. */
-  spot?: readonly [number, number] | null;
-}) {
+  hudRef,
+}: TrajectoryHudProps) {
   const clock = formatHudClock(frame.clock);
   const position = frame.position ?? spot;
   const where = position ? (place ?? formatCoordinates(position[1], position[0]) ?? '—') : '—';
-  const stop = timeline.stops[frame.arrivedIndex ?? -1];
-  const radius = stop?.point.radiusM;
+  const arrived = timeline.stops[frame.arrivedIndex ?? -1];
+  const radius = arrived?.point.radiusM;
+  // La cuenta va del color con que el mapa pinta al número; sin color
+  // propio, del de la compañía de su marcador (`placeMarker` en
+  // TrajectoryMap: la última antena a la que llegó o, antes, la primera).
+  const marker = timeline.stops[frame.arrivedIndex ?? timeline.firstLocated ?? -1];
+  const color = lane.color ?? SOURCE_COLORS[marker?.point.source ?? 'fuente_a'];
   const collapsed = useSyncExternalStore(subscribeHudCollapsed, isHudCollapsed);
   const bodyId = useId();
   const toggleLabel = collapsed ? CASE_TEXTS.hudExpand : CASE_TEXTS.hudCollapse;
   return (
-    <div
+    <section
       ref={hudRef}
       className="trayecto-hud"
+      aria-label={CASE_TEXTS.hudLabel}
       data-collapsed={collapsed}
-      style={lane ? ({ '--carril-color': lane.color } as CSSProperties) : undefined}
     >
-      {/* La cabeza: «Siguiendo a …» (con varios números), la hora cuando va
-          plegado y el botón para plegar o desplegar. */}
+      {/* La cabeza: de quién son los datos. El botón de plegar la cubre
+          toda (casos.css), pero solo dice «Plegar…»: el número se lee
+          aparte. */}
       <div className="trayecto-hud-cabeza">
-        {lane && (
-          <p className="trayecto-hud-quien">
-            <span className="trayecto-carril-punto" aria-hidden="true" />
-            {CASE_TEXTS.hudFollowing(lane.name)}
-          </p>
-        )}
-        {collapsed && (
-          <p className="trayecto-hud-resumen" aria-live="off">
-            <CaseIcon name="schedule" />
-            <span>{clock.time}</span>
-            <span className="trayecto-hud-resumen-fecha">{clock.date}</span>
-          </p>
-        )}
+        <span
+          className="color-3d trayecto-hud-cuenta"
+          style={{ '--color-3d': color } as CSSProperties}
+          aria-hidden="true"
+        />
+        <p className="trayecto-hud-quien">
+          <span className="trayecto-hud-numero">{formatPhone(lane.query)}</span>
+          {lane.label && (
+            <span className="trayecto-hud-etiqueta" title={lane.label}>
+              {lane.label}
+            </span>
+          )}
+        </p>
         <button
           type="button"
           className="trayecto-hud-plegar"
@@ -206,47 +189,56 @@ export function TrajectoryHud({
             setHudCollapsed(!collapsed);
           }}
         >
-          <CaseIcon name={collapsed ? 'expand_less' : 'expand_more'} />
+          <CaseIcon name={collapsed ? 'expand_more' : 'expand_less'} />
         </button>
       </div>
-      {/* Las celdas en su propio renglón, dentro de una caja que se cierra
-          con animación (`grid-template-rows` de 1fr a 0fr). */}
+      {/* Lo demás, en una caja que se cierra con animación
+          (`grid-template-rows` de 1fr a 0fr). */}
       <div className="trayecto-hud-cuerpo" id={bodyId} aria-hidden={collapsed}>
-        <div className="trayecto-hud-celdas">
-          <Gauge
-            icon="schedule"
-            label={CASE_TEXTS.hudTime}
-            value={clock.time}
-            detail={clock.date}
-            live
-          />
-          <Gauge
-            icon="place"
-            label={CASE_TEXTS.hudPlace}
-            value={where}
-            detail={
-              radius === null || radius === undefined
-                ? undefined
-                : CASE_TEXTS.radius(formatDistance(radius))
-            }
-          />
-          <Gauge
-            icon="straighten"
-            label={CASE_TEXTS.hudDistance}
-            value={formatDistance(frame.traveledM)}
-            detail={`/ ${formatDistance(timeline.totalDistanceM)}`}
-            live
-          />
-          <Gauge
-            icon="speed"
-            label={CASE_TEXTS.hudSpeed}
-            value={formatSpeed(frame.speedKmh)}
-            detail={CASE_TEXTS.hudSpeedEstimated}
-            title={CASE_TEXTS.hudSpeedHint}
-            live
-          />
+        <div className="trayecto-hud-datos">
+          <StopLine timeline={timeline} index={stop} startsAt={startsAt} />
+          <dl className="trayecto-hud-lista">
+            <div className="trayecto-hud-dato">
+              <dt>
+                <CaseIcon name="schedule" />
+                <span className="sr-only">{CASE_TEXTS.hudTime}</span>
+              </dt>
+              <dd aria-live="off">
+                <span className="trayecto-hud-hora">{clock.time}</span>
+                <span className="trayecto-hud-detalle">{clock.date}</span>
+              </dd>
+            </div>
+            <div className="trayecto-hud-dato">
+              <dt>
+                <CaseIcon name="place" />
+                <span className="sr-only">{CASE_TEXTS.hudPlace}</span>
+              </dt>
+              <dd aria-live="polite">
+                <span className="trayecto-hud-lugar" title={where}>
+                  {where}
+                </span>
+                {radius !== null && radius !== undefined && (
+                  <span className="trayecto-hud-detalle">
+                    {CASE_TEXTS.radius(formatDistance(radius))}
+                  </span>
+                )}
+              </dd>
+            </div>
+            <div className="trayecto-hud-dato trayecto-hud-dato--chico">
+              <dt>
+                <CaseIcon name="straighten" />
+                <span className="sr-only">{CASE_TEXTS.hudDistance}</span>
+              </dt>
+              <dd aria-live="off">
+                <span className="trayecto-hud-recorrido">{formatDistance(frame.traveledM)}</span>
+                <span className="trayecto-hud-detalle">
+                  {CASE_TEXTS.hudOfTotal(formatDistance(timeline.totalDistanceM))}
+                </span>
+              </dd>
+            </div>
+          </dl>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

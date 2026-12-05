@@ -2870,6 +2870,14 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
     min-height: var(--caso-cuerpo-min);
     flex: 1 1 auto;
   }
+  /* Uno debajo del otro (la carpeta angosta, p. ej. a 800 px): el
+     reproductor nunca mide menos que lo suyo. Con varios números, sus
+     mandos, el mapa mínimo, la línea de tiempo y las coincidencias pasaban
+     del alto que le tocaba y se encimaban sobre «Números del caso»; si no
+     cabe, la página baja. En dos columnas (abajo), cada una mide el alto. */
+  .caso-cuerpo {
+    grid-template-rows: minmax(min-content, 1fr) auto;
+  }
   /* El reproductor en columna: el mapa se estira, lo demás mide lo suyo. */
   .caso-columna-trayecto {
     /* Se mide a sí misma: el reparto del reproductor (abajo) depende de su

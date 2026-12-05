@@ -194,15 +194,17 @@ def period_text(period: TrackPeriod) -> str:
 def period_phrase(period: TrackPeriod) -> str:
     """El periodo dentro de una frase, después de «Periodo:».
 
-    Igual que ``period_text`` pero los límites van en minúscula («Periodo:
-    del 01/12/2026 al 04/12/2026»); «Todo el historial» se queda igual.
+    Igual que ``period_text`` pero en minúscula, porque sigue a los dos
+    puntos («Periodo: del 01/12/2026 al 04/12/2026», «Periodo: todo el
+    historial»). Antes «Todo el historial» se quedaba con mayúscula y no
+    cuadraba con los demás (revisión del 05/12/2026).
 
     Example:
         >>> period_phrase(TrackPeriod(date(2026, 12, 1), None))
         'desde el 01/12/2026'
     """
     text = period_text(period)
-    return text if text == _WHOLE_HISTORY else text[0].lower() + text[1:]
+    return text[0].lower() + text[1:]
 
 
 def coords_text(lat: float | None, lng: float | None) -> str:

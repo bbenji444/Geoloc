@@ -210,7 +210,7 @@ async def test_la_portada_dice_el_periodo_y_el_radio() -> None:
     until = await _case_data(period=TrackPeriod(None, date(2026, 12, 4)))
 
     assert subtitle(whole) == (
-        "Carpeta abierta · 2 números · Periodo: Todo el historial · Radio de coincidencia: 500 m"
+        "Carpeta abierta · 2 números · Periodo: todo el historial · Radio de coincidencia: 500 m"
     )
     assert subtitle(bounded) == (
         "Carpeta abierta · 2 números · Periodo: del 01/12/2026 al 04/12/2026 · "

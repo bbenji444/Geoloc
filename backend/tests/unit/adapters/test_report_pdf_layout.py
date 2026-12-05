@@ -266,7 +266,7 @@ async def test_cada_numero_lleva_su_hoja_y_su_historico(renderer: ReportRenderer
     # La ficha de la carpeta dice con qué periodo y radio se armó.
     assert "<th>Periodo</th><td>Todo el historial</td>" in markup
     assert "<th>Radio de coincidencia</th><td>500 m</td>" in markup
-    assert "periodo: Todo el historial" in markup
+    assert "periodo: todo el historial" in markup
     # Letras del sistema, nada de las del monitor.
     assert "Barlow" not in markup
     # El logo de Oráculo va en la banda de cada hoja, el mismo de la interfaz.

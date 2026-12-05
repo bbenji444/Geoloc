@@ -182,18 +182,30 @@ export async function startLookups(
   return reason instanceof Error ? reason : new Error(TEXTS.lookupFailed);
 }
 
-/** Cancela un turno: sale de la lista al momento y el servidor lo detiene. */
-export async function cancelOne(jobId: string): Promise<void> {
+/** Sale de la lista al momento y el servidor lo detiene (sin tocar el historial). */
+async function stopJob(jobId: string): Promise<void> {
   useSessionStore.getState().finish(jobId);
   try {
     await cancelLookup(jobId);
   } catch {
     // Si ya había terminado o el servidor no lo conoce, no hay nada que detener.
   }
-  // El servidor la guarda como cancelada (o ya estaba guardada si había
-  // terminado): ahora y, por si aún no la escribía, otra vez en un momento.
+}
+
+/**
+ * El servidor guarda las canceladas (o ya estaban guardadas si habían
+ * terminado): el historial se pide ahora y, por si aún no las escribía, otra
+ * vez en un momento.
+ */
+function refreshAfterCancel(): void {
   historyChanged();
   window.setTimeout(historyChanged, CANCEL_SAVED_MS);
+}
+
+/** Cancela un turno: sale de la lista al momento y el servidor lo detiene. */
+export async function cancelOne(jobId: string): Promise<void> {
+  await stopJob(jobId);
+  refreshAfterCancel();
 }
 
 /** Vuelve a lanzar un número que terminó sin datos o con error. */
@@ -204,13 +216,19 @@ export async function retryLookup(jobId: string): Promise<Error | null> {
   return startLookups([item.query], item.source);
 }
 
-/** Cancela todos los turnos en curso. */
+/**
+ * Cancela todos los turnos en curso. El historial se vuelve a pedir una vez
+ * para todos: con una recarga por turno, 50 números en curso eran 100
+ * recargas del historial completo, una cortando a la otra.
+ */
 export async function cancelAll(): Promise<void> {
   const running = useSessionStore
     .getState()
     .pending.filter((item) => item.outcome === null)
     .map((item) => item.jobId);
-  await Promise.all(running.map(cancelOne));
+  if (running.length === 0) return;
+  await Promise.all(running.map(stopJob));
+  refreshAfterCancel();
 }
 
 /**

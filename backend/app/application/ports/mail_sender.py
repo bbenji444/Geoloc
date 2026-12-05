@@ -1,12 +1,14 @@
-"""Puerto del correo: manda el aviso de una búsqueda automática (F6, ADR-0002).
+"""Puerto del correo: avisos y reportes de las búsquedas automáticas (F6, ADR-0002).
 
-- ``MailSenderPort``: manda un correo HTML a una dirección y regresa la
-  referencia que dio el proveedor. Su adaptador es
+- ``MailSenderPort``: manda un correo HTML a una dirección, con un adjunto
+  opcional, y regresa la referencia que dio el proveedor. Su adaptador es
   ``adapters/mail/composio_mail.py`` (Composio, igual que el monitor).
+- ``MailAttachment``: el archivo adjunto (el reporte PDF).
 - ``MailSendError``: el envío falló; dice si vale la pena reintentar.
 
 Quién lo usa: el caso de uso que vacía la cola ``automatic_notices``, que
-decide cuándo reintentar con las esperas de ``domain/automatic_notices.py``.
+decide cuándo reintentar con las esperas de ``domain/automatic_notices.py``,
+y el que manda el reporte PDF de cada corrida (``automatic_reports.py``).
 
 ``MailSendError`` vive aquí y no en ``domain/errors.py`` porque ese archivo
 es copia idéntica del monitor (docs/piezas-del-monitor.md).
@@ -15,6 +17,7 @@ No hace: no arma el asunto ni el cuerpo (``domain/automatic_notices.py``),
 no reintenta ni guarda nada.
 """
 
+from dataclasses import dataclass
 from typing import Protocol
 
 
@@ -34,16 +37,37 @@ class MailSendError(Exception):
         self.retryable = retryable
 
 
+@dataclass(frozen=True, slots=True)
+class MailAttachment:
+    """Un archivo adjunto (el reporte PDF de una corrida).
+
+    Attributes:
+        filename: Nombre con el que llega (sin el número consultado).
+        content: Sus bytes.
+    """
+
+    filename: str
+    content: bytes
+
+
 class MailSenderPort(Protocol):
     """Un buzón que manda correos en nombre del módulo."""
 
-    async def send(self, *, to: str, subject: str, html_body: str) -> str:
+    async def send(
+        self,
+        *,
+        to: str,
+        subject: str,
+        html_body: str,
+        attachment: MailAttachment | None = None,
+    ) -> str:
         """Manda un correo HTML.
 
         Args:
             to: Dirección de destino.
             subject: Asunto.
             html_body: Cuerpo en HTML, ya armado y escapado.
+            attachment: Archivo adjunto, si lleva (el reporte PDF).
 
         Returns:
             La referencia del mensaje que dio el proveedor; cadena vacía si

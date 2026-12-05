@@ -3,6 +3,10 @@
  * (CLAUDE.md §6.2). Las que ya existen en el monitor para la misma situación
  * («Buscando…», «Buscar») se reutilizan tal cual en cada componente.
  */
+
+/** Para decir el intervalo máximo en horas («12 horas», no «720 minutos»). */
+const MINUTES_PER_HOUR = 60;
+
 export const TEXTS = {
   queryLabel: 'Números',
   sourceLabel: 'Compañía',
@@ -36,11 +40,9 @@ export const TEXTS = {
   noCoordinates: 'Sin coordenadas',
   noCoordinatesDetail: 'La compañía respondió, pero sin ubicación: el globo no se mueve.',
   openExternal: 'Abrir en Google Maps',
-  copyResults: 'Copiar resultados',
-  copyChosen: (count: number) => `Copiar seleccionados (${String(count)})`,
   selectAll: 'Seleccionar todos',
   deselectAll: 'Deseleccionar todos',
-  colSeq: 'N.º',
+  historyActions: 'Acciones del historial',
   colWhen: 'Fecha y hora',
   colPhone: 'Número',
   colSource: 'Compañía',
@@ -67,16 +69,8 @@ export const TEXTS = {
   paste: 'Pegar',
   pasteFailed: 'No se pudo leer lo copiado: mantén el dedo en el campo y elige «Pegar».',
   retry: 'Reintentar',
-  directions: 'Cómo llegar',
   share: 'Compartir',
-  distance: '¿A qué distancia estoy?',
-  distanceAsking: 'Ubicándote…',
-  distanceFrom: 'Desde donde estás',
-  distanceDenied: 'Sin permiso para usar tu ubicación: actívalo en el navegador.',
-  distanceFailed: 'No se pudo saber dónde estás. Intenta de nuevo.',
   queriedAt: 'Consultado',
-  showAll: 'Ver todos en el mapa',
-  showChosen: (count: number) => `Ver seleccionados en el mapa (${String(count)})`,
   // El aviso del monitor (GlobeUnavailable), con lo que sigue funcionando aquí.
   globeLostTitle: 'No se pudo dibujar el globo',
   globeLostDetail:
@@ -95,6 +89,9 @@ export const TEXTS = {
   // Historial en el panel izquierdo y ayudas de la ficha (Benji, 27/11/2026).
   historyNav: 'Historial',
   historyNavLabel: 'Historial de consultas',
+  // El globito del botón «Historial» (Benji, 03/12/2026: «no veo algo nuevo»).
+  historyUnseen: (count: number) =>
+    count === 1 ? '1 resultado nuevo sin ver' : `${String(count)} resultados nuevos sin ver`,
   historyClose: 'Cerrar el historial',
   historyFilter: 'Filtrar por número',
   historyNoMatch: 'Ningún número coincide.',
@@ -107,9 +104,24 @@ export const TEXTS = {
   shortcutHint: 'para escribir un número',
   // El historial: todas las consultas guardadas en el servidor, en una sola
   // lista (Benji, 29/11/2026).
-  historyAllLocated: 'Solo con ubicación',
   historyAllEmpty: 'Aún no hay consultas. Cada número que consultes queda aquí.',
-  historyAllEmptyLocated: 'Ninguna de tus consultas trajo ubicación todavía.',
+  // El menú «Filtrar» del historial, en lugar de «Copiar resultados» (Benji,
+  // 04/12/2026: «poder definir si queremos ver solamente los Altán o los
+  // Telcel, o los exitosos, no exitosos»). «Exitosos» son los del número en
+  // verde: los que trajeron ubicación (antes, «Solo con ubicación»).
+  historyFilters: 'Filtrar',
+  historyFiltersLabel: 'Filtros del historial',
+  historyFiltersActive: (count: number) =>
+    count === 1 ? '1 filtro activo' : `${String(count)} filtros activos`,
+  historyFilterCompany: 'Compañía',
+  historyFilterAllCompanies: 'Todas',
+  historyFilterOutcome: 'Resultado',
+  historyFilterAllOutcomes: 'Todos',
+  historyFilterSuccess: 'Exitosos',
+  historyFilterFailure: 'Sin éxito',
+  historyFilterSuccessHint: 'Exitosos: los que trajeron ubicación (número en verde).',
+  historyFiltersClear: 'Quitar filtros',
+  historyAllEmptyFiltered: 'Ninguna consulta coincide con los filtros.',
   historyAllLoading: 'Cargando tus consultas…',
   historyAllFailed: 'No se pudieron cargar tus consultas.',
   historyAllStale: 'No se pudo actualizar el historial.',
@@ -128,21 +140,50 @@ export const TEXTS = {
   automaticSection: 'Automáticas',
   automaticTitle: 'Búsquedas automáticas',
   automaticDescription:
-    'Consulta un número a una compañía a horas fijas hasta el día que elijas. Cada corrida es una consulta real: queda en la bitácora, en el historial y en el globo.',
+    'Consulta un número a una compañía a horas fijas o cada X minutos, en las fechas que elijas. Cada corrida es una consulta real: queda en la bitácora, en el historial y en el globo.',
   automaticNew: '+ Nueva búsqueda',
   automaticNewTitle: 'Nueva búsqueda automática',
   automaticEditTitle: 'Editar búsqueda automática',
-  automaticUsage: (runs: number, limit: number) =>
-    `Usas ${String(runs)} de ${String(limit)} consultas al día.`,
+  // Cuántas lleva programadas, sin decir el tope (Benji, 04/12/2026: el tope
+  // lo sigue revisando el servidor y, si se pasa, sale su mensaje).
+  automaticUsage: (runs: number) =>
+    runs === 1
+      ? 'Llevas 1 consulta al día programada.'
+      : `Llevas ${String(runs)} consultas al día programadas.`,
   automaticLoading: 'Cargando tus búsquedas automáticas…',
   automaticEmpty:
     'Todavía no tienes búsquedas automáticas. Crea la primera con «+ Nueva búsqueda» o con «Automatizar» en la ficha de un resultado.',
   automaticPhone: 'Número',
   automaticNote: 'Nota (opcional)',
   automaticNotePlaceholder: 'Por ejemplo: Caso 123',
-  automaticTimes: '¿A qué horas? (hora de la Ciudad de México)',
-  automaticNewTime: 'Hora nueva',
-  automaticAddTime: '+ Agregar hora',
+  // El formulario en tres pasos numerados y en palabras (Benji, 04/12/2026:
+  // «mucho más pro, más entendible, algo que hasta un anciano podría
+  // entender»). Cada renglón de «¿Cuándo?» empieza con la palabra que lo une
+  // a la frase («a las», «cada», «del», «al»).
+  automaticStep: (step: number) => `Paso ${String(step)}:`,
+  automaticStepWho: '¿A quién?',
+  automaticStepWhen: '¿Cuándo?',
+  automaticStepWhenHint: 'Horas de la Ciudad de México.',
+  automaticStepNotices: 'Avisos',
+  automaticWordDays: 'Días',
+  automaticDaysAll: 'Todos los días',
+  automaticDaysSome: 'Algunos días',
+  automaticDaysPick: 'Qué días de la semana',
+  automaticWordSchedule: 'Horario',
+  automaticWordAt: 'a las',
+  automaticWordEvery: 'cada',
+  automaticWordFrom: 'desde las',
+  automaticWordEnds: 'y termina',
+  automaticWordDates: 'Fechas',
+  automaticWordRangeFrom: 'del',
+  automaticWordRangeTo: 'al',
+  automaticFirstDay: 'Primer día',
+  automaticLastDay: 'Último día',
+  // El selector ya agrega la hora al elegirla (Benji, 04/12/2026).
+  automaticAddTime: 'Agregar hora',
+  automaticAddTimeShort: '+ Elegir hora',
+  automaticAddAnotherTime: '+ Otra hora',
+  automaticAddTimeDone: 'Agregar',
   // El selector de hora de la consola (`HudTimePicker`, F7).
   timePickerDialog: (label: string) => `Elegir hora: ${label}`,
   timePickerHours: 'Horas',
@@ -150,27 +191,188 @@ export const TEXTS = {
   timePickerDone: 'Listo',
   timePickerEmpty: '--:--',
   automaticRemoveTime: (time: string) => `Quitar las ${time}`,
+  // El número fijo al seguir un número de una carpeta (Cases/FollowModal).
+  automaticPhoneLocked: 'Es el número de la carpeta: no se cambia aquí.',
   automaticMaxTimes: (max: number) => `Máximo ${String(max)} horas al día.`,
-  automaticDays: '¿Qué días?',
-  automaticAllDays: 'Todos los días.',
-  automaticSomeDays: 'Solo los días marcados.',
-  automaticEndsOn: '¿Hasta qué día?',
-  automaticEndsOnHint: (maxDays: number) =>
-    `A ${String(maxDays)} días o menos de hoy. Al pasar ese día, se apaga sola.`,
+  // «Cada X minutos» y el rango de fechas (ADR-0006; Benji, 02/12/2026: «quiero
+  // también opciones como intervalo de cada 20 minutos, cada 30, etcétera, y
+  // que pongamos un intervalo de fechas»).
+  automaticModeLabel: 'Cómo elegir las horas',
+  automaticModeTimes: 'A horas fijas',
+  automaticModeInterval: 'Cada X minutos',
+  automaticIntervalStart: 'Desde las',
+  automaticIntervalEvery: 'Cada cuánto',
+  // Las opciones de «Cada cuánto»: «20 min», «1 h», «1 h 30».
+  automaticEveryMinutes: (minutes: number) => `${String(minutes)} min`,
+  automaticEveryHours: (hours: number, minutes: number) =>
+    minutes === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(minutes)}`,
+  automaticEveryAria: (minutes: number) => `Cada ${String(minutes)} minutos`,
+  automaticIntervalOther: 'Otro',
+  automaticIntervalCustom: 'Minutos entre consultas',
+  automaticIntervalEnd: 'Cómo termina',
+  automaticIntervalByCount: 'Tras N consultas',
+  automaticIntervalByUntil: 'Hora de fin',
+  automaticIntervalCount: 'Número de consultas',
+  automaticIntervalCountPlaceholder: 'Por ejemplo, 6',
+  automaticIntervalUntil: 'Hasta las',
+  // Sin el «hasta 48 consultas al día» (Benji, 04/12/2026: nada de topes a
+  // la vista); si se pasa, lo dice el aviso del horario.
+  automaticIntervalHint: (min: number, max: number) =>
+    `Mínimo ${String(min)} ${min === 1 ? 'minuto' : 'minutos'}, máximo ${String(max / MINUTES_PER_HOUR)} horas. Si la hora de fin es antes que la de inicio, termina al día siguiente.`,
+  automaticRangeHint: (maxDays: number) =>
+    `Fuera de esas fechas no corre. Máximo ${String(maxDays)} días desde hoy; después se apaga sola.`,
+  // La tarjeta de resumen, arriba de «Programar búsqueda»: dos frases que se
+  // leen en voz alta tal cual (Benji, 04/12/2026).
+  automaticSummary: 'Resumen',
+  automaticSummaryWho: (phone: string | null, company: string) =>
+    phone === null ? `el número que escribas (${company})` : `el ${phone} (${company})`,
+  // Primero cuándo (las fechas), luego qué días si son varios, al final la
+  // hora (Benji, 04/12/2026: decía «todos los días… solo hoy»).
+  automaticSummaryPlan: (who: string, dates: string, days: string | null, hours: string) =>
+    `Se consultará ${who} ${dates}${days === null ? '' : `, ${days}`}, ${hours}.`,
+  automaticSummaryAt: (list: string) => `a las ${list}`,
+  automaticSummaryEvery: (every: number, from: string, to: string, nextDay: boolean) =>
+    `cada ${String(every)} ${every === 1 ? 'minuto' : 'minutos'}, de ${from} a ${to}${nextDay ? ' del día siguiente' : ''}`,
+  automaticSummaryFromToday: (end: string) => `desde hoy hasta el ${end}`,
+  automaticSummaryOnlyToday: 'hoy',
+  automaticSummaryOnlyDay: (day: string) => `el ${day}`,
+  automaticSummaryRange: (from: string, to: string) => `del ${from} al ${to}`,
+  automaticSummaryToday: 'hoy',
+  automaticSummaryOn: (date: string) => `el ${date}`,
+  automaticSummaryWhen: (day: string, time: string) => `${day} a las ${time}`,
+  // La segunda línea, corta: «8 consultas en total · primera: hoy 13:00 ·
+  // última: vie 11 dic 13:00» (Benji, 04/12/2026).
+  automaticSummaryCount: (total: number, first: string, last: string) =>
+    total === 1
+      ? `1 consulta en total · ${first}`
+      : `${String(total)} consultas en total · primera: ${first} · última: ${last}`,
+  automaticSummarySlot: (day: string, time: string) => `${day} ${time}`,
+  automaticSummaryEmpty: 'Aquí verás en palabras qué se va a consultar y cuándo.',
+  automaticDailyHint:
+    'El día con más consultas, sumando todas tus búsquedas automáticas prendidas.',
+  // Qué falta para guardar: la frase de la tarjeta y lo que dice el botón
+  // apagado («Escribe el número para programar»), en el orden del formulario.
+  automaticMissing: {
+    phone: 'Falta el número: escribe sus 10 dígitos.',
+    days: 'Faltan los días: marca al menos uno.',
+    times: 'Falta la hora: elige al menos una.',
+    interval:
+      'Falta completar el horario: la hora de inicio y cuántas consultas (o la hora de fin).',
+    rules: 'Hay que corregir el horario.',
+    startsOn: 'Falta el primer día.',
+    endsOn: 'Falta el último día.',
+    dates: 'Hay que corregir las fechas.',
+    allPassed: 'Todas las horas de hoy ya pasaron: elige una más tarde o alarga la fecha de fin.',
+    noneLeft:
+      'Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): cambia las horas o la fecha de fin.',
+    reportEmail: 'Hay un correo del reporte mal escrito: corrígelo o bórralo.',
+  },
+  automaticMissingAction: {
+    phone: 'Escribe el número',
+    days: 'Marca los días',
+    times: 'Elige una hora',
+    interval: 'Completa el horario',
+    rules: 'Corrige el horario',
+    startsOn: 'Elige el primer día',
+    endsOn: 'Elige el último día',
+    dates: 'Corrige las fechas',
+    allPassed: 'Elige una hora más tarde',
+    noneLeft: 'Cambia las horas o las fechas',
+    reportEmail: 'Corrige el correo del reporte',
+  },
+  automaticSubmitBlocked: (action: string, verb: string) => `${action} para ${verb}`,
+  automaticVerbNew: 'programar',
+  automaticVerbEdit: 'guardar',
+  automaticStarts: (date: string) => `Empieza el ${date}`,
+  // Los mismos mensajes que el servidor (domain/automatic_plan.py).
+  automaticIntervalStartMissing: 'Elige la hora de inicio.',
+  automaticIntervalEveryRange: (min: number, max: number) =>
+    `Elige entre ${String(min)} ${min === 1 ? 'minuto' : 'minutos'} y ${String(max / MINUTES_PER_HOUR)} horas.`,
+  automaticIntervalBoth: 'Elige cuántas consultas hacer o a qué hora terminar, no las dos.',
+  automaticIntervalEndMissing: 'Elige cuántas consultas hacer o a qué hora terminar.',
+  automaticIntervalUntilMissing: 'Elige la hora de fin.',
+  automaticIntervalUntilSame: 'La hora de fin debe ser distinta de la de inicio.',
+  automaticIntervalAtLeastOne: 'Haz al menos una consulta.',
+  automaticIntervalTooMany: (max: number, runs: number) =>
+    `Una búsqueda hace hasta ${String(max)} consultas al día (con esta regla serían ${String(runs)}).`,
+  automaticIntervalTooLong: (every: number, fit: number, runs: number) =>
+    `Cada ${String(every)} minutos caben hasta ${String(fit)} consultas en un día (con esta regla serían ${String(runs)}): más se encimarían con las del día siguiente.`,
+  automaticRangeOrder: (from: string, to: string) =>
+    `La fecha de inicio (${from}) es después de la de fin (${to}): elige el rango en orden.`,
+  // Avisos del formulario junto a su campo y en el resumen (Benji,
+  // 04/12/2026: «claros, lógicos, cortos»).
+  automaticRangeNoDays: 'Ningún día marcado cae entre esas fechas.',
+  automaticDaysOutside: (outside: string, kept: string) =>
+    `${outside.charAt(0).toUpperCase()}${outside.slice(1)} no caen entre esas fechas; solo corre ${kept}.`,
+  automaticEndsTooFar: (maxDays: number) =>
+    `El último día puede ser a lo más ${String(maxDays)} días desde hoy.`,
+  automaticPassedToday: (times: string, count: number, first: string) =>
+    count > 3
+      ? `${String(count)} horas de hoy ya pasaron; la primera será ${first}.`
+      : `Las ${times} de hoy ya pasaron; la primera será ${first}.`,
+  automaticAllPassed: 'Todas las horas de hoy ya pasaron.',
+  automaticIntervalTally: (
+    every: number,
+    from: string,
+    to: string,
+    perDay: number,
+    total: number,
+  ) =>
+    `Cada ${String(every)} min de ${from} a ${to} → ${String(perDay)} al día · ${String(total)} en total`,
+  automaticManyPerDay: (perDay: number) =>
+    `Son muchas: ${String(perDay)} consultas reales al día. Revisa que de verdad las necesites.`,
+  automaticManyTotal: (total: number) =>
+    `Son muchas: ${String(total)} consultas reales en total. Revisa que de verdad las necesites.`,
+  automaticOverDailyLimit:
+    'Pasas de las consultas al día que permite tu cuenta: baja la frecuencia o quita horas.',
+  // La regla en palabras: «Los jueves, cada 30 minutos de 14:00 a 16:30 (6
+  // consultas), hasta el 31/12/2026.»
+  automaticRuleEveryDay: 'todos los días',
+  automaticRuleWorkdays: 'de lunes a viernes',
+  automaticRuleOnDays: (names: string) => `los ${names}`,
+  automaticRuleTimes: (list: string) => `a las ${list}`,
+  automaticRuleOnce: (time: string) => `a las ${time} (1 consulta)`,
+  automaticRuleInterval: (
+    every: number,
+    from: string,
+    to: string,
+    runs: number,
+    nextDay: boolean,
+  ) =>
+    `cada ${String(every)} ${every === 1 ? 'minuto' : 'minutos'} de ${from} a ${to}${nextDay ? ' del día siguiente' : ''} (${String(runs)} ${runs === 1 ? 'consulta' : 'consultas'})`,
+  automaticRuleRange: (from: string, to: string) => `del ${from} al ${to}`,
   automaticEmail: 'Avisarme por correo',
+  // Cómo van los avisos, en el renglón plegado del paso «3 · Avisos».
+  automaticMailSummary: (notify: boolean, reports: number) => {
+    let report = `reporte a ${String(reports)} correos`;
+    if (reports === 0) report = 'sin reporte';
+    else if (reports === 1) report = 'reporte a 1 correo';
+    return `${notify ? 'con aviso' : 'sin aviso'} · ${report}`;
+  },
   automaticEmailHint:
     'Llega al correo de tu cuenta en «Accesos», sin la ubicación: el número tapado, si salió bien y la hora. Si tu cuenta no tiene correo, no llega.',
-  automaticDaily: (runs: number, limit: number) =>
-    `Sumando todas tus búsquedas: ${String(runs)} de ${String(limit)} consultas al día.`,
-  automaticOverLimit: 'Pasa de tu tope diario: quita horas o pausa otra búsqueda.',
-  automaticSave: 'Programar',
+  // «Enviar reporte a» (Benji, 02/12/2026): el reporte PDF de cada corrida.
+  automaticReportTo: 'Enviar reporte a',
+  automaticReportPlaceholder: 'correo@ejemplo.com',
+  automaticReportAdd: '+ Agregar',
+  automaticReportRemove: (email: string) => `Quitar ${email}`,
+  automaticReportHint: (max: number) =>
+    `Tras cada corrida, a cada correo le llega el reporte en PDF (con la ubicación). Escribe uno y pulsa Enter; hasta ${String(max)}.`,
+  automaticReportInvalid: (value: string) => `«${value}» no parece un correo válido.`,
+  automaticReportFull: (max: number) => `Máximo ${String(max)} correos.`,
+  automaticReportChip: (count: number) =>
+    count === 1 ? 'Reporte a 1 correo' : `Reporte a ${String(count)} correos`,
+  automaticSave: 'Programar búsqueda',
   automaticSaveChanges: 'Guardar cambios',
   automaticSaving: 'Guardando…',
   automaticConfirmTitle: 'Confirmar búsqueda automática',
-  automaticSpend: (masked: string, company: string, perDay: number, until: string, total: number) =>
-    `Se consultará ${masked} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día hasta el ${until}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
+  // `dates`: «hasta el 07/12/2026» o «del 04/12/2026 al 08/12/2026».
+  automaticSpend: (phone: string, company: string, perDay: number, dates: string, total: number) =>
+    `Se consultará ${phone} a ${company} ${String(perDay)} ${perDay === 1 ? 'vez' : 'veces'} al día ${dates}: ${String(total)} ${total === 1 ? 'consulta' : 'consultas'} en total.`,
   automaticConfirmHint: 'Cada corrida es una consulta real y queda en la bitácora.',
   automaticNext: 'Próxima',
+  // Antes de «Próxima: mañana 07:00» si hoy ya corrió todo lo que le tocaba.
+  automaticDoneToday: 'Hoy ya no hay más',
   automaticLast: 'Última',
   automaticNoRuns: 'Todavía no ha corrido.',
   automaticUntil: (date: string) => `hasta el ${date}`,
@@ -244,6 +446,13 @@ export const TEXTS = {
   teamAutomaticCount: (count: number) =>
     count === 1 ? '1 automática' : `${String(count)} automáticas`,
   teamPickPerson: 'Ver solo las de esta persona',
+  // Avisos en vivo (ADR-0007): la lista del equipo no se vuelve a pedir sola
+  // (cada vez queda una revisión en la bitácora); se avisa y la persona decide.
+  teamNews: (count: number) =>
+    count === 1
+      ? 'Hay 1 búsqueda nueva del equipo.'
+      : `Hay ${String(count)} búsquedas nuevas del equipo.`,
+  teamShowNews: 'Mostrar',
   teamLoading: 'Cargando búsquedas…',
   teamEmpty: 'No hay búsquedas con estos filtros.',
   teamMore: 'Ver más',
@@ -343,10 +552,17 @@ export const CASE_TEXTS = {
   closed: 'Cerrada',
   close: 'Cerrar caso',
   reopen: 'Reabrir',
-  edit: 'Editar',
+  edit: 'Editar carpeta',
+  editNameHint: 'Editar nombre y notas',
+  // Las notas van en un renglón para que el reproductor se vea entero al
+  // abrir la carpeta (Benji, 04/12/2026); tocarlas las abre completas.
+  notesExpand: 'Ver las notas completas',
+  notesCollapse: 'Volver las notas a un renglón',
   delete: 'Borrar',
   deleteWhat: (name: string) => `la carpeta «${name}»`,
-  back: 'Carpetas',
+  // Benji, 03/12/2026: «necesito que la gente encuentre cómo volver».
+  back: 'Volver a carpetas',
+  breadcrumbs: 'Ubicación en Casos',
   caseNumber: (id: number) => `Carpeta ${String(id)}`,
   numbersCount: (count: number) => (count === 1 ? '1 número' : `${String(count)} números`),
   updated: (when: string) => `Actualizada ${when}`,
@@ -363,28 +579,37 @@ export const CASE_TEXTS = {
   labelPlaceholder: 'Ej. Sospechoso 1, víctima…',
   add: 'Agregar',
   adding: 'Agregando…',
-  linked: (count: number) =>
-    count === 1 ? '1 consulta en el caso' : `${String(count)} consultas en el caso`,
+  // Las geolocalizaciones de cada número (consultas con coordenadas), en el
+  // periodo de arriba del mapa (Benji, 04/12/2026); con «+», el periodo trae
+  // más de las que se cargaron.
+  geos: (count: number, inPeriod: boolean, more = false) =>
+    `${String(count)}${more ? '+' : ''} ${count === 1 && !more ? 'geo' : 'geos'}${inPeriod ? ' en el periodo' : ''}`,
+  geosHint: 'Geolocalizaciones: consultas con coordenadas',
   lastAt: (when: string) => `última ${when}`,
   watchTrack: 'Ver trayecto',
   watching: 'En pantalla',
   follow: 'Seguir',
   followHint: 'Consultarlo solo cada cierto tiempo (búsqueda automática)',
-  following: (every: string) => `Seguimiento ${every}`,
+  // El estado del seguimiento junto a sus datos, con pausar y eliminar ahí
+  // mismo (Benji, 04/12/2026: «si lo eliminas ya no tiene que pasar nada; si
+  // lo pausas, ok… tienes que poner la opción de pausar y la de eliminar»).
+  following: (every: string) => `Seguimiento activo · ${every}`,
   followPaused: 'Seguimiento en pausa',
+  followPause: 'Pausar seguimiento',
+  followResume: 'Reanudar seguimiento',
+  followDelete: 'Eliminar seguimiento',
+  followDeleteWhat: (number: string) => `de ${number} (su búsqueda automática)`,
+  // «Editar» un número de la carpeta (Benji, 04/12/2026: «debe de haber una
+  // opción para editar el nombre de cada número»).
+  editNumber: 'Editar',
+  editNumberHint: 'Cambiar su etiqueta',
+  editNumberTitle: 'Editar número',
+  editNumberSave: 'Guardar',
+  editNumberSaving: 'Guardando…',
+  editNumberEmptyHint: 'Déjala vacía para quitarla.',
   remove: 'Quitar',
   removeWhat: (number: string) => `${number} de la carpeta`,
   removeHint: 'Su búsqueda automática, si tiene, sigue en «Automáticas».',
-  // El seguimiento (cada X minutos).
-  followTitle: 'Seguir número',
-  followIntro: (masked: string) =>
-    `Se crea una búsqueda automática de ${masked} con la nota del caso. La ves y la pausas en «Automáticas».`,
-  followStart: 'Primera consulta',
-  followEvery: 'Cada',
-  followCount: 'Consultas al día',
-  followTimes: (times: string) => `Horas: ${times}.`,
-  followFits: (count: number) => `Con esta frecuencia caben hasta ${String(count)} al día.`,
-  followSave: 'Empezar seguimiento',
   everyMinutes: (minutes: number) =>
     minutes % 60 === 0
       ? `cada ${String(minutes / 60)} ${minutes === 60 ? 'hora' : 'horas'}`
@@ -393,33 +618,100 @@ export const CASE_TEXTS = {
   trackTitle: 'Trayecto',
   trackPick: 'Elige un número para ver su trayecto.',
   trackLoading: 'Trazando el trayecto…',
-  trackEmpty: 'Este número todavía no tiene consultas en el caso.',
-  trackEmptyHint: 'Activa «Todo su historial» para ver también las consultas de antes del caso.',
+  trackEmpty: 'Este número todavía no tiene consultas.',
+  // El periodo de arriba del mapa (Benji, 04/12/2026).
+  trackEmptyPeriod: 'No hay consultas en este periodo.',
+  trackEmptyPeriodHint: 'Elige otras fechas o «Todo».',
+  trackTruncated: (limit: number) => `Se muestran las ${String(limit)} más recientes`,
+  // El mismo aviso donde no cabe el largo (la tableta).
+  trackTruncatedShort: (limit: number) => `Últimas ${String(limit)}`,
+  trackTruncatedHint: (limit: number, names: string) =>
+    `En este periodo hay más de ${String(limit)} consultas de ${names}: se muestran las ${String(limit)} más recientes. Elige menos días para ver las de antes.`,
+  periodLabel: 'Periodo',
+  periodPresetsLabel: 'Atajos del periodo',
+  periodHint:
+    'De qué días se ven las consultas en el mapa, en la lista de números y en el reporte (días de la Ciudad de México)',
+  periodToday: 'Hoy',
+  periodWeek: '7 días',
+  periodMonth: '30 días',
+  periodAll: 'Todo',
+  periodCustom: 'Fechas',
+  periodFrom: 'Del',
+  periodTo: 'al',
+  periodFromLabel: 'Desde el día',
+  periodToLabel: 'Hasta el día',
   trackNoCoordinates:
     'Ninguna de estas consultas trae coordenadas: la línea de tiempo sigue, pero no hay recorrido que dibujar.',
-  includeAll: 'Todo su historial',
-  includeAllHint: 'También las consultas de antes de agregarlo al caso',
   play: 'Reproducir',
   pause: 'Pausar',
   replay: 'Repetir',
   previous: 'Parada anterior',
   next: 'Parada siguiente',
+  // Benji, 05/12/2026: un paso (una parada) y hasta el extremo, cada uno con
+  // su botón; el globo de ayuda dice su tecla.
+  toStart: 'Ir al inicio',
+  toEnd: 'Ir al final',
+  previousHint: 'Parada anterior (←)',
+  nextHint: 'Parada siguiente (→)',
+  toStartHint: 'Ir al inicio (Inicio)',
+  toEndHint: 'Ir al final (Fin)',
+  playHint: (label: string) => `${label} (Espacio)`,
   speed: 'Velocidad',
   timeline: 'Línea de tiempo del trayecto',
+  // El modo de la cámara lo elige la persona (Benji, 04/12/2026): «Vista
+  // general» o «Seguir»; nada más lo cambia.
+  cameraModeLabel: 'Cámara',
   followCamera: 'Cámara: seguir',
   overview: 'Vista general',
-  // Los mismos botones en el celular, donde el texto largo no cabe sobre el mapa.
-  followCameraShort: 'Perseguir',
-  overviewShort: 'Ver todo',
+  // El botón de abajo a la derecha del mapa (Benji, 05/12/2026: «un tipo
+  // zoom inverso… todos los puntos en el mapa de una manera céntrica»):
+  // hace lo mismo que «Vista general».
+  fitAll: 'Centrar todos los puntos',
+  // Benji, 02/12/2026: «que ese mismo seguimiento también se pueda ver en el globo».
+  globeView: 'Vista en globo',
+  globeViewExit: 'Salir del globo',
+  // Lo que se lee en los botones (el nombre completo va en el `title`).
+  followCameraShort: 'Seguir',
+  overviewShort: 'Vista general',
+  globeViewShort: 'Globo',
+  // Modo del trayecto: el recorrido animado o el mapa de calor (02/12/2026).
+  viewModeLabel: 'Cómo se ve el trayecto',
+  controlsBigger: 'Mandos con etiquetas',
+  controlsSmaller: 'Mandos compactos (solo íconos)',
+  // Benji, 04/12/2026: apagado, la ruta y las paradas salen conforme avanza.
+  fullRoute: 'Todo el trazado',
+  fullRouteHint:
+    'Encendido, la ruta y todas las paradas desde el inicio; apagado, salen conforme avanza la reproducción',
+  viewModeRoute: 'Recorrido',
+  viewModeHeat: 'Mapa de calor',
+  // El calor cuenta geos, no tiempo (Benji, 04/12/2026: «tiene que decir no
+  // tiempo, sino cuántas geos… de menos geos a más geos»).
+  heatLegendTitle: 'Geos por zona',
+  heatLegendFrom: 'Menos geos',
+  heatLegendTo: 'Más geos',
+  heatGeos: (geos: number) => (geos === 1 ? '1 geo' : `${String(geos)} geos`),
+  heatLegendTap: 'Toca una zona para acercarte y ver su detalle',
+  // El detalle de una zona de calor (Benji, 02/12/2026: «si les hago clic a
+  // las zonas de calor, me tiene que dar datos»).
+  heatSiteLabel: 'Detalle de la zona',
+  heatSiteClose: 'Cerrar el detalle',
+  heatSiteGeos: (geos: number) =>
+    geos === 1 ? '1 geo registrada aquí' : `${String(geos)} geos registradas aquí`,
+  heatSiteFirst: 'Primera',
+  heatSiteLast: 'Última',
+  heatSiteAntenna: (ids: string) => `Antena ${ids}`,
+  heatSiteSpan: (first: string, last: string) => (first === last ? first : `${first} – ${last}`),
+  heatSiteNote: 'Cada geo es una consulta con ubicación registrada en esta zona.',
+  heatLegendHint:
+    'Cada zona calienta según cuántas geos (consultas con ubicación) se registraron ahí: la más cálida es la que tiene más. Con varios números se suman.',
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',
-  hudSpeed: 'Velocidad',
-  hudSpeedEstimated: 'estimada',
+  // Lo recorrido «2.3 km / 14.1 km»: el total, en chico.
+  hudOfTotal: (total: string) => `/ ${total}`,
   hudStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
   hudNoCoordinates: 'Sin coordenadas',
   hudNoCoordinatesHint: 'Esta consulta no trajo ubicación: el marcador sigue de largo.',
-  hudOutsideCase: 'Antes del caso',
   hudSearching: 'Ubicando…',
   hudSpeedHint:
     'Distancia en línea recta entre antenas entre el tiempo que pasó: una estimación, no la velocidad real.',
@@ -431,11 +723,157 @@ export const CASE_TEXTS = {
   addToCaseHint: 'Guardar este número en una carpeta de caso',
   addToCaseTitle: 'Agregar a una carpeta',
   addToCaseIntro: (masked: string) =>
-    `Elige la carpeta para ${masked}. Si ya estaba, solo se liga esta consulta.`,
+    `Elige la carpeta para ${masked}. La carpeta muestra todas sus geolocalizaciones.`,
   addToCaseNone: 'No tienes carpetas abiertas. Crea una aquí mismo:',
   addToCaseQuick: 'Nombre de la carpeta nueva',
   addToCaseCreate: 'Crear y agregar',
   alreadyIn: 'Ya está',
   addedTo: (name: string) => `Agregado a «${name}».`,
   openCase: 'Abrir carpeta',
+  // «Agregar número» con el historial propio (Benji, 02/12/2026: «que
+  // conforme yo voy escribiendo el número, me vaya saliendo el dropdown con
+  // las opciones disponibles, con su respectiva fecha y hora»).
+  historyListLabel: 'Números de tu historial',
+  historySearching: 'Buscando en tu historial…',
+  historyNoMatches: 'Ningún número de tu historial con ubicación empieza así.',
+  historyNumberDetail: (lookups: number, located: number, when: string) =>
+    `${lookups === 1 ? '1 consulta' : `${String(lookups)} consultas`} · ${String(located)} con ubicación · última ${when}`,
+  historyInCase: 'Ya en la carpeta',
+  // Las tres acciones de cada número, siempre las tres (Benji, 03/12/2026:
+  // no entendía por qué un número tenía «Seguir» y otro no).
+  followAction: 'Seguir cada cierto tiempo',
+  followActive: (every: string) => `Seguimiento activo ${every}`,
+  followActiveHint: 'Ya se consulta solo; se pausa o se elimina aquí abajo o en «Automáticas».',
+  carriersLabel: (names: string) => `Compañía: ${names}`,
+  // Varios números en el trayecto (Benji, 02/12/2026: «que tú puedas ver un
+  // número, otro o ambos al mismo tiempo»).
+  lanesLabel: 'Números en el trayecto',
+  lanesHint:
+    'Toca un número para que la cámara lo siga. El ojo lo muestra u oculta en el mapa y el cuadrito cambia su color.',
+  lanePrimary: 'Principal',
+  // Benji, 02/12/2026: «el usuario tiene que poder elegir de qué número o
+  // persona; o sea, alternar entre uno y otro».
+  laneFollowHint: 'Seguir a este número: la cámara y el panel de datos serán los suyos.',
+  // El del chip principal en la «Vista en globo» (ahí ya no dice «Principal»).
+  lanePrimaryHint: 'Principal: la cámara y el panel de datos son los suyos.',
+  laneShow: (name: string) => `Ver en el mapa: ${name}`,
+  watchCardHint: 'Seguir este número en el trayecto',
+  cameraTarget: 'Cámara:',
+  cameraTargetLabel: 'A quién sigue la cámara',
+  laneMarkerHint: 'Toca el marcador o una antena de un número para seguirlo.',
+  // «Que el usuario pueda personalizar los colores… según el número».
+  laneColorButton: (name: string) => `Color de ${name}`,
+  laneColorOption: (color: string) => `Color ${color}`,
+  laneColorGrid: 'Paleta',
+  laneColorFree: 'A tu gusto',
+  laneColorHue: 'Tono',
+  laneColorLight: 'Luz',
+  laneColorPreview: 'Color elegido',
+  laneColorUse: 'Usar este color',
+  // El panel de datos, a la izquierda del mapa (Benji, 05/12/2026), y
+  // plegarlo a su cabeza (04/12/2026).
+  hudLabel: 'Panel de datos',
+  hudCollapse: 'Plegar el panel de datos',
+  hudExpand: 'Desplegar el panel de datos',
+  // La ficha técnica de una parada o de un tramo (Benji, 04/12/2026: al
+  // tocar un punto o la línea, acercarse y ver sus datos).
+  pointCardLabel: 'Ficha técnica de la parada',
+  legCardLabel: 'Ficha técnica del tramo',
+  pointCardClose: 'Cerrar la ficha',
+  pointCardStop: (index: number, total: number) => `Parada ${String(index)} de ${String(total)}`,
+  pointCardLeg: (from: number, to: number) => `Tramo ${String(from)} → ${String(to)}`,
+  pointCardWhen: 'Fecha y hora',
+  pointCardAntenna: 'Antena',
+  pointCardImei: 'IMEI',
+  pointCardModel: 'Equipo',
+  pointCardFromPrevious: (index: number) => `Desde la ${String(index)}`,
+  pointCardFirst: 'Primera parada',
+  pointCardSpeed: 'Velocidad est.',
+  pointCardDwell: 'Tiempo ahí',
+  pointCardDwellHint: 'Hasta la siguiente consulta del número.',
+  pointCardLast: 'Última consulta',
+  pointCardDepart: 'Salida',
+  pointCardArrive: 'Llegada',
+  pointCardDistance: 'Distancia',
+  pointCardDuration: 'Tiempo',
+  // El número seguido aún no tiene consulta a esta hora: su marcador espera
+  // en su primera antena (Benji, 03/12/2026).
+  hudStartsAt: (when: string) => `Empieza el ${when}`,
+  hudStartsAtHint:
+    'Este número todavía no tiene consultas a esta hora: su marcador espera en su primera ubicación y arranca al llegar su primera consulta.',
+  coincidence: (a: string, b: string, meters: string, minutes: number) =>
+    `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
+  // El mismo aviso en el mapa angosto: «Coincidencia» y, con las cuentas de
+  // color de los dos números, la distancia y los minutos (05/12/2026).
+  coincidenceShortTitle: 'Coincidencia',
+  coincidenceShort: (meters: string, minutes: number) => `${meters} · ${String(minutes)} min`,
+  coincidencePair: (a: string, b: string) => `${a} y ${b}`,
+  coincidenceHint: (distance: string, minutes: number) =>
+    `Los dos marcadores están a menos de ${distance} y sus consultas se hicieron con menos de ${String(minutes)} minutos de diferencia.`,
+  // El registro de «Coincidencias» junto a la línea de tiempo (03/12/2026).
+  coincidenceLogTitle: 'Coincidencias',
+  coincidenceLogLabel: 'Registro de coincidencias del trayecto',
+  coincidenceLogCount: (reached: number, total: number) => `${String(reached)} de ${String(total)}`,
+  coincidenceLogHint: (distance: string, minutes: number) =>
+    `Dos números a menos de ${distance} entre sus antenas y con menos de ${String(minutes)} min entre sus consultas. Tocar una lleva la reproducción a ese momento y el mapa a ese lugar, con su ficha; las que aún no ocurren se ven tenues.`,
+  // La regla, a la vista en la cabeza del registro (Benji, 04/12/2026).
+  coincidenceRule: (distance: string, minutes: number) =>
+    `a menos de ${distance} y ${String(minutes)} min`,
+  // El radio se elige por carpeta (Benji, 04/12/2026: «debemos de poder
+  // definir el radio… por defecto a 0,5 kilómetro… editable»).
+  coincidenceRadius: 'Radio',
+  coincidenceRadiusUnit: 'km',
+  coincidenceRadiusLabel: 'Radio de coincidencia, en kilómetros',
+  coincidenceRadiusLess: 'Reducir el radio de coincidencia',
+  coincidenceRadiusMore: 'Ampliar el radio de coincidencia',
+  coincidenceRadiusHint: (min: string, max: string) =>
+    `De ${min} a ${max}. Escribe el radio y presiona Enter; Esc regresa al de antes.`,
+  coincidenceLogEmptyRadius: (distance: string) =>
+    `Sin coincidencias a menos de ${distance}: prueba con un radio mayor.`,
+  // La coincidencia elegida, en el mapa (Benji, 04/12/2026: «información
+  // clara, como qué hora, dónde…»).
+  coincidenceCardLabel: (n: number) => `Detalle de la coincidencia ${String(n)}`,
+  coincidenceCardClose: 'Cerrar la coincidencia',
+  coincidenceCardPlace: 'Lugar',
+  coincidenceCardDistance: 'Distancia',
+  coincidenceCardGap: 'Diferencia',
+  coincidenceCardRadius: 'Radio',
+  coincidenceCardMinutes: (minutes: number) => `${String(minutes)} min`,
+  coincidenceCardNoAntenna: 'Antena sin dato',
+  coincidenceLogJump: (a: string, b: string, when: string) =>
+    `Ir a la coincidencia de ${a} y ${b} (${when})`,
+  // Cada coincidencia es una tarjeta (04/12/2026): «Coincidencia N», sus
+  // fichas y los dos números a cada lado de la flecha doble.
+  coincidenceLogItem: (n: number) => `Coincidencia ${String(n)}`,
+  coincidenceLogGap: (minutes: number) => `${String(minutes)} min de diferencia`,
+  coincidenceLogLink: '↔',
+  coincidenceLogCell: (cellId: string) => `Antena ${cellId}`,
+  // El registro se pliega a su cabeza para darle más alto al mapa.
+  coincidenceLogShow: 'Mostrar la lista de coincidencias',
+  coincidenceLogHide: 'Ocultar la lista de coincidencias',
+} as const;
+
+/**
+ * «Generar reporte» de una carpeta o de una consulta (F7, ADR-0005). «Generando…»
+ * es la frase del monitor para el mismo momento.
+ */
+export const REPORT_TEXTS = {
+  generate: 'Generar reporte',
+  generateHint:
+    'El reporte en PDF (se descarga) o en HTML interactivo con mapa (se abre en otra pestaña)',
+  caseTitle: 'Reporte de la carpeta',
+  lookupTitle: 'Reporte de la consulta',
+  caseIntro: (name: string, period: string | null) =>
+    `Trae los números de «${name}» con sus consultas ${period ?? 'de todo su historial'}, cada una con su hora, compañía, coordenadas, antena e IMEI, la ficha del equipo, el trayecto con distancia y velocidad estimada, y las búsquedas automáticas.`,
+  lookupIntro:
+    'Trae la consulta con su hora, compañía, coordenadas, antena e IMEI, y la ficha del equipo.',
+  pdf: 'PDF',
+  pdfHint: 'Para imprimir o mandar: portada, resumen, tabla de consultas y mapa del trayecto.',
+  html: 'HTML interactivo',
+  htmlHint:
+    'Un solo archivo que se abre en el navegador: mapa con calles, reproducción del trayecto, filtros y fichas.',
+  generating: 'Generando…',
+  done: 'Listo: revisa tus descargas.',
+  audit: 'Cada reporte queda en la bitácora: quién, de qué y en qué formato.',
+  confidential: 'Es confidencial: no lo reenvíes fuera del área.',
 } as const;

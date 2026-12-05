@@ -91,3 +91,24 @@ describe('estado del globo', () => {
     });
   });
 });
+
+describe('la Tierra de día de entrada (Benji, 02/12/2026)', () => {
+  it('quien la tenía guardada de noche la ve de día una vez, y conserva lo demás', async () => {
+    window.localStorage.setItem(
+      'localizador:globo',
+      JSON.stringify({
+        state: { earth: 'night', panelOpen: false, historyOpen: false, lastSource: 'fuente_b' },
+        version: 1,
+      }),
+    );
+
+    await useGlobeStore.persist.rehydrate();
+
+    const state = useGlobeStore.getState();
+    expect(state.earth).toBe('day');
+    expect(state.panelOpen).toBe(false);
+    // Ya venía de la versión 1: su historial cerrado se respeta.
+    expect(state.historyOpen).toBe(false);
+    expect(state.lastSource).toBe('fuente_b');
+  });
+});

@@ -4,7 +4,8 @@
  * Viene del monitor de noticias (docs/piezas-del-monitor.md). En desarrollo,
  * las peticiones a /api se reenvían a la API que corre en Ubuntu (WSL) y las
  * de /tiles al nginx del módulo; Windows los ve en localhost gracias al
- * reenvío de puertos de WSL2. En producción, nginx hace ese papel (nginx/).
+ * reenvío de puertos de WSL2. A /tiles no se le pasan las cookies del
+ * navegador. En producción, nginx hace ese papel (nginx/).
  *
  * Los puertos se leen del mismo .env que usa `make up` (raíz del repositorio),
  * así no quedan escritos dos veces: el monitor usa 8000, 8080 y 5173.
@@ -42,7 +43,20 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': { target: `http://localhost:${apiPort}`, changeOrigin: false },
         // Teselas, fuentes y sprite: los sirve nginx con soporte de Range.
-        '/tiles': { target: `http://localhost:${nginxPort}`, changeOrigin: false },
+        '/tiles': {
+          target: `http://localhost:${nginxPort}`,
+          changeOrigin: false,
+          // Sin cookies: las teselas son públicas y no las usan. El navegador
+          // manda a localhost las cookies de cualquier otro proyecto que corra
+          // ahí; con muchas, el encabezado pasa de los 8 KB que nginx acepta
+          // por omisión (large_client_header_buffers) y responde 400, y el
+          // globo queda sin mapa (02/12/2026).
+          configure: (proxy) => {
+            proxy.on('proxyReq', (proxyReq) => {
+              proxyReq.removeHeader('cookie');
+            });
+          },
+        },
       },
     },
     test: {

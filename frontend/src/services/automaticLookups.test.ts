@@ -38,11 +38,34 @@ const INPUT: AutomaticInput = {
   query: '5550000001',
   source: 'fuente_a',
   note: '  Caso 123  ',
+  mode: 'times',
   times: ['07:00'],
+  interval: null,
   days: [1, 2],
+  startsOn: null,
   endsOn: '2026-12-07',
   notifyEmail: false,
   isActive: true,
+  reportEmails: ['equipo@ejemplo.test'],
+};
+
+// Lo que regresa la API de una de cada X minutos (ADR-0006): el ejemplo de
+// Benji, terminado a una hora, con las horas que salen de la regla.
+const INTERVAL_ITEM = {
+  ...ITEM,
+  id: 8,
+  mode: 'interval',
+  times: ['14:00', '14:30', '15:00', '15:30', '16:00', '16:30'],
+  interval: {
+    start: '14:00',
+    everyMinutes: 30,
+    count: 6,
+    until: '16:30',
+    last: '16:30',
+    crossesMidnight: false,
+  },
+  days: [4],
+  startsOn: '2026-12-03',
 };
 
 function reply(body: unknown, status = 200) {
@@ -105,6 +128,39 @@ describe('forma de la respuesta', () => {
     reply({ items: [ITEM] });
     await expect(listAutomatic()).rejects.toThrow(ApiError);
   });
+
+  it('sin modo ni rango (una API de antes de la 0009): horas fijas desde hoy', () => {
+    const item = parseAutomatic(ITEM);
+    expect(item.mode).toBe('times');
+    expect(item.interval).toBeNull();
+    expect(item.startsOn).toBeNull();
+  });
+
+  it('lee cada X minutos y se queda solo con el final que se eligió', () => {
+    const item = parseAutomatic(INTERVAL_ITEM);
+    expect(item.mode).toBe('interval');
+    expect(item.startsOn).toBe('2026-12-03');
+    // Se eligió hora de fin: la cantidad la vuelve a sacar el servidor.
+    expect(item.interval).toEqual({
+      start: '14:00',
+      everyMinutes: 30,
+      count: null,
+      until: '16:30',
+    });
+    const byCount = parseAutomatic({
+      ...INTERVAL_ITEM,
+      interval: { ...INTERVAL_ITEM.interval, until: null },
+    });
+    expect(byCount.interval).toEqual({ start: '14:00', everyMinutes: 30, count: 6, until: null });
+  });
+
+  it('rechaza un modo o una regla que no conoce', () => {
+    expect(() => parseAutomatic({ ...INTERVAL_ITEM, mode: 'cron' })).toThrow(ApiError);
+    expect(() => parseAutomatic({ ...INTERVAL_ITEM, interval: { start: '14:00' } })).toThrow(
+      ApiError,
+    );
+    expect(() => parseAutomatic({ ...INTERVAL_ITEM, startsOn: 3 })).toThrow(ApiError);
+  });
 });
 
 describe('lo que se manda', () => {
@@ -139,8 +195,50 @@ describe('lo que se manda', () => {
   it('guarda una tal como está, sin lo que calcula el servidor', () => {
     const input = inputOf(parseAutomatic(ITEM));
     expect(Object.keys(input).sort()).toEqual(
-      ['days', 'endsOn', 'isActive', 'note', 'notifyEmail', 'query', 'source', 'times'].sort(),
+      [
+        'days',
+        'endsOn',
+        'interval',
+        'isActive',
+        'mode',
+        'note',
+        'notifyEmail',
+        'query',
+        'reportEmails',
+        'source',
+        'startsOn',
+        'times',
+      ].sort(),
     );
+  });
+
+  it('cada X minutos manda su regla y no las horas (pausar la deja igual)', async () => {
+    const spy = reply(INTERVAL_ITEM);
+    await updateAutomatic(8, { ...inputOf(parseAutomatic(INTERVAL_ITEM)), isActive: false });
+    expect(sent(spy).body).toMatchObject({
+      mode: 'interval',
+      times: [],
+      interval: { start: '14:00', everyMinutes: 30, count: null, until: '16:30' },
+      days: [4],
+      startsOn: '2026-12-03',
+      isActive: false,
+    });
+  });
+
+  it('con horas fijas no manda regla de intervalo', async () => {
+    const spy = reply(ITEM, 201);
+    await createAutomatic({
+      ...INPUT,
+      interval: { start: '14:00', everyMinutes: 30, count: 6, until: null },
+    });
+    expect(sent(spy).body).toMatchObject({ mode: 'times', times: ['07:00'], interval: null });
+  });
+
+  it('lee los correos del reporte; sin el campo, ninguno', () => {
+    const withEmails = parseAutomatic({ ...ITEM, reportEmails: ['equipo@ejemplo.test'] });
+    expect(withEmails.reportEmails).toEqual(['equipo@ejemplo.test']);
+    expect(parseAutomatic(ITEM).reportEmails).toEqual([]);
+    expect(() => parseAutomatic({ ...ITEM, reportEmails: 'equipo@ejemplo.test' })).toThrow();
   });
 });
 

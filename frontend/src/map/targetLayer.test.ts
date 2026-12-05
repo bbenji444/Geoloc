@@ -1,7 +1,9 @@
 import type { StyleSpecification } from 'maplibre-gl';
 import { describe, expect, it } from 'vitest';
 
+import { hexToRgb } from './radar/antenna';
 import {
+  antennaSites,
   boundsOf,
   coverageRing,
   extraPadding,
@@ -21,6 +23,7 @@ import {
   TARGET_SOURCE,
   targetFeatures,
   targetLayers,
+  TOWER_HEIGHT_SHARE,
   zoomForArea,
 } from './targetLayer';
 
@@ -199,22 +202,15 @@ describe('los resultados en el globo', () => {
   });
 });
 
-describe('en 3D: muro, columna, anillos y haz', () => {
-  it('cada antena lleva muro, columna con resplandor y dos anillos, medidos por su radio', () => {
+describe('en 3D: muro, anillos, antena y haz', () => {
+  it('cada antena lleva muro y dos anillos, medidos por su radio', () => {
     const features = structureFeatures([TARGET]).features;
 
-    expect(features.map((f) => f.properties.part)).toEqual([
-      'wall',
-      'glow',
-      'beacon',
-      'grid',
-      'grid',
-    ]);
-    const [wall, , beacon, inner] = features;
+    expect(features.map((f) => f.properties.part)).toEqual(['wall', 'grid', 'grid']);
+    const [wall, inner] = features;
     // El muro es un anillo (círculo con hueco) en el borde de la zona.
     expect(wall?.geometry.coordinates).toHaveLength(2);
     expect(wall?.properties.height).toBeCloseTo(1000 * 0.09 * 0.55);
-    expect(beacon?.properties.height).toBeCloseTo(1000 * 0.7 * 0.55);
     if (inner?.geometry.type !== 'LineString') throw new Error('el anillo es una línea');
     expect(meters([TARGET.lng, TARGET.lat], inner.geometry.coordinates[0] ?? [0, 0])).toBeCloseTo(
       1000 / 3,
@@ -222,33 +218,61 @@ describe('en 3D: muro, columna, anillos y haz', () => {
     );
   });
 
-  it('la elegida es más alta que las demás', () => {
-    const heights = (active: number | null) =>
-      structureFeatures([TARGET], [active]).features.map((f) => f.properties.height);
+  it('en el centro va la antena, con la altura que tenía la columna y el color de su compañía', () => {
+    const [site] = antennaSites([TARGET]);
+    expect(site?.lng).toBe(TARGET.lng);
+    expect(site?.lat).toBe(TARGET.lat);
+    expect(site?.heightM).toBeCloseTo(1000 * TOWER_HEIGHT_SHARE * 0.55);
+    expect(site?.radiusM).toBe(1000);
+    expect(site?.ready).toBe(true);
+    expect(site?.color).toEqual(hexToRgb('#00d2ff'));
+    expect(antennaSites([ALTAN])[0]?.color).toEqual(hexToRgb('#ffb020'));
+    // La semilla es fija por lugar: no cambia de ritmo al redibujarse.
+    expect(antennaSites([TARGET])[0]?.seed).toBe(site?.seed);
+    expect(site?.seed).toBeGreaterThanOrEqual(0);
+    expect(site?.seed).toBeLessThanOrEqual(1);
+  });
 
-    expect(heights(7)[2]).toBeGreaterThan(heights(null)[2] ?? Infinity);
+  it('la elegida es más alta que las demás', () => {
+    const wall = (active: number | null) =>
+      structureFeatures([TARGET], [active]).features[0]?.properties.height ?? NaN;
+    const tower = (active: number | null) => antennaSites([TARGET], [active])[0]?.heightM ?? NaN;
+
+    expect(wall(7)).toBeGreaterThan(wall(null));
+    expect(tower(7)).toBeGreaterThan(tower(null));
+    expect(tower(7)).toBeCloseTo(1000 * TOWER_HEIGHT_SHARE);
     expect(structureFeatures([TARGET], [7]).features[0]?.properties.active).toBe(true);
+    expect(antennaSites([TARGET], [7])[0]?.active).toBe(true);
   });
 
   it('la misma antena es una sola estructura', () => {
     const again = { ...TARGET, id: 9, seq: 4 };
-    expect(structureFeatures([TARGET, again]).features).toHaveLength(5);
+    expect(structureFeatures([TARGET, again]).features).toHaveLength(3);
+    expect(antennaSites([TARGET, again])).toHaveLength(1);
     expect(structureFeatures([]).features).toEqual([]);
+    expect(antennaSites([])).toEqual([]);
   });
 
-  it('llega plana y se levanta: primero el muro, luego la columna', () => {
+  it('llega plana y se levanta: primero el muro, luego la antena', () => {
     expect(structureFeatures([{ ...TARGET, rise: 0 }]).features).toEqual([]);
-    const height = (rise: number, part: string) =>
-      structureFeatures([{ ...TARGET, rise }]).features.find((f) => f.properties.part === part)
+    expect(antennaSites([{ ...TARGET, rise: 0 }])).toEqual([]);
+    const wall = (rise: number) =>
+      structureFeatures([{ ...TARGET, rise }]).features.find((f) => f.properties.part === 'wall')
         ?.properties.height ?? NaN;
-    const full = (part: string) => height(1, part);
-    expect(height(0.2, 'wall')).toBeGreaterThan(0);
-    expect(height(0.2, 'wall')).toBeLessThan(full('wall'));
-    expect(height(0.2, 'beacon')).toBe(0);
-    expect(height(1, 'beacon')).toBeCloseTo(1000 * 0.7 * 0.55);
+    expect(wall(0.2)).toBeGreaterThan(0);
+    expect(wall(0.2)).toBeLessThan(wall(1));
+    // La antena sale cuando el muro ya va a un cuarto; sus ondas, al terminar.
+    expect(antennaSites([{ ...TARGET, rise: 0.2 }])).toEqual([]);
+    const half = antennaSites([{ ...TARGET, rise: 0.6 }])[0];
+    expect(half?.heightM).toBeGreaterThan(0);
+    expect(half?.ready).toBe(false);
+    expect(antennaSites([{ ...TARGET, rise: 1 }])[0]?.heightM).toBeCloseTo(
+      1000 * TOWER_HEIGHT_SHARE * 0.55,
+    );
     // Si otro número de la misma antena ya se levantó, la estructura está arriba.
     const risen = { ...TARGET, id: 9, seq: 4, rise: 1 };
-    expect(structureFeatures([{ ...TARGET, rise: 0 }, risen]).features).toHaveLength(5);
+    expect(structureFeatures([{ ...TARGET, rise: 0 }, risen]).features).toHaveLength(3);
+    expect(antennaSites([{ ...TARGET, rise: 0 }, risen])[0]?.ready).toBe(true);
   });
 
   it('el haz son rebanadas que salen del centro al borde y se apagan hacia atrás', () => {
@@ -269,12 +293,11 @@ describe('en 3D: muro, columna, anillos y haz', () => {
     expect(sweepFeatures(null, 0).features).toEqual([]);
   });
 
-  it('sus capas usan sus fuentes; la columna va antes que su resplandor', () => {
+  it('sus capas usan sus fuentes; ya no hay columna (la reemplazó la antena)', () => {
     const layers = structureLayers();
     expect(layers.every((layer) => layer.source === STRUCTURE_SOURCE)).toBe(true);
     expect(sweepLayer().source).toBe(SWEEP_SOURCE);
-    const ids = layers.map((layer) => layer.id);
-    expect(ids.indexOf('target-beacon')).toBeLessThan(ids.indexOf('target-beacon-glow'));
+    expect(layers.map((layer) => layer.id)).toEqual(['target-grid', 'target-wall']);
   });
 });
 
@@ -328,8 +351,6 @@ describe('cambiar día/noche conserva los resultados', () => {
       'target-sweep',
       'target-grid',
       'target-wall',
-      'target-beacon',
-      'target-beacon-glow',
       'target-pulse',
     ]);
   });

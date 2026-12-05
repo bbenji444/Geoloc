@@ -23,12 +23,13 @@ import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { userOpened, userShowedAll, userToggled } from '../../hooks/arrivals';
-import { hasCoordinates, type LookupResult, sourceName } from '../../services/lookups';
+import { hasCoordinates, type LookupResult } from '../../services/lookups';
 import { selectedLookups, useSessionStore } from '../../store/session';
 import { formatPhone } from '../../ui/phone';
 import { groupSelection } from '../../ui/selection';
 import { TEXTS } from '../../ui/texts';
 import { Icon } from '../ui/Icon';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { SeqBadge } from './SeqBadge';
 
 /**
@@ -75,7 +76,9 @@ function Row({ result, open }: { result: LookupResult; open: boolean }) {
         <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-slate-100">
           {phone}
         </span>
-        <span className="shrink-0 text-[11px] text-slate-400">{sourceName(result.source)}</span>
+        <span className="shrink-0 text-[11px] text-slate-400">
+          <CarrierLogo source={result.source} />
+        </span>
         <span
           aria-hidden="true"
           title={placed ? TEXTS.historySuccess : TEXTS.noCoordinates}

@@ -14,16 +14,17 @@ export const HOURS_PER_DAY = 24;
 /** Minutos de una hora. */
 export const MINUTES_PER_HOUR = 60;
 /**
- * De cuántos en cuántos minutos se ofrece la columna de minutos. Con 5 la
- * lista cabe en una vista (12 renglones) y alcanza para programar búsquedas,
- * que van separadas al menos 60 minutos (`Deliveries/schedule.ts`).
+ * De cuántos en cuántos minutos se ofrece la columna de minutos: de uno en
+ * uno, todos los minutos del reloj (Benji, 02/12/2026: «me aparece cada 5
+ * min cuando deberían aparecerme todos los minutos normales»). Era 5.
  */
-export const DEFAULT_MINUTE_STEP = 5;
+export const DEFAULT_MINUTE_STEP = 1;
 /**
- * La hora que se propone al abrir sin valor: el inicio de la jornada de
- * oficina, para no empezar en la medianoche.
+ * La hora que se propone al abrir sin valor: el mediodía (Benji, 04/12/2026;
+ * antes, las 09:00), para no empezar en la medianoche. Solo se propone en la
+ * rueda: el formulario no guarda ninguna hora hasta que se elige o se acepta.
  */
-export const DEFAULT_TIME = '09:00';
+export const DEFAULT_TIME = '12:00';
 
 /**
  * Medidas del selector abierto, en píxeles (para decidir hacia dónde abre).

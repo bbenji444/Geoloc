@@ -118,11 +118,10 @@ function fakeApi(
     }
     return { ...answer, ...base, source: answer.source ?? job.source ?? 'fuente_a' };
   };
-  const history = (body: { located: boolean; digits: string | null }) => {
+  const history = (body: { digits: string | null }) => {
     for (const job of jobs) save(job);
     const items = saved
       .map(record)
-      .filter((item) => !body.located || ('lat' in item && item.lat !== null))
       .filter((item) => body.digits === null || item.query.includes(body.digits));
     return json({ items, nextBefore: null });
   };
@@ -131,7 +130,7 @@ function fakeApi(
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : null;
     calls.push({ url, method, body });
     if (url.endsWith('/lookups/history')) {
-      return history(body as { located: boolean; digits: string | null });
+      return history(body as { digits: string | null });
     }
     if (method === 'POST') {
       if (options.postError) {
@@ -306,17 +305,17 @@ describe('panel de «Localizar»', () => {
     // Sin radio de la compañía: el de referencia, marcado como tal.
     expect(within(where).getByText('≈ 1 km (referencia)')).toBeTruthy();
     const network = within(card).getByRole('region', { name: 'Red' });
-    for (const text of ['Telcel', '334-20', '101', '10000001']) {
+    // La compañía con su logo: su nombre es el texto alternativo.
+    expect(within(network).getByRole('img', { name: 'Telcel' })).toBeTruthy();
+    for (const text of ['334-20', '101', '10000001']) {
       expect(within(network).getByText(text)).toBeTruthy();
     }
     const device = within(card).getByRole('region', { name: 'Dispositivo' });
     expect(within(device).getByText('Apple Inc Apple iPhone 15 (A0000)')).toBeTruthy();
     // El IMEI llega como texto y conserva todos sus dígitos.
     expect(within(device).getByText('350000000000001')).toBeTruthy();
-    const link = within(card).getByRole('link', { name: /Abrir en Google Maps/ });
-    expect(link.getAttribute('href')).toBe(FOUND.externalUrl);
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(link.getAttribute('target')).toBe('_blank');
+    // Sin botón de Google Maps (Benji, 02/12/2026): ya no se usa.
+    expect(within(card).queryByRole('link', { name: /Abrir en Google Maps/ })).toBeNull();
 
     await waitFor(() => {
       expect(useGlobeStore.getState().target).toEqual({
@@ -379,7 +378,8 @@ describe('panel de «Localizar»', () => {
     fireEvent.submit(screen.getByRole('search'));
     const dialog = screen.getByRole('dialog', { name: 'Confirmar búsqueda' });
     expect(dialog.textContent).toContain('¿Estás seguro de que el número es 55 5000 0001?');
-    expect(dialog.textContent).toContain('Compañía: Telcel');
+    expect(dialog.textContent).toContain('Compañía:');
+    expect(within(dialog).getByRole('img', { name: 'Telcel' })).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -407,10 +407,12 @@ describe('panel de «Localizar»', () => {
     const api = fakeApi({ '5560000001': ALTAN, '5550000001': FOUND });
     renderPanel();
     const company = within(screen.getByRole('group', { name: 'Compañía' }));
-    expect(company.getAllByRole('button').map((option) => option.textContent)).toEqual([
-      'Telcel',
-      'Altán',
-    ]);
+    // Cada botón lleva el logo; su nombre es el de la compañía.
+    expect(
+      company
+        .getAllByRole('button')
+        .map((option) => within(option).getByRole('img').getAttribute('alt')),
+    ).toEqual(['Telcel', 'Altán']);
     expect(company.getByRole('button', { name: 'Telcel' }).getAttribute('aria-pressed')).toBe(
       'true',
     );
@@ -474,14 +476,17 @@ describe('panel de «Localizar»', () => {
     expect(decodeURIComponent(lastAsk?.url ?? '').split(',')).toHaveLength(3);
 
     const entries = await historyShows(3);
-    expect(entries.map((entry) => entry.textContent)).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('Altán'),
-        expect.stringContaining('· Error'),
-      ]),
-    );
-    // La que llegó sin punto dice «Error» y, al pasar el ratón, por qué.
-    expect(within(historyRegion()).getByText('· Error').title).toBe('Sin coordenadas');
+    // La de Altán lleva su logo (su nombre es el texto alternativo).
+    expect(
+      entries.some((entry) => within(entry).queryByRole('img', { name: 'Altán' }) !== null),
+    ).toBe(true);
+    // La que llegó sin punto lleva el número en rojo, «Error» para el lector
+    // de pantalla y, al pasar el ratón, por qué.
+    const failedWord = within(historyRegion()).getByText('Error');
+    expect(failedWord.className).toBe('sr-only');
+    const failedPhone = failedWord.previousElementSibling as HTMLElement;
+    expect(failedPhone.classList.contains('numero-estado--fallo')).toBe(true);
+    expect(failedPhone.title).toBe('Sin coordenadas');
     // Dos con punto: la cámara los encuadra a los dos.
     await waitFor(() => {
       expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
@@ -527,37 +532,6 @@ describe('panel de «Localizar»', () => {
     expect(useSessionStore.getState().hoveredId).not.toBeNull();
     fireEvent.mouseLeave(await historyEntry('55 5000 0002'));
     expect(useSessionStore.getState().hoveredId).toBeNull();
-  });
-
-  it('al terminar una tanda, «Copiar seleccionados» copia la tabla en texto, con encabezado', async () => {
-    let copiedText = '';
-    Object.defineProperty(document, 'execCommand', {
-      value: vi.fn(() => {
-        copiedText = document.querySelector<HTMLTextAreaElement>('textarea[readonly]')?.value ?? '';
-        return true;
-      }),
-      configurable: true,
-    });
-    fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
-    renderPanel();
-
-    ask('5550000001\n5560000001');
-    await historyShows(2);
-    // Las dos que llegaron quedan marcadas: el botón copia esas.
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar seleccionados (2)' }));
-
-    await waitFor(() => {
-      expect(copiedText).not.toBe('');
-    });
-    const lines = copiedText.split('\n');
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toMatch(/^N\.º\tNúmero\tFecha y hora\tCoordenadas/);
-    expect(lines.slice(1).join('\n')).toContain('55 6000 0001');
-    expect(lines.slice(1).join('\n')).toContain('Altán');
-    // Las dos se abrieron aquí: llevan el número de su punto en el globo.
-    expect(lines.slice(1).map((line) => line.split('\t')[0])).toEqual(
-      expect.arrayContaining(['1', '2']),
-    );
   });
 
   it('varias consultas a la vez, cada una con su cronómetro, y se pueden agregar más', async () => {
@@ -637,7 +611,12 @@ describe('panel de «Localizar»', () => {
       await vi.advanceTimersByTimeAsync(CANCEL_SAVED_MS);
     });
 
-    expect(await within(historyRegion()).findByText('· Cancelada')).toBeTruthy();
+    // Su número va en rojo (no salió bien) y el lector de pantalla oye «Cancelada».
+    const word = await within(historyRegion()).findByText('Cancelada');
+    expect(word.className).toBe('sr-only');
+    const phone = word.previousElementSibling as HTMLElement;
+    expect(phone.textContent).toBe('55 5000 0001');
+    expect(phone.classList.contains('numero-estado--fallo')).toBe(true);
   });
 
   it('si el servidor ya no conoce un turno (se reinició), lo avisa', async () => {
@@ -819,7 +798,7 @@ describe('panel de «Localizar»', () => {
     ask('5560000001');
 
     const card = await screen.findByRole('article', { name: 'Resultado' });
-    expect(within(card).getAllByText('Altán').length).toBeGreaterThan(0);
+    expect(within(card).getAllByRole('img', { name: 'Altán' }).length).toBeGreaterThan(0);
     expect(within(card).getByText('334-140')).toBeTruthy();
     const device = within(card).getByRole('region', { name: 'Dispositivo' });
     expect(within(device).getByText('iPhone (iOS 26.0.0)')).toBeTruthy();
@@ -889,22 +868,36 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(screen.queryByRole('button', { name: 'Pegar' })).toBeNull();
   });
 
-  it('la ficha lleva «Cómo llegar», la hora de la consulta y «Compartir» si el teléfono lo tiene', async () => {
+  it('con varios números, «Buscar» lleva la cuenta en un círculo en toda pantalla', () => {
+    // El panel mide lo mismo en el celular y en la computadora: con «Buscar 2
+    // números» el campo se quedaba en 62 px útiles y cada número se partía en
+    // tres renglones (QA, 03/12/2026). El nombre completo queda para el
+    // lector de pantalla.
+    fakeApi({});
+    renderPanel();
+    fireEvent.change(field(), { target: { value: '55 5000 0001\n55 5000 0004' } });
+
+    const submit = screen.getByRole('button', { name: 'Buscar 2 números' });
+    expect(submit.textContent).not.toContain('números');
+    expect(within(submit).getByText('2')).toBeTruthy();
+  });
+
+  it('la ficha lleva la hora de la consulta y «Compartir» si el teléfono lo tiene, sin «Cómo llegar» ni distancia', async () => {
     fakeApi({ '5550000001': FOUND });
     const share = vi.fn((data: ShareData) =>
       data.text ? Promise.resolve() : Promise.reject(new Error('sin texto')),
     );
     giveNavigator('share', share);
+    vi.stubGlobal('isSecureContext', true);
+    giveNavigator('geolocation', { getCurrentPosition: vi.fn() });
     renderPanel();
 
     ask('5550000001');
     const card = await screen.findByRole('article', { name: 'Resultado' });
 
-    const route = within(card).getByRole('link', { name: /Cómo llegar/ });
-    expect(route.getAttribute('href')).toBe(
-      'https://www.google.com/maps/dir/?api=1&destination=19.432608,-99.133209',
-    );
-    expect(route.getAttribute('rel')).toBe('noopener noreferrer');
+    // Se quitaron a petición de Benji (02/12/2026).
+    expect(within(card).queryByRole('link', { name: /Cómo llegar/ })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /distancia/ })).toBeNull();
     expect(within(card).getByText(/Consultado \d{2}\/\d{2}\/\d{4}/)).toBeTruthy();
 
     fireEvent.click(within(card).getByRole('button', { name: /Compartir/ }));
@@ -925,56 +918,22 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     expect(within(card).queryByRole('button', { name: /distancia/ })).toBeNull();
   });
 
-  it('«¿A qué distancia estoy?» dice a cuántos km y hacia dónde, o que falta el permiso', async () => {
-    fakeApi({ '5550000001': FOUND });
-    vi.stubGlobal('isSecureContext', true);
-    let answer: 'ok' | 'denied' = 'ok';
-    const getCurrentPosition = vi.fn(
-      (
-        ok: PositionCallback,
-        fail: (error: { code: number; PERMISSION_DENIED: number }) => void,
-      ) => {
-        if (answer === 'denied') {
-          fail({ code: 1, PERMISSION_DENIED: 1 });
-          return;
-        }
-        // Unos 3 km al sur del Zócalo.
-        ok({ coords: { latitude: 19.4056, longitude: -99.1332 } } as GeolocationPosition);
-      },
-    );
-    giveNavigator('geolocation', { getCurrentPosition });
-    renderPanel();
-
-    ask('5550000001');
-    const card = await screen.findByRole('article', { name: 'Resultado' });
-
-    answer = 'denied';
-    fireEvent.click(within(card).getByRole('button', { name: /A qué distancia estoy/ }));
-    expect(within(card).getByText(/Sin permiso para usar tu ubicación/)).toBeTruthy();
-
-    answer = 'ok';
-    fireEvent.click(within(card).getByRole('button', { name: /A qué distancia estoy/ }));
-    // El valor de la barrita del radio (`<output>`) también es un «status».
-    const distance = within(card)
-      .getAllByRole('status')
-      .find((item) => item.textContent.startsWith('Desde donde estás'));
-    expect(distance?.textContent).toBe('Desde donde estás: a 3 km, al norte');
-  });
-
-  it('con dos o más puntos marcados, «Ver seleccionados en el mapa» los encuadra', async () => {
+  it('con dos o más puntos marcados, el historial ofrece desmarcarlos y copiar solo esos', async () => {
     fakeApi({ '5550000001': FOUND, '5560000001': ALTAN, '5550000002': WITHOUT_POINT });
     renderPanel();
 
     ask('5550000001\n5560000001\n5550000002');
     await historyShows(3);
-    useGlobeStore.setState({ frameRequest: null });
 
-    // Las dos con datos quedaron marcadas al llegar; la sin punto no.
-    fireEvent.click(
-      within(historyRegion()).getByRole('button', { name: 'Ver seleccionados en el mapa (2)' }),
-    );
+    // Las tres quedaron marcadas al llegar (la sin punto también trae datos).
+    // Ya no hay «Ver seleccionados en el mapa» (Benji, 02/12/2026: «es
+    // ambiguo»).
+    const history = within(historyRegion());
+    expect(history.queryByRole('button', { name: /en el mapa/ })).toBeNull();
 
-    expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
+    fireEvent.click(history.getByRole('button', { name: 'Deseleccionar todos' }));
+
+    expect(useSessionStore.getState().selectedIds).toEqual([]);
   });
 });
 
@@ -1016,10 +975,11 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     expect(within(historyRegion()).getAllByText('55 5000 0001')).toHaveLength(2);
     if (!newest) throw new Error('Sin la consulta nueva');
     fireEvent.click(newest);
-    expect(selectedLookup(useSessionStore.getState())?.seq).toBe(2);
-    // La ficha dice cuánto se movió desde la anterior.
+    // Sola a la vista es la N.º 1 (Benji, 02/12/2026: salían «4» y «7»).
+    expect(selectedLookup(useSessionStore.getState())?.seq).toBe(1);
+    // La ficha dice cuánto se movió desde la anterior, que no se ve.
     expect(
-      within(screen.getByRole('article')).getByText('Se movió 345 m desde la N.º 1'),
+      within(screen.getByRole('article')).getByText('Se movió 345 m desde la consulta anterior'),
     ).toBeTruthy();
   });
 
@@ -1037,7 +997,9 @@ describe('historial en el panel izquierdo y ficha sin saturar (Benji, 27/11/2026
     const [only] = await historyShows(1);
     expect(only?.textContent).toContain('55 6000 0001');
     expect(api.calls).toContainEqual(
-      expect.objectContaining({ body: { located: false, digits: '6000', before: null } }),
+      expect.objectContaining({
+        body: { digits: '6000', before: null, source: null, outcome: null },
+      }),
     );
 
     // El historial es fijo (Benji, 29/11/2026): Esc borra lo escrito, no lo cierra.

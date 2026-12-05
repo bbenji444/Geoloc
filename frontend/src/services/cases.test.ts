@@ -11,10 +11,15 @@ import {
   deleteCase,
   fetchTrack,
   followNumber,
+  getCaseView,
   listCases,
   parseCase,
+  parseCaseView,
   parseTrack,
   removeCaseNumber,
+  renameCaseNumber,
+  saveCaseView,
+  searchHistoryNumbers,
   updateCase,
 } from './cases';
 import { ApiError } from './http';
@@ -42,7 +47,8 @@ const DETAIL = {
       query: NUMBER,
       label: 'Sospechoso',
       addedAt: '2026-12-01T16:00:00Z',
-      linked: 2,
+      geos: 2,
+      firstAt: '2026-11-30T15:00:00Z',
       lastAt: '2026-12-01T17:00:00Z',
       follow: {
         automaticLookupId: 9,
@@ -64,13 +70,14 @@ const POINT = {
   lng: -99.1332,
   radiusM: 900,
   cellId: '2001',
-  inCase: true,
   automatic: false,
 };
 
 const TRACK = {
   query: NUMBER,
-  includeAll: false,
+  fromDate: null,
+  toDate: null,
+  truncated: false,
   points: [POINT, { ...POINT, lookupId: 41, lat: null, lng: null, status: 'not_found' }],
   located: 1,
   distanceM: 0,
@@ -128,13 +135,28 @@ describe('forma de la respuesta', () => {
   it('lee una carpeta con sus números y su seguimiento', () => {
     const item = parseCase(DETAIL);
     expect(item.entries[0]?.follow?.times).toEqual(['09:00', '10:00']);
-    expect(item.entries[0]?.linked).toBe(2);
+    // Cuántas geolocalizaciones tiene, de todo su historial, y la primera y la última.
+    expect(item.entries[0]).toMatchObject({
+      geos: 2,
+      firstAt: '2026-11-30T15:00:00Z',
+      lastAt: '2026-12-01T17:00:00Z',
+    });
     expect(item.own).toBe(true);
   });
 
-  it('acepta un número sin seguimiento ni consultas', () => {
-    const entry = { ...DETAIL.entries[0], follow: null, lastAt: null, linked: 0 };
-    expect(parseCase({ ...DETAIL, entries: [entry] }).entries[0]?.follow).toBeNull();
+  it('acepta un número sin seguimiento ni geolocalizaciones', () => {
+    const entry = { ...DETAIL.entries[0], follow: null, firstAt: null, lastAt: null, geos: 0 };
+    expect(parseCase({ ...DETAIL, entries: [entry] }).entries[0]).toMatchObject({
+      follow: null,
+      geos: 0,
+      firstAt: null,
+    });
+  });
+
+  it('rechaza un número sin su cuenta de geolocalizaciones (la forma de antes)', () => {
+    const before: Record<string, unknown> = { ...DETAIL.entries[0], linked: 2 };
+    delete before.geos;
+    expect(() => parseCase({ ...DETAIL, entries: [before] })).toThrow(ApiError);
   });
 
   it('rechaza un estado que no conoce o una carpeta sin números', () => {
@@ -147,6 +169,36 @@ describe('forma de la respuesta', () => {
     expect(track.points).toHaveLength(2);
     expect(track.points[1]?.lat).toBeNull();
     expect(track.averageKmh).toBeNull();
+    expect(track).toMatchObject({ fromDate: null, toDate: null, truncated: false });
+  });
+
+  it('lee el periodo del trayecto y si se recortó a las más recientes', () => {
+    const track = parseTrack({
+      ...TRACK,
+      fromDate: '2026-11-28',
+      toDate: '2026-12-04',
+      truncated: true,
+    });
+    expect(track).toMatchObject({ fromDate: '2026-11-28', toDate: '2026-12-04', truncated: true });
+    // Un día que no es «AAAA-MM-DD» o sin `truncated` no se adivina.
+    expect(() => parseTrack({ ...TRACK, fromDate: '28/11/2026' })).toThrow(ApiError);
+    const partial: Record<string, unknown> = { ...TRACK };
+    delete partial.truncated;
+    expect(() => parseTrack(partial)).toThrow(ApiError);
+  });
+
+  it('lee el IMEI y el modelo del punto; si no vienen, quedan en null', () => {
+    const track = parseTrack({
+      ...TRACK,
+      points: [{ ...POINT, imei: '350000000000006', deviceModel: 'Equipo de prueba' }, POINT],
+    });
+
+    expect(track.points[0]).toMatchObject({
+      imei: '350000000000006',
+      deviceModel: 'Equipo de prueba',
+    });
+    expect(track.points[1]).toMatchObject({ imei: null, deviceModel: null });
+    expect(() => parseTrack({ ...TRACK, points: [{ ...POINT, imei: 5 }] })).toThrow();
   });
 
   it('media coordenada cuenta como sin coordenadas', () => {
@@ -189,19 +241,55 @@ describe('lo que se manda', () => {
 
   it('el número siempre va en el cuerpo, nunca en la URL', async () => {
     let spy = reply(DETAIL);
-    await addCaseNumber(3, { query: NUMBER, label: ' Sospechoso ', lookupId: 40 });
+    // Agregar es solo el número y su etiqueta (Benji, 04/12/2026).
+    await addCaseNumber(3, { query: NUMBER, label: ' Sospechoso ' });
     expect(sent(spy).url).toMatch(/cases\/3\/numbers$/);
-    expect(sent(spy).body).toEqual({ query: NUMBER, label: 'Sospechoso', lookupId: 40 });
+    expect(sent(spy).body).toEqual({ query: NUMBER, label: 'Sospechoso' });
+    spy = reply(DETAIL);
+    await addCaseNumber(3, { query: NUMBER });
+    expect(sent(spy).body).toEqual({ query: NUMBER, label: '' });
 
     spy = reply(DETAIL);
     await removeCaseNumber(3, NUMBER);
     expect(sent(spy).url).toMatch(/cases\/3\/numbers\/remove$/);
 
     spy = reply(TRACK);
-    await fetchTrack(3, NUMBER, true);
-    expect(sent(spy)).toMatchObject({ method: 'POST', body: { query: NUMBER, includeAll: true } });
+    await fetchTrack(3, NUMBER, { fromDate: '2026-11-28', toDate: '2026-12-04' });
+    // El periodo va en el cuerpo; «includeAll» ya no existe.
+    expect(sent(spy)).toMatchObject({ method: 'POST' });
+    expect(sent(spy).body).toEqual({ query: NUMBER, fromDate: '2026-11-28', toDate: '2026-12-04' });
+    expect(sent(spy).url).toMatch(/cases\/3\/track$/);
+    expect(sent(spy).url).not.toContain(NUMBER);
 
-    for (const [url] of spy.mock.calls) expect(url as string).not.toContain(NUMBER);
+    // «Todo»: los dos lados sin límite, explícitos.
+    spy = reply(TRACK);
+    await fetchTrack(3, NUMBER, { fromDate: null, toDate: null });
+    expect(sent(spy).body).toEqual({ query: NUMBER, fromDate: null, toDate: null });
+  });
+
+  it('el historial para «Agregar número» va por POST con lo escrito en el cuerpo', async () => {
+    const spy = reply({
+      items: [{ query: NUMBER, lookups: 3, located: 2, lastAt: POINT.at, inCase: false }],
+    });
+    const numbers = await searchHistoryNumbers(3, '5550');
+    expect(sent(spy)).toMatchObject({ method: 'POST', body: { prefix: '5550' } });
+    expect(sent(spy).url).toMatch(/cases\/3\/history\/numbers$/);
+    expect(numbers[0]).toMatchObject({ query: NUMBER, lookups: 3, inCase: false });
+
+    // Una respuesta a medias no se adivina: es un error de formato.
+    reply({ items: [{ query: NUMBER }] });
+    await expect(searchHistoryNumbers(3, '55')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('el filtro de ubicación del desplegable va en el cuerpo', async () => {
+    let spy = reply({ items: [] });
+    await searchHistoryNumbers(3, '5550', undefined, true);
+    expect(sent(spy).body).toEqual({ prefix: '5550', located: true });
+
+    // Sin filtro, no se manda.
+    spy = reply({ items: [] });
+    await searchHistoryNumbers(3, '5550');
+    expect(sent(spy).body).toEqual({ prefix: '5550' });
   });
 
   it('seguir un número devuelve la carpeta y la búsqueda automática', async () => {
@@ -209,15 +297,49 @@ describe('lo que se manda', () => {
     const result = await followNumber(3, {
       query: NUMBER,
       source: 'fuente_a',
-      start: '09:00',
-      everyMinutes: 60,
-      count: 2,
+      note: '  Caso: Robo en Centro ',
+      mode: 'interval',
+      // En cada X minutos las horas no viajan: las saca el servidor.
+      times: ['09:00'],
+      interval: { start: '09:00', everyMinutes: 60, count: 2, until: null },
+      days: [1, 3],
+      startsOn: null,
       endsOn: '2026-12-07',
       notifyEmail: false,
+      isActive: true,
+      reportEmails: ['ana@example.com'],
     });
     expect(sent(spy).url).toMatch(/cases\/3\/follow$/);
+    // El mismo cuerpo que crear una de «Automáticas».
+    expect(sent(spy).body).toEqual({
+      query: NUMBER,
+      source: 'fuente_a',
+      note: 'Caso: Robo en Centro',
+      mode: 'interval',
+      times: [],
+      interval: { start: '09:00', everyMinutes: 60, count: 2, until: null },
+      days: [1, 3],
+      startsOn: null,
+      endsOn: '2026-12-07',
+      notifyEmail: false,
+      isActive: true,
+      reportEmails: ['ana@example.com'],
+    });
     expect(result.automatic.note).toBe('Caso: Robo en Centro');
     expect(result.case.id).toBe(3);
+  });
+});
+
+describe('editar la etiqueta', () => {
+  it('va por PATCH con el número en el cuerpo, nunca en la URL', async () => {
+    const spy = reply(DETAIL);
+    const detail = await renameCaseNumber(3, NUMBER, '  Demo — Galaxy S23 ');
+    const request = sent(spy);
+    expect(request.url).toMatch(/cases\/3\/numbers$/);
+    expect(request.url).not.toContain(NUMBER);
+    expect(request.method).toBe('PATCH');
+    expect(request.body).toEqual({ query: NUMBER, label: 'Demo — Galaxy S23' });
+    expect(detail.id).toBe(3);
   });
 });
 
@@ -246,5 +368,30 @@ describe('errores por campo', () => {
   it('otros errores no son de un campo', () => {
     expect(caseFieldErrors(new ApiError('Sin red', 'network_error'))).toEqual({});
     expect(caseFieldErrors(new Error('x'))).toEqual({});
+  });
+});
+
+describe('los números prendidos (ADR-0008)', () => {
+  it('se leen y se guardan con los números en el cuerpo, nunca en la URL', async () => {
+    const view = { shown: [NUMBER, '5550000004'], watching: NUMBER };
+    const read = reply(view);
+    expect(await getCaseView(3)).toEqual(view);
+    expect(sent(read).url).toMatch(/cases\/3\/view$/);
+    expect(sent(read).method).toBe('GET');
+
+    const write = reply(view);
+    expect(await saveCaseView(3, view)).toEqual(view);
+    const request = sent(write);
+    expect(request.url).toMatch(/cases\/3\/view$/);
+    expect(request.url).not.toContain(NUMBER);
+    expect(request.method).toBe('PUT');
+    expect(request.body).toEqual(view);
+  });
+
+  it('rechaza una vista sin su lista o con un principal que no es texto', () => {
+    expect(parseCaseView({ shown: [], watching: null })).toEqual({ shown: [], watching: null });
+    expect(() => parseCaseView({ watching: null })).toThrow(ApiError);
+    expect(() => parseCaseView({ shown: [5], watching: null })).toThrow(ApiError);
+    expect(() => parseCaseView({ shown: [], watching: 7 })).toThrow(ApiError);
   });
 });

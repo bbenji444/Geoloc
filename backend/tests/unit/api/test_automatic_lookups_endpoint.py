@@ -76,6 +76,143 @@ async def test_las_reglas_regresan_422_con_el_campo(client: httpx2.AsyncClient) 
     assert bad_time.json()["error"]["details"]["problemas"][0]["campo"] == "times"
 
 
+async def test_sin_consultas_por_hacer_regresa_422_al_crear_y_al_editar(
+    client: httpx2.AsyncClient, store: FakeAutomaticStore
+) -> None:
+    today_only = {**BODY, "endsOn": "2026-12-01"}
+    lookup_id = (await client.post(URL, json=today_only)).json()["id"]
+    # A las 23:30 ya pasaron las tres de hoy y no hay más.
+    store.now = datetime(2026, 12, 1, 23, 30, tzinfo=MEXICO_CITY)
+
+    created = await client.post(URL, json=today_only)
+    edited = await client.put(f"{URL}/{lookup_id}", json={**today_only, "note": "Otra nota"})
+    listed = await client.get(URL)
+
+    for response in (created, edited):
+        assert response.status_code == 422
+        error = response.json()["error"]
+        assert error["code"] == "invalid_schedule"
+        [problem] = error["details"]["problemas"]
+        assert problem["campo"] == "endsOn"
+        assert "ya no queda ninguna consulta por hacer" in problem["mensaje"]
+    # La guardada sigue igual y ya no suma al tope del día.
+    body = listed.json()
+    assert [row["note"] for row in body["items"]] == ["Caso 123"]
+    assert body["dailyRuns"] == 0
+
+
+async def test_guarda_y_regresa_los_correos_del_reporte(
+    client: httpx2.AsyncClient, store: FakeAutomaticStore
+) -> None:
+    emails = [" Equipo@Ejemplo.test", "jefa@ejemplo.test", "equipo@ejemplo.test"]
+
+    created = await client.post(URL, json={**BODY, "reportEmails": emails})
+    lookup_id = created.json()["id"]
+    cleared = await client.put(f"{URL}/{lookup_id}", json={**BODY, "reportEmails": []})
+    without = await client.post(URL, json=BODY)
+
+    assert created.status_code == 201
+    assert created.json()["reportEmails"] == ["equipo@ejemplo.test", "jefa@ejemplo.test"]
+    assert cleared.json()["reportEmails"] == []
+    assert without.json()["reportEmails"] == []
+    # La bitácora dice cuántos, nunca cuáles.
+    assert store.audits[0].payload["reportes_a"] == 2
+    assert "jefa@ejemplo.test" not in str(store.audits[0].payload)
+
+
+async def test_un_correo_mal_escrito_regresa_422_en_su_campo(client: httpx2.AsyncClient) -> None:
+    bad = await client.post(URL, json={**BODY, "reportEmails": ["equipo@ejemplo"]})
+    many = await client.post(
+        URL, json={**BODY, "reportEmails": [f"p{i}@ejemplo.test" for i in range(6)]}
+    )
+
+    assert bad.status_code == 422
+    assert bad.json()["error"]["details"]["problemas"][0]["campo"] == "reportEmails"
+    assert many.status_code == 422
+    assert many.json()["error"]["details"]["problemas"][0]["campo"] == "reportEmails"
+
+
+INTERVAL_BODY = {
+    **BODY,
+    "times": [],
+    "mode": "interval",
+    "interval": {"start": "14:00", "everyMinutes": 30, "count": 6},
+    "days": [4],
+    "endsOn": "2026-12-31",
+}
+
+
+async def test_cada_x_minutos_y_rango_de_fechas_en_camel_case(
+    client: httpx2.AsyncClient,
+) -> None:
+    thursdays = await client.post(URL, json=INTERVAL_BODY)
+    ranged = await client.post(
+        URL,
+        json={
+            **INTERVAL_BODY,
+            "days": [],
+            "interval": {"start": "09:00", "everyMinutes": 20, "until": "13:00"},
+            "startsOn": "2026-12-04",
+            "endsOn": "2026-12-08",
+        },
+    )
+    old_style = (await client.post(URL, json=BODY)).json()
+
+    assert thursdays.status_code == 201
+    item = thursdays.json()
+    assert item["mode"] == "interval"
+    assert item["interval"] == {
+        "start": "14:00",
+        "everyMinutes": 30,
+        "count": 6,
+        "until": None,
+        "last": "16:30",
+        "crossesMidnight": False,
+    }
+    assert item["times"] == ["14:00", "14:30", "15:00", "15:30", "16:00", "16:30"]
+    assert item["startsOn"] is None
+    assert item["runsPerDay"] == 6
+    assert item["upcoming"][0].startswith("2026-12-03T14:00:00")
+    range_item = ranged.json()
+    assert range_item["interval"]["count"] == 13
+    assert range_item["interval"]["until"] == "13:00"
+    assert range_item["startsOn"] == "2026-12-04"
+    assert range_item["totalRuns"] == 65
+    assert range_item["upcoming"][0].startswith("2026-12-04T09:00:00")
+    # Sin `mode`, como antes: horas fijas.
+    assert old_style["mode"] == "times"
+    assert old_style["interval"] is None
+
+
+async def test_los_problemas_de_la_regla_nueva_regresan_su_campo(
+    client: httpx2.AsyncClient,
+) -> None:
+    def field(response: httpx2.Response) -> str:
+        assert response.status_code == 422
+        return str(response.json()["error"]["details"]["problemas"][0]["campo"])
+
+    no_rule = await client.post(URL, json={**INTERVAL_BODY, "interval": None})
+    too_often = await client.post(
+        URL, json={**INTERVAL_BODY, "interval": {"start": "14:00", "everyMinutes": 721, "count": 3}}
+    )
+    zero = await client.post(
+        URL, json={**INTERVAL_BODY, "interval": {"start": "14:00", "everyMinutes": 30, "count": 0}}
+    )
+    bad_until = await client.post(
+        URL,
+        json={**INTERVAL_BODY, "interval": {"start": "14:00", "everyMinutes": 30, "until": "4pm"}},
+    )
+    backwards = await client.post(
+        URL, json={**INTERVAL_BODY, "startsOn": "2026-12-09", "endsOn": "2026-12-08"}
+    )
+
+    assert field(no_rule) == "intervalStart"
+    assert field(too_often) == "intervalEvery"
+    assert field(zero) == "intervalCount"
+    assert field(bad_until) == "intervalUntil"
+    assert field(backwards) == "startsOn"
+
+
 async def test_pausar_borrar_y_corridas(
     client: httpx2.AsyncClient, store: FakeAutomaticStore
 ) -> None:

@@ -1,0 +1,371 @@
+{#
+  Reporte interactivo de un caso o de una consulta (ADR-0005).
+
+  Un solo archivo que se abre sin servidor: el estilo, las fuentes, MapLibre,
+  su worker y los datos van adentro. La página solo trae el esqueleto; el
+  script (interactive.js) lo llena con textContent a partir del JSON.
+
+  Se ve y se maneja como el trayecto de «Casos» (TrajectoryPlayer y
+  styles/casos.css del frontend): chips por número, los mandos de la cámara
+  en una barra fuera del mapa («Vista general» de entrada o «Seguir» al
+  principal; Play no la cambia), escena con el panel de datos vertical
+  arriba a la izquierda (TrajectoryHud), línea de tiempo con una pista por
+  número, y un modo «Mapa de calor» (dónde se registraron más geos,
+  geo_counts.py; Benji, 04/12/2026: «de menos geos a más geos»).
+
+  Mapa mixto (Benji, 03/12/2026): las calles de la zona vienen dentro del
+  JSON, recortadas del mapa base propio del sistema (embedded_tiles.py), así
+  que con doble clic (file://), en la pestaña que abre la app y sin red se
+  ven completas. Si el servidor tiene REPORT_LIVE_TILES_URL, con internet la
+  página además pide a ese proveedor (OpenFreeMap) las calles de lo que el
+  recorte no trae; es la única conexión que permite la CSP de abajo. Sin
+  esa variable la página no se conecta a nadie.
+
+  La CSP: scripts y estilos solo en línea (los de este archivo), imágenes y
+  letras solo data:/blob:, fetch solo a data: (MapLibre baja así su worker,
+  WORKER_SUFFIX de interactive.js) y al proveedor en vivo, y el worker solo
+  desde blob:.
+
+  Los íconos son SVG propios en línea (trazos simples): la letra de íconos de
+  la interfaz pesa 125 KB y no hace falta para una docena.
+#}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src data:{% if live_origin %} {{ live_origin }}{% endif %}; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>{{ data.code }} · {{ data.title }}</title>
+<style>{{ maplibre_css }}</style>
+<style>{{ css }}</style>
+</head>
+<body>
+<div class="fondo" aria-hidden="true"></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+
+<header class="top">
+  <div class="firma">
+    {# El logo de Oráculo core, como en el encabezado del sistema (App.tsx,
+       OraculoBrand): carrier_logos.oraculo_icon_uri, en data:. #}
+    <span class="firma-sello" aria-hidden="true"><img src="{{ oraculo_icon }}" alt="" width="50" height="50"></span>
+    <div class="firma-texto">
+      <p class="kicker">Oráculo <i aria-hidden="true">/</i> Localizador <i aria-hidden="true">/</i> Reporte {{ 'de caso' if data.kind.value == 'case' else 'de consulta' }}</p>
+      <h1 id="title">{{ data.title }}</h1>
+      <p class="sub" id="subtitle">{{ subtitle }}</p>
+    </div>
+  </div>
+  <div class="top-meta">
+    <span class="expediente" id="code" data-tip="Número de expediente del reporte">{{ data.code }}</span>
+    <span class="emitido" id="generated"></span>
+    <button type="button" class="enlace" id="print-btn" data-tip="Imprimir o guardar como PDF">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1.5"/><path d="M7 14h10v7H7z"/></svg>
+      Imprimir
+    </button>
+  </div>
+</header>
+
+<section class="kpis" id="kpis" aria-label="Resumen"></section>
+
+<main class="layout">
+  {# La columna del mapa: el trayecto (lo que va a pantalla completa) y, a lo
+     ancho debajo de la línea de tiempo, la velocidad por tramo. Así las dos
+     columnas quedan parejas (Benji, 03/12/2026: sin hueco bajo la línea). #}
+  <div class="principal">
+  <section class="trayecto" id="trayecto" aria-label="Trayecto" tabindex="-1">
+    {# «Trayecto» y un chip por número (LaneChips de TrajectoryPlayer.tsx):
+       tocar el número lo vuelve el principal (la cámara y el panel son los
+       suyos), el ojo lo muestra u oculta y la cuenta dice su color. Con un
+       solo número, un chip que solo informa. El script los arma. #}
+    <header class="trayecto-cabeza">
+      <p class="hud-kicker">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3"/><circle cx="8" cy="11" r="1.2"/><circle cx="12" cy="14" r="1.2"/><circle cx="18" cy="6" r="1.2"/></svg>
+        Trayecto
+      </p>
+      <div class="carriles" id="lanes" role="group" aria-label="Números en el trayecto"></div>
+    </header>
+
+    {# Los mandos van fuera del mapa, como CameraControls de «Casos» (Benji,
+       02/12/2026: encima del mapa tapaban mucho): recorrido o calor; el
+       modo de la cámara («Vista general», de entrada, o «Seguir»; ninguno
+       marcado si la persona movió el mapa) y, con dos números o más, a
+       quién sigue; a la derecha, la pantalla completa. Dentro de #trayecto:
+       a pantalla completa siguen a la vista. #}
+    <div class="trayecto-mandos-camara" id="camera-bar">
+      <div class="modos" role="group" aria-label="Cómo se ve el trayecto">
+        <button type="button" class="modo" data-mode="route" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c3-6 11-2 14-12"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="7" r="2"/></svg>
+          Recorrido
+        </button>
+        <button type="button" class="modo" data-mode="heat" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 2 1.3 3 2.5 3.5C11 9 11 6 12 3z"/></svg>
+          Mapa de calor
+        </button>
+        <span class="modo-luz" aria-hidden="true"></span>
+      </div>
+      <div class="trayecto-camara-modo" id="camera-mode" role="group" aria-label="Cámara">
+        <button type="button" class="trayecto-camara" id="cam-overview" aria-pressed="true" aria-label="Vista general" data-tip="Vista general">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M9 9l-4-4M15 9l4-4M9 15l-4 4M15 15l4 4"/></svg>
+          <span class="trayecto-camara-texto">Vista general</span>
+        </button>
+        <button type="button" class="trayecto-camara" id="cam-follow" aria-pressed="false" aria-label="Cámara: seguir" data-tip="Cámara: seguir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 18-7-4-7 4z"/></svg>
+          <span class="trayecto-camara-texto">Seguir</span>
+        </button>
+        <span class="trayecto-camara-quien" id="camera-target-box" hidden>
+          <svg class="trayecto-camara-quien-icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          <span class="trayecto-camara-rotulo" aria-hidden="true">Cámara:</span>
+          <span class="solo-lector" id="camera-target-label">A quién sigue la cámara</span>
+          <select id="camera-target" aria-labelledby="camera-target-label"></select>
+        </span>
+      </div>
+      <span class="trayecto-mandos-fin">
+        {# «Todo el trazado» (Benji, 04/12/2026), solo en el recorrido:
+           encendido de entrada; tocar el nombre también lo cambia. #}
+        <label class="trayecto-trazado" id="full-route-box" title="Encendido, la ruta y todas las paradas desde el inicio; apagado, salen conforme avanza la reproducción">
+          <span class="trayecto-trazado-texto">Todo el trazado</span>
+          <button type="button" class="hud-switch" id="full-route" role="switch" aria-checked="true" aria-label="Todo el trazado"></button>
+        </label>
+        <button type="button" class="trayecto-camara solo-icono" id="cam-full" aria-label="Pantalla completa" data-tip="Pantalla completa">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="abre" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="cierra" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+        </button>
+      </span>
+    </div>
+
+    <div class="escena" id="scene" data-mode="route">
+      <div id="map" role="region" aria-label="Mapa interactivo"></div>
+      <div class="vineta" aria-hidden="true"></div>
+      {# El panel de datos, como el de «Casos» (TrajectoryHud.tsx; Benji,
+         05/12/2026: «de manera vertical pegada al lado izquierdo del mapa…
+         sin ocupar tanto espacio… lo más primordial»). Arriba a la
+         izquierda: de quién son los datos (la cuenta de su color, el número
+         y su etiqueta; toda la cabeza pliega el panel), en qué parada va con
+         su compañía, la hora, el lugar con el radio de la antena y lo
+         recorrido. Sin velocidad. Con varios números es el del que sigue la
+         cámara y en el calor se esconde. El script lo llena (renderHud). #}
+      <section class="trayecto-hud" id="hud" aria-label="Panel de datos" data-collapsed="false">
+        <div class="trayecto-hud-cabeza">
+          <span class="color-3d trayecto-hud-cuenta" id="hud-color" aria-hidden="true"></span>
+          <p class="trayecto-hud-quien">
+            <span class="trayecto-hud-numero" id="hud-number"></span>
+            <span class="trayecto-hud-etiqueta" id="hud-label" hidden></span>
+          </p>
+          <button type="button" class="trayecto-hud-plegar" id="hud-toggle" aria-expanded="true" aria-controls="hud-body" aria-label="Plegar el panel de datos" data-tip="Plegar el panel de datos">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-plegar" d="M6 15l6-6 6 6"/><path class="i-desplegar" d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+        <div class="trayecto-hud-cuerpo" id="hud-body">
+          <div class="trayecto-hud-datos">
+            <div class="trayecto-hud-parada" id="hud-stop" hidden>
+              <p class="trayecto-hud-parada-n" id="hud-stop-n"></p>
+              <p class="trayecto-hud-marcas" id="hud-marks"></p>
+              {# Con varios números, si el principal aún no llega a su
+                 primera consulta: «Empieza el dd/mm hh:mm» (hudStartsAt). #}
+              <p class="trayecto-hud-espera" id="hud-starts" title="Este número todavía no tiene consultas a esta hora: su marcador espera en su primera ubicación y arranca al llegar su primera consulta." hidden></p>
+            </div>
+            <dl class="trayecto-hud-lista">
+              <div class="trayecto-hud-dato">
+                <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg><span class="solo-lector">Hora</span></dt>
+                <dd aria-live="off"><span class="trayecto-hud-hora" id="hud-time">—</span><span class="trayecto-hud-fecha"><span class="trayecto-hud-dia" id="hud-day"></span> <span id="hud-date"></span></span></dd>
+              </div>
+              <div class="trayecto-hud-dato">
+                <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="solo-lector">Lugar</span></dt>
+                <dd aria-live="polite"><span class="trayecto-hud-lugar" id="hud-place">—</span><span class="trayecto-hud-detalle" id="hud-radius" hidden></span></dd>
+              </div>
+              <div class="trayecto-hud-dato trayecto-hud-dato--chico">
+                <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l12-12 6 6-12 12z"/><path d="M7 11l2 2M10 8l2 2M13 5l2 2"/></svg><span class="solo-lector">Recorrido</span></dt>
+                <dd aria-live="off"><span class="trayecto-hud-recorrido" id="hud-traveled">—</span><span class="trayecto-hud-detalle" id="hud-total"></span></dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+      {# Arriba, a la derecha del panel, como .trayecto-arriba de «Casos»:
+         el aviso de los números que coinciden en este momento. Las cámaras
+         ya no van aquí (están en la barra de arriba del mapa). Vacío, se
+         esconde y no tapa nada. #}
+      <div class="arriba" id="scene-top" hidden></div>
+      {# En un mapa chico la ficha de la coincidencia elegida va fija arriba
+         a la izquierda (.coinc-ficha-abajo de «Casos»); vacía, se esconde. #}
+      <div class="punto-ficha-abajo coinc-ficha-abajo" id="coinc-dock" hidden></div>
+      <div class="map-status" id="map-status" role="status"></div>
+      {# «Centrar todos los puntos» (Benji, 05/12/2026: «un tipo zoom
+         inverso… todos los puntos de una manera céntrica»): lo mismo que
+         «Vista general». Al cargar el mapa, el script lo pasa a la esquina
+         de abajo a la derecha, encima del zoom (como un control más de
+         MapLibre: así nunca se encima con él ni con el crédito); sin mapa,
+         no sale. Su ícono es el de «Vista general» (el script lo copia). #}
+      <button type="button" class="trayecto-camara solo-icono trayecto-centrar" id="cam-fit" aria-label="Centrar todos los puntos" data-tip="Centrar todos los puntos" hidden></button>
+      {# La leyenda del calor, como HeatLegend de «Casos»: las marcas en geos
+         las pone el script con lo que se ve (renderHeatLegend). #}
+      <div class="leyenda-calor" id="heat-legend" aria-label="Leyenda del mapa de calor" data-tip="Cada zona calienta según cuántas geos (consultas con ubicación) se registraron ahí: la más cálida es la que tiene más. Con varios números se suman.">
+        <p class="leyenda-titulo">Geos por zona</p>
+        <div class="leyenda-extremos"><span>{{ heat_low }}</span><span>{{ heat_high }}</span></div>
+        <div class="leyenda-barra" id="heat-bar"></div>
+        <div class="leyenda-marcas" id="heat-ticks"></div>
+        <p class="leyenda-toque">Toca una zona para acercarte y ver su detalle</p>
+      </div>
+    </div>
+
+    <div class="linea" id="timeline">
+      {# Al inicio, una parada atrás, Play, una adelante y al final (Benji,
+         05/12/2026), como TrajectoryTimeline de «Casos»: los extremos llevan
+         la barra; el paso, solo la flecha. El globo de ayuda dice su tecla. #}
+      <div class="mandos">
+        <button type="button" class="icon-btn control" id="first" aria-label="Ir al inicio" data-tip="Ir al inicio (Inicio)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12"/><path d="M18 6l-8 6 8 6z" class="lleno"/></svg>
+        </button>
+        <button type="button" class="icon-btn control" id="prev" aria-label="Parada anterior" data-tip="Parada anterior (←)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <button type="button" class="play" id="play" aria-label="Reproducir" data-tip="Reproducir (Espacio)" data-playing="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="i-play lleno" d="M8 5v14l11-7z"/>
+            <path class="i-pause lleno" d="M7 5h4v14H7zM13 5h4v14h-4z"/>
+            <path class="i-replay" d="M5 12a7 7 0 1 0 2.1-5"/><path class="i-replay lleno" d="M4 3v6h6z"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn control" id="next" aria-label="Parada siguiente" data-tip="Parada siguiente (→)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="icon-btn control" id="last" aria-label="Ir al final" data-tip="Ir al final (Fin)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12"/><path d="M6 6l8 6-8 6z" class="lleno"/></svg>
+        </button>
+      </div>
+      {# Con varios números, a la izquierda de sus pistas el nombre y la
+         cuenta de cada uno (TrajectoryTimeline de «Casos»); la barra que se
+         arrastra va a su derecha, sobre las pistas. #}
+      <div class="barra-marco">
+        <div class="pistas-nombres" id="track-names" aria-hidden="true" hidden></div>
+        <div class="barra" id="bar">
+          <div class="pista" aria-hidden="true"><div class="relleno" id="fill"></div></div>
+          <input type="range" class="rango" id="slider" min="0" max="1" step="any" value="1" aria-label="Momento del trayecto">
+          <div class="pistas" id="tracks" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="fechas"><span id="time-start"></span><span id="time-end"></span></div>
+      <div class="velocidad">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z" class="lleno"/></svg>
+        <div class="seg" role="group" aria-label="Velocidad de la reproducción">
+          <button type="button" class="seg-btn" data-speed="1" aria-pressed="false">1×</button>
+          <button type="button" class="seg-btn" data-speed="2" aria-pressed="true">2×</button>
+          <button type="button" class="seg-btn" data-speed="4" aria-pressed="false">4×</button>
+          <button type="button" class="seg-btn" data-speed="8" aria-pressed="false">8×</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel panel-velocidad" aria-label="Velocidad por tramo">
+    <h2 class="panel-titulo">Velocidad por tramo</h2>
+    <div id="speed-chart" class="grafica"></div>
+  </section>
+  </div>
+
+  <aside class="side">
+    <section class="panel panel-detalle" aria-label="Detalle">
+      <h2 class="panel-titulo">Detalle de la consulta</h2>
+      <div id="detail" class="detalle"></div>
+    </section>
+
+    <section class="panel" aria-label="¿Dónde se registraron más geos?">
+      <div class="panel-cabeza">
+        <h2 class="panel-titulo">¿Dónde se registraron más geos?</h2>
+        <button type="button" class="enlace" id="places-heat">Ver en el mapa</button>
+      </div>
+      <ol id="places" class="lugares"></ol>
+    </section>
+  </aside>
+</main>
+
+{# «Coincidencias» (Benji, 03/12/2026): dos números a menos del radio del
+   reporte (500 m si no se elige otro, Benji 04/12/2026) y de 30 min
+   (app/domain/coincidences.py), como el registro del trayecto de «Casos».
+   Solo en la carpeta; el script lo llena y lo muestra. Tocar un renglón
+   lleva la reproducción a ese momento y el mapa a ese lugar. #}
+<section class="panel ancho" id="coincidences-panel" aria-label="Coincidencias" hidden>
+  <div class="panel-cabeza">
+    <h2 class="panel-titulo">Coincidencias <span class="cuenta" id="coincidences-count"></span></h2>
+  </div>
+  <p class="coincidencias-regla" id="coincidences-rule"></p>
+  <ol id="coincidences" class="coincidencias"></ol>
+</section>
+
+<section class="panel ancho" aria-label="Consultas">
+  <div class="panel-cabeza">
+    <h2 class="panel-titulo">Consultas <span class="cuenta" id="stops-count"></span></h2>
+    {# Los tres filtros son <select> normales; el script les pone encima el
+       desplegable del sistema (selector() en interactive.js). Las fechas
+       son los días que tienen consultas, no un calendario libre. #}
+    <div class="filtros">
+      <div class="campo">
+        <span class="campo-rotulo" id="filter-source-label">Compañía</span>
+        <select id="filter-source" aria-labelledby="filter-source-label"><option value="">Todas</option></select>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo" id="filter-from-label">Desde</span>
+        <select id="filter-from" aria-labelledby="filter-from-label"><option value="">El primer día</option></select>
+      </div>
+      <div class="campo">
+        <span class="campo-rotulo" id="filter-to-label">Hasta</span>
+        <select id="filter-to" aria-labelledby="filter-to-label"><option value="">El último día</option></select>
+      </div>
+      <button type="button" class="enlace" id="filter-reset" hidden>Quitar filtros</button>
+    </div>
+  </div>
+  <div class="tabla-marco">
+    <table class="consultas" id="stops">
+      <thead>
+        <tr>
+          <th>#</th><th>Fecha y hora</th><th>Compañía</th><th>Estado</th>
+          <th>Coordenadas</th><th class="num">Radio</th><th>Antena</th><th>Equipo</th>
+          <th class="num">Tramo</th><th class="num">Vel.</th><th class="num">Geos aquí</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel ancho" id="devices-panel" aria-label="Equipos" hidden>
+  <h2 class="panel-titulo">Equipos</h2>
+  <div class="equipos" id="devices"></div>
+</section>
+
+{# El visor de la foto del equipo (Benji, 03/12/2026: «que al darle clic a
+   la imagen se abra en grande»). Va en el archivo, sin scripts de fuera: lo
+   abre el botón de la foto (interactive.js, openViewer) y se cierra con la
+   X, con Esc o con clic fuera de la foto. Al imprimir no sale. #}
+<div class="visor" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-caption" hidden>
+  <figure class="visor-marco">
+    <button type="button" class="visor-cerrar" id="viewer-close" aria-label="Cerrar la foto ampliada" data-tip="Cerrar (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <img id="viewer-img" alt="">
+    <figcaption class="visor-pie" id="viewer-caption"></figcaption>
+  </figure>
+</div>
+
+<section class="panel ancho" id="follows-panel" aria-label="Búsquedas automáticas" hidden>
+  <h2 class="panel-titulo">Búsquedas automáticas</h2>
+  <div id="follows" class="seguimientos"></div>
+</section>
+
+<section class="panel ancho" id="notes-panel" aria-label="Notas" hidden>
+  <h2 class="panel-titulo">Notas de la carpeta</h2>
+  <div id="notes" class="notas"></div>
+</section>
+
+<footer class="pie">
+  <p><strong>Confidencial.</strong> Uso exclusivo de la persona que lo generó y de su equipo. No lo reenvíes ni lo publiques. La generación de este reporte quedó en la bitácora de auditoría.</p>
+  <p>Las distancias son en línea recta entre consultas y la velocidad es estimada (distancia entre tiempo): una antena cubre un radio, no un punto exacto. El mapa de calor cuenta las geos (consultas con ubicación) de cada antena: la más caliente es la que tiene más geos en este reporte.{% if streets %} Calles: © colaboradores de OpenStreetMap · Protomaps, del mapa base del sistema, guardadas dentro de este archivo al generarlo (se ven sin internet).{% endif %}{% if live_origin %} Con internet, lo que no trae el archivo lo completa OpenFreeMap (© OpenMapTiles · © colaboradores de OpenStreetMap), que así sabe qué zona se mira.{% endif %}</p>
+</footer>
+
+<script type="application/json" id="report-data">{{ payload }}</script>
+<script type="text/plain" id="maplibre-worker">{{ maplibre_worker }}</script>
+<script>{{ maplibre }}</script>
+<script>{{ script }}</script>
+</body>
+</html>

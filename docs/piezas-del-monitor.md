@@ -10,6 +10,8 @@ Inventario vivo de lo que este módulo trae de `../monitor-noticias` (ADR-0001).
 - **Adaptada en otra ruta (F6, ADR-0002):** `backend/app/adapters/delivery/composio_channels.py` dio `backend/app/adapters/mail/composio_mail.py`, escrito en su propio commit y no copiado tal cual: el original importa los puertos de envíos del monitor, que este módulo no tiene. Su fila dice «adaptado» y su «Local» es el archivo nuevo al entrar.
 - **Sacadas a otra ruta (F7):** de `frontend/src/map/newsLayers.ts` y su prueba solo se trajeron `isOnVisibleSide` y `calloutPlacement` (el lado visible del globo y el acomodo de la ficha junto a su punto), con sus pruebas, a `frontend/src/map/callout.ts` y `callout.test.ts`. Las funciones y las pruebas llegaron sin cambios en su propio commit; el resto de ese archivo son capas de noticias. Sus filas dicen «adaptado» y su «Local» es el archivo nuevo al entrar.
 
+- **Reportes de casos (F7, 02/12/2026, ADR-0005):** del reporte del monitor (su ADR-0018) llegaron sin cambios y en su propio commit `templates/report.css` y las fuentes de `fonts/` (Noto Sans, Barlow y Orbitron, con sus licencias y su manifiesto). El PDF del caso las usa tal cual; lo propio va en archivos nuevos (`case-report.css`, `case_report.html.j2`). No se copiaron `report.html.j2`, `report-web.css` ni `report-web.js` (son de noticias: dona, categorías, medios). Tampoco `static_map.py`: usa PostGIS, y el mapa del caso se dibuja en Python (`track_map.py`). Se escribieron adaptados, sin pasar por una copia idéntica (como `composio_mail.py`: el original importa piezas de noticias que este módulo no tiene), `labels.py`, `render.py`, `README.md`, `__init__.py`, la red de la portada de `oraculo.py` (en `cover.py`) y `frontend/src/hooks/useDownloads.ts`; sus filas dicen «adaptado» y qué cambió. MapLibre GL 6.14.0 (`vendor/`, BSD-3) no es del monitor: su origen y su SHA-256 están en `vendor/README.md`.
+
 ### Sustitución de IP internas
 
 Benji pidió que ninguna IP interna quede en el repositorio. Once archivos traían IP de la red de Oráculo en ejemplos, pruebas y comentarios. Antes del primer commit se cambiaron por IP reservadas para documentación (RFC 5737), y no se tocó nada más:
@@ -41,8 +43,8 @@ Para comprobarlo, aplica ese `sed` al blob de origen y obtendrás exactamente la
 Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 
 - `frontend/src/components/Explore/useIdleSpin.ts` (y su prueba) ya no se usa. El globo de «Localizar» decide solo cuándo vuelve a girar (a los 8 s sin zona a la vista; viendo una zona, tras 30 s sin tocar nada; nunca con una ficha abierta), en `components/Locate/idleSpin.ts`, que usa `components/Locate/LocateGlobe.tsx`.
-- `frontend/src/map/radar/dome.ts`: la cúpula sobre México ya no se dibuja al buscar; solo se usa su velocidad del haz (`BEAM_SPEED_RAD_S`).
-- `frontend/src/map/radar/shell.ts`: la esfera «Todo el mundo» del monitor es ahora el radar de la búsqueda.
+- `frontend/src/map/radar/dome.ts`: la cúpula sobre México ya no se dibuja al buscar; solo se usan su velocidad del haz (`BEAM_SPEED_RAD_S`) y, desde el 02/12/2026, sus cuentas sobre la esfera (`angularDistance`, `destination`, `EARTH_RADIUS_M`) para las órbitas de `radar/satellites.ts`. La torre de `radar/antenna.ts` proyecta con la misma fórmula, escrita en su propio shader.
+- `frontend/src/map/radar/shell.ts`: la esfera «Todo el mundo» del monitor es ahora el radar de la búsqueda. Desde el 02/12/2026, `radar/satellites.ts` usa su aparición y disolución (`shellEnvelope`, `DISSOLVE_S`), su punto sobre la esfera y su distancia de la cámara, para entrar y salir junto con ella.
 
 ### Archivos
 
@@ -51,7 +53,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `.editorconfig` | `58788ae2561a` | `58788ae2561a` | idéntico | |
 | `.gitattributes` | `a447828ca80a` | `a447828ca80a` | idéntico | |
 | `.gitignore` | `7715fff10cec` | `7715fff10cec` | idéntico | F0, commit 2: geodata/ completo, secretos sueltos y respuestas crudas de las fuentes; sin rutas de reportes de noticias |
-| `.pre-commit-config.yaml` | `4eb4d0eb9f57` | `4eb4d0eb9f57` | idéntico | |
+| `.pre-commit-config.yaml` | `4eb4d0eb9f57` | `4eb4d0eb9f57` | idéntico | F7: MapLibre (`backend/app/adapters/reports/vendor/`, ADR-0005) queda fuera del tope de 1 MB y de los hooks que reescriben espacios y finales de línea: va sin cambios, con su SHA-256 en el manifiesto |
 | `Makefile` | `b9c6fcc5da9f` | `b9c6fcc5da9f` | idéntico | F0, commit 2: sin Celery, geodatos de INEGI ni comandos de noticias; agrega geo-copiar y verificar-copia |
 | `backend/alembic.ini` | `f202f0afde74` | `f202f0afde74` | idéntico | |
 | `backend/alembic/env.py` | `caec4568c342` | `caec4568c342` | idéntico | |
@@ -60,7 +62,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/adapters/__init__.py` | `39ba3c8efd93` | `39ba3c8efd93` | idéntico | |
 | `backend/app/adapters/cache/__init__.py` | `407690fd82cc` | `407690fd82cc` | idéntico | |
 | `backend/app/adapters/cache/redis_sessions.py` | `c6c084fe3df4` | `c6c084fe3df4` | idéntico | F0, commit 4: prefijo de llaves `localizador:` en vez de `monitor:` (sesiones, ingresos y freno de intentos) |
-| `backend/app/adapters/delivery/composio_channels.py` | `ecb1e85e2c74` | `0813136a5f9c` | adaptado | F6: en `backend/app/adapters/mail/composio_mail.py`. Solo `ComposioEmailSender` (sin adjuntos, conexión de cuentas ni WhatsApp), con una sola cuenta fija, errores como `MailSendError` y el destinatario tapado en el log. Herramienta, argumentos y reintentables, iguales |
+| `backend/app/adapters/delivery/composio_channels.py` | `ecb1e85e2c74` | `0813136a5f9c` | adaptado | F6: en `backend/app/adapters/mail/composio_mail.py`. Solo `ComposioEmailSender` (sin conexión de cuentas ni WhatsApp), con una sola cuenta fija, errores como `MailSendError` y el destinatario tapado en el log. Herramienta, argumentos y reintentables, iguales. 02/12/2026 (reporte PDF de las automáticas): vuelve el adjunto del monitor (`attachment` con la ruta del archivo y el cliente de `build_composio_client`, que solo sube de una carpeta propia); el PDF llega en bytes, se escribe en una subcarpeta temporal y se borra al terminar el envío |
 | `backend/app/adapters/health/__init__.py` | `d8f6324246da` | `d8f6324246da` | idéntico | |
 | `backend/app/adapters/health/app_probe.py` | `58c43f7be32e` | `58c43f7be32e` | idéntico | |
 | `backend/app/adapters/health/postgres_probe.py` | `0cacae6651b0` | `0cacae6651b0` | idéntico | F0, commit 2: no exige PostGIS, pg_trgm ni unaccent (el módulo no los usa) |
@@ -69,6 +71,25 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/adapters/persistence/access_repository.py` | `c9238f9a3efd` | `c9238f9a3efd` | idéntico | F0, commit 4: al borrar a una persona ya no apaga envíos programados (el módulo no tiene `delivery_schedules`) |
 | `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | idéntico | |
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
+| `backend/app/adapters/reports/README.md` | `82bf22acc46a` | `504c2f25bfcd` | adaptado | F7 (ADR-0005): la misma tabla de qué hace cada archivo, con los del reporte de casos (PDF, HTML interactivo, mapa en SVG, MapLibre en `vendor/`) |
+| `backend/app/adapters/reports/__init__.py` | `c741d048937b` | `9289c54039c4` | adaptado | F7 (ADR-0005): la línea dice «carpeta o consulta» en vez de «búsqueda» |
+| `backend/app/adapters/reports/fonts/LICENSE-Barlow.txt` | `4877e0c1b66f` | `4877e0c1b66f` | idéntico | |
+| `backend/app/adapters/reports/fonts/NotoSans-Bold.ttf` | `1df075a380fc` | `1df075a380fc` | idéntico | |
+| `backend/app/adapters/reports/fonts/NotoSans-Regular.ttf` | `478c558ea716` | `478c558ea716` | idéntico | |
+| `backend/app/adapters/reports/fonts/OFL.txt` | `cee9892f9f0c` | `cee9892f9f0c` | idéntico | |
+| `backend/app/adapters/reports/fonts/README.md` | `38c1d0e58b71` | `38c1d0e58b71` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-400-italic.woff2` | `7a306c56f630` | `7a306c56f630` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-400-normal.woff2` | `b0a8ad37ac45` | `b0a8ad37ac45` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-600-normal.woff2` | `4b52ddd4836b` | `4b52ddd4836b` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-latin-700-normal.woff2` | `2d797dd8b35d` | `2d797dd8b35d` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-semi-condensed-latin-600-normal.woff2` | `f158417e9207` | `f158417e9207` | idéntico | |
+| `backend/app/adapters/reports/fonts/barlow-semi-condensed-latin-700-normal.woff2` | `fb958c8c20a0` | `fb958c8c20a0` | idéntico | |
+| `backend/app/adapters/reports/fonts/orbitron-400.woff2` | `9320ca80be2f` | `9320ca80be2f` | idéntico | |
+| `backend/app/adapters/reports/fonts/orbitron-700.woff2` | `ee6acc5ad534` | `ee6acc5ad534` | idéntico | |
+| `backend/app/adapters/reports/labels.py` | `1463ad0061b5` | `2881e2ae36d5` | adaptado | F7 (ADR-0005): `mexico_datetime` y `mexico_time` iguales; en vez de nivel, precisión y proveedor de noticias, compañía, estado de la consulta, segundos, distancia, velocidad, lapso, coordenadas y número con espacios. 03/12/2026 (QA): la velocidad lleva un decimal debajo de 100 km/h, como la pantalla (`formatSpeed`) |
+| `backend/app/adapters/reports/oraculo.py` | `663ed03883f6` | `a28bba14b5f4` | adaptado | F7 (ADR-0005): en `backend/app/adapters/reports/cover.py`, solo `network_svg` (la red de la portada), con uno de cada cinco nodos en esmeralda. Lo demás (dona, categorías, hechos) es de noticias |
+| `backend/app/adapters/reports/render.py` | `214976ad5850` | `f35963f5b54d` | adaptado | F7 (ADR-0005): el mismo Jinja con autoescape, las mismas fuentes locales y WeasyPrint sin internet (ahora `file:` y `data:`, por la foto del equipo). La plantilla es `case_report.html.j2` con `case-report.css`; la vista en pantalla del monitor pasa a un HTML interactivo de un solo archivo (`interactive.py`, que trae el `web_css` del monitor como `embed_fonts`). Sin CSV, GeoJSON ni mapa con PostGIS |
+| `backend/app/adapters/reports/templates/report.css` | `bff833b9e7c0` | `bff833b9e7c0` | idéntico | |
 | `backend/app/adapters/security/__init__.py` | `a6b7e6ec8741` | `a6b7e6ec8741` | idéntico | |
 | `backend/app/adapters/security/qr.py` | `7d3539bbc4a2` | `7d3539bbc4a2` | idéntico | |
 | `backend/app/adapters/security/secret_box.py` | `e5f7d28a7ebc` | `e5f7d28a7ebc` | idéntico | |
@@ -97,7 +118,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `backend/app/core/logging.py` | `8283f95ba707` | `8283f95ba707` | idéntico | F3: httpx2 en WARNING, porque su log de cada petición llevaría la URL con el token y el número |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
-| `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | |
+| `backend/app/domain/audit_trail.py` | `6d8fd4303770` | `6d8fd4303770` | idéntico | F7 (QA, 03/12/2026): «Búsquedas» suma `automatic_lookup` y `team_lookups` (sin ellas salía siempre vacío); prueba en `tests/unit/application/test_audit_groups.py` |
 | `backend/app/domain/credentials.py` | `8cb43edcff49` | `8cb43edcff49` | idéntico |  F1: nombre en Authenticator «Oráculo Localizador» |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
@@ -165,8 +186,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `8e9d9ae9c054` | `8e9d9ae9c054` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `2eaafb51d725` | `2eaafb51d725` | idéntico | F0, commit 5: `formatMexicoCity` desde `ui/dates.ts`; F1: textos «monitor» → «localizador» |
-| `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | |
-| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe); F6: el grupo «Acceso» en gris y no en morado, con la paleta del módulo |
+| `frontend/src/components/Access/auditText.test.ts` | `fb0c51ae7949` | `9ed0b8ac3d57` | IP sustituidas | F7 (QA, 03/12/2026): pruebas de las frases del localizador (casos, búsquedas automáticas, búsquedas del equipo y reportes) |
+| `frontend/src/components/Access/auditText.ts` | `53c321952c4f` | `53c321952c4f` | idéntico |  F1: sin «El monitor automático» (aquí no existe); F6: el grupo «Acceso» en gris y no en morado, con la paleta del módulo; F7 (QA, 03/12/2026): frases de lo que registra el localizador (casos con su `nombre`, números de un caso, búsquedas automáticas, búsquedas del equipo y reportes), que salían como «Benjamín: automatic_lookup.deleted» |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `54aa638244d8` | `54aa638244d8` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
@@ -175,9 +196,9 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Auth/LoginScreen.tsx` | `a901edd838ac` | `a901edd838ac` | idéntico |  F1: textos «monitor» → «localizador» |
 | `frontend/src/components/Auth/PasswordField.tsx` | `00c51d79ff14` | `00c51d79ff14` | idéntico | |
 | `frontend/src/components/Auth/UserCapsule.tsx` | `3c9937ed53e0` | `3c9937ed53e0` | idéntico | |
-| `frontend/src/components/ConfirmDelete.test.tsx` | `49a0b6b93af4` | `49a0b6b93af4` | idéntico | |
-| `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | |
-| `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | |
+| `frontend/src/components/ConfirmDelete.test.tsx` | `49a0b6b93af4` | `49a0b6b93af4` | idéntico | F7 (QA, 03/12/2026): pruebas del foco y de Esc al confirmar; 04/12/2026: el foco va a «Sí, eliminar» |
+| `frontend/src/components/ConfirmDelete.tsx` | `84afe75e0f88` | `84afe75e0f88` | idéntico | F7 (QA, 03/12/2026): al preguntar, el foco va a «Cancelar»; Esc cancela sin cerrar la ventana de afuera (`preventDefault`) y al cancelar el foco regresa al botón inicial. 04/12/2026 (Benji: «que Enter ya da por hecho que es aprobar»): el foco va a «Sí, eliminar», así Enter confirma |
+| `frontend/src/components/Deliveries/Modal.tsx` | `bee23ea82297` | `bee23ea82297` | idéntico | F7 (QA, 03/12/2026): el foco entra a la ventana solo al abrir y si ningún campo de adentro lo tomó con `autoFocus`; el `onClose` más reciente va en una referencia, así que volver a dibujarla no mueve el foco. Esc no la cierra si un control de adentro (selector de hora, calendario, lista) ya la usó para cerrarse él (`preventDefault`). 04/12/2026: `onEnter` opcional, la acción principal con Enter (foco en la ventana, en su texto o perdido; no en un botón ni en un campo) |
 | `frontend/src/components/Deliveries/schedule.ts` | `302cdf67bbc8` | `302cdf67bbc8` | idéntico | |
 | `frontend/src/components/Explore/GraphicsBoundary.tsx` | `af538366d8be` | `af538366d8be` | idéntico | |
 | `frontend/src/components/Explore/PhoneSheet.tsx` | `59e4af9e167a` | `59e4af9e167a` | idéntico | F4: de hoja que se abre y se cierra a hoja fija con tres alturas (baja, media y alta), como en las aplicaciones de mapas; sube con el teclado, avisa cuánto tapa para centrar el globo y se arrastra también desde el contenido. Estilos propios en `styles/localizador.css` (`.hoja-localizar`) |
@@ -199,14 +220,14 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/ui/HudDock.test.tsx` | `4621e68ac8ff` | `28dd35307c62` | IP sustituidas | |
 | `frontend/src/components/ui/HudDock.tsx` | `97d6cb8ada2e` | `97d6cb8ada2e` | idéntico | F4: `children` para botones propios de la pantalla entre las secciones y «Salir» («Historial» de Localizar) |
 | `frontend/src/components/ui/HudPanel.tsx` | `1244f2a269b8` | `1244f2a269b8` | idéntico | |
-| `frontend/src/components/ui/HudSegmented.tsx` | `5bef95c6509a` | `5bef95c6509a` | idéntico | |
-| `frontend/src/components/ui/HudSelect.test.tsx` | `3eaf99762674` | `3eaf99762674` | idéntico | |
-| `frontend/src/components/ui/HudSelect.tsx` | `107d6f27ed80` | `107d6f27ed80` | idéntico | |
+| `frontend/src/components/ui/HudSegmented.tsx` | `5bef95c6509a` | `5bef95c6509a` | idéntico | F7 (03/12/2026): `renderOption` opcional para dibujar otra cosa en cada botón (los logos de las compañías en `CarrierPicker`); sin él se ve igual que en el monitor |
+| `frontend/src/components/ui/HudSelect.test.tsx` | `3eaf99762674` | `3eaf99762674` | idéntico | F7 (04/12/2026): una prueba más, la de `renderOption` (abajo); las del monitor, sin cambios |
+| `frontend/src/components/ui/HudSelect.tsx` | `107d6f27ed80` | `107d6f27ed80` | idéntico | F7 (04/12/2026): `renderOption` opcional para dibujar otra cosa en el campo y en cada opción (la cuenta de color de cada número en «Cámara:» del trayecto); el nombre y la búsqueda al escribir siguen siendo `label`. Sin él se ve igual que en el monitor |
 | `frontend/src/components/ui/HudSwitch.tsx` | `d31399de09e5` | `d31399de09e5` | idéntico | |
 | `frontend/src/components/ui/HudTabs.tsx` | `7762b8306bcc` | `7762b8306bcc` | idéntico | |
 | `frontend/src/components/ui/Icon.test.tsx` | `2156368d4c9f` | `2156368d4c9f` | idéntico | |
 | `frontend/src/components/ui/Icon.tsx` | `fd888f7f30ba` | `fd888f7f30ba` | idéntico | F4: siete íconos más (`content_copy`, `content_paste`, `directions`, `my_location`, `refresh`, `share`, `zoom_out_map`), revisados en la letra autoalojada |
-| `frontend/src/components/ui/README.md` | `75e2b3883315` | `75e2b3883315` | idéntico | |
+| `frontend/src/components/ui/README.md` | `75e2b3883315` | `75e2b3883315` | idéntico | F7 (03/12/2026): sección «Propias del localizador» al final (`CarrierLogo`, `CarrierPicker`) |
 | `frontend/src/components/ui/SectionHeading.tsx` | `aff4db30a967` | `aff4db30a967` | idéntico | |
 | `frontend/src/components/ui/Sparkline.tsx` | `dc659f7b2c5a` | `dc659f7b2c5a` | idéntico | |
 | `frontend/src/config/api.test.ts` | `a74fa6cab3aa` | `a74fa6cab3aa` | idéntico | |
@@ -214,6 +235,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/hooks/useAccess.ts` | `c34127516fca` | `c34127516fca` | idéntico | |
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
 | `frontend/src/hooks/useAuth.ts` | `90e3661be3a8` | `90e3661be3a8` | idéntico | F0, commit 5: al cambiar de persona ya no vacía el store de Explorar (no se copió); F1: al cambiar de persona quita la ubicación del globo; F4: también vacía el historial de consultas de la sesión |
+| `frontend/src/hooks/useDownloads.ts` | `fdcefe295b13` | `bdad77efb65a` | adaptado | F7 (ADR-0005): `saveFile` igual; en vez de las descargas de una búsqueda (PDF, CSV, GeoJSON, imprimir), `useReportDownload` pide el reporte de una carpeta o de una consulta en PDF o HTML |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
 | `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | F4: carga `styles/localizador.css` (lo propio del módulo) después de las hojas copiadas |
@@ -228,7 +250,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/map/muro/geometry.ts` | `27fc1a4cb7b2` | `27fc1a4cb7b2` | idéntico | |
 | `frontend/src/map/newsLayers.test.ts` | `89f202767169` | `8b06a7daac97` | adaptado | F7: en `frontend/src/map/callout.test.ts`, solo «lado visible del globo» y «acomodo de la ficha», sin cambios. Después, una prueba del margen de los paneles |
 | `frontend/src/map/newsLayers.ts` | `79270a244c10` | `2e4cd66a7786` | adaptado | F7: en `frontend/src/map/callout.ts`, solo `isOnVisibleSide` y `calloutPlacement`, sin cambios. Después, `calloutPlacement` respeta lo que tapan los paneles de la izquierda (`viewport.left`) |
-| `frontend/src/map/radar/README.md` | `41977857adb3` | `41977857adb3` | idéntico | |
+| `frontend/src/map/radar/README.md` | `41977857adb3` | `41977857adb3` | idéntico | F7: filas y uso de `antenna.ts` y `satellites.ts` (piezas propias del localizador) y qué revisar de ellas al actualizar maplibre-gl |
 | `frontend/src/map/radar/dome.test.ts` | `4b127a957ae2` | `4b127a957ae2` | idéntico | |
 | `frontend/src/map/radar/dome.ts` | `962aa33c7b23` | `962aa33c7b23` | idéntico | |
 | `frontend/src/map/radar/gl.ts` | `6ff685111d69` | `6ff685111d69` | idéntico | |
@@ -240,8 +262,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/map/space.ts` | `d97154217551` | `d97154217551` | idéntico | |
 | `frontend/src/map/spin.test.ts` | `43948bdef9f4` | `43948bdef9f4` | idéntico | |
 | `frontend/src/map/spin.ts` | `5016991f7e42` | `5016991f7e42` | idéntico | |
-| `frontend/src/map/style.test.ts` | `71be73a354c8` | `71be73a354c8` | idéntico | |
-| `frontend/src/map/style.ts` | `868e1402d35e` | `868e1402d35e` | idéntico | |
+| `frontend/src/map/style.test.ts` | `71be73a354c8` | `71be73a354c8` | idéntico | F7: prueba de que las localidades ya no pintan puntos |
+| `frontend/src/map/style.ts` | `868e1402d35e` | `868e1402d35e` | idéntico | F7: países, estados y municipios en dorado muy tenue en vez de gris, azul y violeta (al jefe de Benji no le gustó el morado), con menos opacidad en líneas y rellenos; localidades sin punto visible (solo área de tacto invisible para el nombre), porque se confundían con las consultas |
 | `frontend/src/map/workers.test.ts` | `4cb740c03154` | `4cb740c03154` | idéntico | |
 | `frontend/src/map/workers.ts` | `0f56c95aa9f9` | `0f56c95aa9f9` | idéntico | |
 | `frontend/src/services/access.test.ts` | `f53f5cb9de41` | `5142959add46` | IP sustituidas | F0, commit 5: la persona de prueba tiene la sección `localizar` |
@@ -250,7 +272,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/services/appConfig.ts` | `5a7d557d7eab` | `a52ef88a85ff` | IP sustituidas | |
 | `frontend/src/services/auth.ts` | `281692a8f15f` | `281692a8f15f` | idéntico | F0, commit 5: secciones `localizar` y `accesos` |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
-| `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada` |
+| `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada`; F7: `requestFile` también manda un cuerpo JSON (los reportes de casos piden con POST y el id en el cuerpo, ADR-0005) |
 | `frontend/src/store/camera.ts` | `6e6f6e77d795` | `6e6f6e77d795` | idéntico | |
 | `frontend/src/styles/hud.css` | `aac3dc713dad` | `aac3dc713dad` | idéntico | |
 | `frontend/src/styles/index.css` | `fd8634449805` | `fd8634449805` | idéntico | |
@@ -269,7 +291,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/tsconfig.app.json` | `543b7b96f860` | `543b7b96f860` | idéntico | |
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
-| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081); commit 5: puerto de nginx con valor por omisión (regla de ESLint) |
+| `frontend/vite.config.ts` | `5ff850d8689c` | `5ff850d8689c` | idéntico | F0, commit 2: puertos leídos del .env (5174, 8001, 8081); commit 5: puerto de nginx con valor por omisión (regla de ESLint); F7: el proxy de /tiles quita las cookies (con muchas cookies de localhost nginx respondía 400 y el globo quedaba sin mapa) |
 | `nginx/README.md` | `c6756af9d646` | `c6756af9d646` | idéntico | F0, commit 2: reescrito para el nginx propio |
 | `nginx/encabezados-seguridad.conf` | `f25e1e302fe2` | `f25e1e302fe2` | idéntico | F0, commit 2: renombrado a .template (se genera con los demás); sin otros cambios de reglas |
 | `nginx/monitor-noticias.conf.template` | `e00a84538e5d` | `e00a84538e5d` | idéntico | F0, commit 2: renombrado a localizador.conf.template; sin /noticias/, sin rutas de 240 s ni vista de reporte; includes desde la carpeta generada. |

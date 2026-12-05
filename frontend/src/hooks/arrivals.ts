@@ -204,7 +204,7 @@ export function userToggled(result: LookupResult): void {
   else showSelection();
 }
 
-/** «Ver todos en el mapa»: se ven todos esos y la cámara los encuadra. */
+/** «Seleccionar todos» del historial: se ven todos esos y la cámara los encuadra. */
 export function userShowedAll(results: readonly LookupResult[]): void {
   dropQueue();
   useSessionStore.getState().showOnly(results.map((item) => item.lookupId));

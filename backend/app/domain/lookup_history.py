@@ -4,8 +4,9 @@ Benji, 29/11/2026: «permitas ver el historial de todas mis búsquedas». Cada
 consulta ya quedaba en la bitácora (``lookups``); aquí se define cómo la ve
 quien la hizo: de la más nueva a la más vieja, por páginas, con todas sus
 salidas (con ubicación, sin coordenadas, fuera de alcance, con error o
-cancelada), un filtro para ver solo las que trajeron un punto y un buscador
-por número (solo las que contienen los dígitos escritos).
+cancelada), filtros por compañía y por resultado (exitosas: las que trajeron
+un punto; sin éxito: todas las demás) y un buscador por número (solo las que
+contienen los dígitos escritos).
 
 No hace: no lee la base ni decide quién puede verla (eso es de
 ``app.application.use_cases.lookup_history`` y de la migración 0004).
@@ -13,6 +14,7 @@ No hace: no lee la base ni decide quién puede verla (eso es de
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 from app.domain.errors import InvalidRequestError
 from app.domain.lookup import Location, LookupSource, LookupStatus
@@ -23,6 +25,23 @@ DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 # Un número tiene 10 dígitos: buscar más no encontraría nada.
 MAX_DIGITS = 10
+
+
+class HistoryOutcome(StrEnum):
+    """Cómo salió la consulta, para el filtro «Resultado» del historial.
+
+    Benji, 04/12/2026: «poder definir si queremos ver … los exitosos, no
+    exitosos». Exitosa es la que trajo un punto (``found``), la misma que la
+    pantalla pinta en verde; todas las demás (sin coordenadas, fuera de
+    alcance, con error o canceladas) van en rojo y son «sin éxito».
+    """
+
+    SUCCESS = "success"
+    FAILURE = "failure"
+
+
+_SUCCESS_STATUSES = frozenset({LookupStatus.FOUND})
+_FAILURE_STATUSES = frozenset(LookupStatus) - _SUCCESS_STATUSES
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,23 +74,51 @@ class HistoryQuery:
     """Qué parte del historial se quiere ver.
 
     Attributes:
-        located: Solo las que trajeron un punto (``found``).
+        located: Solo las que trajeron un punto (``found``); es lo mismo que
+            ``outcome=SUCCESS`` y se queda por los clientes de antes.
         digits: Solo los números que contienen estos dígitos (Benji,
             29/11/2026: «un recuadro de búsqueda para que el usuario pueda
             escribir el número»); ``None`` es sin filtro.
         before: Solo consultas con id menor (la página siguiente).
         limit: Cuántas como máximo.
+        source: Solo las de esta compañía; ``None`` es de las dos.
+        outcome: Solo las exitosas o solo las que no; ``None`` es todas.
+
+    Raises:
+        InvalidRequestError: Si pide «solo con ubicación» y «sin éxito» a la
+            vez (no habría ninguna).
     """
 
     located: bool = False
     digits: str | None = None
     before: int | None = None
     limit: int = DEFAULT_PAGE_SIZE
+    source: LookupSource | None = None
+    outcome: HistoryOutcome | None = None
+
+    def __post_init__(self) -> None:
+        if self.located and self.outcome is HistoryOutcome.FAILURE:
+            msg = "«Solo con ubicación» y «Sin éxito» no pueden ir juntos."
+            raise InvalidRequestError(msg)
 
     @property
     def size(self) -> int:
         """``limit`` dentro de 1 y ``MAX_PAGE_SIZE``."""
         return min(max(self.limit, 1), MAX_PAGE_SIZE)
+
+    @property
+    def statuses(self) -> frozenset[LookupStatus]:
+        """Los estados que entran con el filtro de resultado (todos sin él).
+
+        Example:
+            >>> sorted(HistoryQuery(outcome=HistoryOutcome.SUCCESS).statuses)
+            [<LookupStatus.FOUND: 'found'>]
+        """
+        if self.located or self.outcome is HistoryOutcome.SUCCESS:
+            return _SUCCESS_STATUSES
+        if self.outcome is HistoryOutcome.FAILURE:
+            return _FAILURE_STATUSES
+        return frozenset(LookupStatus)
 
 
 @dataclass(frozen=True, slots=True)

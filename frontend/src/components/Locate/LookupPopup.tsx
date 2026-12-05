@@ -5,8 +5,8 @@
  * globo, unido a él por una línea guía, y que se puede arrastrar.
  *
  * Adentro va la misma ficha de siempre (`LookupCard`: compañía, tiempo,
- * «Cómo llegar», «¿A qué distancia estoy?», la antena, el radio con su
- * barrita, «Más datos», copiar, Google Maps, «Copiar ficha» y
+ * «Compartir», la antena, el radio con su
+ * barrita, «Más datos», copiar, «Copiar ficha» y
  * «Automatizar»). Arriba, la barra de la ventana: de dónde agarrarla, «N.º 4
  * · 2 de 5», «‹ anterior» y «siguiente ›» (el orden de la lista,
  * `ui/selection.ts`) y cerrar. Si otros de los que se ven dieron el mismo
@@ -23,8 +23,9 @@
  *   paneles, en el lugar del de más a la izquierda, firme (de vidrio se
  *   leerían las dos cosas a la vez). Se puede arrastrar por su barra.
  * - **Celular** (`layout="sheet"`): sube desde abajo, encima de la hoja de
- *   la consulta, firme, y avisa cuánto tapa para que el globo centre arriba
- *   de ella.
+ *   la consulta, de vidrio con más desenfoque para que el globo luzca y la
+ *   hoja de abajo no se lea a través (Benji, 02/12/2026), y avisa cuánto
+ *   tapa para que el globo centre arriba de ella.
  *
  * Teclado: Esc la cierra; ← y → van al anterior y al siguiente (salvo
  * escribiendo en un campo o moviendo la barrita del radio). Al cambiar de
@@ -75,6 +76,9 @@ const ANCHOR_DOT_R = 3;
 // Teclas que no cuentan como «ir al anterior/siguiente»: se está escribiendo
 // o moviendo un control.
 const TYPING = 'input, textarea, select, [contenteditable="true"], .maplibregl-map';
+// Una ventana encima de todo («Confirmar búsqueda», «Agregar a caso», la ficha
+// del equipo…): mientras está abierta, el teclado es de ella.
+const MODAL = '[aria-modal="true"]';
 
 type Direction = 'none' | 'next' | 'prev';
 
@@ -270,6 +274,11 @@ export function LookupPopup({
     const onKey = (event: KeyboardEvent) => {
       if (deviceImei !== null || event.defaultPrevented) return;
       const target = event.target instanceof Element ? event.target : null;
+      // Esc en «Confirmar búsqueda» cerraba esa ventana y también esta ficha
+      // detrás (QA, 03/12/2026); las flechas la cambiaban sin verla. Se mira
+      // también de dónde salió la tecla: el Esc de esa ventana llega primero
+      // y, para cuando llega aquí, React ya la quitó de la página.
+      if (document.querySelector(MODAL) !== null || target?.closest(MODAL)) return;
       const typing = target !== null && target.closest(TYPING) !== null;
       const inside = target !== null && windowRef.current?.contains(target) === true;
       if (event.key === 'Escape') {
@@ -411,7 +420,7 @@ export function LookupPopup({
           ref={windowRef}
           role="dialog"
           aria-label={label}
-          className={`ventana-ficha ventana-ficha--hoja ventana-ficha--firme ${GLASS} ${motion}`}
+          className={`ventana-ficha ventana-ficha--hoja panel-vidrio ${GLASS} ${motion}`}
         >
           {bar(false)}
           <div className="ventana-ficha__desliza">{body}</div>

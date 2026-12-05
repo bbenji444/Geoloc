@@ -1,4 +1,4 @@
-"""Búsquedas automáticas contra el PostgreSQL de pruebas (migración 0005).
+"""Búsquedas automáticas contra el PostgreSQL de pruebas (migraciones 0005, 0008 y 0009).
 
 Revisa que cada persona maneje solo las suyas, que borrar no quite las
 corridas, que el candado no deje reservar dos veces la misma hora y la
@@ -6,6 +6,7 @@ bandeja de avisos con sus reintentos. Solo números de prueba.
 """
 
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.adapters.persistence.access_scope import as_system, as_user, create_api_engine
@@ -20,13 +22,17 @@ from app.adapters.persistence.automatic_lookups_repository import (
     PostgresAutomaticLookups,
     PostgresAutomaticRuns,
 )
+from app.adapters.persistence.cases_repository import PostgresCases
 from app.application.audit import Actor, AuditEntry
 from app.application.clock import MEXICO_CITY
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.automatic_lookups import AutomaticLookupDraft, RunStatus
 from app.domain.automatic_notices import NoticeContent
+from app.domain.automatic_plan import IntervalRule, ScheduleMode
+from app.domain.cases import CaseDraft
 from app.domain.lookup import LookupSource
+from app.domain.report_emails import MAX_REPORT_EMAILS
 from app.domain.schedule import RunSchedule
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
@@ -47,7 +53,13 @@ DRAFT = AutomaticLookupDraft(
 
 
 # Lo que se limpia de cada tabla: las filas de las dos personas de prueba.
+# Primero las carpetas: sus números apuntan a las búsquedas automáticas.
 _CLEANUP = {
+    "case_lookups": "DELETE FROM case_lookups WHERE "
+    "user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
+    "case_numbers": "DELETE FROM case_numbers WHERE "
+    "user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
+    "cases": "DELETE FROM cases WHERE user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
     "automatic_notices": "DELETE FROM automatic_notices WHERE "
     "user_id IN (SELECT id FROM users WHERE username IN (:a, :p))",
     "automatic_lookup_runs": "DELETE FROM automatic_lookup_runs WHERE "
@@ -140,6 +152,159 @@ async def test_cada_quien_guarda_y_lee_solo_las_suyas(
     assert [tuple(row) for row in actions] == [
         ("automatic_lookup.created", str(lookup_id), "55 •••• 0001")
     ]
+
+
+async def test_guarda_los_correos_del_reporte_y_el_reloj_los_ve(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    store = PostgresAutomaticLookups(api_engine)
+    runs = PostgresAutomaticRuns(api_engine)
+    emails = ("equipo@ejemplo.test", "jefa@ejemplo.test")
+    with as_user(ana):
+        lookup_id = await store.create(replace(DRAFT, report_emails=emails), _audit(ana))
+        [created] = await store.mine()
+        assert await store.update(lookup_id, DRAFT, _audit(ana), restart=False)
+        [cleared] = await store.mine()
+        assert await store.update(
+            lookup_id, replace(DRAFT, report_emails=emails[:1]), _audit(ana), restart=False
+        )
+    with as_system():
+        [scheduled] = [
+            item for item in await runs.active(date(2026, 12, 1)) if item.lookup_id == lookup_id
+        ]
+
+    assert created.draft.report_emails == emails
+    assert cleared.draft.report_emails == ()
+    assert scheduled.report_emails == emails[:1]
+    # La base tiene su propio tope (migración 0008).
+    too_many = [f"p{i}@ejemplo.test" for i in range(MAX_REPORT_EMAILS + 1)]
+    with pytest.raises(IntegrityError), sync_engine.begin() as conn:
+        conn.execute(text("ALTER TABLE automatic_lookups NO FORCE ROW LEVEL SECURITY"))
+        conn.execute(
+            text("UPDATE automatic_lookups SET report_emails = :e WHERE id = :id"),
+            {"e": too_many, "id": lookup_id},
+        )
+
+
+THURSDAYS = IntervalRule(840, 30, 6)  # 14:00 a 16:30, el ejemplo de Benji
+INTERVAL_DRAFT = replace(
+    DRAFT,
+    schedule=RunSchedule(THURSDAYS.times_of_day(), (4,)),
+    interval=THURSDAYS,
+    starts_on=date(2026, 12, 3),
+)
+
+
+async def test_guarda_cada_x_minutos_y_el_rango_y_el_reloj_los_ve(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    store = PostgresAutomaticLookups(api_engine)
+    runs = PostgresAutomaticRuns(api_engine)
+    by_hour = replace(INTERVAL_DRAFT, interval=replace(THURSDAYS, until=990))
+    with as_user(ana):
+        lookup_id = await store.create(INTERVAL_DRAFT, _audit(ana))
+        [created] = await store.mine()
+        assert await store.update(lookup_id, by_hour, _audit(ana), restart=True)
+        [until] = await store.mine()
+    with as_system():
+        [scheduled] = [
+            item for item in await runs.active(date(2026, 12, 1)) if item.lookup_id == lookup_id
+        ]
+    with as_user(ana):
+        # De vuelta a horas fijas: las columnas del intervalo quedan vacías.
+        assert await store.update(lookup_id, DRAFT, _audit(ana), restart=True)
+        [fixed] = await store.mine()
+    with sync_engine.connect() as conn:
+        row = (
+            conn.execute(
+                text(
+                    "SELECT schedule_mode, interval_start, interval_minutes, interval_count, "
+                    "interval_end, starts_on FROM automatic_lookups WHERE id = :id"
+                ),
+                {"id": lookup_id},
+            )
+            .mappings()
+            .one()
+        )
+
+    assert created.draft == INTERVAL_DRAFT
+    assert created.draft.mode is ScheduleMode.INTERVAL
+    assert until.draft.interval == IntervalRule(840, 30, 6, until=990)
+    assert scheduled.interval == IntervalRule(840, 30, 6, until=990)
+    assert scheduled.starts_on == date(2026, 12, 3)
+    # El plan del reloj sale de lo guardado: nada antes del jueves 3.
+    after_wednesday = scheduled.plan().upcoming(datetime(2026, 12, 2, 23, tzinfo=MEXICO_CITY), 2)
+    assert after_wednesday == [
+        datetime(2026, 12, 3, 14, 0, tzinfo=MEXICO_CITY),
+        datetime(2026, 12, 3, 14, 30, tzinfo=MEXICO_CITY),
+    ]
+    assert fixed.draft == DRAFT
+    assert dict(row) == {
+        "schedule_mode": "times",
+        "interval_start": None,
+        "interval_minutes": None,
+        "interval_count": None,
+        "interval_end": None,
+        "starts_on": None,
+    }
+
+
+async def test_la_base_guarda_cada_4_minutos(api_engine: AsyncEngine, ana: AuthUser) -> None:
+    # Benji, 04/12/2026: con «Otro» se puede cualquier intervalo; la regla de
+    # la base (migración 0010) ya no exige 10 minutos o más.
+    every_4 = IntervalRule(1143, 4, 3)
+    draft = replace(
+        INTERVAL_DRAFT, schedule=RunSchedule(every_4.times_of_day(), (4,)), interval=every_4
+    )
+    store = PostgresAutomaticLookups(api_engine)
+    with as_user(ana):
+        await store.create(draft, _audit(ana))
+        [saved] = await store.mine()
+    assert saved.draft.interval == every_4
+
+
+async def test_la_base_revisa_la_regla_de_cada_x_minutos(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
+) -> None:
+    store = PostgresAutomaticLookups(api_engine)
+    with as_user(ana):
+        lookup_id = await store.create(INTERVAL_DRAFT, _audit(ana))
+    # PostgreSQL revisa las restricciones en orden alfabético: un modo que no
+    # existe choca antes con la regla del intervalo, que también lo exige.
+    broken = {
+        "automatic_lookups_interval_rule": "interval_minutes = 0",
+        "automatic_lookups_date_range": "starts_on = ends_on + 1",
+        "automatic_lookups_(interval_rule|schedule_mode)": "schedule_mode = 'cada rato'",
+    }
+    for constraint, change in broken.items():
+        # Cambios fijos de esta prueba, no datos de nadie.
+        statement = text(f"UPDATE automatic_lookups SET {change} WHERE id = :id")  # noqa: S608
+        with pytest.raises(IntegrityError, match=constraint), sync_engine.begin() as conn:
+            conn.execute(text("ALTER TABLE automatic_lookups NO FORCE ROW LEVEL SECURITY"))
+            conn.execute(statement, {"id": lookup_id})
+
+
+async def test_el_reloj_sabe_de_que_carpeta_es_seguimiento(
+    api_engine: AsyncEngine, ana: AuthUser
+) -> None:
+    store = PostgresAutomaticLookups(api_engine)
+    runs = PostgresAutomaticRuns(api_engine)
+    cases = PostgresCases(api_engine)
+    with as_user(ana):
+        followed = await store.create(DRAFT, _audit(ana))
+        loose = await store.create(DRAFT, _audit(ana))
+        case_id = await cases.create_case(CaseDraft("Robo", ""), _audit(ana, "case.created"))
+        assert await cases.add_number(case_id, DRAFT.query, "", _audit(ana, "case.add"))
+        assert await cases.set_follow(case_id, DRAFT.query, followed, _audit(ana, "case.follow"))
+    with as_system():
+        of_followed = await runs.case_of(followed)
+        of_loose = await runs.case_of(loose)
+    with as_user(ana):
+        assert await cases.delete_case(case_id, _audit(ana, "case.deleted"))
+    with as_system():
+        after_delete = await runs.case_of(followed)
+
+    assert (of_followed, of_loose, after_delete) == (case_id, None, None)
 
 
 async def test_cambiar_reinicia_el_horario_solo_si_se_pide(

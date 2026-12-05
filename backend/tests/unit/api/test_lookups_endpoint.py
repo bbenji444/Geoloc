@@ -126,7 +126,7 @@ async def test_automatico_encuentra_la_compania_sola(
 
 
 async def test_automatico_sin_datos_en_ninguna_es_not_found(client: httpx2.AsyncClient) -> None:
-    job = await _ask(client, None, "5550009999")
+    job = await _ask(client, None, "5550000077")
 
     assert job["state"] == "done"
     assert job["result"]["status"] == "not_found"

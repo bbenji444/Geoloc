@@ -103,7 +103,9 @@ const safeStorage: StateStorage = {
 export const useGlobeStore = create<GlobeState>()(
   persist(
     (set) => ({
-      earth: 'night',
+      // De día de entrada (Benji, 02/12/2026: «pon la tierra en modo claro por
+      // defecto»).
+      earth: 'day',
       motion: prefersReducedMotion() ? 'off' : 'slow',
       spinning: !prefersReducedMotion(),
       panelOpen: true,
@@ -144,8 +146,14 @@ export const useGlobeStore = create<GlobeState>()(
       storage: createJSONStorage(() => safeStorage),
       // 1 (29/11/2026): el historial pasó a estar abierto de entrada; quien lo
       // había cerrado antes lo vuelve a ver una vez.
-      version: 1,
-      migrate: (persisted) => ({ ...(persisted as object), historyOpen: true }),
+      // 2 (02/12/2026): la Tierra pasó a estar de día de entrada; quien la
+      // tenía de noche la ve de día una vez (luego elige con «Ver de noche»).
+      version: 2,
+      migrate: (persisted, version) => ({
+        ...(persisted as object),
+        ...(version < 1 && { historyOpen: true }),
+        ...(version < 2 && { earth: 'day' as const }),
+      }),
       // Solo preferencias: la ubicación elegida es de la sesión y de la
       // persona (al cambiar de persona se vacía, ver useAuth).
       partialize: (state) => ({

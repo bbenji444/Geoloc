@@ -33,7 +33,11 @@ const THUMB_HALF_PX = 9;
 export function RadiusSlider({ result }: { result: LookupResult }) {
   const setRadius = useSessionStore((s) => s.setRadius);
   const coverage = coverageOf(result);
+  // La perilla va en el paso más cercano, pero lo que se lee es el radio de
+  // la zona que se dibuja: con 850 m de la compañía decía «1 km» (QA,
+  // 03/12/2026).
   const value = snapRadius(coverage.radiusM);
+  const shown = formatDistance(coverage.radiusM);
   const style = { '--relleno': `${String(radiusShare(value) * 100)}%` } as CSSProperties;
   return (
     <div className="mt-3">
@@ -49,7 +53,7 @@ export function RadiusSlider({ result }: { result: LookupResult }) {
             htmlFor={`radio-${String(result.lookupId)}`}
             className="font-mono text-sm font-semibold text-cyan-200"
           >
-            {formatDistance(value)}
+            {shown}
           </output>
           {coverage.isChosen && (
             <button
@@ -71,7 +75,7 @@ export function RadiusSlider({ result }: { result: LookupResult }) {
         max={RADIUS_MAX_M}
         step={RADIUS_STEP_M}
         value={value}
-        aria-valuetext={formatDistance(value)}
+        aria-valuetext={shown}
         onChange={(event) => {
           setRadius(result.lookupId, Number(event.target.value));
         }}

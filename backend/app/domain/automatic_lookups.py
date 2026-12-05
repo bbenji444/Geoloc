@@ -1,15 +1,19 @@
-"""Búsquedas automáticas: sus reglas (F6, ADR-0002).
+"""Búsquedas automáticas: sus reglas (F6, ADR-0002 y ADR-0006).
 
 Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo
 quiero y pues se va a estar haciendo el rastreo cada cierto tiempo que yo
 ponga». Cada búsqueda automática repite la consulta de un número a una
-compañía a horas fijas (el horario del monitor, ``domain/schedule.py``)
-hasta su fecha de fin. Lo que eligió Benji el 01/12/2026:
+compañía a horas fijas (el horario del monitor, ``domain/schedule.py``) o
+cada X minutos desde una hora (``domain/automatic_plan.py``), los días
+elegidos y hasta su fecha de fin, opcionalmente desde una fecha de inicio.
+Lo que eligió Benji el 01/12/2026 y el 02/12/2026:
 
-- fecha de fin obligatoria, a 30 días o menos de hoy;
+- fecha de fin obligatoria, a 30 días o menos de hoy; la de inicio es
+  opcional y no puede ser después de la de fin;
 - tope de corridas al día por persona (12) y por superusuario (48), sumando
-  todas las suyas en el día de la semana con más corridas, como el tope de
-  los envíos del monitor (``check_daily_limit``);
+  todas las suyas en la fecha con más corridas de aquí a 30 días (con rangos
+  de fechas, dos búsquedas que no coinciden en fechas no se suman; antes era
+  el día de la semana con más, como el tope de los envíos del monitor);
 - cada corrida que llegue tarde más de 10 minutos queda «omitida» y no se
   repite (``DUE_GRACE``, el margen del reloj del monitor).
 
@@ -26,9 +30,17 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 
 from app.domain.access import Role
+from app.domain.automatic_plan import (
+    IntervalRequest,
+    IntervalRule,
+    RunPlan,
+    ScheduleMode,
+    clean_days,
+)
 from app.domain.errors import ScheduleValidationError
 from app.domain.lookup import LookupSource, LookupStatus
-from app.domain.schedule import DAYS_PER_WEEK, FIRST_DAY, MINUTES_PER_HOUR, RunSchedule
+from app.domain.report_emails import clean_report_emails
+from app.domain.schedule import RunSchedule
 
 # Benji, 01/12/2026: «Con fecha de fin», máximo 30 días; evita que una
 # búsqueda olvidada gaste créditos sin fin.
@@ -110,6 +122,22 @@ def masked_phone(query: str) -> str:
     return f"{query[:2]} •••• {query[-4:]}"
 
 
+def _schedule_of(
+    mode: ScheduleMode,
+    times: tuple[int, ...],
+    days: tuple[int, ...],
+    interval: IntervalRequest | None,
+) -> tuple[RunSchedule, IntervalRule | None]:
+    # Horas fijas: las reglas del monitor. Cada X minutos: su propia regla, y
+    # en `times` las horas del día que salen de ella (las lee lo de antes).
+    if mode is ScheduleMode.TIMES:
+        return RunSchedule.validated(times, days), None
+    if interval is None:
+        raise _invalid("intervalStart", "Elige la hora de inicio y cada cuánto.")
+    rule = IntervalRule.validated(interval)
+    return RunSchedule(rule.times_of_day(), clean_days(days)), rule
+
+
 @dataclass(frozen=True, slots=True)
 class AutomaticLookupDraft:
     """Una búsqueda automática como la pide la persona, ya revisada.
@@ -118,10 +146,16 @@ class AutomaticLookupDraft:
         query: Los 10 dígitos del número.
         source: La compañía a la que se pregunta (nunca las dos).
         note: Recordatorio opcional («Caso 123»).
-        schedule: Horas y días (hora de la Ciudad de México).
+        schedule: Horas y días (hora de la Ciudad de México). Con
+            ``interval``, sus horas son las del día que salen de la regla.
         ends_on: Último día en que corre (incluido).
         notify_email: Si cada corrida avisa por correo.
         is_active: Si está prendida (``False`` = pausada).
+        report_emails: A qué correos va el reporte PDF de cada corrida
+            (``domain/report_emails.py``); vacío = a ninguno.
+        interval: La regla de «cada X minutos», o ``None`` con horas fijas.
+        starts_on: Primer día en que corre (incluido), o ``None``: desde que
+            se guarda.
     """
 
     query: str
@@ -131,6 +165,9 @@ class AutomaticLookupDraft:
     ends_on: date
     notify_email: bool
     is_active: bool
+    report_emails: tuple[str, ...] = ()
+    interval: IntervalRule | None = None
+    starts_on: date | None = None
 
     @classmethod
     def validated(  # noqa: PLR0913 — son los campos del formulario, uno por argumento.
@@ -145,6 +182,10 @@ class AutomaticLookupDraft:
         notify_email: bool,
         is_active: bool,
         today: date,
+        report_emails: tuple[str, ...] = (),
+        mode: ScheduleMode = ScheduleMode.TIMES,
+        interval: IntervalRequest | None = None,
+        starts_on: date | None = None,
     ) -> "AutomaticLookupDraft":
         """Revisa lo que mandó la pantalla.
 
@@ -155,12 +196,16 @@ class AutomaticLookupDraft:
             query: El número como lo escribió la persona.
             source: La compañía.
             note: La nota (se recortan los espacios).
-            times: Minutos del día.
+            times: Minutos del día (solo con horas fijas).
             days: Días ISO (vacío = todos).
             ends_on: Último día.
             notify_email: Si avisa por correo.
             is_active: Si queda prendida.
             today: Hoy en la Ciudad de México.
+            report_emails: A qué correos va el reporte (``clean_report_emails``).
+            mode: Horas fijas o cada X minutos.
+            interval: La regla de cada X minutos (solo en ese modo).
+            starts_on: Primer día, si se eligió un rango de fechas.
 
         Returns:
             La búsqueda lista para guardar.
@@ -172,7 +217,7 @@ class AutomaticLookupDraft:
         clean_note = note.strip()
         if len(clean_note) > MAX_NOTE_CHARS:
             raise _invalid("note", f"La nota puede tener hasta {MAX_NOTE_CHARS} caracteres.")
-        schedule = RunSchedule.validated(times, days)
+        schedule, rule = _schedule_of(mode, times, days, interval)
         last_day = today + timedelta(days=MAX_DAYS_AHEAD)
         if ends_on > last_day:
             raise _invalid(
@@ -182,50 +227,108 @@ class AutomaticLookupDraft:
             )
         if is_active and ends_on < today:
             raise _invalid("endsOn", "La fecha de fin ya pasó: elige hoy o un día después.")
-        return cls(clean_query, source, clean_note, schedule, ends_on, notify_email, is_active)
+        if starts_on is not None and starts_on > ends_on:
+            raise _invalid(
+                "startsOn",
+                f"La fecha de inicio ({starts_on:%d/%m/%Y}) es después de la de fin "
+                f"({ends_on:%d/%m/%Y}): elige el rango en orden.",
+            )
+        emails = clean_report_emails(report_emails)
+        draft = cls(
+            clean_query,
+            source,
+            clean_note,
+            schedule,
+            ends_on,
+            notify_email,
+            is_active,
+            emails,
+            rule,
+            starts_on,
+        )
+        # Sin «desde» siempre hay alguna (corre desde que se guarda); con un
+        # rango corto, los días elegidos pueden no caer en él.
+        if starts_on is not None and not draft.plan().has_runs():
+            raise _invalid(
+                "days",
+                f"Del {starts_on:%d/%m/%Y} al {ends_on:%d/%m/%Y} no cae ninguno de los días "
+                "elegidos: agrega días o cambia las fechas.",
+            )
+        return draft
 
-    def counts_on(self, today: date) -> bool:
-        """Si suma al tope diario: prendida y sin terminar."""
-        return self.is_active and self.ends_on >= today
+    @property
+    def mode(self) -> ScheduleMode:
+        """Horas fijas o cada X minutos."""
+        return ScheduleMode.TIMES if self.interval is None else ScheduleMode.INTERVAL
 
-    def runs_per_weekday(self) -> tuple[int, ...]:
-        """Corridas de cada día de la semana, de lunes a domingo."""
-        runs = len(self.schedule.times)
-        return tuple(
-            runs if not self.schedule.days or day in self.schedule.days else 0
-            for day in range(FIRST_DAY, FIRST_DAY + DAYS_PER_WEEK)
+    def plan(self) -> RunPlan:
+        """Sus corridas: horas, días y fechas (``RunPlan``)."""
+        return RunPlan.of(self.schedule, self.interval, self.ends_on, self.starts_on)
+
+    def same_rule(self, other: "AutomaticLookupDraft") -> bool:
+        """Si corre a las mismas horas, días y desde la misma fecha que ``other``.
+
+        Cambiar la fecha de fin no cuenta: no mueve ninguna hora.
+        """
+        return (self.schedule, self.interval, self.starts_on) == (
+            other.schedule,
+            other.interval,
+            other.starts_on,
         )
 
+    def counts_on(self, now: datetime) -> bool:
+        """Si suma al tope diario: prendida y con alguna corrida por hacer.
+
+        Una que termina hoy y cuyas horas ya pasaron no correrá más: no
+        suma (Benji, 03/12/2026).
+        """
+        return self.is_active and self.plan().next_after(now) is not None
+
     def runs_per_day(self) -> int:
-        """Corridas en un día en que corre (todas las horas)."""
-        return len(self.schedule.times)
+        """Corridas en un día en que corre (todas las de su serie)."""
+        return self.plan().runs_per_series()
+
+    def limit_field(self) -> str:
+        """El campo del formulario donde se dice que pasa del tope."""
+        return "times" if self.interval is None else "intervalCount"
 
 
-def daily_runs(drafts: Iterable[AutomaticLookupDraft], today: date) -> int:
-    """Corridas del día de la semana con más, sumando las que cuentan.
+def daily_runs(drafts: Iterable[AutomaticLookupDraft], now: datetime) -> int:
+    """Corridas de la fecha con más, de hoy a 30 días, sumando las que cuentan.
+
+    Cuenta cada corrida en su fecha (una serie que pasa de la medianoche
+    suma en dos días) y solo dentro del rango de fechas de cada búsqueda.
+    Solo suman las prendidas a las que todavía les queda alguna corrida
+    después de ``now`` (``counts_on``).
 
     Example:
         >>> from app.domain.schedule import RunSchedule
         >>> a = AutomaticLookupDraft(
         ...     "5550000001", LookupSource.A, "", RunSchedule((420, 900)),
         ...     date(2026, 12, 5), True, True)
-        >>> daily_runs([a, a], date(2026, 12, 1))
+        >>> daily_runs([a, a], datetime(2026, 12, 1, 8, 0))
         4
     """
-    totals = [0] * DAYS_PER_WEEK
-    for draft in drafts:
-        if not draft.counts_on(today):
-            continue
-        for day, runs in enumerate(draft.runs_per_weekday()):
-            totals[day] += runs
-    return max(totals)
+    today = now.date()
+    plans = [draft.plan() for draft in drafts if draft.counts_on(now)]
+    if not plans:
+        return 0
+    # Las prendidas terminan a 30 días o menos (se revisa al guardar); el
+    # tope de días solo evita un ciclo largo con datos escritos a mano.
+    last = min(max(plan.ends_on for plan in plans), today + timedelta(days=MAX_DAYS_AHEAD))
+    best = 0
+    day = today
+    while day <= last:
+        best = max(best, sum(plan.runs_on(day) for plan in plans))
+        day += timedelta(days=1)
+    return best
 
 
 def check_daily_limit(
     draft: AutomaticLookupDraft,
     others: Iterable[AutomaticLookupDraft],
     role: Role,
-    today: date,
+    now: datetime,
 ) -> None:
     """Revisa que la persona no pase de su tope de corridas al día.
 
@@ -233,25 +336,48 @@ def check_daily_limit(
         draft: La búsqueda que se guarda.
         others: Las demás búsquedas de la misma persona.
         role: Su rol (cada uno tiene su tope, ``DAILY_LIMITS``).
-        today: Hoy en la Ciudad de México.
+        now: Este momento en la Ciudad de México.
 
     Raises:
         ScheduleValidationError: Si con esta pasaría de su tope.
     """
     limit = DAILY_LIMITS[role]
-    total = daily_runs([draft, *others], today)
-    if draft.counts_on(today) and total > limit:
+    total = daily_runs([draft, *others], now)
+    if draft.counts_on(now) and total > limit:
         raise _invalid(
-            "times",
+            draft.limit_field(),
             f"Puedes tener hasta {limit} consultas automáticas al día sumando todas tus "
             f"búsquedas (con esta serían {total}). Cada corrida es una consulta real.",
         )
 
 
+def check_runs_left(draft: AutomaticLookupDraft, now: datetime) -> None:
+    """Revisa que una búsqueda prendida todavía tenga alguna corrida por hacer.
+
+    Por ejemplo, una que termina hoy a las 16:30 y se guarda a las 22:00:
+    prendida no haría nada.
+
+    Args:
+        draft: La búsqueda que se guarda.
+        now: Este momento en la Ciudad de México.
+
+    Raises:
+        ScheduleValidationError: Si está prendida y ya no le queda ninguna.
+    """
+    if draft.is_active and draft.plan().next_after(now) is None:
+        raise _invalid(
+            "endsOn",
+            "Con esta regla ya no queda ninguna consulta por hacer (la última ya pasó): "
+            "cambia las horas o la fecha de fin.",
+        )
+
+
 def remaining_runs(schedule: RunSchedule, ends_on: date, now: datetime) -> int:
-    """Cuántas corridas faltan desde ``now`` hasta el final de ``ends_on``.
+    """Cuántas corridas de unas horas fijas faltan desde ``now`` hasta ``ends_on``.
 
     Es el gasto que se confirma antes de guardar («21 consultas en total»).
+    Para una regla completa (cada X minutos, rango de fechas) se usa
+    ``AutomaticLookupDraft.plan().remaining``.
 
     Example:
         >>> from datetime import datetime
@@ -259,14 +385,7 @@ def remaining_runs(schedule: RunSchedule, ends_on: date, now: datetime) -> int:
         ...                datetime(2026, 12, 1, 8, 0))
         20
     """
-    minute = now.hour * MINUTES_PER_HOUR + now.minute
-    total = 0
-    day = now.date()
-    while day <= ends_on:
-        if schedule.runs_on(day):
-            total += sum(1 for t in schedule.times if day > now.date() or t > minute)
-        day += timedelta(days=1)
-    return total
+    return RunPlan.of(schedule, None, ends_on).remaining(now)
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,6 +403,9 @@ class ScheduledLookup:
         notify_email: Si avisa por correo.
         active_since: Desde cuándo vale su horario (al crearla, cambiarla o
             volver a prenderla): las horas de antes no se corren.
+        report_emails: A qué correos va el reporte PDF de cada corrida.
+        interval: La regla de «cada X minutos», o ``None`` con horas fijas.
+        starts_on: Primer día en que corre, o ``None``.
     """
 
     lookup_id: int
@@ -295,9 +417,19 @@ class ScheduledLookup:
     ends_on: date
     notify_email: bool
     active_since: datetime
+    report_emails: tuple[str, ...] = ()
+    interval: IntervalRule | None = None
+    starts_on: date | None = None
 
-    def _counts(self, slot: datetime) -> bool:
-        return slot.date() <= self.ends_on and slot >= self.active_since
+    def plan(self) -> RunPlan:
+        """Sus corridas: horas, días y fechas (``RunPlan``)."""
+        return RunPlan.of(self.schedule, self.interval, self.ends_on, self.starts_on)
+
+    def _latest(self, now: datetime) -> datetime | None:
+        # La corrida más reciente que ya llegó y que le toca: no las de antes
+        # de crearla o cambiarla (las fechas ya las cuida el plan).
+        slot = self.plan().slot_at_or_before(now)
+        return slot if slot is not None and slot >= self.active_since else None
 
     def due_slot(self, now: datetime) -> datetime | None:
         """La hora programada que toca correr ahora, si la hay.
@@ -308,8 +440,8 @@ class ScheduledLookup:
         Returns:
             La hora (sin segundos), o ``None``.
         """
-        slot = self.schedule.due(now, DUE_GRACE)
-        return slot if slot is not None and self._counts(slot) else None
+        slot = self._latest(now)
+        return slot if slot is not None and now - slot < DUE_GRACE else None
 
     def missed_slot(self, now: datetime) -> datetime | None:
         """La última hora programada que ya no se alcanzó a correr.
@@ -323,10 +455,8 @@ class ScheduledLookup:
         Returns:
             La hora que pasó hace ``DUE_GRACE`` o más, o ``None``.
         """
-        slot = self.schedule.slot_at_or_before(now)
-        if now - slot < DUE_GRACE:
-            return None
-        return slot if self._counts(slot) else None
+        slot = self._latest(now)
+        return slot if slot is not None and now - slot >= DUE_GRACE else None
 
 
 def run_key(lookup_id: int, slot: datetime) -> str:

@@ -31,7 +31,7 @@ COVERAGE_MIN := 85
 
 .PHONY: help bootstrap up down status logs migrate \
         test test-backend test-frontend lint lint-backend lint-frontend \
-        format frontend-build geo-copiar verificar-copia db-shell db-dump
+        format frontend-build geo-copiar verificar-copia db-shell db-dump demo-final
 
 help: ## Muestra esta ayuda
 	@echo "Uso (desde PowerShell, en la carpeta del proyecto): wsl make <comando>"
@@ -99,3 +99,6 @@ db-shell: ## Abre una consola SQL (psql) en la base de desarrollo
 
 db-dump: ## Respalda la base de desarrollo en backups/
 	bash scripts/dev/base_datos.sh dump
+
+demo-final: ## Crea o rehace la carpeta «Demo final» (4 números de prueba, 8 consultas cada uno) en la base de desarrollo
+	$(UV_RUN) python -m scripts.demo_final

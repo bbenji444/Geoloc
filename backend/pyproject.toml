@@ -3,13 +3,18 @@
 #
 # Copiada del monitor de noticias (docs/piezas-del-monitor.md) con las mismas
 # reglas de ruff, mypy y pytest. Solo se quitaron las dependencias que este
-# módulo no usa (Celery, IA, extracción de texto, reportes PDF, RSS): las
+# módulo no usa (Celery, IA, extracción de texto, RSS): las
 # demás conservan sus versiones exactas en uv.lock.
 #
 # HTTP externo (F3, adaptador de las fuentes): httpx2 + tenacity, igual que el
 # monitor (su ADR-0010). httpx2 también es el cliente de pruebas de FastAPI.
 #
 # Correo (F6): composio, igual que el monitor, en adapters/mail/.
+#
+# Reportes de casos (F7, ADR-0005): jinja2 arma el HTML y weasyprint lo
+# convierte a PDF (necesita Pango >= 1.44 del sistema), igual que el monitor
+# (su ADR-0018). pypdf, solo en pruebas, lee el texto del PDF para comprobar
+# la Ñ y los acentos. Aprobadas por Benji el 02/12/2026.
 
 [project]
 name = "localizador-backend"
@@ -28,6 +33,7 @@ dependencies = [
     "cryptography>=44",
     "fastapi>=0.143.2",
     "httpx2>=2.13.1",
+    "jinja2>=3.1",
     "psycopg[binary]>=3.3.6",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.0",
@@ -37,11 +43,13 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.1.4",
     "tenacity>=9.2.1",
     "uvicorn[standard]>=0.54.0",
+    "weasyprint>=70.0",
 ]
 
 [dependency-groups]
 dev = [
     "mypy>=2.4.0",
+    "pypdf>=6",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.1",
@@ -106,7 +114,7 @@ convention = "google"
 
 [tool.mypy]
 python_version = "3.12"
-files = ["app", "tests"]
+files = ["app", "scripts", "tests"]
 plugins = ["pydantic.mypy"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -114,6 +122,19 @@ check_untyped_defs = true
 no_implicit_optional = true
 warn_unused_ignores = true
 warn_redundant_casts = true
+
+[[tool.mypy.overrides]]
+# WeasyPrint 70 no publica tipos (no trae py.typed). Solo lo usa el
+# adaptador de reportes, que anota lo que recibe y devuelve (bytes del PDF).
+module = ["weasyprint", "weasyprint.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# fontTools llega con WeasyPrint (con él lee y recorta las fuentes del PDF)
+# y tampoco trae py.typed. map_text.py lo usa solo para leer el ancho de
+# cada letra de Orbitron y anota lo que devuelve (números).
+module = ["fontTools", "fontTools.*"]
+ignore_missing_imports = true
 
 # --- pytest --------------------------------------------------------------------
 

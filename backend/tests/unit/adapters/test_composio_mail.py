@@ -1,12 +1,13 @@
 """Pruebas de ``ComposioMailSender`` con un cliente falso: nunca llaman a Composio."""
 
 import logging
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from app.adapters.mail.composio_mail import ComposioMailSender, MailProvider, mask_address
-from app.application.ports.mail_sender import MailSenderPort, MailSendError
+from app.application.ports.mail_sender import MailAttachment, MailSenderPort, MailSendError
 from tests.unit.fake_mail import FakeMailSender
 
 pytestmark = pytest.mark.anyio
@@ -199,3 +200,53 @@ async def test_el_falso_lanza_el_error_que_se_le_da() -> None:
         await fake.send(to=TO, subject=SUBJECT, html_body=BODY)
     assert fake.attempts == 1
     assert fake.sent == []
+
+
+class FileCheckingTools(FakeTools):
+    """Anota si el adjunto existía, y qué traía, en el momento de mandar."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.seen: list[tuple[Path, bytes]] = []
+
+    def execute(self, slug: str, arguments: dict[str, Any], **kwargs: Any) -> Any:
+        path = Path(arguments["attachment"])
+        self.seen.append((path, path.read_bytes()))
+        return super().execute(slug, arguments, **kwargs)
+
+
+async def test_adjunta_el_pdf_desde_su_carpeta_y_lo_borra_al_terminar(tmp_path: Path) -> None:
+    tools = FileCheckingTools()
+    sender = ComposioMailSender(
+        user_id="oraculo-localizador",
+        account_id="ca_prueba",
+        provider="outlook",
+        client=FakeClient(tools),
+        upload_dir=tmp_path,
+    )
+    pdf = MailAttachment("../reporte consulta 41.pdf", b"%PDF-1.7 falso")
+
+    await sender.send(to=TO, subject=SUBJECT, html_body=BODY, attachment=pdf)
+
+    [(path, content)] = tools.seen
+    assert content == pdf.content
+    # Dentro de su carpeta, sin subir de nivel ni espacios en el nombre.
+    assert path.is_relative_to(tmp_path)
+    assert path.name == "reporte_consulta_41.pdf"
+    assert not path.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+async def test_si_falla_con_adjunto_tambien_borra_el_pdf(tmp_path: Path) -> None:
+    tools = FakeTools({"successful": False, "error": "502 Bad Gateway"})
+    sender = ComposioMailSender(
+        user_id="u", account_id="a", provider="gmail", client=FakeClient(tools), upload_dir=tmp_path
+    )
+
+    with pytest.raises(MailSendError):
+        await sender.send(
+            to=TO, subject=SUBJECT, html_body=BODY, attachment=MailAttachment("r.pdf", b"x")
+        )
+
+    assert "attachment" in tools.calls[0][1]
+    assert list(tmp_path.iterdir()) == []

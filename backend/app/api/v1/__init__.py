@@ -14,8 +14,10 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.automatic_lookups import router as automatic_lookups_router
 from app.api.v1.cases import router as cases_router
 from app.api.v1.devices import router as devices_router
+from app.api.v1.events import router as events_router
 from app.api.v1.health import router as health_router
 from app.api.v1.lookups import router as lookups_router
+from app.api.v1.reports import router as reports_router
 from app.api.v1.team_lookups import router as team_lookups_router
 
 api_router = APIRouter()
@@ -28,6 +30,8 @@ api_router.include_router(lookups_router)
 api_router.include_router(automatic_lookups_router)
 api_router.include_router(devices_router)
 api_router.include_router(cases_router)
+api_router.include_router(reports_router)
+api_router.include_router(events_router)
 
 # Etiquetas de OpenAPI, en el orden en que se muestran en /api/v1/docs.
 OPENAPI_TAGS = [
@@ -65,6 +69,21 @@ OPENAPI_TAGS = [
         "description": (
             "Carpetas de casos con sus números y el trayecto de cada número para "
             "reproducirlo en el globo (F7, ADR-0003). El número va en el cuerpo."
+        ),
+    },
+    {
+        "name": "reportes",
+        "description": (
+            "Reporte de una carpeta o de una consulta en PDF o en HTML interactivo con "
+            "mapa de seguimiento (F7, ADR-0005). Cada reporte queda en la bitácora."
+        ),
+    },
+    {
+        "name": "avisos en vivo",
+        "description": (
+            "Flujo de Server-Sent Events con los cambios que la persona puede ver (solo "
+            "tipo e id, nunca números ni ubicaciones), para que la pantalla se actualice "
+            "sola (ADR-0007)."
         ),
     },
 ]

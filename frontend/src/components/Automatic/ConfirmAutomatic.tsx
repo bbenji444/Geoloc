@@ -22,10 +22,10 @@ import { useEffect, useRef } from 'react';
 
 import type { AutomaticInput } from '../../services/automaticLookups';
 import { sourceName } from '../../services/lookups';
-import { spendText } from '../../ui/automatic';
-import { offsetsOf, remainingRuns, ruleSummary } from '../../ui/automaticPlan';
-import { daysInRange } from '../../ui/automaticSummary';
+import { runSpan } from '../../ui/automaticPlan';
+import { countSentence, planSentence } from '../../ui/automaticSummary';
 import { todayInMexico } from '../../ui/calendar';
+import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { CarrierText } from '../ui/CarrierText';
@@ -49,17 +49,12 @@ export function ConfirmAutomatic({
   onCancel,
 }: ConfirmAutomaticProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const text = spendText({
-    query: input.query,
-    company: sourceName(input.source),
-    runsPerDay: offsetsOf(input).length,
-    startsOn: input.startsOn,
-    endsOn: input.endsOn,
-    total: remainingRuns(input),
-  });
-  // Solo los días que sí caen entre las fechas, como en la tarjeta de resumen.
-  const { kept } = daysInRange(input, todayInMexico());
-  const summary = ruleSummary({ ...input, days: [...kept] });
+  // La misma frase de la tarjeta de resumen, en el orden fechas, días y
+  // horas (Benji, 04/12/2026: «solo quise buscar hoy y me dice todos los
+  // días… menos ambiguo»), y debajo cuántas son con la primera y la última.
+  const today = todayInMexico();
+  const text = planSentence(formatPhone(input.query), sourceName(input.source), input, today);
+  const summary = countSentence(runSpan(input), today);
 
   // La ventana enfoca su panel al abrirse (después de este efecto): en el
   // cuadro siguiente se pasa a «Confirmar».
@@ -75,7 +70,7 @@ export function ConfirmAutomatic({
   return (
     <Modal title={TEXTS.automaticConfirmTitle} onClose={onCancel}>
       <p className="text-sm text-slate-200">
-        <CarrierText text={text} source={input.source} />
+        {text && <CarrierText text={text} source={input.source} />}
       </p>
       {summary && <p className="text-xs text-slate-300">{summary}</p>}
       {notices.map((notice) => (

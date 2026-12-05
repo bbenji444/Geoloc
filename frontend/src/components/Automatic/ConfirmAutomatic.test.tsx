@@ -54,7 +54,11 @@ describe('confirmar una búsqueda automática', () => {
     );
 
     expect(screen.getByText(notice)).toBeTruthy();
-    expect(screen.getByText(/^Los domingos, a las 09:00/)).toBeTruthy();
+    expect(
+      screen.getByText(/del sáb 5 al dom 6 de diciembre, los domingos, a las 09:00.$/, {
+        selector: '.sr-only',
+      }),
+    ).toBeTruthy();
     expect(screen.queryByText(/martes, miércoles/)).toBeNull();
   });
 });

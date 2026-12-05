@@ -328,9 +328,11 @@ describe('el formulario', () => {
     const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
     expect(
       within(confirm).getByText(
-        'Se consultará 55 5000 9999 a Altán 3 veces al día hasta el 08/12/2026: 23 consultas en total.',
+        /^Se consultará el 55 5000 9999 \(Altán\) desde hoy hasta el mar 8 de diciembre/,
+        { selector: '.sr-only' },
       ),
     ).toBeTruthy();
+    expect(within(confirm).getByText(/^23 consultas en total/)).toBeTruthy();
     expect(saves(calls)).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }));
 
@@ -787,9 +789,11 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
     expect(
       within(confirm).getByText(
-        'Se consultará 55 5000 9999 a Telcel 6 veces al día hasta el 08/12/2026: 6 consultas en total.',
+        'Se consultará el 55 5000 9999 (Telcel) desde hoy hasta el mar 8 de diciembre, los jueves, cada 30 minutos, de 14:00 a 16:30.',
+        { selector: '.sr-only' },
       ),
     ).toBeTruthy();
+    expect(within(confirm).getByText(/^6 consultas en total/)).toBeTruthy();
     fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => {
       expect(saves(calls)).toHaveLength(1);
@@ -835,9 +839,11 @@ describe('cada X minutos y rango de fechas (ADR-0006)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
     expect(
       screen.getByText(
-        'Se consultará 55 5000 9999 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
+        'Se consultará el 55 5000 9999 (Telcel) del vie 4 al mar 8 de diciembre, todos los días, cada 20 minutos, de 09:00 a 13:00.',
+        { selector: '.sr-only' },
       ),
     ).toBeTruthy();
+    expect(screen.getByText(/^65 consultas en total/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => {
       expect(saves(calls)).toHaveLength(1);

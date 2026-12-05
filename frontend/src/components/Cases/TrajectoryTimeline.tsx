@@ -5,14 +5,15 @@
  * - La barra es un `input type="range"`: se arrastra con el ratón o el dedo
  *   y con el teclado (flechas, Inicio, Fin), y el lector de pantalla dice en
  *   qué hora va. Al arrastrar se pausa y, al soltar, sigue si iba andando.
- * - Debajo, una marca por consulta: rombo del color de la compañía si trae
- *   coordenadas, aro gris si no. Las ya recorridas brillan. Al tocar una,
- *   la reproducción salta a esa parada.
+ * - Debajo, una marca por consulta: rombo del color mate de la compañía si
+ *   trae coordenadas, aro gris si no. Las ya recorridas se ven plenas; las
+ *   que faltan, tenues. Al tocar una, la reproducción salta a esa parada.
  * - **Una pista por número** (`lanes`, con dos o más; Benji, 02/12/2026:
  *   «la línea del tiempo debe distinguirse en 2 líneas… que la barrita
  *   corra a la par, pero que sepamos qué línea es de quién»): apiladas, cada
  *   una de su color, con su nombre a la izquierda (la etiqueta o el número
- *   tapado) y sus propias marcas. Comparten el reloj y un solo cursor, una
+ *   tapado, tras su cuenta de color mate, `styles/colores3d.css`) y sus
+ *   propias marcas. Comparten el reloj y un solo cursor, una
  *   raya que cruza todas; la barra que se arrastra sigue siendo una sola,
  *   encima de las pistas, con el mismo nombre para el lector de pantalla.
  *
@@ -106,7 +107,7 @@ const LaneTracks = memo(function LaneTracks({ lanes, reached, onSeekStop }: Lane
             title={lane.name}
             style={{ '--carril-color': lane.color } as CSSProperties}
           >
-            <span className="trayecto-carril-punto" />
+            <span className="color-3d" style={{ '--color-3d': lane.color } as CSSProperties} />
             <span className="trayecto-pista-nombre-texto">{lane.name}</span>
           </span>
         ))}

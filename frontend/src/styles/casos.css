@@ -199,7 +199,8 @@ main[data-seccion='casos'] {
   min-width: 0;
 }
 /* Destacado: tinte y borde más fuertes que los demás botones, letra un
-   poco mayor y brillo cian, para que se encuentre a la primera. */
+   poco mayor y una sombra corta (sin brillo, 04/12/2026), para que se
+   encuentre a la primera. */
 .caso-volver.hud-btn {
   position: relative;
   min-height: 34px;
@@ -207,7 +208,7 @@ main[data-seccion='casos'] {
   background: rgb(0 210 255 / 0.12);
   box-shadow:
     inset 0 0 0 1px rgb(0 210 255 / 0.55),
-    0 0 12px rgb(0 210 255 / 0.15);
+    0 1px 3px rgb(0 0 0 / 0.4);
   color: var(--hud-cyan);
   font-size: 0.75rem;
   letter-spacing: 1.5px;
@@ -236,7 +237,7 @@ main[data-seccion='casos'] {
 .caso-volver.hud-btn:hover:not(:disabled) {
   box-shadow:
     inset 0 0 0 1px rgb(0 210 255 / 0.85),
-    0 0 16px rgb(0 210 255 / 0.25);
+    0 2px 6px rgb(0 0 0 / 0.45);
   color: #e6fbff;
 }
 /* La flecha se asoma hacia atrás al pasar el mouse: dice «regresar». */
@@ -501,7 +502,6 @@ main[data-seccion='casos'] {
   left: 0;
   width: 3px;
   background: var(--carril-color, var(--hud-cyan));
-  box-shadow: 0 0 8px var(--carril-color, var(--hud-cyan));
   opacity: 0;
 }
 .caso-numero[data-watching='true'] {
@@ -744,12 +744,14 @@ main[data-seccion='casos'] {
   gap: 6px;
   white-space: nowrap;
 }
+/* Una cuenta chica del color del estado, sin brillo (04/12/2026). */
 .caso-seguimiento-luz {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: currentcolor;
-  box-shadow: 0 0 6px currentcolor;
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.45) 0, transparent 52%), currentcolor;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.45);
 }
 .caso-seguimiento[data-active='false'] .caso-seguimiento-luz {
   box-shadow: none;
@@ -1263,9 +1265,12 @@ main[data-seccion='casos'] {
   }
 }
 
-/* El marcador: acostado sobre el mapa (MapLibre lo gira con la cámara). */
+/* El marcador: acostado sobre el mapa (MapLibre lo gira con la cámara).
+   Mate y con relieve, sin halos de neón (Benji, 04/12/2026): una cuenta
+   pulida del color del número, un aro fino fijo, la flecha del rumbo con
+   una sombra corta y una onda tenue al llegar a cada antena. */
 .trayecto-marcador {
-  --trayecto-color: #00d2ff;
+  --trayecto-color: #4a90b8;
   --trayecto-rumbo: 0deg;
   width: 64px;
   height: 64px;
@@ -1275,21 +1280,34 @@ main[data-seccion='casos'] {
   position: absolute;
   border-radius: 50%;
 }
+/* La cuenta: la luz arriba a la izquierda y la sombra abajo, de la pantalla
+   (gira al revés que el mapa, `--trayecto-giro` de TrajectoryMap); un filo
+   claro la separa del mapa de noche y uno oscuro del de día. */
 .trayecto-marcador-nucleo {
   top: 50%;
   left: 50%;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border: 2px solid #f8fafc;
-  background: var(--trayecto-color);
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 1.5px solid rgb(226 232 240 / 0.92);
+  background:
+    radial-gradient(
+      circle at 34% 30%,
+      rgb(255 255 255 / 0.55) 0,
+      rgb(255 255 255 / 0.15) 26%,
+      transparent 50%
+    ),
+    radial-gradient(circle at 50% 45%, transparent 55%, rgb(0 0 0 / 0.3) 100%),
+    var(--trayecto-color);
   box-shadow:
-    0 0 10px 3px var(--trayecto-color),
-    0 0 28px 6px color-mix(in srgb, var(--trayecto-color) 45%, transparent);
+    0 0 0 1px rgb(2 6 23 / 0.55),
+    0 2px 4px rgb(0 0 0 / 0.55);
+  transform: rotate(var(--trayecto-giro, 0deg));
 }
 .trayecto-marcador-anillo {
-  inset: 10px;
-  border: 2px dashed color-mix(in srgb, var(--trayecto-color) 85%, transparent);
+  inset: 12px;
+  border: 1.5px solid color-mix(in srgb, var(--trayecto-color) 70%, transparent);
+  box-shadow: 0 0 0 1px rgb(2 6 23 / 0.25);
 }
 .trayecto-marcador-rumbo {
   inset: 0;
@@ -1297,7 +1315,7 @@ main[data-seccion='casos'] {
   opacity: 0.45;
   transition: opacity 0.3s;
 }
-/* La punta de flecha: hacia donde viaja. */
+/* La punta de flecha: hacia donde viaja, con una sombra corta (no brillo). */
 .trayecto-marcador-rumbo::before {
   content: '';
   position: absolute;
@@ -1306,7 +1324,7 @@ main[data-seccion='casos'] {
   border-right: 8px solid transparent;
   border-bottom: 14px solid var(--trayecto-color);
   border-left: 8px solid transparent;
-  filter: drop-shadow(0 0 6px var(--trayecto-color));
+  filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.55));
   transform: translateX(-50%);
 }
 .trayecto-marcador.en-movimiento .trayecto-marcador-rumbo {
@@ -1314,7 +1332,7 @@ main[data-seccion='casos'] {
 }
 .trayecto-marcador-onda {
   inset: 0;
-  border: 2px solid var(--trayecto-color);
+  border: 1.5px solid color-mix(in srgb, var(--trayecto-color) 75%, transparent);
   opacity: 0;
 }
 /* Con varios números, el que aún no llega a la hora de su primera consulta
@@ -1331,16 +1349,17 @@ main[data-seccion='casos'] {
   animation: none;
 }
 /* Desde el espacio («Vista en globo») la ruta mide unos pixeles: el marcador
-   se vuelve una baliza con halo, y la onda late sin parar (abajo, con
-   movimiento); sin movimiento queda un anillo fijo. */
+   se vuelve una baliza con un aro translúcido de su color (nítido, sin
+   difuminar), y la onda late sin parar (abajo, con movimiento); sin
+   movimiento queda un anillo fijo. */
 .trayecto-lejos .trayecto-marcador-nucleo {
   box-shadow:
-    0 0 14px 5px var(--trayecto-color),
-    0 0 46px 18px color-mix(in srgb, var(--trayecto-color) 50%, transparent);
+    0 0 0 1px rgb(2 6 23 / 0.55),
+    0 0 0 5px color-mix(in srgb, var(--trayecto-color) 35%, transparent),
+    0 2px 6px rgb(0 0 0 / 0.6);
 }
 .trayecto-lejos .trayecto-marcador-onda {
-  opacity: 0.55;
-  box-shadow: 0 0 18px color-mix(in srgb, var(--trayecto-color) 60%, transparent);
+  opacity: 0.45;
 }
 
 /* La línea de tiempo y sus controles. */
@@ -1480,11 +1499,12 @@ main[data-seccion='casos'] {
   background: rgb(148 163 184 / 0.22);
   transform: translateY(-50%);
 }
+/* Lo recorrido, del azul acero de la estela del mapa (mate, 04/12/2026). */
 .trayecto-relleno {
   width: calc(var(--avance) * 100%);
   height: 100%;
   border-radius: 2px;
-  background: var(--hud-cyan);
+  background: #4a90b8;
 }
 .trayecto-rango {
   position: absolute;
@@ -1536,8 +1556,10 @@ main[data-seccion='casos'] {
   left: 0;
   height: 10px;
 }
+/* Del color mate de su compañía, como sus antenas en el mapa
+   (`TRACK_SOURCE_COLORS` de map/trajectoryLayer.ts). */
 .trayecto-marca {
-  --marca: #00d2ff;
+  --marca: #4a90b8;
   position: absolute;
   top: 0;
   width: 7px;
@@ -1553,7 +1575,7 @@ main[data-seccion='casos'] {
     transform 0.2s;
 }
 .trayecto-marca[data-source='fuente_b'] {
-  --marca: #ffb020;
+  --marca: #c4a443;
 }
 .trayecto-marca[data-located='false'] {
   border: 1.5px solid #94a3b8;
@@ -1602,25 +1624,15 @@ main[data-seccion='casos'] {
 }
 
 /* ── Movimiento (solo sin «Reducir movimiento») ────────────────────────── */
-/* Solo se anima el marcador del mapa (dice que está vivo y hacia dónde va)
-   y la aparición de lo agregado; nada de escaneos ni arcos que giran. */
+/* Solo se anima la onda del marcador al llegar a una antena (y la baliza de
+   lejos) y la aparición de lo agregado; nada de escaneos, arcos que giran
+   ni cuentas que laten (Benji, 04/12/2026: formal, sin efectos de «IA»).
+   Hacia dónde va lo dice la flecha del rumbo. */
 @media (prefers-reduced-motion: no-preference) {
   .caso-agregado {
     animation: caso-aparece 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
-  .trayecto-marcador-anillo {
-    animation: trayecto-gira 6s linear infinite;
-  }
-  .trayecto-marcador.en-movimiento .trayecto-marcador-anillo {
-    animation-duration: 1.4s;
-  }
-  .trayecto-marcador-nucleo {
-    animation: trayecto-late 1.8s ease-in-out infinite;
-  }
-  .trayecto-marcador.en-movimiento .trayecto-marcador-nucleo {
-    animation-duration: 0.6s;
-  }
   .trayecto-marcador.llego .trayecto-marcador-onda {
     animation: trayecto-onda 1.1s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
@@ -1645,19 +1657,9 @@ main[data-seccion='casos'] {
     transform: none;
   }
 }
-@keyframes trayecto-gira {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes trayecto-late {
-  50% {
-    transform: scale(1.25);
-  }
-}
 @keyframes trayecto-onda {
   0% {
-    opacity: 1;
+    opacity: 0.7;
     transform: scale(0.3);
   }
   100% {
@@ -1885,13 +1887,21 @@ main[data-seccion='casos'] {
   outline: 2px solid #e6fbff;
   outline-offset: 2px;
 }
+/* El punto del color de un número: la misma cuenta mate con relieve que
+   `.color-3d` (styles/colores3d.css), con el color del renglón. */
 .trayecto-carril-punto {
   display: inline-block;
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--carril-color, var(--hud-cyan));
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.45) 0, transparent 50%),
+    radial-gradient(circle at 50% 45%, transparent 56%, rgb(0 0 0 / 0.26) 100%),
+    var(--carril-color, #4a90b8);
+  box-shadow:
+    inset 0 0 0 1px rgb(2 6 23 / 0.3),
+    0 1px 1px rgb(0 0 0 / 0.45);
 }
 .trayecto-carril[data-on='false'] .trayecto-carril-punto {
   background: transparent;
@@ -1916,7 +1926,7 @@ main[data-seccion='casos'] {
   text-transform: uppercase;
 }
 
-/* El color del número: un círculo y, al tocarlo, la paleta debajo. */
+/* El color del número: su cuenta y, al tocarla, la paleta debajo. */
 .trayecto-color {
   position: relative;
   display: inline-grid;
@@ -1925,16 +1935,23 @@ main[data-seccion='casos'] {
   height: 26px;
   place-items: center;
 }
-/* El cuadrito del color en el chip: rectangular como el resto (Benji,
-   03/12/2026: chips rectangulares, «que se vea menos IA»). */
+/* El botón llena su lugar (26 px; 44 con dedo, abajo) para atinarle sin
+   apuntar a la cuenta; adentro, la cuenta mate con relieve del color
+   (`.color-3d`, styles/colores3d.css; Benji, 04/12/2026: «algún efecto 3D»). */
 .trayecto-color-boton {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: var(--carril-color);
+  --color-3d-lado: 14px;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+}
+.trayecto-color-boton:hover .color-3d {
   box-shadow:
-    0 0 0 2px rgb(2 10 16 / 0.9),
-    0 0 0 3px rgb(226 232 240 / 0.35);
+    inset 0 0 0 1px rgb(2 6 23 / 0.35),
+    0 0 0 2px rgb(226 232 240 / 0.3),
+    0 1px 1.5px rgb(0 0 0 / 0.45);
 }
 /* El panel del color (Benji, 03/12/2026: «necesito muchos más… quizá un
    degradado»): arriba la rejilla, una columna por familia y cinco tonos de
@@ -1975,19 +1992,22 @@ main[data-seccion='casos'] {
 .trayecto-paleta-fila {
   display: contents;
 }
+/* Cada color es una cuenta (`.color-3d`) un poco menor que su lugar: el
+   aro de «elegido» o de «al pasar» queda alrededor, sin tocarla. */
 .trayecto-paleta-color {
+  --color-3d-lado: calc(var(--paleta-cuadro) - 4px);
+  display: grid;
   width: var(--paleta-cuadro);
   height: var(--paleta-cuadro);
-  border-radius: 2px;
-  background: var(--carril-color);
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
 }
 .trayecto-paleta-color:hover {
-  box-shadow: 0 0 0 1px #e6fbff;
+  box-shadow: 0 0 0 1px rgb(230 251 255 / 0.6);
 }
 .trayecto-paleta-color[aria-pressed='true'] {
-  box-shadow:
-    0 0 0 2px rgb(2 10 16),
-    0 0 0 3px #e6fbff;
+  box-shadow: 0 0 0 1.5px #e6fbff;
 }
 /* El libre: rótulo y barra por renglón; la muestra, su código y «Usar». */
 .trayecto-paleta-libre {
@@ -2043,13 +2063,9 @@ main[data-seccion='casos'] {
   align-items: center;
   gap: 8px;
 }
+/* La muestra del libre: la misma cuenta, más grande (`.color-3d`). */
 .trayecto-paleta-muestra {
-  width: 32px;
-  height: 20px;
-  flex: none;
-  border-radius: 2px;
-  background: var(--carril-color);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
+  --color-3d-lado: 22px;
 }
 .trayecto-paleta-codigo {
   min-width: 0;
@@ -2063,10 +2079,17 @@ main[data-seccion='casos'] {
   .trayecto-carril {
     min-height: 44px;
   }
-  .trayecto-carril-mostrar,
-  .trayecto-color {
+  .trayecto-carril-mostrar {
     width: 40px;
     height: 40px;
+  }
+  /* El botón del color, a 44 px (especificación 9.6), con su cuenta mayor. */
+  .trayecto-color {
+    width: 44px;
+    height: 44px;
+  }
+  .trayecto-color-boton {
+    --color-3d-lado: 16px;
   }
   .trayecto-paleta {
     --paleta-cuadro: 26px;
@@ -2217,14 +2240,10 @@ main[data-seccion='casos'] {
 }
 
 /* La ficha técnica de una parada o un tramo (`TrackPointCard`): la misma
-   ficha del calor, con de quién es arriba. */
+   ficha del calor, con de quién es arriba (su cuenta de color, `.color-3d`). */
 .punto-ficha-color {
-  flex: none;
-  width: 10px;
-  height: 10px;
+  --color-3d-lado: 10px;
   margin-top: 4px;
-  border-radius: 2px;
-  box-shadow: none;
 }
 .punto-ficha-quien {
   display: grid;
@@ -2325,9 +2344,9 @@ main[data-seccion='casos'] {
   font-size: 10px;
   letter-spacing: 0.5px;
 }
-.trayecto-pista-nombre .trayecto-carril-punto {
-  width: 7px;
-  height: 7px;
+/* La cuenta de color del número (styles/colores3d.css). */
+.trayecto-pista-nombre .color-3d {
+  --color-3d-lado: 8px;
 }
 .trayecto-pista-nombre-texto {
   overflow: hidden;
@@ -2418,8 +2437,8 @@ main[data-seccion='casos'] {
    En calor se esconde el recorrido: los marcadores son HTML y no son capas
    del mapa, así que se esconden aquí. La leyenda ocupa el lugar del HUD
    (abajo a la izquierda; en calor no hay hora ni velocidad que leer), con
-   la misma rampa que la capa (map/trajectoryLayer.ts): de casi transparente
-   a cian, ámbar y rojo (tokens de hud.css). */
+   la misma rampa mate que la capa (map/trajectoryLayer.ts) y las marcas en
+   geos (04/12/2026: el calor cuenta geos, no tiempo). */
 .trayecto-calor .trayecto-marcador {
   display: none;
 }
@@ -2483,7 +2502,9 @@ main[data-seccion='casos'] {
   border-radius: 4px;
   background: rgb(2 10 16 / 0.85);
   font-family: var(--font-display);
-  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 210 255 / 0.18),
+    0 4px 12px rgb(0 0 0 / 0.35);
   pointer-events: auto;
 }
 .trayecto-calor-leyenda-titulo {
@@ -2492,18 +2513,22 @@ main[data-seccion='casos'] {
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
+/* La misma rampa mate de la capa (`HEAT_RAMP`, map/trajectoryLayer.ts), de
+   0 a 1 en el mismo lugar: de azul pizarra casi transparente a azul acero,
+   oliva, mostaza y terracota (Benji, 04/12/2026: «más mate»). */
 .trayecto-calor-leyenda-rampa {
   height: 6px;
   border-radius: 2px;
   background: linear-gradient(
     90deg,
-    rgb(0 95 127 / 0) 0%,
-    rgb(0 95 127 / 0.35) 8.33%,
-    rgb(0 144 184 / 0.55) 16.67%,
-    rgb(0 210 255 / 0.7) 33.33%,
-    rgb(255 176 32 / 0.85) 66.67%,
-    rgb(255 51 51 / 0.92) 100%
+    rgb(47 93 120 / 0) 0%,
+    rgb(47 93 120 / 0.35) 15%,
+    rgb(79 138 166 / 0.5) 35%,
+    rgb(143 158 69 / 0.65) 55%,
+    rgb(196 164 67 / 0.8) 75%,
+    rgb(168 71 58 / 0.9) 100%
   );
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 .trayecto-calor-leyenda-extremos,
 .trayecto-calor-leyenda-marcas {
@@ -2511,6 +2536,32 @@ main[data-seccion='casos'] {
   justify-content: space-between;
   color: var(--hud-ink);
   font-size: 10px;
+}
+/* Las marcas en geos reales («1 geo», «6 geos», «12 geos»), cada una donde
+   cae su peso en la rampa (`--marca-en`, de 0 a 1): la primera se alinea a
+   su izquierda, la última a su derecha y las de en medio, en proporción;
+   así ninguna se sale de la leyenda. Una rayita las une a la rampa. */
+.trayecto-calor-leyenda-marcas {
+  position: relative;
+  height: 18px;
+  color: var(--hud-muted);
+  font-variant-numeric: tabular-nums;
+}
+.trayecto-calor-leyenda-marcas > span {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--marca-en, 0) * 100%);
+  white-space: nowrap;
+  transform: translateX(calc(var(--marca-en, 0) * -100%));
+}
+.trayecto-calor-leyenda-marcas > span::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(var(--marca-en, 0) * 100%);
+  width: 1px;
+  height: 4px;
+  background: rgb(224 247 250 / 0.45);
 }
 .trayecto-calor-leyenda-toque {
   color: var(--hud-muted);
@@ -2619,19 +2670,28 @@ main[data-seccion='casos'] {
   color: var(--hud-ink);
   font-variant-numeric: tabular-nums;
 }
-.calor-ficha-datos .calor-ficha-total {
-  color: var(--hud-cyan);
-  font: 600 14px/1.2 var(--font-display);
+/* «12 geos registradas aquí»: lo que pesa la zona en el mapa, en grande. */
+.calor-ficha-total {
+  color: var(--hud-ink);
+  font: 600 13px/1.25 var(--font-display);
+  font-variant-numeric: tabular-nums;
 }
 .calor-ficha-numeros {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
+/* Cada número: su cuenta, su nombre y sus geos; debajo, de cuándo a cuándo. */
 .calor-ficha-numeros li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
+  gap: 1px 6px;
+}
+.calor-ficha-cuando {
+  grid-column: 2 / -1;
+  color: var(--hud-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 .calor-ficha-nombre {
   overflow: hidden;

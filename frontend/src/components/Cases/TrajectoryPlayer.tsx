@@ -65,11 +65,17 @@
  *   parada anterior o siguiente.
  * - Con «Reducir movimiento» del sistema, avanza de parada en parada sin
  *   viaje animado.
- * - **«Recorrido / Mapa de calor»** (Benji, 02/12/2026: «mide el calor
- *   equivalente al tiempo que estuvo ahí»): junto a las cámaras. El calor
- *   junta las antenas de todos los números que se ven, cada una pesa su
- *   tiempo de permanencia (`ui/trajectoryHeat.ts`), con su leyenda. Al
- *   cambiar a calor se pausa la reproducción (no hay nada que mover).
+ * - **«Recorrido / Mapa de calor»** (Benji, 02/12/2026): junto a las
+ *   cámaras. El calor junta las antenas de todos los números que se ven y
+ *   cada número en cada sitio pesa **cuántas geos** registró ahí, como en
+ *   el reporte (04/12/2026: «no tiempo, sino cuántas geos»;
+ *   `ui/trajectoryHeat.ts`), con su leyenda de «Menos geos» a «Más geos».
+ *   Al cambiar a calor se pausa la reproducción (no hay nada que mover).
+ * - **Coincidencias** (`TrajectoryCoincidences`): con el radio de la
+ *   carpeta (`store/coincidenceRadius.ts`, 500 m de fábrica, editable).
+ *   Elegir una pausa, lleva el reloj a ese momento y el mapa vuela una vez
+ *   a ella con su ficha (`CoincidenceCard`), sin perseguir a nadie; Play,
+ *   pasar a calor, la ✕ o Esc la cierran.
  * - **Fluidez**: el reloj repinta este componente en cada cuadro, así que
  *   lo que no cambia con el reloj (los chips de los números y los botones
  *   de cámara) va aparte y memorizado (`memo`), con funciones estables.
@@ -93,6 +99,7 @@ import { useShownLanes } from '../../hooks/useShownLanes';
 import { useTrajectoryPlayback } from '../../hooks/useTrajectoryPlayback';
 import type { CaseNumber, Track } from '../../services/cases';
 import { useCasesStore } from '../../store/cases';
+import { useCoincidenceRadius, useCoincidenceRadiusStore } from '../../store/coincidenceRadius';
 import { formatDistance } from '../../ui/geo';
 import { prefersReducedMotion } from '../../ui/motion';
 import { formatPhone } from '../../ui/phone';
@@ -103,10 +110,9 @@ import {
   coincidenceLog,
   reachedCount,
 } from '../../ui/trajectoryCoincidences';
-import { HEAT_LEGEND } from '../../ui/trajectoryHeat';
+import { heatLaneInputs, heatLegendMarks, heatSites, maxGeos } from '../../ui/trajectoryHeat';
 import {
   buildLanesFor,
-  COINCIDENCE_M,
   COINCIDENCE_MS,
   coincidencesAt,
   followedIndex,
@@ -123,6 +129,7 @@ import { HudChip } from '../ui/HudChip';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
+import type { CoincidenceFocus } from './CoincidenceCard';
 import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryCoincidences } from './TrajectoryCoincidences';
 import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
@@ -161,19 +168,25 @@ const VIEW_MODES: readonly { value: ViewMode; label: string }[] = [
   { value: 'heat', label: CASE_TEXTS.viewModeHeat },
 ];
 
-/** La leyenda del mapa de calor: la rampa con tiempos reales (no cambia). */
-const HeatLegend = memo(function HeatLegend() {
+/**
+ * La leyenda del mapa de calor: de «Menos geos» a «Más geos», con marcas en
+ * geos reales donde caen en la rampa (Benji, 04/12/2026). Solo cambia si
+ * cambia el tope (`most`, las geos del sitio con más).
+ */
+const HeatLegend = memo(function HeatLegend({ most }: { most: number }) {
   return (
     <div className="trayecto-calor-leyenda" title={CASE_TEXTS.heatLegendHint}>
       <span className="trayecto-calor-leyenda-titulo">{CASE_TEXTS.heatLegendTitle}</span>
       <span className="trayecto-calor-leyenda-extremos">
-        <span>{HEAT_LEGEND.from}</span>
-        <span>{HEAT_LEGEND.to}</span>
+        <span>{CASE_TEXTS.heatLegendFrom}</span>
+        <span>{CASE_TEXTS.heatLegendTo}</span>
       </span>
       <span className="trayecto-calor-leyenda-rampa" aria-hidden="true" />
       <span className="trayecto-calor-leyenda-marcas">
-        {HEAT_LEGEND.marks.map((label) => (
-          <span key={label}>{label}</span>
+        {heatLegendMarks(most).map((mark) => (
+          <span key={mark.geos} style={{ '--marca-en': mark.at } as CSSProperties}>
+            {CASE_TEXTS.heatGeos(mark.geos)}
+          </span>
         ))}
       </span>
       <span className="trayecto-calor-leyenda-toque">{CASE_TEXTS.heatLegendTap}</span>
@@ -478,7 +491,6 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // marcador o el selector «Cámara:». Los que se ven, en el orden de la
   // carpeta (cada número tiene siempre la misma pista), los comparte con la
   // lista de la izquierda (`useShownLanes`).
-  const watch = useCasesStore((state) => state.watch);
   const leadQuery = entry.query;
   const {
     visible: visibleNow,
@@ -517,10 +529,20 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // «Vista dividida»: un mapa por número a la vista (con tope).
   const [split, setSplit] = useState(false);
   const splitting = split && canSplit(lanes.length);
+  // El radio de las coincidencias de esta carpeta (Benji, 04/12/2026: «por
+  // defecto a 0,5 kilómetro… editable»): lo usan el aviso, el registro y el mapa.
+  const coincidenceM = useCoincidenceRadius(caseId);
+  const setCoincidenceRadius = useCoincidenceRadiusStore((state) => state.setRadius);
+  const changeCoincidenceM = useCallback(
+    (meters: number) => {
+      setCoincidenceRadius(caseId, meters);
+    },
+    [setCoincidenceRadius, caseId],
+  );
   // En la vista dividida no se unen coincidencias (cada mapa ve a uno solo).
   const coincidences = useMemo(
-    () => (multi && !splitting ? coincidencesAt(baseLanes, laneFrames) : []),
-    [multi, splitting, baseLanes, laneFrames],
+    () => (multi && !splitting ? coincidencesAt(baseLanes, laneFrames, coincidenceM) : []),
+    [multi, splitting, baseLanes, laneFrames, coincidenceM],
   );
   // En una carpeta de varios números, cada uno va siempre de su color,
   // aunque se vea solo: si no, al ocultar el azul el rosa se pintaba con el
@@ -587,8 +609,13 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const onPlace = useCallback((value: string | null) => {
     setPlace(value);
   }, []);
+  // La coincidencia que se ve en el mapa (su `id`; ver `jumpToCoincidence`).
+  const [coincidenceId, setCoincidenceId] = useState<string | null>(null);
   const togglePlay = () => {
     if (!playback.playing && located) setFollow(true);
+    // Al reproducir, la ficha de la coincidencia se cierra: los marcadores
+    // se van y la cámara vuelve a perseguir.
+    if (!playback.playing) setCoincidenceId(null);
     playback.toggle();
   };
   const [compact, setCompact] = useState(readCompact);
@@ -640,24 +667,69 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // se arma con las líneas de tiempo, no con el reloj; también en la vista
   // dividida y en el globo.
   const coincidenceEntries = useMemo(
-    () => (multi ? coincidenceLog(baseLanes) : []),
-    [multi, baseLanes],
+    () => (multi ? coincidenceLog(baseLanes, coincidenceM) : []),
+    [multi, baseLanes, coincidenceM],
   );
   const coincidencesReached = reachedCount(coincidenceEntries, playback.t);
   const { seek } = playback;
-  // Tocar una coincidencia: el reloj va a ese momento y la cámara a ese
-  // lugar (sigue a uno de los dos números; los dos están ahí, a < 500 m).
+  // Tocar una coincidencia (Benji, 04/12/2026: «nos redirige a ese punto…
+  // más claro en el mapa»): se pausa, el reloj va a ese momento y el mapa
+  // vuela una sola vez a ella y la explica en su ficha (`CoincidenceCard`).
+  // La cámara no persigue a nadie: se queda ahí hasta cerrar la ficha o dar
+  // Play.
   const jumpToCoincidence = useCallback(
     (item: CoincidenceEntry) => {
       pause();
       if (mode === 'heat') changeMode('route');
       seek(item.t);
-      const pair = [lanes[item.a]?.query, lanes[item.b]?.query];
-      const target = item.latest === 'a' ? pair[0] : pair[1];
-      if (!pair.includes(leadQuery) && target) watch(target);
-      setFollow(true);
+      // En la vista dividida no hay ficha: cada panel sigue a su número
+      // hasta ese momento, como antes.
+      setFollow(splitting);
+      setCoincidenceId(item.id);
+      // En el celular el mapa queda arriba de la lista: se trae a la vista
+      // para ver el círculo y su ficha. Donde ya se ve entero (la
+      // computadora) la página no se mueve («nearest»). Que la lista se
+      // pliegue en este clic no lo cambia: queda debajo del mapa.
+      const scene = topRef.current?.closest('.trayecto-escena');
+      // jsdom (pruebas) no sabe desplazar.
+      if (typeof scene?.scrollIntoView === 'function') {
+        scene.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      }
     },
-    [pause, mode, changeMode, seek, lanes, leadQuery, watch],
+    [pause, mode, changeMode, seek, splitting, reduced],
+  );
+  const closeCoincidence = useCallback(() => {
+    setCoincidenceId(null);
+  }, []);
+  // Cambiar a calor la cierra (no se dibuja en calor); al volver no reaparece.
+  const [coincidenceMode, setCoincidenceMode] = useState(mode);
+  if (coincidenceMode !== mode) {
+    setCoincidenceMode(mode);
+    setCoincidenceId(null);
+  }
+  // Si la cámara vuelve a perseguir («Cámara: seguir» o Play), la ficha se
+  // cierra: la cámara ya no se queda en la coincidencia.
+  if (follow && coincidenceId !== null) setCoincidenceId(null);
+  // Si cambia el radio y ya no es coincidencia, o cambian los números, se va sola.
+  const coincidenceIndex = coincidenceEntries.findIndex((item) => item.id === coincidenceId);
+  const coincidenceEntry = coincidenceEntries[coincidenceIndex];
+  const coincidenceFocus = useMemo<CoincidenceFocus | null>(() => {
+    const a = coincidenceEntry ? lanes[coincidenceEntry.a] : undefined;
+    const b = coincidenceEntry ? lanes[coincidenceEntry.b] : undefined;
+    if (!coincidenceEntry || !a || !b) return null;
+    return {
+      entry: coincidenceEntry,
+      number: coincidenceIndex + 1,
+      radiusM: coincidenceM,
+      a,
+      b,
+    };
+  }, [coincidenceEntry, coincidenceIndex, coincidenceM, lanes]);
+  // El tope de la leyenda del calor: las geos del sitio con más (un número
+  // en un lugar, como el reporte).
+  const heatMost = useMemo(
+    () => (mode === 'heat' ? maxGeos(heatSites(heatLaneInputs(mapLanes))) : 0),
+    [mode, mapLanes],
   );
   const cameraLead = useMemo(
     () => (multi && leadLane ? { query: leadLane.query, color: leadLane.color } : undefined),
@@ -813,6 +885,8 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
               onPlace={onPlace}
               covers={covers}
               heat={mode === 'heat'}
+              coincidence={coincidenceFocus}
+              onCloseCoincidence={closeCoincidence}
             />
           </GraphicsBoundary>
         )}
@@ -837,10 +911,19 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             {mode === 'route' && coincidences.length > 0 && (
               <div
                 className="flex flex-wrap items-center gap-1.5"
-                title={CASE_TEXTS.coincidenceHint(COINCIDENCE_M, COINCIDENCE_MS / MS_PER_MINUTE)}
+                title={CASE_TEXTS.coincidenceHint(
+                  formatDistance(coincidenceM),
+                  COINCIDENCE_MS / MS_PER_MINUTE,
+                )}
               >
                 {coincidences.map((pair) => (
-                  <HudChip key={`${String(pair.a)}-${String(pair.b)}`} tone="rose" dot live>
+                  <HudChip
+                    key={`${String(pair.a)}-${String(pair.b)}`}
+                    tone="rose"
+                    dot
+                    live
+                    className="trayecto-coinc-aviso"
+                  >
                     {CASE_TEXTS.coincidence(
                       laneName(lanes[pair.a]),
                       laneName(lanes[pair.b]),
@@ -853,7 +936,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             )}
           </div>
         )}
-        {mode === 'heat' && located && <HeatLegend />}
+        {mode === 'heat' && located && <HeatLegend most={heatMost} />}
         {waiting && !tracks.error && <p className="trayecto-aviso">{CASE_TEXTS.trackLoading}</p>}
         {tracks.error && (
           <p role="alert" className="trayecto-aviso text-rose-300">
@@ -895,6 +978,9 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           reached={coincidencesReached}
           playing={playback.playing}
           onJump={jumpToCoincidence}
+          radiusM={coincidenceM}
+          onRadius={changeCoincidenceM}
+          selected={coincidenceFocus?.entry.id ?? null}
         />
       )}
     </section>

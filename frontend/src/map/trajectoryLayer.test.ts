@@ -1,15 +1,22 @@
 /**
- * Las capas del trayecto: ruta, estela, antenas por estado y destello.
+ * Las capas del trayecto: ruta, estela, antenas por estado, destello, el
+ * calor y la coincidencia elegida. Desde el 04/12/2026, mates y con relieve
+ * (Benji: «no tan neones… más mate, con algún efecto 3D… sombras»): sin
+ * halos de color, con sombras cortas y la rampa del calor mate.
  */
 import { describe, expect, it } from 'vitest';
 
 import type { TrackPoint } from '../services/cases';
+import { contrastRatio, ROUTE_CASING } from '../ui/laneColorPalette';
 import { buildTimeline, DWELL_MS, frameAt, STEP_MS } from '../ui/trajectory';
 import {
+  COINCIDENCE_SOURCE,
+  coincidenceFocusFeatures,
   FLASH_MS,
   flashFeatures,
   heatFeatures,
   heatLayer,
+  HEAT_RAMP,
   heatSiteFeatures,
   heatSiteLayers,
   PENDING_COLOR,
@@ -18,6 +25,7 @@ import {
   routeFeatures,
   stopFeatures,
   stopState,
+  TRACK_SOURCE_COLORS,
   trailFeatures,
   trajectoryLayers,
 } from './trajectoryLayer';
@@ -88,8 +96,78 @@ describe('antenas', () => {
     expect(stopState(0, frame)).toBe('past');
     expect(stopState(2, frame)).toBe('current');
     expect(areas.map((f) => f.properties.reference)).toEqual([false, true]);
-    // Altán en ámbar, Telcel en cian.
-    expect(areas.map((f) => f.properties.color)).toEqual(['#00d2ff', '#ffb020']);
+    // Telcel en azul acero y Altán en mostaza, mates (antes cian y ámbar de neón).
+    expect(areas.map((f) => f.properties.color)).toEqual(['#4a90b8', '#c4a443']);
+  });
+});
+
+describe('colores mates de la compañía (Benji, 04/12/2026)', () => {
+  it('azul acero para Telcel y mostaza para Altán', () => {
+    expect(TRACK_SOURCE_COLORS).toEqual({ fuente_a: '#4a90b8', fuente_b: '#c4a443' });
+  });
+
+  it('se leen sobre el borde oscuro de la ruta (WCAG 1.4.11, 3:1)', () => {
+    for (const color of Object.values(TRACK_SOURCE_COLORS)) {
+      expect(contrastRatio(color, ROUTE_CASING), color).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('las antenas de un solo número llevan el color mate de su compañía', () => {
+    const frame = frameAt(TIMELINE, TIMELINE.durationMs);
+    const fills = stopFeatures(TIMELINE, frame)
+      .features.filter((f) => f.geometry.type === 'Point')
+      .map((f) => f.properties.fill);
+    expect(fills).toEqual(['#4a90b8', '#c4a443']);
+  });
+});
+
+describe('relieve sin neón: sombras cortas, ningún halo de color', () => {
+  const layers = trajectoryLayers();
+  const byId = (id: string) => layers.find((layer) => layer.id === id);
+  const ids = layers.map((layer) => layer.id);
+
+  it('la estela, las estelas y las antenas llevan una sombra negra corrida hacia abajo', () => {
+    for (const [shadow, body] of [
+      ['trayecto-estela-sombra', 'trayecto-estela'],
+      ['trayecto-estelas-sombra', 'trayecto-estelas'],
+      ['trayecto-parada-sombra', 'trayecto-parada'],
+    ] as const) {
+      const paint = byId(shadow)?.paint as Record<string, unknown> | undefined;
+      const kind = byId(shadow)?.type === 'line' ? 'line' : 'circle';
+      expect(paint?.[`${kind}-color`], shadow).toBe('#000000');
+      expect(paint?.[`${kind}-translate`], shadow).toEqual([0, 2]);
+      expect(paint?.[`${kind}-translate-anchor`], shadow).toBe('viewport');
+      // Debajo de lo que sombrea.
+      expect(ids.indexOf(shadow)).toBeLessThan(ids.indexOf(body));
+    }
+  });
+
+  it('la cuenta de cada antena lleva su luz arriba a la izquierda, encima del cuerpo', () => {
+    const paint = byId('trayecto-parada-luz')?.paint as Record<string, unknown> | undefined;
+    expect(paint?.['circle-color']).toBe('#ffffff');
+    const [x, y] = paint?.['circle-translate'] as [number, number];
+    expect(x).toBeLessThan(0);
+    expect(y).toBeLessThan(0);
+    expect(ids.indexOf('trayecto-parada-luz')).toBeGreaterThan(ids.indexOf('trayecto-parada'));
+  });
+
+  it('nada del color de un número o de su compañía se difumina (sin halos)', () => {
+    for (const layer of layers) {
+      const paint = (layer.paint ?? {}) as Record<string, unknown>;
+      const color = JSON.stringify(
+        paint['line-color'] ?? paint['circle-color'] ?? paint['line-gradient'] ?? '',
+      );
+      const colored =
+        color.includes('"color"') || color.includes('"fill"') || color.includes('rgba(74');
+      const blur = Number(paint['line-blur'] ?? paint['circle-blur'] ?? 0);
+      if (colored) expect(blur, layer.id).toBe(0);
+    }
+  });
+
+  it('la estela de un solo número es mate, sin núcleo blanco encima', () => {
+    expect(ids).not.toContain('trayecto-estela-nucleo');
+    expect(JSON.stringify(byId('trayecto-estela')?.paint)).toContain('#4a90b8');
+    expect(JSON.stringify(byId('trayecto-estela')?.paint)).not.toMatch(/#ffffff|#00d2ff/i);
   });
 });
 
@@ -142,9 +220,23 @@ describe('capas', () => {
 });
 
 describe('mapa de calor del trayecto', () => {
-  it('cada punto lleva su peso', () => {
-    const data = heatFeatures([{ position: ZOCALO, hours: 1.5, weight: 0.5 }]);
+  it('cada punto lleva su peso (sus geos entre las de la zona con más)', () => {
+    const data = heatFeatures([{ position: ZOCALO, geos: 6, weight: 0.5 }]);
     expect(data.features[0]?.properties).toEqual({ weight: 0.5 });
+  });
+
+  it('la rampa es mate: de azul pizarra tenue a azul acero, oliva, mostaza y terracota', () => {
+    expect(HEAT_RAMP).toEqual([
+      [0, 'rgba(47, 93, 120, 0)'],
+      [0.15, 'rgba(47, 93, 120, 0.35)'],
+      [0.35, 'rgba(79, 138, 166, 0.5)'],
+      [0.55, 'rgba(143, 158, 69, 0.65)'],
+      [0.75, 'rgba(196, 164, 67, 0.8)'],
+      [1, 'rgba(168, 71, 58, 0.9)'],
+    ]);
+    // La capa usa la misma rampa, parada por parada.
+    const color = heatLayer().paint?.['heatmap-color'] as unknown[];
+    expect(color.slice(3)).toEqual(HEAT_RAMP.flat());
   });
 
   it('la capa nace escondida, con rampa amplia y radio e intensidad por zoom', () => {
@@ -173,5 +265,72 @@ describe('mapa de calor del trayecto', () => {
   it('el modo calor esconde todas las capas del recorrido', () => {
     const ids = trajectoryLayers().map((layer) => layer.id);
     expect([...ROUTE_MODE_LAYERS].sort()).toEqual([...ids].sort());
+  });
+});
+
+describe('la coincidencia elegida (Benji, 04/12/2026: «más claro en el mapa»)', () => {
+  // Un círculo de prueba (cuatro vértices bastan) y dos antenas ficticias.
+  const RING: [number, number][] = [
+    [-99.14, 19.43],
+    [-99.13, 19.44],
+    [-99.12, 19.43],
+    [-99.14, 19.43],
+  ];
+  const A = { position: ZOCALO, color: '#4a90b8' };
+  const B = { position: BELLAS_ARTES, color: '#b0607e' };
+
+  it('sin coincidencia no se dibuja nada', () => {
+    expect(coincidenceFocusFeatures(null).features).toEqual([]);
+  });
+
+  it('el radio, la línea entre los dos y un anillo del color de cada uno', () => {
+    const { features } = coincidenceFocusFeatures({ ring: RING, a: A, b: B });
+    expect(features.map((f) => [f.geometry.type, f.properties.kind])).toEqual([
+      ['Polygon', 'radio'],
+      ['LineString', 'enlace'],
+      ['Point', 'numero'],
+      ['Point', 'numero'],
+    ]);
+    expect(features[0]?.geometry.coordinates).toEqual([RING]);
+    expect(features[1]?.geometry.coordinates).toEqual([ZOCALO, BELLAS_ARTES]);
+    // El anillo del de arriba, más chico: en la misma antena quedan concéntricos.
+    const rings = features.slice(2).map((f) => f.properties);
+    expect(rings.map((ring) => ring.color)).toEqual(['#4a90b8', '#b0607e']);
+    expect(Number(rings[0]?.ring)).toBeLessThan(Number(rings[1]?.ring));
+  });
+
+  it('en la misma antena no hay línea, pero sí los dos anillos', () => {
+    const { features } = coincidenceFocusFeatures({
+      ring: RING,
+      a: A,
+      b: { ...B, position: ZOCALO },
+    });
+    expect(features.map((f) => f.properties.kind)).toEqual(['radio', 'numero', 'numero']);
+  });
+
+  it('un número sin coordenadas se queda sin anillo', () => {
+    const { features } = coincidenceFocusFeatures({
+      ring: RING,
+      a: A,
+      b: { ...B, position: null },
+    });
+    expect(features.map((f) => f.properties.kind)).toEqual(['radio', 'numero']);
+  });
+
+  it('sus capas usan su fuente; los anillos van hasta arriba y el radio, abajo de las estelas', () => {
+    const layers = trajectoryLayers();
+    const ids = layers.map((layer) => layer.id);
+    const mine = layers.filter((layer) => 'source' in layer && layer.source === COINCIDENCE_SOURCE);
+    expect(mine.map((layer) => layer.id)).toEqual([
+      'trayecto-coinc-radio',
+      'trayecto-coinc-radio-borde',
+      'trayecto-coinc-radio-linea',
+      'trayecto-coinc-enlace-borde',
+      'trayecto-coinc-enlace',
+      'trayecto-coinc-anillo-borde',
+      'trayecto-coinc-anillo',
+    ]);
+    expect(ids.slice(-2)).toEqual(['trayecto-coinc-anillo-borde', 'trayecto-coinc-anillo']);
+    expect(ids.indexOf('trayecto-coinc-radio')).toBeLessThan(ids.indexOf('trayecto-estela'));
   });
 });

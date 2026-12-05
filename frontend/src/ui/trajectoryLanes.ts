@@ -20,8 +20,10 @@
  *   salta a otro. Su parada y su «Empieza el…» salen de sus propias
  *   consultas (`followStatus`).
  * - **Coincidencias** (`coincidencesAt`): dos números cuyos marcadores están
- *   a menos de `COINCIDENCE_M` y cuyas últimas consultas se hicieron con menos
- *   de `COINCIDENCE_MS` de diferencia. El globo las une con una línea tenue y
+ *   a menos del radio elegido (de fábrica `COINCIDENCE_M`; la persona lo
+ *   cambia entre `COINCIDENCE_MIN_M` y `COINCIDENCE_MAX_M`, Benji,
+ *   04/12/2026) y cuyas últimas consultas se hicieron con menos de
+ *   `COINCIDENCE_MS` de diferencia. El globo las une con una línea tenue y
  *   el HUD avisa «Coincidencia».
  *
  * Con un solo número, `buildLanes` devuelve exactamente la línea de siempre.
@@ -45,22 +47,26 @@ import {
 
 /**
  * Los colores de los números: los de fábrica, en el orden de la carpeta, y la
- * paleta para cambiarlos. El primero es el cian de Oráculo (el de la estela
- * de un solo número); los demás se escogieron para distinguirse entre sí y
- * del cian y el ámbar de las compañías, saturados y claros para leerse en el
- * globo de noche y de día (la ruta y el marcador llevan halo oscuro). El
- * blanco que había de sexto se perdía en el globo de día: ahora es amarillo.
+ * paleta para cambiarlos. Tonos **mate** (Benji, 04/12/2026: «que no sean
+ * tan neones… un poquito más mate… mucho más formal»; su jefe: «que no sean
+ * tan IA o tan brillosos»): saturación media y luz media, en vez del cian,
+ * el rosa y el lima encendidos de antes. El primero, el azul acero, es
+ * también el de la estela de un solo número. Se escogieron para
+ * distinguirse entre sí a simple vista y para contrastar al menos 3:1 con
+ * el borde oscuro de la ruta (`ROUTE_CASING`), así se leen en el globo de
+ * noche y en el mapa claro de día. El reporte del caso lleva su propia
+ * copia (`PALETTE` en `backend/app/adapters/reports/view.py`).
  */
 export const LANE_COLORS = [
-  '#00d2ff',
-  '#ff5ccd',
-  '#b4f05a',
-  '#a78bfa',
-  '#ff7a6b',
-  '#fde047',
-  '#4f8dff',
-  '#34d399',
-  '#fb923c',
+  '#4a90b8',
+  '#b0607e',
+  '#8f9e45',
+  '#8170b8',
+  '#c06a52',
+  '#c4a443',
+  '#5a74b0',
+  '#4f9a7c',
+  '#c57f3e',
 ] as const;
 
 /** Un color de la paleta. */
@@ -68,25 +74,49 @@ export type LaneColor = (typeof LANE_COLORS)[number];
 
 /** Cómo se llama cada color, para el lector de pantalla y el `title`. */
 export const LANE_COLOR_NAMES: Record<LaneColor, string> = {
-  '#00d2ff': 'cian',
-  '#ff5ccd': 'rosa',
-  '#b4f05a': 'lima',
-  '#a78bfa': 'violeta',
-  '#ff7a6b': 'coral',
-  '#fde047': 'amarillo',
-  '#4f8dff': 'azul',
-  '#34d399': 'esmeralda',
-  '#fb923c': 'naranja',
+  '#4a90b8': 'azul acero',
+  '#b0607e': 'rosa vino',
+  '#8f9e45': 'oliva',
+  '#8170b8': 'lavanda',
+  '#c06a52': 'terracota',
+  '#c4a443': 'mostaza',
+  '#5a74b0': 'azul pizarra',
+  '#4f9a7c': 'jade',
+  '#c57f3e': 'naranja quemado',
 };
 
 /**
- * Cerca en el lugar: menos de 500 m entre los dos marcadores (Benji,
- * 02/12/2026: «coinciden cerca»; es menos que el radio típico de una antena
- * urbana, así que caben en la misma zona).
+ * Cerca en el lugar, de fábrica: menos de 500 m entre los dos marcadores
+ * (Benji, 02/12/2026: «coinciden cerca»; es menos que el radio típico de una
+ * antena urbana, así que caben en la misma zona). Desde el 04/12/2026 la
+ * persona lo cambia por carpeta («debemos de poder definir el radio… por
+ * defecto a 0,5 kilómetro, pero eso también debe de ser editable»;
+ * `store/coincidenceRadius.ts`).
  */
 export const COINCIDENCE_M = 500;
+/** El radio más chico que se puede elegir: 100 m (menos ya es la misma calle). */
+export const COINCIDENCE_MIN_M = 100;
+/** El más grande: 5 km (más ya no es «cerca»: es otra parte de la ciudad). */
+export const COINCIDENCE_MAX_M = 5000;
+/** De cuánto en cuánto cambia con los botones (y a cuánto se redondea lo escrito). */
+export const COINCIDENCE_STEP_M = 100;
 /** Cerca en el tiempo: menos de 30 minutos entre sus últimas consultas. */
 export const COINCIDENCE_MS = 30 * 60_000;
+
+/**
+ * Un radio de coincidencia válido: redondeado a `COINCIDENCE_STEP_M` y
+ * dentro de `COINCIDENCE_MIN_M`–`COINCIDENCE_MAX_M`.
+ *
+ * @param meters El radio pedido, en metros.
+ * @returns El radio que se usa; `COINCIDENCE_M` si no es un número.
+ * @example clampCoincidenceM(730) // 700
+ * @example clampCoincidenceM(20) // 100
+ */
+export function clampCoincidenceM(meters: number): number {
+  if (!Number.isFinite(meters)) return COINCIDENCE_M;
+  const stepped = Math.round(meters / COINCIDENCE_STEP_M) * COINCIDENCE_STEP_M;
+  return Math.min(COINCIDENCE_MAX_M, Math.max(COINCIDENCE_MIN_M, stepped));
+}
 
 /** El color del número en el lugar `index` de la carpeta (se repiten al acabarse). */
 export function laneColor(index: number): string {
@@ -352,12 +382,18 @@ function geo(position: Position) {
 
 /**
  * Los pares de números que coinciden en el cuadro: marcadores a menos de
- * `COINCIDENCE_M` y últimas consultas con menos de `COINCIDENCE_MS` entre sí.
+ * `radiusM` y últimas consultas con menos de `COINCIDENCE_MS` entre sí.
  *
  * @param lanes Los números.
  * @param frames El cuadro de cada uno (mismo orden que `lanes`).
+ * @param radiusM El radio de la carpeta (`store/coincidenceRadius.ts`); de
+ *   fábrica, `COINCIDENCE_M`.
  */
-export function coincidencesAt(lanes: readonly Lane[], frames: readonly Frame[]): Coincidence[] {
+export function coincidencesAt(
+  lanes: readonly Lane[],
+  frames: readonly Frame[],
+  radiusM: number = COINCIDENCE_M,
+): Coincidence[] {
   const found: Coincidence[] = [];
   for (let a = 0; a < lanes.length; a += 1) {
     for (let b = a + 1; b < lanes.length; b += 1) {
@@ -370,7 +406,7 @@ export function coincidencesAt(lanes: readonly Lane[], frames: readonly Frame[])
       if (!sa || !sb) continue;
       const gap = Math.abs(sa.at - sb.at);
       const meters = distanceM(geo(fa.position), geo(fb.position));
-      if (meters < COINCIDENCE_M && gap < COINCIDENCE_MS) {
+      if (meters < radiusM && gap < COINCIDENCE_MS) {
         found.push({
           a,
           b,

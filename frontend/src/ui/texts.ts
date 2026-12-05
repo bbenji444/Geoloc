@@ -639,22 +639,26 @@ export const CASE_TEXTS = {
   controlsSmaller: 'Mandos compactos (solo íconos)',
   viewModeRoute: 'Recorrido',
   viewModeHeat: 'Mapa de calor',
-  heatLegendTitle: 'Tiempo en la antena',
+  // El calor cuenta geos, no tiempo (Benji, 04/12/2026: «tiene que decir no
+  // tiempo, sino cuántas geos… de menos geos a más geos»).
+  heatLegendTitle: 'Geos por zona',
+  heatLegendFrom: 'Menos geos',
+  heatLegendTo: 'Más geos',
+  heatGeos: (geos: number) => (geos === 1 ? '1 geo' : `${String(geos)} geos`),
   heatLegendTap: 'Toca una zona para acercarte y ver su detalle',
   // El detalle de una zona de calor (Benji, 02/12/2026: «si les hago clic a
-  // las zonas de calor, me tiene que dar datos… cuánto tiempo estuvo»).
+  // las zonas de calor, me tiene que dar datos»).
   heatSiteLabel: 'Detalle de la zona',
   heatSiteClose: 'Cerrar el detalle',
-  heatSiteTime: 'Tiempo aprox.',
-  heatSiteVisits: 'Consultas',
+  heatSiteGeos: (geos: number) =>
+    geos === 1 ? '1 geo registrada aquí' : `${String(geos)} geos registradas aquí`,
   heatSiteFirst: 'Primera',
   heatSiteLast: 'Última',
   heatSiteAntenna: (ids: string) => `Antena ${ids}`,
-  heatSiteLane: (time: string, visits: number) =>
-    `${time} · ${visits === 1 ? '1 consulta' : `${String(visits)} consultas`}`,
-  heatSiteNote: 'Tiempo estimado hasta la siguiente consulta (de 5 min a 3 h cada una).',
+  heatSiteSpan: (first: string, last: string) => (first === last ? first : `${first} – ${last}`),
+  heatSiteNote: 'Cada geo es una consulta con ubicación registrada en esta zona.',
   heatLegendHint:
-    'Cada antena calienta según el tiempo que el número se quedó ahí, hasta su siguiente consulta (de 5 min a 3 h por consulta; 3 h o más es lo más cálido). Con varios números se suman.',
+    'Cada zona calienta según cuántas geos (consultas con ubicación) se registraron ahí: la más cálida es la que tiene más. Con varios números se suman.',
   hudTime: 'Hora',
   hudPlace: 'Lugar',
   hudDistance: 'Recorrido',
@@ -797,15 +801,38 @@ export const CASE_TEXTS = {
     `Se ven ${String(shown)} de ${String(total)} mapas: oculta algún número con su ojo para ver los demás.`,
   coincidence: (a: string, b: string, meters: string, minutes: number) =>
     `Coincidencia: ${a} y ${b} a ${meters} (${String(minutes)} min)`,
-  coincidenceHint: (meters: number, minutes: number) =>
-    `Los dos marcadores están a menos de ${String(meters)} m y sus consultas se hicieron con menos de ${String(minutes)} minutos de diferencia.`,
+  coincidenceHint: (distance: string, minutes: number) =>
+    `Los dos marcadores están a menos de ${distance} y sus consultas se hicieron con menos de ${String(minutes)} minutos de diferencia.`,
   // El registro de «Coincidencias» junto a la línea de tiempo (03/12/2026).
   coincidenceLogTitle: 'Coincidencias',
   coincidenceLogLabel: 'Registro de coincidencias del trayecto',
   coincidenceLogCount: (reached: number, total: number) => `${String(reached)} de ${String(total)}`,
-  coincidenceLogEmpty: 'Sin coincidencias',
-  coincidenceLogHint: (meters: number, minutes: number) =>
-    `Dos números a menos de ${String(meters)} m entre sus antenas y con menos de ${String(minutes)} min entre sus consultas. Tocar una lleva la reproducción a ese momento y el mapa a ese lugar; las que aún no ocurren se ven tenues.`,
+  coincidenceLogHint: (distance: string, minutes: number) =>
+    `Dos números a menos de ${distance} entre sus antenas y con menos de ${String(minutes)} min entre sus consultas. Tocar una lleva la reproducción a ese momento y el mapa a ese lugar, con su ficha; las que aún no ocurren se ven tenues.`,
+  // La regla, a la vista en la cabeza del registro (Benji, 04/12/2026).
+  coincidenceRule: (distance: string, minutes: number) =>
+    `a menos de ${distance} y ${String(minutes)} min`,
+  // El radio se elige por carpeta (Benji, 04/12/2026: «debemos de poder
+  // definir el radio… por defecto a 0,5 kilómetro… editable»).
+  coincidenceRadius: 'Radio',
+  coincidenceRadiusUnit: 'km',
+  coincidenceRadiusLabel: 'Radio de coincidencia, en kilómetros',
+  coincidenceRadiusLess: 'Reducir el radio de coincidencia',
+  coincidenceRadiusMore: 'Ampliar el radio de coincidencia',
+  coincidenceRadiusHint: (min: string, max: string) =>
+    `De ${min} a ${max}. Escribe el radio y presiona Enter; Esc regresa al de antes.`,
+  coincidenceLogEmptyRadius: (distance: string) =>
+    `Sin coincidencias a menos de ${distance}: prueba con un radio mayor.`,
+  // La coincidencia elegida, en el mapa (Benji, 04/12/2026: «información
+  // clara, como qué hora, dónde…»).
+  coincidenceCardLabel: (n: number) => `Detalle de la coincidencia ${String(n)}`,
+  coincidenceCardClose: 'Cerrar la coincidencia',
+  coincidenceCardPlace: 'Lugar',
+  coincidenceCardDistance: 'Distancia',
+  coincidenceCardGap: 'Diferencia',
+  coincidenceCardRadius: 'Radio',
+  coincidenceCardMinutes: (minutes: number) => `${String(minutes)} min`,
+  coincidenceCardNoAntenna: 'Antena sin dato',
   coincidenceLogJump: (a: string, b: string, when: string) =>
     `Ir a la coincidencia de ${a} y ${b} (${when})`,
   // Cada coincidencia es una tarjeta (04/12/2026): «Coincidencia N», sus

@@ -2,23 +2,26 @@
  * El color de un número en el trayecto (Benji, 02/12/2026: «que el usuario
  * pueda personalizar los colores… según el número»).
  *
- * Un cuadrito del color actual en el renglón del número («Números del
- * caso») o en su chip («Vista en globo»); al tocarlo se abre, debajo, un
- * panel con dos maneras de elegir (Benji, 03/12/2026: «muy
+ * El botón del color, con la cuenta del color actual, en el renglón del
+ * número («Números del caso») o en su chip («Vista en globo»); al tocarlo se
+ * abre, debajo, un panel con dos maneras de elegir (Benji, 03/12/2026: «muy
  * básicos, necesito muchos más… quizá un degradado»):
  *
  * - la rejilla (`laneSwatchRows`): once familias con cinco tonos cada una,
- *   cuadros con `aria-pressed`; tocar uno lo aplica y cierra;
+ *   botones con `aria-pressed`; tocar uno lo aplica y cierra;
  * - el libre: dos barras (`input type="range"`, van con flechas del
  *   teclado y con el dedo) de tono, en degradado arcoíris, y de luz, con la
  *   muestra y su código; «Usar este color» lo aplica.
  *
+ * Todos los colores son mates (Benji, 04/12/2026: «no tan neones… más mate,
+ * con algún efecto 3D») y cada uno se ve como una cuenta con relieve
+ * (`.color-3d`, `styles/colores3d.css`): el botón, la rejilla y la muestra.
  * Todo color posible se lee en el globo de noche y de día: la luz está
  * acotada por tono (`ui/laneColorPalette.ts`). Se cierra al elegir, con Esc
  * o con un clic afuera.
  *
- * El panel va en un portal al `body`, fijo en la pantalla junto al
- * cuadrito: la columna de números tiene su propia barra (`overflow`) y lo
+ * El panel va en un portal al `body`, fijo en la pantalla junto al botón
+ * del color: la columna de números tiene su propia barra (`overflow`) y lo
  * recortaba. Abre debajo y hacia la izquierda; si no cabe, hacia la derecha
  * o arriba (se mide ya montado, antes de pintar). En el celular sube como
  * hoja al pie de la pantalla (`casos.css`).
@@ -108,8 +111,8 @@ function FreePicker({ color, onUse }: FreePickerProps) {
       />
       <span className="trayecto-paleta-uso">
         <span
-          className="trayecto-paleta-muestra"
-          style={{ '--carril-color': preview } as CSSProperties}
+          className="color-3d trayecto-paleta-muestra"
+          style={{ '--color-3d': preview } as CSSProperties}
           aria-hidden="true"
         />
         <output className="trayecto-paleta-codigo" aria-label={CASE_TEXTS.laneColorPreview}>
@@ -131,27 +134,27 @@ function FreePicker({ color, onUse }: FreePickerProps) {
 
 /** Aire mínimo, en px, entre la paleta y la orilla de la pantalla. */
 const PALETTE_EDGE_GAP_PX = 8;
-/** Separación, en px, entre el cuadrito y la paleta (la de antes, en el chip). */
+/** Separación, en px, entre el botón del color y la paleta (la de antes, en el chip). */
 const PALETTE_ANCHOR_GAP_PX = 6;
 
 /**
- * Pone la paleta junto al cuadrito, dentro de la pantalla.
+ * Pone la paleta junto al botón del color, dentro de la pantalla.
  *
  * Args:
  *   palette: El panel ya montado (se mide).
- *   anchor: El cuadrito que lo abrió.
+ *   anchor: El botón del color que lo abrió.
  */
 function placePalette(palette: HTMLElement, anchor: HTMLElement) {
   const spot = anchor.getBoundingClientRect();
   const size = palette.getBoundingClientRect();
   const rightmost = window.innerWidth - size.width - PALETTE_EDGE_GAP_PX;
-  // Debajo, con su orilla derecha en la del cuadrito; si a la izquierda no
-  // cabe, empieza en el cuadrito y abre hacia la derecha.
+  // Debajo, con su orilla derecha en la del botón del color; si a la izquierda no
+  // cabe, empieza en el botón del color y abre hacia la derecha.
   let left = spot.right - size.width;
   if (left < PALETTE_EDGE_GAP_PX)
     left = Math.max(PALETTE_EDGE_GAP_PX, Math.min(spot.left, rightmost));
   let top = spot.bottom + PALETTE_ANCHOR_GAP_PX;
-  // Si abajo no cabe, arriba del cuadrito (sin salirse por arriba).
+  // Si abajo no cabe, arriba del botón del color (sin salirse por arriba).
   if (top + size.height > window.innerHeight - PALETTE_EDGE_GAP_PX) {
     top = Math.max(PALETTE_EDGE_GAP_PX, spot.top - PALETTE_ANCHOR_GAP_PX - size.height);
   }
@@ -181,7 +184,7 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
 
   useEffect(() => {
     if (!open) return undefined;
-    // La paleta está en el portal, fuera del cuadrito: tocarla no es «afuera».
+    // La paleta está en el portal, fuera del botón del color: tocarla no es «afuera».
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!rootRef.current?.contains(target) && !paletteRef.current?.contains(target)) {
@@ -233,11 +236,16 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
         title={CASE_TEXTS.laneColorButton(name)}
         aria-expanded={open}
         aria-controls={paletteId}
-        style={{ '--carril-color': color } as CSSProperties}
         onClick={() => {
           setOpen((current) => !current);
         }}
-      />
+      >
+        <span
+          className="color-3d"
+          style={{ '--color-3d': color } as CSSProperties}
+          aria-hidden="true"
+        />
+      </button>
       {open &&
         createPortal(
           <span
@@ -259,11 +267,16 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
                       aria-label={CASE_TEXTS.laneColorOption(swatch.name)}
                       title={swatch.name}
                       aria-pressed={swatch.color === color}
-                      style={{ '--carril-color': swatch.color } as CSSProperties}
                       onClick={() => {
                         pick(swatch.color);
                       }}
-                    />
+                    >
+                      <span
+                        className="color-3d"
+                        style={{ '--color-3d': swatch.color } as CSSProperties}
+                        aria-hidden="true"
+                      />
+                    </button>
                   ))}
                 </span>
               ))}

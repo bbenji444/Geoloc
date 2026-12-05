@@ -13,9 +13,11 @@
  *   zoom, más despacio, hasta el trayecto; Play lo recorre como siempre. De
  *   lejos el marcador se vuelve una baliza que late (`.trayecto-lejos`),
  *   porque la ruta mide unos pocos pixeles.
- * - El marcador es HTML (`Marker` acostado sobre el mapa): un núcleo que
- *   brilla, un anillo que gira, una flecha con el rumbo y una onda al llegar
- *   a cada antena (`styles/casos.css`).
+ * - El marcador es HTML (`Marker` acostado sobre el mapa): una cuenta mate
+ *   con relieve, un aro fino, una flecha con el rumbo y una onda al llegar
+ *   a cada antena (`styles/casos.css`). La luz de la cuenta siempre queda
+ *   arriba a la izquierda de la pantalla aunque el mapa gire
+ *   (`--trayecto-giro`, Benji, 04/12/2026: «algún efecto 3D»).
  * - Dice en qué alcaldía o municipio va el marcador leyendo las teselas de
  *   INEGI bajo él (`onPlace`), unas pocas veces por segundo.
  *
@@ -32,20 +34,36 @@
  * encuadrar. En la «Vista dividida» hay un mapa como este por número, cada
  * uno con un solo número y la cámara de cerca (`close`).
  * Entre dos marcadores que coinciden se dibuja una línea tenue
- * (`relations`). Con un solo número todo se ve como siempre (colores de la
- * compañía y la estela cian con degradado), salvo que la persona le haya
- * elegido color (`tinted`). Cambiar un color solo repinta.
+ * (`relations`). Con un solo número todo se ve como siempre (colores mate
+ * de la compañía y la estela azul acero con degradado), salvo que la
+ * persona le haya elegido color (`tinted`). Cambiar un color solo repinta.
+ *
+ * **Coincidencia elegida** (`coincidence`, Benji, 04/12/2026: «nos redirige
+ * a ese punto… más claro en el mapa… qué hora, dónde»): la cámara vuela una
+ * sola vez a encuadrar el radio de la carpeta alrededor de las dos antenas
+ * (`coincidenceBounds`, de frente y al norte; no persigue a nadie), el mapa
+ * dibuja el radio, la línea entre los dos y un anillo del color de cada uno
+ * (`coincidenceFocusFeatures`), y abre su ficha (`CoincidenceCard`) a la
+ * derecha del círculo; en un mapa chico va fija arriba a la izquierda,
+ * sin bajar más que el HUD, con el círculo a su lado o, en el celular,
+ * debajo (`coincidenceDockSide`). Al elegirla se mide el mapa en ese momento:
+ * en una ventana chica la tira de coincidencias se pliega en el mismo clic
+ * y el mapa crece. El lugar se lee de las teselas de INEGI cuando el mapa
+ * ya llegó. La equis o Esc la cierran y regresan a la vista de antes
+ * (`returnCamera`); tocar el mapa solo la cierra.
  *
  * **Mapa de calor** (`heat`): esconde el recorrido (rutas, estelas, antenas
  * y marcadores) y enseña una capa `heatmap` con las antenas de todos los
- * números que se ven; cada consulta pesa el tiempo que el número se quedó
- * ahí (`ui/trajectoryHeat.ts`). La capa se agrega una sola vez, al cargar
- * el mapa (también el de pantalla completa), y solo se prende o apaga.
+ * números que se ven; cada número en cada sitio pesa **cuántas geos**
+ * registró ahí, entre las del sitio con más, como en el reporte (Benji,
+ * 04/12/2026; ADR-0005, punto 9; `ui/trajectoryHeat.ts`).
+ * La capa se agrega una sola vez, al cargar el mapa (también el de
+ * pantalla completa), y solo se prende o apaga.
  * Tocar una zona acerca el mapa a ella, a nivel calle (`heatSiteCamera`:
  * vuelo suave, o salto con «Reducir movimiento»), y abre su detalle
  * (`HeatSiteCard`, en un `Popup` de MapLibre con un portal de React): el
- * lugar, la antena, el tiempo, las consultas y cada número que estuvo ahí;
- * un anillo marca la zona elegida. Cada zona es un círculo invisible del
+ * lugar, la antena, cuántas geos, de qué números y cuándo; un anillo marca
+ * la zona elegida. Cada zona es un círculo invisible del
  * tamaño de la mancha (`heatSiteLayers`). Igual en cada panel de la «Vista
  * dividida» y en la «Vista en globo»: todos son este mismo mapa.
  *
@@ -81,6 +99,7 @@ import {
   NavigationControl,
   type PaddingOptions,
   Popup,
+  type PositionAnchor,
 } from 'maplibre-gl';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -90,8 +109,9 @@ import { collapseAttributionOnStart } from '../../map/attribution';
 import { globeZoomFor } from '../../map/globeView';
 import { setupMapLibre } from '../../map/setup';
 import { buildMapStyle, featureLabel, type RegionFeatureProps } from '../../map/style';
-import { SOURCE_COLORS } from '../../map/targetLayer';
 import {
+  COINCIDENCE_SOURCE,
+  coincidenceFocusFeatures,
   FLASH_SOURCE,
   flashFeatures,
   HEAT_LAYER,
@@ -118,6 +138,7 @@ import {
   STOP_LAYER,
   STOPS_SOURCE,
   stopFeatures,
+  TRACK_SOURCE_COLORS,
   TRAIL_SOURCE,
   trailFeatures,
   type TrajectoryCollection,
@@ -134,7 +155,17 @@ import {
   type Timeline,
 } from '../../ui/trajectory';
 import {
-  type HeatLaneInput,
+  COINCIDENCE_FLY_MS,
+  COINCIDENCE_MAX_ZOOM,
+  coincidenceBounds,
+  coincidenceCardAnchor,
+  type CoincidenceCardSpot,
+  coincidenceDockSide,
+  coincidenceFitPadding,
+  coincidenceRing,
+} from '../../ui/trajectoryCoincidences';
+import {
+  heatLaneInputs,
   heatPoints,
   type HeatSite,
   heatSiteCamera,
@@ -145,14 +176,17 @@ import {
   legDetail,
   type MapView,
   pickAnchor,
+  POINT_CARD_RETURN_MS,
   pointCardCamera,
   pointCardDock,
+  type PointCardDock,
   rememberView,
   returnCamera,
   stopDetail,
   type TrackPick,
 } from '../../ui/trajectoryPoint';
 import { fitPadding, splitChaseZoom } from '../../ui/trajectorySplit';
+import { CoincidenceCard, type CoincidenceFocus } from './CoincidenceCard';
 import { HeatSiteCard } from './HeatSiteCard';
 import { type PointCardDetail, type PointCardLane, TrackPointCard } from './TrackPointCard';
 
@@ -196,6 +230,8 @@ const HEAT_CARD_PAN_MS = 300;
 // Cuántas veces se vuelve a medir la ficha tras correr el mapa (si aun así
 // no cabe, el mapa es más chico que ella y no se insiste).
 const HEAT_CARD_FIT_TRIES = 3;
+// Aire de la ficha fija con la orilla del mapa (`.punto-ficha-abajo`, casos.css).
+const DOCK_MARGIN_PX = 6;
 const EMPTY: TrajectoryCollection = { type: 'FeatureCollection', features: [] };
 
 /** Lo que tapa el globo arriba (paradas y cámara) y abajo (el HUD). */
@@ -255,6 +291,28 @@ interface Layout {
 function lineKey(points: readonly Position[]): string {
   const last = points.at(-1);
   return last ? `${String(points.length)}@${String(last[0])},${String(last[1])}` : '';
+}
+
+/**
+ * Mide el mapa y lo que lo tapa. Lee el acomodo de la página: solo cuando
+ * algo cambia de tamaño o al elegir una coincidencia.
+ */
+function measureLayout(container: HTMLElement, covers: MapCovers): Layout {
+  const height = container.clientHeight;
+  return {
+    width: container.clientWidth,
+    height,
+    top: covered(height, covers.top.current, 'top'),
+    bottom: covered(height, covers.bottom.current, 'bottom'),
+  };
+}
+
+/**
+ * Hasta dónde puede bajar una ficha fija arriba del mapa sin tapar lo de
+ * abajo (el HUD o la leyenda del calor), en pixeles desde arriba.
+ */
+function freeAbove(height: number, cover: HTMLElement | null): number {
+  return cover ? Math.min(height, cover.offsetTop) : height;
 }
 
 /** Cuántos pixeles tapa `cover` desde su orilla del mapa, con aire (0 si no hay nada). */
@@ -334,8 +392,15 @@ interface TrajectoryMapProps {
    * calle detenido, sin alejarse de la colonia viajando; `splitChaseZoom`).
    */
   close?: boolean;
-  /** Modo «Mapa de calor»: el tiempo en cada antena en vez del recorrido. */
+  /** Modo «Mapa de calor»: cuántas geos hay en cada zona, en vez del recorrido. */
   heat?: boolean;
+  /**
+   * La coincidencia elegida en el registro (Benji, 04/12/2026): el mapa
+   * vuela a ella, la dibuja y abre su ficha. `null` o sin dar: ninguna.
+   */
+  coincidence?: CoincidenceFocus | null;
+  /** Se cerró la ficha de la coincidencia (la equis, Esc o un toque en el mapa). */
+  onCloseCoincidence?: () => void;
 }
 
 function markerElement(): HTMLDivElement {
@@ -347,6 +412,14 @@ function markerElement(): HTMLDivElement {
     element.append(span);
   }
   return element;
+}
+
+/** El lugar bajo un punto (alcaldía y estado), de las teselas de INEGI a la vista. */
+function placeUnder(map: MapLibreMap, position: Position): string | null {
+  const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
+  return layers.length > 0
+    ? placeOf(map.queryRenderedFeatures(map.project(position), { layers }))
+    : null;
 }
 
 function placeOf(features: MapGeoJSONFeature[]): string | null {
@@ -373,20 +446,6 @@ function withLane(data: TrajectoryCollection, lane: number): TrajectoryCollectio
   };
 }
 
-/** Los números que se ven, como los pide el detalle de las zonas de calor. */
-function heatInputs(lanes: readonly MapLane[]): HeatLaneInput[] {
-  return lanes.map((lane) => ({
-    query: lane.query,
-    name: lane.name,
-    color: lane.color,
-    stops: lane.timeline.stops.map((stop) => ({
-      at: stop.at,
-      position: stop.position,
-      cellId: stop.point.cellId,
-    })),
-  }));
-}
-
 /**
  * Lo que dice la ficha técnica de lo tocado y de quién es, con el color con
  * que se pinta en el mapa (el del número o, solo y sin color elegido, el de
@@ -410,7 +469,7 @@ function pointCardOf(
   }
   if (!detail) return null;
   const stop = detail.kind === 'stop' ? detail.data.stop : detail.data.to;
-  const color = tintOf(lane, multi) ?? SOURCE_COLORS[stop.point.source];
+  const color = tintOf(lane, multi) ?? TRACK_SOURCE_COLORS[stop.point.source];
   return { lane: { name: lane.name, query: lane.query, color }, detail };
 }
 
@@ -525,6 +584,29 @@ function flyToSite(
 }
 
 /**
+ * Dónde quedó la ficha de la coincidencia (`CoincidenceCardSpot`). Si va
+ * fija, se mide hasta dónde llega dentro del mapa, ya con su contenido: a
+ * su lado cabe el círculo (tableta) o no, y entonces va debajo (celular).
+ *
+ * Args:
+ *   dock: Si flota en su `Popup` o va fija (`pointCardDock`).
+ *   mapWidth: Ancho del mapa, en pixeles.
+ *   dockNode: La esquina donde va fija (`.coinc-ficha-abajo`).
+ */
+function cardSpot(
+  dock: PointCardDock,
+  mapWidth: number,
+  dockNode: HTMLElement | null,
+): CoincidenceCardSpot {
+  if (dock === 'popup') return { at: 'right' };
+  const width = DOCK_MARGIN_PX + (dockNode?.offsetWidth ?? 0);
+  const height = DOCK_MARGIN_PX + (dockNode?.offsetHeight ?? 0);
+  return coincidenceDockSide(mapWidth, width) === 'left'
+    ? { at: 'left', width }
+    : { at: 'top', height };
+}
+
+/**
  * Abre (o mueve) una ficha en un `Popup` de MapLibre junto a `at` y, si no
  * cabe en el mapa, lo corre lo justo para que se lea completa. Lo comparten
  * el detalle de las zonas de calor y la ficha técnica de una parada o tramo.
@@ -536,6 +618,8 @@ function flyToSite(
  *   at: Junto a qué punto va.
  *   cover: Lo que tapan arriba y abajo (`Layout`): la ficha no queda debajo.
  *   reduced: «Reducir movimiento»: el mapa se corre sin animación.
+ *   anchor: De qué lado del punto queda la ficha (`'left'`: a su derecha);
+ *     sin darlo, MapLibre escoge el lado donde cabe.
  *
  * Returns:
  *   Una función que deja de acomodarla (no cierra la ficha).
@@ -547,6 +631,7 @@ function openCardPopup(
   at: Position,
   cover: { top: number; bottom: number },
   reduced: boolean,
+  anchor?: PositionAnchor,
 ): () => void {
   popupRef.current ??= new Popup({
     // La ficha trae su propio botón de cerrar; tocar fuera lo maneja el mapa.
@@ -556,6 +641,7 @@ function openCardPopup(
     maxWidth: HEAT_CARD_MAX_WIDTH,
     offset: HEAT_CARD_OFFSET_PX,
     className: 'trayecto-calor-popup',
+    ...(anchor ? { anchor } : {}),
   }).setDOMContent(node);
   const popup = popupRef.current.setLngLat(at).addTo(map);
   // En el celular el mapa mide poco: si la ficha no cabe, el mapa se corre
@@ -624,7 +710,7 @@ function placeMarker(
   const stop = stops[frame.arrivedIndex ?? firstLocated ?? -1];
   // Con varios números (o con color elegido), el color dice el número; con
   // uno, la compañía.
-  const color = tint ?? SOURCE_COLORS[stop?.point.source ?? 'fuente_a'];
+  const color = tint ?? TRACK_SOURCE_COLORS[stop?.point.source ?? 'fuente_a'];
   const bearing = frame.bearing ?? lane.timeline.legs[0]?.bearing ?? 0;
   const key = `${String(spot.position)}|${String(bearing)}|${color}|${String(frame.moving)}|${String(spot.waiting)}`;
   // Detenido en una antena (o en pausa) no hay nada que mover ni repintar.
@@ -662,6 +748,8 @@ export function TrajectoryMap({
   covers,
   heat = false,
   close = false,
+  coincidence = null,
+  onCloseCoincidence,
 }: TrajectoryMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -727,7 +815,7 @@ export function TrajectoryMap({
     heatRef.current = heat;
   });
   // Lo que se dice de cada zona (también al cambiar un color: la ficha lo repinta).
-  const sites = useMemo(() => heatSites(heatInputs(lanes)), [lanes]);
+  const sites = useMemo(() => heatSites(heatLaneInputs(lanes)), [lanes]);
   const site = picked ? sites.find((item) => item.key === picked.key) : undefined;
   const sitesRef = useRef(sites);
   useEffect(() => {
@@ -806,6 +894,68 @@ export function TrajectoryMap({
   useEffect(() => {
     closeTrackRef.current = closeTrack;
   });
+  // La coincidencia elegida (Benji, 04/12/2026): su ficha va en su propio
+  // `Popup` (o fija arriba a la izquierda en un mapa chico: el mismo nodo se
+  // muda a `coincidenceDockRef`), con la vista de antes para regresar.
+  const coincidenceRef = useRef(coincidence);
+  const onCloseCoincidenceRef = useRef(onCloseCoincidence);
+  useEffect(() => {
+    coincidenceRef.current = coincidence;
+    onCloseCoincidenceRef.current = onCloseCoincidence;
+  });
+  const [coincidenceNode] = useState(() => document.createElement('div'));
+  const coincidencePopupRef = useRef<Popup | null>(null);
+  const coincidenceDockRef = useRef<HTMLDivElement>(null);
+  const flownToCoincidence = useRef<string | null>(null);
+  const coincidenceSavedView = useRef<MapView | null>(null);
+  const coincidenceSavedOverview = useRef(false);
+  const coincidenceSavedPadding = useRef<PaddingOptions | null>(null);
+  // Se eligió con el mapa lejos (el globo de «Vista en globo» recién abierto,
+  // o la bajada desde el espacio sin terminar): no hay vista a la cual
+  // regresar y al cerrar se encuadran las rutas (antes se regresaba al globo).
+  const coincidenceFromAfar = useRef(false);
+  // El lugar bajo la coincidencia, leído cuando el mapa ya llegó (con su clave).
+  const [coincidencePlace, setCoincidencePlace] = useState<{
+    key: string;
+    place: string | null;
+  } | null>(null);
+  /**
+   * Cierra la ficha de la coincidencia. Con `goBack` (la ✕ o Esc) la cámara
+   * regresa, suave, a la vista de antes de elegirla (o a la vista general, si
+   * se eligió desde lejos); tocar el mapa solo la cierra. Quien la abrió
+   * (`TrajectoryPlayer`) la quita con `onCloseCoincidence`.
+   */
+  const closeCoincidence = (goBack: boolean) => {
+    const map = mapRef.current;
+    const fromAfar = coincidenceFromAfar.current;
+    const back =
+      goBack && !fromAfar
+        ? returnCamera(coincidenceSavedView.current, followRef.current, reducedRef.current)
+        : null;
+    coincidenceSavedView.current = null;
+    coincidenceFromAfar.current = false;
+    onCloseCoincidenceRef.current?.();
+    if (map && goBack && fromAfar && !followRef.current) {
+      fitOverview(
+        map,
+        lanesRef.current,
+        coversRef.current,
+        reducedRef.current ? 0 : POINT_CARD_RETURN_MS,
+      );
+      overviewRef.current = true;
+      return;
+    }
+    if (!map || !back) return;
+    const { duration, ...view } = back;
+    const padding = coincidenceSavedPadding.current ?? undefined;
+    if (duration === 0) map.jumpTo({ ...view, padding });
+    else map.easeTo({ ...view, padding, duration, essential: true });
+    overviewRef.current = coincidenceSavedOverview.current;
+  };
+  const closeCoincidenceRef = useRef(closeCoincidence);
+  useEffect(() => {
+    closeCoincidenceRef.current = closeCoincidence;
+  });
 
   // --- Creación del mapa ---------------------------------------------------
   useEffect(() => {
@@ -847,6 +997,13 @@ export function TrajectoryMap({
     };
     markFar();
     map.on('zoom', markFar);
+    // La cuenta del marcador gira al revés que el mapa: su luz y su sombra
+    // se quedan arriba y abajo de la pantalla (casos.css, `--trayecto-giro`).
+    const markTurn = () => {
+      container.style.setProperty('--trayecto-giro', `${String(map.getBearing())}deg`);
+    };
+    markTurn();
+    map.on('rotate', markTurn);
     map.on('load', () => {
       map.addSource(ROUTE_SOURCE, { type: 'geojson', data: EMPTY });
       // `lineMetrics` para el degradado de la estela (cola de cometa).
@@ -859,6 +1016,7 @@ export function TrajectoryMap({
         RELATIONS_SOURCE,
         STOPS_SOURCE,
         FLASH_SOURCE,
+        COINCIDENCE_SOURCE,
       ]) {
         if (!map.getSource(source)) map.addSource(source, { type: 'geojson', data: EMPTY });
       }
@@ -877,12 +1035,7 @@ export function TrajectoryMap({
     };
     map.on('click', STOP_LAYER, pickStop);
     // El lugar bajo un punto, de las teselas de INEGI a la vista.
-    const placeAt = (position: Position) => {
-      const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
-      return layers.length > 0
-        ? placeOf(map.queryRenderedFeatures(map.project(position), { layers }))
-        : null;
-    };
+    const placeAt = (position: Position) => placeUnder(map, position);
     // Mapa de calor: tocar una zona abre su detalle; tocar fuera, lo cierra.
     const pickSite = (event: MapMouseEvent) => {
       const touched = touchedSite(map, event, sitesRef.current);
@@ -915,6 +1068,9 @@ export function TrajectoryMap({
       setTrack({ pick, at, place: placeAt(at) });
     };
     map.on('click', (event: MapMouseEvent) => {
+      // Tocar el mapa cierra la ficha de la coincidencia (sin regresar), como
+      // las demás fichas; si se tocó una parada, se abre la suya.
+      if (coincidenceRef.current) closeCoincidenceRef.current(false);
       if (heatRef.current) pickSite(event);
       else pickTrack(event);
     });
@@ -936,6 +1092,8 @@ export function TrajectoryMap({
       popupRef.current = null;
       pointPopupRef.current?.remove();
       pointPopupRef.current = null;
+      coincidencePopupRef.current?.remove();
+      coincidencePopupRef.current = null;
       for (const entry of markers.values()) entry.marker.remove();
       markers.clear();
       mapRef.current = null;
@@ -949,15 +1107,15 @@ export function TrajectoryMap({
     if (!container) return undefined;
     let frame = 0;
     const measure = () => {
-      const height = container.clientHeight;
       const before = layoutRef.current;
-      const next = {
-        width: container.clientWidth,
-        height,
-        top: covered(height, covers.top.current, 'top'),
-        bottom: covered(height, covers.bottom.current, 'bottom'),
-      };
+      const next = measureLayout(container, covers);
       layoutRef.current = next;
+      // La ficha fija de la coincidencia no baja más que el HUD (si se
+      // plegó o cambió de alto, se vuelve a medir).
+      coincidenceDockRef.current?.style.setProperty(
+        '--coinc-libre',
+        `${String(freeAbove(next.height, covers.bottom.current))}px`,
+      );
       const changed = (['width', 'height', 'top', 'bottom'] as const).some(
         (side) => Math.abs(next[side] - before[side]) > RESIZE_TOLERANCE_PX,
       );
@@ -1041,14 +1199,15 @@ export function TrajectoryMap({
     overviewRef.current = fitted;
   }, [shapes, ready, overviewKey, reduced, covers]);
 
-  // --- El mapa de calor: sus puntos (cambian con los trayectos) ------------
+  // --- El mapa de calor: un punto por número y sitio, con su peso en geos --
+  // Los mismos puntos del reporte (ADR-0005, punto 9): el sitio con más geos
+  // pesa 1 y, donde dos números comparten antena, la capa suma sus puntos
+  // (Benji, 04/12/2026).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    // Con varios números se juntan todos: la capa suma lo que coincide.
-    const points = lanesRef.current.flatMap((lane) => heatPoints(lane.timeline.stops));
-    setData(map, HEAT_SOURCE, heatFeatures(points));
-  }, [shapes, ready]);
+    setData(map, HEAT_SOURCE, heatFeatures(heatPoints(sites)));
+  }, [sites, ready]);
 
   // --- Los tramos que se tocan: uno por figura, con su número -------------
   useEffect(() => {
@@ -1163,18 +1322,152 @@ export function TrajectoryMap({
     return openCardPopup(map, pointPopupRef, pointNode, trackAt, layoutRef.current, reduced);
   }, [trackKey, trackAt, ready, pointNode, reduced, pointDock]);
 
+  // --- La coincidencia elegida: su dibujo, el vuelo y su ficha -------------
+  // Se rehace al elegir otra o al cambiar el radio; cambiar un color solo
+  // repinta sus anillos y su ficha (no vuelve a volar).
+  const coincidenceKey = coincidence
+    ? `${coincidence.entry.id}@${String(coincidence.radiusM)}`
+    : null;
+  const coincidenceColors = coincidence ? `${coincidence.a.color}|${coincidence.b.color}` : '';
+  useEffect(() => {
+    const map = mapRef.current;
+    const focus = coincidenceRef.current;
+    if (!map || !ready) return undefined;
+    if (!coincidenceKey || !focus) {
+      flownToCoincidence.current = null;
+      // Cerrada sin regresar (Play, calor, otro radio, tocar el mapa).
+      coincidenceSavedView.current = null;
+      coincidenceFromAfar.current = false;
+      coincidencePopupRef.current?.remove();
+      coincidenceNode.remove();
+      setData(map, COINCIDENCE_SOURCE, EMPTY);
+      return undefined;
+    }
+    const { entry, radiusM } = focus;
+    setData(
+      map,
+      COINCIDENCE_SOURCE,
+      coincidenceFocusFeatures({
+        ring: coincidenceRing(entry, radiusM),
+        a: { position: entry.stopA.position, color: focus.a.color },
+        b: { position: entry.stopB.position, color: focus.b.color },
+      }),
+    );
+    const flying = flownToCoincidence.current !== coincidenceKey;
+    // En una ventana chica, elegirla plegó la tira de coincidencias en este
+    // mismo clic (`TrajectoryCoincidences`): el mapa ya creció, pero el
+    // `ResizeObserver` aún no avisa. Se mide ahora y MapLibre toma su tamaño
+    // nuevo antes de encuadrar (si no, encuadraba en el mapa bajito de antes).
+    const container = containerRef.current;
+    if (flying && container) {
+      layoutRef.current = measureLayout(container, covers);
+      const { width, height } = layoutRef.current;
+      const canvas = map.getCanvas();
+      if (
+        Math.abs(canvas.clientWidth - width) > RESIZE_TOLERANCE_PX ||
+        Math.abs(canvas.clientHeight - height) > RESIZE_TOLERANCE_PX
+      ) {
+        map.resize();
+      }
+    }
+    const layout = layoutRef.current;
+    // En un mapa chico la ficha no flota: va fija arriba a la izquierda,
+    // como la ficha técnica (el mismo nodo se muda del `Popup` a la esquina),
+    // sin bajar más que el HUD (`--coinc-libre`, coincidencias.css).
+    const dock = pointCardDock(layout.width, layout.height);
+    const dockNode = coincidenceDockRef.current;
+    if (dock === 'below') {
+      coincidencePopupRef.current?.remove();
+      dockNode?.append(coincidenceNode);
+      dockNode?.style.setProperty(
+        '--coinc-libre',
+        `${String(freeAbove(layout.height, covers.bottom.current))}px`,
+      );
+    } else {
+      coincidencePopupRef.current?.setDOMContent(coincidenceNode);
+    }
+    if (flying) {
+      flownToCoincidence.current = coincidenceKey;
+      // La vista de antes de la primera coincidencia: a ella se regresa al cerrar.
+      const center = map.getCenter();
+      const view: MapView = {
+        center: [center.lng, center.lat],
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+      };
+      if (!coincidenceSavedView.current && !coincidenceFromAfar.current) {
+        coincidenceSavedOverview.current = overviewRef.current;
+        coincidenceSavedPadding.current = map.getPadding();
+        coincidenceFromAfar.current = view.zoom < FAR_ZOOM;
+      }
+      if (!coincidenceFromAfar.current) {
+        coincidenceSavedView.current = rememberView(coincidenceSavedView.current, view);
+      }
+      // De frente y al norte, con el círculo y las dos antenas a la vista y
+      // el lugar de la ficha libre: a la derecha si flota; si va fija, a su
+      // lado o, en el celular, debajo de ella.
+      const padding = fitPadding(
+        layout.width,
+        layout.height,
+        coincidenceFitPadding(layout, cardSpot(dock, layout.width, dockNode)),
+      );
+      // Sin el corrimiento de la persecución (como la vista general).
+      map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+      map.fitBounds(coincidenceBounds(entry, radiusM), {
+        padding,
+        maxZoom: COINCIDENCE_MAX_ZOOM,
+        pitch: 0,
+        bearing: 0,
+        duration: reduced ? 0 : COINCIDENCE_FLY_MS,
+        essential: true,
+      });
+      overviewRef.current = false;
+    }
+    // El lugar: el de ahora, si el punto ya está a la vista, y el de cuando
+    // el mapa llegó y tiene sus teselas (uno ya encontrado no se borra).
+    const key = coincidenceKey;
+    const readPlace = () => {
+      const place = placeUnder(map, entry.center);
+      setCoincidencePlace((before) => (!place && before?.key === key ? before : { key, place }));
+    };
+    const early = requestAnimationFrame(readPlace);
+    map.once('idle', readPlace);
+    const stopFit =
+      dock === 'popup'
+        ? openCardPopup(
+            map,
+            coincidencePopupRef,
+            coincidenceNode,
+            coincidenceCardAnchor(entry, radiusM),
+            layout,
+            reduced,
+            'left',
+          )
+        : undefined;
+    return () => {
+      cancelAnimationFrame(early);
+      map.off('idle', readPlace);
+      stopFit?.();
+    };
+  }, [coincidenceKey, coincidenceColors, ready, coincidenceNode, reduced, covers]);
+
   // --- Esc cierra la ficha abierta (no la «Vista en globo») -----------------
-  const cardOpen = site !== undefined || track !== null;
+  const cardOpen = site !== undefined || track !== null || coincidence !== null;
   useEffect(() => {
     if (!cardOpen) return undefined;
     const onEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      // Esc en un campo (el radio de las coincidencias) es del campo.
+      const { target } = event;
+      if (target instanceof Element && target.closest('input, textarea, select')) return;
       // En captura, antes que la «Vista en globo» (que escucha en burbuja e
       // ignora las teclas ya atendidas).
       event.preventDefault();
       event.stopPropagation();
       closeHeatRef.current(true);
       closeTrackRef.current(true);
+      if (coincidenceRef.current) closeCoincidenceRef.current(true);
     };
     document.addEventListener('keydown', onEscape, true);
     return () => {
@@ -1355,6 +1648,22 @@ export function TrajectoryMap({
           />,
           cardNode,
         )}
+      {coincidence &&
+        createPortal(
+          <CoincidenceCard
+            focus={coincidence}
+            place={coincidencePlace?.key === coincidenceKey ? coincidencePlace.place : null}
+            onClose={() => {
+              closeCoincidence(true);
+            }}
+          />,
+          coincidenceNode,
+        )}
+      {/* En un mapa chico la ficha de la coincidencia se muda aquí (arriba a
+          la izquierda); vacío no se ve (coincidencias.css). */}
+      {coincidence && (
+        <div ref={coincidenceDockRef} className="punto-ficha-abajo coinc-ficha-abajo" />
+      )}
     </div>
   );
 }

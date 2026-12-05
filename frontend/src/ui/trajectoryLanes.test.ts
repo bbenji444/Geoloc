@@ -6,11 +6,18 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TrackPoint } from '../services/cases';
+import { contrastRatio, hexToHsl, ROUTE_CASING } from './laneColorPalette';
 import { buildTimeline, DWELL_MS, frameAt, markerSpot, STEP_MS } from './trajectory';
 import {
   buildLanes,
   buildLanesFor,
   cameraTarget,
+  clampCoincidenceM,
+  COINCIDENCE_M,
+  COINCIDENCE_MAX_M,
+  COINCIDENCE_MIN_M,
+  COINCIDENCE_MS,
+  COINCIDENCE_STEP_M,
   coincidencesAt,
   followedIndex,
   followStatus,
@@ -154,6 +161,73 @@ describe('los colores que elige la persona', () => {
   });
 });
 
+describe('la paleta de fábrica es mate (Benji, 04/12/2026: «no tan neones»)', () => {
+  it('son los nueve colores mates, en su orden, con su nombre', () => {
+    expect([...LANE_COLORS]).toEqual([
+      '#4a90b8',
+      '#b0607e',
+      '#8f9e45',
+      '#8170b8',
+      '#c06a52',
+      '#c4a443',
+      '#5a74b0',
+      '#4f9a7c',
+      '#c57f3e',
+    ]);
+    expect(LANE_COLORS.map((color) => LANE_COLOR_NAMES[color])).toEqual([
+      'azul acero',
+      'rosa vino',
+      'oliva',
+      'lavanda',
+      'terracota',
+      'mostaza',
+      'azul pizarra',
+      'jade',
+      'naranja quemado',
+    ]);
+  });
+
+  it('ninguno es de neón: saturación media y luz media', () => {
+    for (const color of LANE_COLORS) {
+      const hsl = hexToHsl(color);
+      expect(hsl?.saturation, color).toBeLessThanOrEqual(55);
+      expect(hsl?.light, color).toBeGreaterThanOrEqual(40);
+      expect(hsl?.light, color).toBeLessThanOrEqual(62);
+    }
+  });
+
+  it('todos se leen sobre el borde oscuro de la ruta (WCAG 1.4.11, 3:1)', () => {
+    for (const color of LANE_COLORS) {
+      expect(contrastRatio(color, ROUTE_CASING), color).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe('el radio de las coincidencias (Benji, 04/12/2026: «editable… 0,5 km»)', () => {
+  it('de fábrica 500 m; de 100 m a 5 km, de 100 en 100; y 30 min entre consultas', () => {
+    expect(COINCIDENCE_M).toBe(500);
+    expect(COINCIDENCE_MIN_M).toBe(100);
+    expect(COINCIDENCE_MAX_M).toBe(5000);
+    expect(COINCIDENCE_STEP_M).toBe(100);
+    expect(COINCIDENCE_MS).toBe(30 * MINUTE);
+  });
+
+  it('clampCoincidenceM redondea al paso y no sale de los límites', () => {
+    expect(clampCoincidenceM(750)).toBe(800);
+    expect(clampCoincidenceM(740)).toBe(700);
+    expect(clampCoincidenceM(20)).toBe(COINCIDENCE_MIN_M);
+    expect(clampCoincidenceM(0)).toBe(COINCIDENCE_MIN_M);
+    expect(clampCoincidenceM(-300)).toBe(COINCIDENCE_MIN_M);
+    expect(clampCoincidenceM(99_000)).toBe(COINCIDENCE_MAX_M);
+    expect(clampCoincidenceM(1200)).toBe(1200);
+  });
+
+  it('lo que no es un número vuelve al de fábrica', () => {
+    expect(clampCoincidenceM(Number.NaN)).toBe(COINCIDENCE_M);
+    expect(clampCoincidenceM(Number.POSITIVE_INFINITY)).toBe(COINCIDENCE_M);
+  });
+});
+
 describe('a quién sigue la cámara', () => {
   it('al elegido si se ve; si no, al primero', () => {
     const set = lanes(A, B);
@@ -192,6 +266,18 @@ describe('coincidencesAt', () => {
     const set = lanes([point(0, ZOCALO, 1)], [point(10, CATEDRAL, 2)]);
     const frames = set.lanes.map((lane) => frameAt(lane.timeline, 0));
     expect(coincidencesAt(set.lanes, frames)).toEqual([]);
+  });
+
+  it('con el radio de la carpeta: a 1 km coinciden los de ~900 m; a 100 m, ni los de ~110 m', () => {
+    const far = lanes([point(0, ZOCALO, 1)], [point(10, BELLAS_ARTES, 2)]);
+    const farFrames = far.lanes.map((lane) => frameAt(lane.timeline, far.master.durationMs));
+    expect(coincidencesAt(far.lanes, farFrames)).toEqual([]);
+    expect(coincidencesAt(far.lanes, farFrames, 1000)).toHaveLength(1);
+
+    const near = lanes([point(0, ZOCALO, 1)], [point(10, CATEDRAL, 2)]);
+    const nearFrames = near.lanes.map((lane) => frameAt(lane.timeline, near.master.durationMs));
+    expect(coincidencesAt(near.lanes, nearFrames, 100)).toEqual([]);
+    expect(coincidencesAt(near.lanes, nearFrames, 200)).toHaveLength(1);
   });
 });
 

@@ -6,10 +6,11 @@
   script (interactive.js) lo llena con textContent a partir del JSON.
 
   Se ve y se maneja como el trayecto de «Casos» (TrajectoryPlayer y
-  styles/casos.css del frontend): chips por número, escena con HUD, cámara
-  que sigue al marcador, línea de tiempo con una pista por número, y un modo
-  «Mapa de calor» (dónde se registraron más geos, geo_counts.py; Benji,
-  04/12/2026: «de menos geos a más geos»).
+  styles/casos.css del frontend): chips por número, escena con el panel de
+  datos vertical arriba a la izquierda (TrajectoryHud), cámara que sigue al
+  marcador, línea de tiempo con una pista por número, y un modo «Mapa de
+  calor» (dónde se registraron más geos, geo_counts.py; Benji, 04/12/2026:
+  «de menos geos a más geos»).
 
   Mapa mixto (Benji, 03/12/2026): las calles de la zona vienen dentro del
   JSON, recortadas del mapa base propio del sistema (embedded_tiles.py), así
@@ -95,8 +96,51 @@
     <div class="escena" id="scene" data-mode="route">
       <div id="map" role="region" aria-label="Mapa interactivo"></div>
       <div class="vineta" aria-hidden="true"></div>
+      {# El panel de datos, como el de «Casos» (TrajectoryHud.tsx; Benji,
+         05/12/2026: «de manera vertical pegada al lado izquierdo del mapa…
+         sin ocupar tanto espacio… lo más primordial»). Arriba a la
+         izquierda: de quién son los datos (la cuenta de su color, el número
+         y su etiqueta; toda la cabeza pliega el panel), en qué parada va con
+         su compañía, la hora, el lugar con el radio de la antena y lo
+         recorrido. Sin velocidad. Con varios números es el del que sigue la
+         cámara y en el calor se esconde. El script lo llena (renderHud). #}
+      <section class="trayecto-hud" id="hud" aria-label="Panel de datos" data-collapsed="false">
+        <div class="trayecto-hud-cabeza">
+          <span class="color-3d trayecto-hud-cuenta" id="hud-color" aria-hidden="true"></span>
+          <p class="trayecto-hud-quien">
+            <span class="trayecto-hud-numero" id="hud-number"></span>
+            <span class="trayecto-hud-etiqueta" id="hud-label" hidden></span>
+          </p>
+          <button type="button" class="trayecto-hud-plegar" id="hud-toggle" aria-expanded="true" aria-controls="hud-body" aria-label="Plegar el panel de datos" data-tip="Plegar el panel de datos">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-plegar" d="M6 15l6-6 6 6"/><path class="i-desplegar" d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+        <div class="trayecto-hud-cuerpo" id="hud-body">
+          <div class="trayecto-hud-datos">
+            <div class="trayecto-hud-parada" id="hud-stop" hidden>
+              <p class="trayecto-hud-parada-n" id="hud-stop-n"></p>
+              <p class="trayecto-hud-marcas" id="hud-marks"></p>
+            </div>
+            <dl class="trayecto-hud-lista">
+              <div class="trayecto-hud-dato">
+                <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg><span class="solo-lector">Hora</span></dt>
+                <dd aria-live="off"><span class="trayecto-hud-hora" id="hud-time">—</span><span class="trayecto-hud-detalle" id="hud-date"></span></dd>
+              </div>
+              <div class="trayecto-hud-dato">
+                <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="solo-lector">Lugar</span></dt>
+                <dd aria-live="polite"><span class="trayecto-hud-lugar" id="hud-place">—</span><span class="trayecto-hud-detalle" id="hud-radius" hidden></span></dd>
+              </div>
+              <div class="trayecto-hud-dato trayecto-hud-dato--chico">
+                <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l12-12 6 6-12 12z"/><path d="M7 11l2 2M10 8l2 2M13 5l2 2"/></svg><span class="solo-lector">Recorrido</span></dt>
+                <dd aria-live="off"><span class="trayecto-hud-recorrido" id="hud-traveled">—</span><span class="trayecto-hud-detalle" id="hud-total"></span></dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+      {# Arriba solo quedan las cámaras, a la derecha del panel: la parada en
+         la que va (antes una tira aquí) pasó al panel. #}
       <div class="arriba" id="scene-top">
-        <div class="paradas" id="stop-chips" aria-live="polite"></div>
         <div class="camaras">
           <button type="button" class="camara" id="cam-follow" aria-pressed="false" aria-label="Cámara: seguir">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
@@ -112,7 +156,6 @@
         </div>
       </div>
       <div class="map-status" id="map-status" role="status"></div>
-      <div class="hud" id="hud"></div>
       <div class="leyenda-calor" id="heat-legend" aria-label="Leyenda del mapa de calor">
         <p class="leyenda-titulo">¿Dónde se registraron más geos?</p>
         <div class="leyenda-extremos"><span>{{ heat_low }}</span><span>{{ heat_high }}</span></div>

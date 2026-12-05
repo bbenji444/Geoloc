@@ -1310,12 +1310,6 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
 .trayecto-escena:has(> .trayecto-hud) > .trayecto-arriba {
   left: calc(var(--trayecto-hud-orilla) + var(--trayecto-hud-ancho) + 8px);
 }
-/* Ahí el aviso largo de una coincidencia baja de renglón dentro de su lugar,
-   en vez de seguir de largo bajo los botones del mapa. */
-.trayecto-arriba .hud-chip {
-  max-width: 100%;
-  white-space: normal;
-}
 .trayecto-escena:has(> .trayecto-hud) > .trayecto-aviso {
   left: calc(50% + (var(--trayecto-hud-orilla) + var(--trayecto-hud-ancho)) / 2);
   width: min(26rem, calc(100% - var(--trayecto-hud-orilla) - var(--trayecto-hud-ancho) - 32px));

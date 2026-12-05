@@ -489,7 +489,7 @@ const CameraControls = memo(function CameraControls({
           {!globe && (
             <button
               type="button"
-              className="trayecto-camara trayecto-camara--tamano"
+              className="trayecto-camara"
               aria-pressed={!compact}
               aria-label={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
               title={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}

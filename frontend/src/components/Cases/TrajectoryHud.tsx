@@ -36,7 +36,7 @@
  */
 import { type CSSProperties, memo, type Ref, useId, useSyncExternalStore } from 'react';
 
-import { SOURCE_COLORS } from '../../map/targetLayer';
+import { TRACK_SOURCE_COLORS } from '../../map/trajectoryLayer';
 import { CarrierLogo } from '../ui/CarrierLogo';
 import { formatCoordinates } from '../../ui/coordinates';
 import { formatDistance } from '../../ui/geo';
@@ -148,9 +148,10 @@ export function TrajectoryHud({
   const radius = arrived?.point.radiusM;
   // La cuenta va del color con que el mapa pinta al número; sin color
   // propio, del de la compañía de su marcador (`placeMarker` en
-  // TrajectoryMap: la última antena a la que llegó o, antes, la primera).
+  // TrajectoryMap: la última antena a la que llegó o, antes, la primera),
+  // en el mismo tono mate con que el mapa lo pinta.
   const marker = timeline.stops[frame.arrivedIndex ?? timeline.firstLocated ?? -1];
-  const color = lane.color ?? SOURCE_COLORS[marker?.point.source ?? 'fuente_a'];
+  const color = lane.color ?? TRACK_SOURCE_COLORS[marker?.point.source ?? 'fuente_a'];
   const collapsed = useSyncExternalStore(subscribeHudCollapsed, isHudCollapsed);
   const bodyId = useId();
   const toggleLabel = collapsed ? CASE_TEXTS.hudExpand : CASE_TEXTS.hudCollapse;

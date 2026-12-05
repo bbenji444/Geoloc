@@ -846,10 +846,11 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
   interface PairOptions {
     coincidence: CoincidenceFocus | null;
     onClose: () => void;
+    onOverview: () => void;
     reduced: boolean;
   }
 
-  function pairPanel({ coincidence, onClose, reduced }: PairOptions) {
+  function pairPanel({ coincidence, onClose, onOverview, reduced }: PairOptions) {
     return (
       <TrajectoryMap
         lanes={PAIR_LANES}
@@ -861,6 +862,7 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
         reduced={reduced}
         overviewKey={0}
         onUserMove={() => undefined}
+        onOverview={onOverview}
         onPlace={() => undefined}
         covers={COVERS}
         heat={false}
@@ -876,7 +878,8 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
    */
   function choose({ reduced = false, focus = focusOf(), zoom = 11 } = {}) {
     const onClose = vi.fn();
-    const base = { onClose, reduced };
+    const onOverview = vi.fn();
+    const base = { onClose, onOverview, reduced };
     const view = render(pairPanel({ ...base, coincidence: null }));
     const map = FakeMap.all.at(-1);
     if (!map) throw new Error('no se creó el mapa');
@@ -891,7 +894,7 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
     const show = (coincidence: CoincidenceFocus | null) => {
       view.rerender(pairPanel({ ...base, coincidence }));
     };
-    return { ...view, map, onClose, show };
+    return { ...view, map, onClose, onOverview, show };
   }
 
   const card = () => screen.queryByRole('region', { name: CASE_TEXTS.coincidenceCardLabel(1) });
@@ -1028,7 +1031,7 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
 
   it('elegida desde lejos (el globo recién abierto), cerrarla encuadra las rutas, no el globo', () => {
     // Zoom 2: el globo entero, como al abrir «Vista en globo» con ella elegida.
-    const { map, onClose } = choose({ zoom: 2 });
+    const { map, onClose, onOverview } = choose({ zoom: 2 });
     map.fitBounds.mockClear();
     fireEvent.click(screen.getByRole('button', { name: CASE_TEXTS.coincidenceCardClose }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -1036,6 +1039,8 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
     // La vista general: las antenas de los dos números, sin acercarse de más.
     expect(map.fitBounds).toHaveBeenCalledTimes(1);
     expect(map.fitBounds.mock.calls[0]?.[1]).toMatchObject({ duration: POINT_CARD_RETURN_MS });
+    // …y el reproductor vuelve a marcar «Vista general».
+    expect(onOverview).toHaveBeenCalledTimes(1);
   });
 
   it('la ✕ la cierra y regresa, suave, a la vista de antes', () => {
@@ -1050,6 +1055,16 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
       pitch: 0,
       duration: POINT_CARD_RETURN_MS,
     });
+  });
+
+  it('si se eligió desde la vista general, al regresar el reproductor la vuelve a marcar', () => {
+    // Elegirla deja la cámara libre (TrajectoryPlayer); con la ✕ el mapa
+    // regresa a la vista general y lo avisa, como al cerrar la ficha de una
+    // parada (revisión del 05/12/2026: quedaba sin modo marcado).
+    const { onOverview } = choose();
+    expect(onOverview).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: CASE_TEXTS.coincidenceCardClose }));
+    expect(onOverview).toHaveBeenCalledTimes(1);
   });
 
   it('Esc la cierra y regresa, sin cerrar la «Vista en globo»', () => {
@@ -1079,13 +1094,15 @@ describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
   });
 
   it('tocar el mapa la cierra sin mover la cámara', () => {
-    const { map, onClose } = choose();
+    const { map, onClose, onOverview } = choose();
     act(() => {
       map.emit('click', { point: { x: 0, y: 0 }, lngLat: { lng: 0, lat: 0 } });
     });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(map.easeTo).not.toHaveBeenCalled();
     expect(map.jumpTo).not.toHaveBeenCalled();
+    // La cámara se queda donde está: libre, no en la vista general.
+    expect(onOverview).not.toHaveBeenCalled();
   });
 
   it('al quitarla, el mapa la borra y la ficha se va', () => {

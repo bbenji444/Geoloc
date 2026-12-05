@@ -12,7 +12,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SOURCE_COLORS } from '../../map/targetLayer';
+import { TRACK_SOURCE_COLORS } from '../../map/trajectoryLayer';
 import type { TrackPoint } from '../../services/cases';
 import { formatDistance } from '../../ui/geo';
 import {
@@ -86,7 +86,7 @@ describe('lo que dice el panel de datos', () => {
     expect(bead?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('sin color propio, la cuenta lleva el de la compañía de su marcador', () => {
+  it('sin color propio, la cuenta lleva el de la compañía de su marcador, en el tono mate del mapa', () => {
     const altan = buildTimeline([{ ...POINT, source: 'fuente_b' }]);
     const { container } = render(
       <TrajectoryHud
@@ -98,7 +98,7 @@ describe('lo que dice el panel de datos', () => {
       />,
     );
     const bead = container.querySelector<HTMLElement>('.trayecto-hud-cuenta');
-    expect(bead?.style.getPropertyValue('--color-3d')).toBe(SOURCE_COLORS.fuente_b);
+    expect(bead?.style.getPropertyValue('--color-3d')).toBe(TRACK_SOURCE_COLORS.fuente_b);
     // Sin etiqueta no queda un renglón vacío.
     expect(container.querySelector('.trayecto-hud-etiqueta')).toBeNull();
   });

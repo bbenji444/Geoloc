@@ -66,7 +66,8 @@
  * en una ventana chica la tira de coincidencias se pliega en el mismo clic
  * y el mapa crece. El lugar se lee de las teselas de INEGI cuando el mapa
  * ya llegó. La equis o Esc la cierran y regresan a la vista de antes
- * (`returnCamera`); tocar el mapa solo la cierra.
+ * (`returnCamera`; si era la general, lo avisa con `onOverview`); tocar el
+ * mapa solo la cierra.
  *
  * **Mapa de calor** (`heat`): esconde el recorrido (rutas, estelas, antenas
  * y marcadores) y enseña una capa `heatmap` con las antenas de todos los
@@ -1089,6 +1090,7 @@ export function TrajectoryMap({
         reducedRef.current ? 0 : POINT_CARD_RETURN_MS,
       );
       overviewRef.current = true;
+      overviewBackRef.current?.();
       return;
     }
     if (!map || !back) return;
@@ -1097,6 +1099,9 @@ export function TrajectoryMap({
     if (duration === 0) map.jumpTo({ ...view, padding });
     else map.easeTo({ ...view, padding, duration, essential: true });
     overviewRef.current = coincidenceSavedOverview.current;
+    // Elegirla dejó la cámara libre (`TrajectoryPlayer`): de vuelta en la
+    // vista general, el reproductor vuelve a marcar «Vista general».
+    if (overviewRef.current) overviewBackRef.current?.();
   };
   const closeCoincidenceRef = useRef(closeCoincidence);
   useEffect(() => {

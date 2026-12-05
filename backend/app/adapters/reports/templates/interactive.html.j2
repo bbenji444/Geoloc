@@ -191,12 +191,14 @@
          a la izquierda (.coinc-ficha-abajo de «Casos»); vacía, se esconde. #}
       <div class="punto-ficha-abajo coinc-ficha-abajo" id="coinc-dock" hidden></div>
       <div class="map-status" id="map-status" role="status"></div>
-      <div class="leyenda-calor" id="heat-legend" aria-label="Leyenda del mapa de calor">
-        <p class="leyenda-titulo">¿Dónde se registraron más geos?</p>
+      {# La leyenda del calor, como HeatLegend de «Casos»: las marcas en geos
+         las pone el script con lo que se ve (renderHeatLegend). #}
+      <div class="leyenda-calor" id="heat-legend" aria-label="Leyenda del mapa de calor" data-tip="Cada zona calienta según cuántas geos (consultas con ubicación) se registraron ahí: la más cálida es la que tiene más. Con varios números se suman.">
+        <p class="leyenda-titulo">Geos por zona</p>
         <div class="leyenda-extremos"><span>{{ heat_low }}</span><span>{{ heat_high }}</span></div>
         <div class="leyenda-barra" id="heat-bar"></div>
         <div class="leyenda-marcas" id="heat-ticks"></div>
-        <p class="leyenda-nota" id="heat-note"></p>
+        <p class="leyenda-toque">Toca una zona para acercarte y ver su detalle</p>
       </div>
     </div>
 

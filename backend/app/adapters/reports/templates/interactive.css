@@ -848,11 +848,8 @@ h1 {
   color: var(--gris);
 }
 
-/* Con varios números, un chip por número como LaneChips (.trayecto-carril
-   de casos.css): el número (la cámara lo sigue), el ojo (lo muestra u
-   oculta) y la cuenta de su color; sin etiqueta ni «Principal» a la vista
-   (Benji, 04/12/2026). El principal, con el borde de su color, un tinte y
-   la mira; sin brillos. El último a la vista no se apaga. */
+/* Con varios números, un chip por número (.trayecto-carril de casos.css):
+   el número, el ojo y su cuenta; el principal con su borde y la mira. */
 .trayecto-carril {
   position: relative;
   display: inline-flex;
@@ -970,9 +967,9 @@ h1 {
    encima. Abajo ya no hay tira: la escala, el zoom y los avisos van en su
    orilla. */
 .escena {
-  /* Lo que ocupa la leyenda del calor (título, rampa, marcas y nota en
-     tres renglones, medido a 900 px): la escala sube arriba de ella. */
-  --leyenda-reserva: 184px;
+  /* Lo que ocupa la leyenda del calor (106 px de alto medidos a 988 px,
+     con 8 px de orilla y 8 de aire): la escala sube arriba de ella. */
+  --leyenda-reserva: 122px;
   /* El margen de MapLibre alrededor de sus controles (.maplibregl-ctrl). */
   --controles-orilla: 10px;
   /* La fila de abajo de MapLibre en un mapa angosto: la escala a la
@@ -1072,9 +1069,7 @@ h1 {
   pointer-events: auto;
 }
 
-/* El aviso en vivo (.hud-chip.trayecto-coinc-aviso de coincidencias.css):
-   rosa vino mate, rectangular y con el vidrio oscuro del panel de datos;
-   en un mapa angosto el largo baja de renglón en vez de salirse. */
+/* El aviso en vivo (.trayecto-coinc-aviso de coincidencias.css). */
 .trayecto-coinc-avisos {
   display: flex;
   max-width: 100%;
@@ -1845,11 +1840,15 @@ h1 {
   bottom: 8px;
   left: 8px;
   z-index: 3;
-  width: min(280px, calc(100% - 16px));
-  padding: 10px 12px;
-  border-radius: var(--radio-panel);
-  background: rgb(2 10 16 / 0.88);
-  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
+  display: grid;
+  gap: 4px;
+  width: min(220px, calc(100% - 16px));
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.85);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 210 255 / 0.18),
+    0 4px 12px rgb(0 0 0 / 0.35);
   opacity: 0;
   pointer-events: none;
   transform: translateY(12px);
@@ -1870,88 +1869,146 @@ h1 {
 }
 
 .leyenda-titulo {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--gris);
-  font: 400 9px/1.2 var(--head);
+  font: 400 10px/1.2 var(--head);
   letter-spacing: 1.5px;
   text-transform: uppercase;
 }
 
-/* La rampa: una barra rectangular (2 px), no una píldora. */
+/* La rampa mate de la capa, de 0 a 1 en el mismo lugar (la pone el script
+   con la del JSON, geo_counts.HEAT_RAMP). */
 .leyenda-barra {
   height: 6px;
-  border-radius: var(--radio);
-  /* Debajo de la rampa (que empieza transparente), la pista apagada. */
-  background-color: rgb(0 210 255 / 0.06);
-  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
-}
-
-/* Las geos de verdad debajo de la rampa (geo_counts.heat_legend): «1 geo»
-   … las del sitio más caliente. */
-.leyenda-marcas {
-  position: relative;
-  height: 16px;
-  margin-top: 3px;
-  color: var(--texto-2);
-  font: 400 10px/1.2 var(--body);
-  font-variant-numeric: tabular-nums;
-}
-
-.leyenda-marcas span {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-}
-
-.leyenda-marcas span::before {
-  content: "";
-  position: absolute;
-  top: -5px;
-  left: 50%;
-  width: 1px;
-  height: 4px;
-  background: rgb(0 210 255 / 0.45);
-}
-
-.leyenda-marcas span.final {
-  transform: translateX(-100%);
-}
-
-.leyenda-marcas span.final::before {
-  left: auto;
-  right: 0;
-}
-
-/* Una marca pegada al inicio de la barra se alinea a la izquierda: centrada
-   se saldría del recuadro (TICK_START_EDGE del script). */
-.leyenda-marcas span.inicio {
-  transform: none;
-}
-
-.leyenda-marcas span.inicio::before {
-  left: 0;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 
 .leyenda-extremos {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 5px;
-  color: var(--texto-2);
-  font-size: 10.5px;
+  color: var(--tinta);
+  font: 400 10px/1.2 var(--head);
 }
 
-.leyenda-nota {
-  margin: 8px 0 0;
+/* Las marcas en geos reales («1 geo», «6 geos», «12 geos»), cada una donde
+   cae su peso en la rampa (--marca-en, de 0 a 1): la primera alineada a su
+   izquierda, la última a su derecha y las de en medio en proporción; así
+   ninguna se sale. Una rayita las une a la rampa. */
+.leyenda-marcas {
+  position: relative;
+  height: 18px;
   color: var(--gris);
-  font-size: 11px;
-  line-height: 1.4;
+  font: 400 10px/1.2 var(--head);
+  font-variant-numeric: tabular-nums;
 }
 
-/* El marcador (.trayecto-marcador de casos.css): acostado sobre el mapa.
-   Mate y con relieve, sin halos de neón (Benji, 04/12/2026): una cuenta
-   pulida del color del número, un aro fino fijo, la flecha del rumbo con
-   una sombra corta y una onda tenue al llegar a cada antena. */
+.leyenda-marcas > span {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--marca-en, 0) * 100%);
+  white-space: nowrap;
+  transform: translateX(calc(var(--marca-en, 0) * -100%));
+}
+
+.leyenda-marcas > span::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: calc(var(--marca-en, 0) * 100%);
+  width: 1px;
+  height: 4px;
+  background: rgb(224 247 250 / 0.45);
+}
+
+.leyenda-toque {
+  margin: 0;
+  color: var(--gris);
+  font: 400 10px/1.3 var(--head);
+}
+
+/* El total de la ficha de una zona («12 geos registradas aquí») y cada
+   número: su cuenta, su nombre y sus geos; debajo, de cuándo a cuándo. */
+.calor-ficha-lugar {
+  flex: 1;
+  min-width: 0;
+  padding-right: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.calor-ficha-total {
+  font: 600 13px/1.25 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+
+.calor-ficha-numeros {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.calor-ficha-numeros li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1px 6px;
+}
+
+.calor-ficha-nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calor-ficha-cifra {
+  color: var(--pizarra);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.calor-ficha-numeros .calor-ficha-cuando {
+  grid-column: 2 / -1;
+  color: var(--pizarra);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* La ✕ de MapLibre de la ficha, como .calor-ficha-cerrar. */
+.trayecto-calor-popup .maplibregl-popup-close-button {
+  top: 6px;
+  right: 6px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--pizarra);
+  font-size: 16px;
+}
+
+.trayecto-calor-popup .maplibregl-popup-close-button:hover {
+  background: rgb(0 210 255 / 0.1);
+  color: var(--tinta);
+}
+
+@media (pointer: coarse) {
+  .trayecto-calor-popup .maplibregl-popup-close-button {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+
+  .calor-ficha-lugar {
+    padding-right: 36px;
+  }
+}
+
+/* El marcador (.trayecto-marcador de casos.css), mate y sin halos. */
 .trayecto-marcador {
   --trayecto-color: var(--numero);
   --trayecto-rumbo: 0deg;
@@ -1965,9 +2022,7 @@ h1 {
   border-radius: 50%;
 }
 
-/* La cuenta: la luz arriba a la izquierda de la pantalla aunque el mapa
-   gire (--trayecto-giro lo pone el script al girar); un filo claro la
-   separa del mapa de noche y uno oscuro del de día. */
+/* La luz queda arriba a la izquierda aunque el mapa gire (--trayecto-giro). */
 .trayecto-marcador-nucleo {
   top: 50%;
   left: 50%;
@@ -2021,9 +2076,7 @@ h1 {
   opacity: 0;
 }
 
-/* Con varios números, el que aún no llega a la hora de su primera consulta
-   espera en su primera antena: se ve, pero tenue y sin rumbo, para no
-   confundirlo con uno que ya anda. */
+/* El que aún no llega a su primera consulta espera tenue y sin rumbo. */
 .trayecto-marcador.en-espera {
   opacity: 0.65;
 }
@@ -2042,9 +2095,7 @@ h1 {
   pointer-events: auto;
 }
 
-/* De lejos la ruta mide unos pixeles: el marcador se vuelve una baliza con
-   un aro translúcido de su color, y la onda late sin parar (abajo, con
-   movimiento); sin movimiento queda un anillo fijo. */
+/* De lejos, una baliza con un aro de su color (la onda late abajo). */
 .trayecto-lejos .trayecto-marcador-nucleo {
   box-shadow:
     0 0 0 1px rgb(2 6 23 / 0.55),
@@ -2188,53 +2239,6 @@ h1 {
   margin-bottom: 4px;
   padding-right: 16px;
   font: 500 13px/1.3 var(--body);
-}
-
-/* La ventana de una zona del calor: su lugar, cuántas geos se registraron
-   ahí, cuántas de cada número y la primera y la última vez. */
-.pop {
-  min-width: 210px;
-  max-width: 260px;
-}
-
-.pop-sub {
-  margin-bottom: 8px;
-  color: var(--gris);
-  font-size: 11.5px;
-}
-
-.pop-datos {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 0;
-  padding-top: 8px;
-  border-top: 1px solid rgb(0 210 255 / 0.12);
-}
-
-.pop-datos dt {
-  color: var(--gris);
-  font: 400 8.5px/1.7 var(--head);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.pop-datos dd {
-  margin: 0;
-  color: var(--tinta);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-/* Cada número de la zona, con una raya del color de su carril. */
-.pop-datos dt.pop-numero {
-  padding-left: 7px;
-  border-left: 3px solid var(--c, var(--numero));
-  color: var(--tinta);
-  font: 500 11px/1.5 var(--body);
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 .maplibregl-ctrl-group {
@@ -3577,13 +3581,8 @@ body.con-visor {
 
 /* ------------------------------------------------------------ Coincidencias */
 
-/* «Coincidencias», como el registro del trayecto de «Casos»
-   (coincidencias.css, Benji, 04/12/2026: «que se vea clara la división de
-   qué es qué cosa»; mate y formal, sin neón): una tarjeta por coincidencia
-   con su marco, «Coincidencia N» y las fichas de distancia y minutos
-   arriba, y los dos números a cada lado de «↔», cada uno con una orilla de
-   su color. Las que aún no ocurren a la hora del reloj van tenues; la que
-   se ve en el mapa, levantada con un marco claro. */
+/* «Coincidencias» en tarjetas, como coincidencias.css de «Casos» (mate,
+   sin neón): las que aún no ocurren, tenues; la elegida, levantada. */
 .coincidencias-regla {
   margin: 0 0 10px;
   color: var(--gris);
@@ -3797,11 +3796,8 @@ li[data-elegida="true"] > .trayecto-coinc-tarjeta {
   }
 }
 
-/* La ficha de la coincidencia (y de una zona del calor) en el mapa: la
-   .calor-ficha de «Casos» en su ventana (.trayecto-calor-popup), sin el
-   blanco de fábrica: «Coincidencia N» y la equis; el lugar; los dos
-   números separados por una línea punteada; abajo, distancia, diferencia
-   y radio en tres columnas. */
+/* Las fichas de una coincidencia y de una zona del calor (.calor-ficha de
+   casos.css) en su ventana (.trayecto-calor-popup). */
 .trayecto-calor-popup .maplibregl-popup-content {
   padding: 0;
   border-radius: 10px;

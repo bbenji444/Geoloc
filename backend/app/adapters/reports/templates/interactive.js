@@ -35,31 +35,23 @@
  * - **Mapa de calor** («Recorrido / Mapa de calor»): la capa heatmap de
  *   MapLibre calienta cada antena según cuántas **geos** (consultas con
  *   ubicación) se registraron ahí, comparadas con las del sitio con más geos
- *   del reporte (geo_counts.py; Benji, 04/12/2026: «de menos geos a más
- *   geos»). Los chips de número y los filtros de la tabla filtran también el
- *   calor.
+ *   de lo que se ve, como «Casos» (ui/trajectoryHeat.ts; Benji, 04/12/2026:
+ *   «de menos geos a más geos»). Tocar una zona acerca el mapa y abre su
+ *   ficha (HeatSiteCard). Los chips y los filtros filtran también el calor.
+ * - **Coincidencias**: el registro en tarjetas y, al elegir una, el radio,
+ *   la línea entre los dos y su ficha en el mapa (focusCoincidence).
  * - **Enlace en las dos direcciones**: pasar el mouse por un punto del mapa
  *   enciende su fila, su marca en la línea de tiempo y su barra de velocidad,
  *   y al revés.
  *
- * - **Mapa mixto** (Benji, 03/12/2026: «la opción con Internet y sin
- *   Internet»):
- *   - Sin red: las calles son un recorte del mapa base del sistema que viene
- *     dentro del JSON (``basemap``, embedded_tiles.py): teselas vectoriales,
- *     letras e íconos que MapLibre lee con sus propios protocolos
- *     (``reporte://``, ``reporte-letras://``, ``reporte-iconos://``) y dibuja
- *     con las capas del globo de noche (basemap-style.json). Donde no cupo
- *     una tesela, se amplía la de un zoom menor.
- *   - Con red: debajo, la capa en vivo de OpenFreeMap (``live``), que rellena
- *     lo que queda fuera del recorte. Si la red falla, se queda lo embebido
- *     sin aviso.
+ * - **Mapa mixto** (Benji, 03/12/2026): sin red, el recorte del mapa base
+ *   que viene en el JSON (``basemap``, embedded_tiles.py) con protocolos
+ *   propios de MapLibre; con red, debajo, la capa en vivo (``live``), que
+ *   rellena lo que quedó fuera. Si la red falla, se queda lo embebido.
  * - **Worker clásico**: abierto con doble clic (``file://``), Chrome no
  *   arranca el worker de MapLibre como módulo y sin worker no se dibujan ni
  *   la ruta ni el calor. La dirección del worker termina en «.cjs» para que
  *   MapLibre lo arranque como script clásico (WORKER_SUFFIX).
- * - **Calor con detalle**: tocar una zona del calor abre una ventana con
- *   cuántas geos se registraron ahí (y cuántas de cada número), sus
- *   consultas y la primera y la última vez.
  * - **Colores mate** (Benji, 04/12/2026, por su jefe: «que no sean tan IA o
  *   tan brillosos… un poquito más mate»): los de los números vienen del
  *   JSON (view.PALETTE); la estela y los marcadores llevan una sombra corta
@@ -205,10 +197,6 @@
   // Las etiquetas de consulta que se escriben de un lugar («A1, A4… y 12
   // más»): un lugar puede juntar cientos y la ventana se haría una sábana.
   var MAX_PLACE_TAGS = 8;
-  // Una marca de la leyenda del calor tan cerca del inicio de la barra se
-  // alinea a la izquierda («1 geo» con muchas geos en el tope): centrada se
-  // saldría del recuadro.
-  var TICK_START_EDGE = 0.1;
   var TIP_OFFSET_PX = 14;
   var TIME_ZONE = "America/Mexico_City";
   var CHART_WIDTH = 320;
@@ -545,9 +533,10 @@
   });
   // Sin rampa válida, sus dos extremos mate (geo_counts.HEAT_RAMP).
   if (heatRamp.length < 2) heatRamp = [[0, "#2f5d78", 0], [1, "#a8473a", 0.9]];
-  // El tope es el del reporte entero, no el de lo que se ve: con o sin
-  // filtros, un color dice siempre las mismas geos, como la leyenda.
-  var heatMaxGeos = heat.maxGeos > 0 ? heat.maxGeos : 1;
+  // El tope son las geos del sitio con más de lo que se ve (maxGeos de
+  // ui/trajectoryHeat.ts, como «Casos»): ese pesa 1 y la leyenda lo dice.
+  // Lo pone renderPlaces con cada filtro u ojo.
+  var heatMaxGeos = 1;
 
   /** El peso de un sitio: sus geos entre las del más caliente (geo_counts.heat_weight). */
   function heatWeight(geos) {
@@ -1779,6 +1768,7 @@
           number: stop.number,
           geos: 0,
           tags: [],
+          cellIds: [],
           firstMs: stop.ms,
           lastMs: stop.ms,
           lat: stop.lat,
@@ -1789,6 +1779,7 @@
       var place = sums[stop.site];
       place.geos += 1;
       place.tags.push(stop.tag);
+      if (stop.cellId && place.cellIds.indexOf(stop.cellId) < 0) place.cellIds.push(stop.cellId);
       place.firstMs = Math.min(place.firstMs, stop.ms);
       place.lastMs = Math.max(place.lastMs, stop.ms);
     });
@@ -1845,6 +1836,9 @@
 
   function renderPlaces() {
     currentPlaces = rankedPlaces();
+    // Van del de más geos al de menos: el primero es el tope.
+    heatMaxGeos = currentPlaces.length ? currentPlaces[0].geos : 1;
+    renderHeatLegend(currentPlaces.length ? heatMaxGeos : 0);
     placesList.replaceChildren();
     placeItems.clear();
     var top = currentPlaces.slice(0, TOP_PLACES);
@@ -1910,29 +1904,37 @@
     document.getElementById("scene").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
   });
 
-  // La leyenda del calor: la misma rampa del mapa (con su transparencia) y
-  // debajo las geos de verdad («1 geo» … las del sitio más caliente).
-  (function buildLegend() {
-    var stopsCss = heatRamp
+  // La leyenda del calor (HeatLegend de TrajectoryPlayer.tsx): la misma
+  // rampa del mapa, con su transparencia, y debajo las marcas en geos de
+  // verdad, cada una donde cae su peso (--marca-en).
+  document.getElementById("heat-bar").style.background =
+    "linear-gradient(90deg, " +
+    heatRamp
       .map(function (step) {
         return rgba(step[1], step[2]) + " " + (step[0] * 100).toFixed(1) + "%";
       })
-      .join(", ");
-    document.getElementById("heat-bar").style.background = "linear-gradient(90deg, " + stopsCss + ")";
-    var ticks = document.getElementById("heat-ticks");
-    (heat.legend || []).forEach(function (mark) {
-      if (typeof mark[0] !== "number") return;
-      var edge = mark[0] >= 1 ? "final" : mark[0] <= TICK_START_EDGE ? "inicio" : null;
-      var tick = el("span", edge, mark[1]);
-      tick.style.left = mark[0] * 100 + "%";
-      ticks.append(tick);
-    });
-    document.getElementById("heat-note").textContent =
-      "Cada geo es una consulta con ubicación. Una antena se calienta según cuántas geos se " +
-      "registraron en ella, comparada con la que tiene más en este reporte (" +
-      geosText(heatMaxGeos) +
-      "). Varias consultas en la misma antena se suman.";
-  })();
+      .join(", ") +
+    ")";
+  var heatTicks = document.getElementById("heat-ticks");
+
+  /** 1 geo, la mitad del tope y el tope, sin repetir (heatLegendMarks de ui/trajectoryHeat.ts). */
+  function renderHeatLegend(most) {
+    heatTicks.replaceChildren();
+    var top = Math.max(0, Math.floor(most));
+    if (!top) return;
+    [1, Math.round(top / 2), top]
+      .filter(function (geos, i, all) {
+        return all.indexOf(geos) === i;
+      })
+      .sort(function (a, b) {
+        return a - b;
+      })
+      .forEach(function (geos) {
+        var tick = el("span", null, geosText(geos));
+        tick.style.setProperty("--marca-en", String(geos / top));
+        heatTicks.append(tick);
+      });
+  }
 
   // ------------------------------------------------------------ Equipos, seguimientos y notas
 
@@ -1950,6 +1952,8 @@
       var item = el("li", "equipo-numero");
       item.style.setProperty("--carril", number.color);
       item.title = "Número " + (number.letter ? number.letter + " · " : "") + number.phone + (number.label ? " · " + number.label : "");
+      // Su color en la cuenta mate, como en el resto del reporte.
+      item.append(colorBead(number.color));
       if (number.letter) item.append(el("span", "carril-letra", number.letter));
       item.append(el("span", "carril-cifra", number.phone));
       if (number.label) item.append(el("span", "carril-etiqueta", number.label));
@@ -2150,11 +2154,8 @@
   var coincRows = [];
 
   /*
-   * «Coincidencias», como el registro del trayecto de «Casos»
-   * (TrajectoryCoincidences.tsx): una tarjeta por coincidencia con
-   * «Coincidencia N», la distancia y los minutos de diferencia, y los dos
-   * números a cada lado de «↔». Tocarla la enfoca en el mapa
-   * (focusCoincidence). El radio no se edita: es el del reporte.
+   * «Coincidencias» en tarjetas, como TrajectoryCoincidences.tsx; tocar una
+   * la enfoca en el mapa. El radio no se edita: es el del reporte.
    */
   function renderCoincidences() {
     if (data.kind !== "case" || !data.coincidences) return;
@@ -2218,15 +2219,11 @@
   }
 
   /*
-   * La coincidencia elegida, en el mapa (focusCoincidence de
-   * TrajectoryPlayer.tsx y TrajectoryMap.tsx): se pausa, el reloj va a ese
-   * momento, la cámara queda libre y vuela una vez a encuadrar el radio
-   * alrededor de las dos antenas (de frente y al norte); se dibujan el
-   * círculo, la línea entre los dos y un aro del color de cada uno, y junto
-   * al círculo se abre su ficha (CoincidenceCard); en un mapa chico, fija
-   * arriba a la izquierda. La ✕ o Esc la cierran y regresan a la vista de
-   * antes; Play, el calor, «Vista general», «Seguir» o tocar el mapa la
-   * cierran sin regresar.
+   * La coincidencia elegida en el mapa (TrajectoryMap.tsx): pausa, reloj a
+   * ese momento, cámara libre y un vuelo al radio de las dos antenas; el
+   * círculo, la línea, sus aros y la ficha (fija arriba a la izquierda en un
+   * mapa chico). ✕ o Esc regresan a la vista de antes; Play, el calor, los
+   * modos de la cámara o tocar el mapa la cierran sin regresar.
    */
   var coincFocus = null;
   var coincDock = document.getElementById("coinc-dock");
@@ -2432,13 +2429,10 @@
   });
 
   /*
-   * El aviso en vivo sobre el mapa (.trayecto-coinc-aviso de
-   * TrajectoryPlayer.tsx): los números que en este momento están a menos
-   * del radio de la carpeta y cuyas últimas consultas se hicieron con menos
-   * de 30 min de diferencia (coincidencesAt de ui/trajectoryLanes.ts). Va
-   * arriba, a la derecha del panel de datos: largo («Coincidencia: A y B a
-   * 361 m (10 min)») y, en un mapa angosto, corto («Coincidencia ●● 361 m ·
-   * 10 min», con la cuenta de cada número). Solo en el recorrido.
+   * El aviso en vivo arriba del mapa (coincidencesAt de
+   * ui/trajectoryLanes.ts): los números que ahora están a menos del radio y
+   * con menos de 30 min entre sus consultas; largo o, en un mapa angosto,
+   * corto con sus cuentas. Solo en el recorrido.
    */
   var liveKey = "";
 
@@ -3319,55 +3313,78 @@
   }
 
   /**
-   * La ventana de una zona del calor (Benji, 04/12/2026: «tiene que decir no
-   * tiempo, sino cuántas geos se han registrado en esta parte»): cuántas
-   * geos hay ahí entre todos los números, cuántas de cada uno con sus
-   * consultas, y la primera y la última.
+   * La ficha de una zona del calor (HeatSiteCard.tsx; Benji, 04/12/2026:
+   * «tiene que decir no tiempo, sino cuántas geos»): el lugar y su antena,
+   * cuántas geos se registraron ahí entre todos los números, la primera y
+   * la última, y cada número con la cuenta de su color, sus geos y de
+   * cuándo a cuándo. Su ✕ es la de MapLibre (returnOnClose).
    */
   function placeContent(place) {
-    var rank = currentPlaces.indexOf(place) + 1;
     var here = placesAt(place);
     var total = 0;
     var firstMs = place.firstMs;
     var lastMs = place.lastMs;
+    var cells = [];
     here.forEach(function (item) {
       total += item.geos;
       firstMs = Math.min(firstMs, item.firstMs);
       lastMs = Math.max(lastMs, item.lastMs);
+      item.cellIds.forEach(function (cell) {
+        if (cells.indexOf(cell) < 0) cells.push(cell);
+      });
     });
-    var box = el("div", "pop");
-    var title = el("div", "pop-titulo", (rank ? rank + " · " : "") + placeLabel(place));
-    box.append(title, el("div", "pop-sub", geosHereText(total)));
-    var list = el("dl", "pop-datos");
-    var rows = here.map(function (item) {
-      return [numberName(item.number), geosText(item.geos) + " · " + tagsText(item.tags), item.number.color];
-    });
-    rows.push(
-      ["Primera vez", whenFormat.format(new Date(firstMs))],
-      ["Última vez", whenFormat.format(new Date(lastMs))],
-      ["Coordenadas", (placeInfo[place.site] || {}).coords || "—"],
+    var card = el("section", "calor-ficha");
+    card.setAttribute("aria-label", "Detalle de la zona");
+    var head = el("header", "calor-ficha-cabeza");
+    head.append(
+      strokeIcon("calor-ficha-icono", [{ d: "M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z" }, { cx: 12, cy: 10, r: 2.2 }]),
+      el("p", "calor-ficha-lugar", coordsText(place.lat, place.lng)),
     );
-    rows.forEach(function (row) {
-      var term = el("dt", null, row[0]);
-      // Cada número con el color de su carril (una raya a la izquierda).
-      if (row[2]) {
-        term.className = "pop-numero";
-        term.style.setProperty("--c", safeColor(row[2]));
-      }
-      list.append(term, el("dd", null, row[1]));
+    card.append(head);
+    if (cells.length) card.append(el("p", "calor-ficha-antena", "Antena " + cells.join(", ")));
+    var count = el("p", "calor-ficha-total", geosHereText(total));
+    count.setAttribute("data-tip", "Cada geo es una consulta con ubicación registrada en esta zona.");
+    var facts = el("dl", "calor-ficha-datos");
+    [
+      ["Primera", firstMs],
+      ["Última", lastMs],
+    ].forEach(function (pair) {
+      var box = el("div");
+      box.append(el("dt", null, pair[0]), el("dd", null, whenFormat.format(new Date(pair[1]))));
+      facts.append(box);
     });
-    box.append(list);
-    return box;
+    var lanes = el("ul", "calor-ficha-numeros");
+    here.forEach(function (item) {
+      var row = el("li");
+      var name = el("span", "calor-ficha-nombre", laneName(item.number));
+      name.setAttribute("data-tip", name.textContent);
+      var from = startAtText(item.firstMs);
+      var to = startAtText(item.lastMs);
+      row.append(
+        colorBead(item.number.color),
+        name,
+        el("span", "calor-ficha-cifra", geosText(item.geos)),
+        el("span", "calor-ficha-cuando", from === to ? from : from + " – " + to),
+      );
+      lanes.append(row);
+    });
+    card.append(count, facts, lanes);
+    return card;
   }
 
   function openPlacePopup(place) {
     if (!map) return;
     if (popup) popup.remove();
     hotPlace(place.site);
-    popup = new lib.Popup({ offset: 18, maxWidth: "300px", closeButton: true })
+    popup = new lib.Popup({ offset: 14, maxWidth: "none", closeButton: true, className: "trayecto-calor-popup" })
       .setLngLat([place.lng, place.lat])
       .setDOMContent(placeContent(place))
       .addTo(map);
+    var closer = popup.getElement().querySelector(".maplibregl-popup-close-button");
+    if (closer) {
+      closer.setAttribute("aria-label", "Cerrar el detalle");
+      closer.setAttribute("data-tip", "Cerrar el detalle");
+    }
     returnOnClose(popup);
     popup.on("close", function () {
       hotPlace(null);

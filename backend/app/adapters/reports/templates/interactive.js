@@ -17,10 +17,18 @@
  *   (TrajectoryHud.tsx; Benji, 05/12/2026: «vertical pegada al lado
  *   izquierdo del mapa… lo más primordial»): de quién son los datos, en qué
  *   parada va con su compañía, la hora, el lugar con el radio de la antena y
- *   lo recorrido, sin velocidad; se pliega. Cámara «seguir» (inclinada
- *   detrás del marcador) y «vista general», que encuadran en lo que el panel
- *   y los mandos no tapan (coverInsets, como TrajectoryMap.tsx); marcador
- *   con núcleo, anillo, rumbo y onda, y estela tipo cometa.
+ *   lo recorrido, sin velocidad; se pliega. Marcador con su cuenta, anillo,
+ *   rumbo y onda (.trayecto-marcador), y estela tipo cometa.
+ * - **Cámara** (CameraControls de TrajectoryPlayer.tsx, en una barra fuera
+ *   del mapa): la persona elige «Vista general» (de entrada) o «Seguir»;
+ *   si mueve el mapa queda libre, sin ninguno marcado. Play, las paradas,
+ *   la barra, los filtros, los chips, el calor y la pantalla completa no la
+ *   cambian de modo (Benji, 04/12/2026: Play la ponía a perseguir sin
+ *   pedirlo). Sigue siempre al principal (de entrada el primer número; lo
+ *   cambian «Cámara:», su chip o su marcador): si aún no llega a su primera
+ *   antena, espera en ella y nunca salta a otro número (cameraTarget de
+ *   ui/trajectoryLanes.ts). Encuadra en lo que el panel no tapa
+ *   (coverInsets, como TrajectoryMap.tsx).
  * - **Filtros de la tabla**: el desplegable del sistema (selector(), como
  *   HudSelect) sobre los <select> de la plantilla; las fechas son los días
  *   que tienen consultas.
@@ -154,6 +162,13 @@
   var EARTH_RADIUS_M = 6371008.8;
   var METERS_PER_KM = 1000;
   var MS_PER_HOUR = 3600000;
+  var MS_PER_MINUTE = 60000;
+  // De lejos (menos de este zoom) el marcador se vuelve baliza
+  // (FAR_ZOOM de TrajectoryMap.tsx, .trayecto-lejos).
+  var FAR_ZOOM = 6;
+  // Dos números coinciden con menos de estos minutos entre sus consultas
+  // (app/domain/coincidences.py, COINCIDENCE_MS de ui/trajectoryLanes.ts).
+  var COINCIDENCE_MINUTES = 30;
   var MINUTES_PER_HOUR = 60;
   var HOURS_PER_DAY = 24;
   // Velocidad con un decimal abajo de 100 km/h (formatSpeed del frontend):
@@ -396,6 +411,14 @@
     minute: "2-digit",
     hourCycle: "h23",
   });
+  /** «05/12 14:30» (formatStartAt de ui/trajectory.ts): día, mes y hora, sin año. */
+  function startAtText(ms) {
+    var parts = {};
+    shortFormat.formatToParts(new Date(ms)).forEach(function (part) {
+      parts[part.type] = part.value;
+    });
+    return parts.day + "/" + parts.month + " " + parts.hour + ":" + parts.minute;
+  }
   var intFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
   var oneDecimal = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 1,
@@ -684,7 +707,13 @@
     from: "",
     to: "",
     mode: "route",
-    follow: false,
+    // Cómo va la cámara (CameraMode de TrajectoryPlayer.tsx): «overview»
+    // (la vista general, marcada al abrir), «follow» (detrás del principal)
+    // o «free» (la persona movió el mapa: ningún botón marcado).
+    camera: "overview",
+    // El principal (su lugar en data.numbers): a quién sigue la cámara y de
+    // quién es el panel de datos. De entrada, el primero (la letra A).
+    principal: 0,
     selected: null,
   };
 
@@ -761,6 +790,30 @@
       lanes: lanes,
       duration: list.length ? (list.length - 1) * STEP_MS + DWELL_MS : 0,
     };
+  }
+
+  /**
+   * El número que sigue la cámara entre los que se ven (followedIndex de
+   * ui/trajectoryLanes.ts): el principal; si no se ve, el primero que sí.
+   */
+  function principalLane() {
+    return (
+      timeline.lanes.find(function (lane) {
+        return lane.number.index === state.principal;
+      }) ||
+      timeline.lanes[0] ||
+      null
+    );
+  }
+
+  /**
+   * Dónde va el marcador de un número (markerSpot de ui/trajectory.ts):
+   * donde va su cuadro o, si aún no llega a su primera antena, esperando en
+   * ella (waiting). null si no tiene ninguna antena con coordenadas.
+   */
+  function markerSpot(lane, frame) {
+    if (frame && frame.position) return { position: frame.position, waiting: false };
+    return lane && lane.first ? { position: [lane.first.lng, lane.first.lat], waiting: true } : null;
   }
 
   function lerp(a, b, share) {
@@ -927,51 +980,174 @@
 
   // ------------------------------------------------------------ Chips de número
 
+  // Los textos de los chips (CASE_TEXTS: lanesHint, lanePrimaryHint,
+  // laneFollowHint, laneShow y lanePrimary). El del grupo deja fuera «el
+  // cuadrito cambia su color»: en el reporte el color no se cambia.
+  var LANES_HINT = "Toca un número para que la cámara lo siga. El ojo lo muestra u oculta en el mapa.";
+  var LANE_PRIMARY_HINT = "Principal: la cámara y el panel de datos son los suyos.";
+  var LANE_FOLLOW_HINT = "Seguir a este número: la cámara y el panel de datos serán los suyos.";
+
+  /** La cuenta mate del color de un número (.color-3d, styles/colores3d.css). */
+  function colorBead(color, className) {
+    var bead = el("span", "color-3d" + (className ? " " + className : ""));
+    bead.style.setProperty("--color-3d", safeColor(color));
+    bead.setAttribute("aria-hidden", "true");
+    return bead;
+  }
+
+  /** Un ícono de trazo (sus partes, en el viewBox de 24 de los demás). */
+  function strokeIcon(className, paths) {
+    var icon = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", class: className });
+    paths.forEach(function (attrs) {
+      icon.append(svg(attrs.r ? "circle" : "path", attrs));
+    });
+    return icon;
+  }
+
+  // La mira del principal (gps_fixed del sistema) y el ojo abierto o tachado.
+  var AIM_PATHS = [
+    { cx: 12, cy: 12, r: 6.5 },
+    { cx: 12, cy: 12, r: 2 },
+    { d: "M12 2v3M12 19v3M2 12h3M19 12h3" },
+  ];
+  var EYE_PATHS = [{ d: "M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" }, { cx: 12, cy: 12, r: 2.8 }];
+  var EYE_OFF_PATHS = EYE_PATHS.concat([{ d: "M4 4l16 16" }]);
+
+  /** Cómo se nombra un número (laneName de ui/trajectoryLanes.ts): su etiqueta o, sin ella, su letra y sus dígitos. */
+  function laneName(number) {
+    return number.label || numberName(number);
+  }
+
+  /** El nombre corto de su pista (laneShortName): la etiqueta o el número tapado («55 •••• 0001», maskPhone). */
+  function laneShortName(number) {
+    var digits = String(number.query || "");
+    return number.label || digits.slice(0, 2) + " •••• " + digits.slice(-4);
+  }
+
+  /*
+   * Un chip por número, como LaneChips de TrajectoryPlayer.tsx (Benji,
+   * 04/12/2026: sin etiqueta ni «Principal» a la vista, para que no se
+   * amontonen): el número (tocarlo lo vuelve el principal y, si estaba
+   * oculto, lo muestra), el ojo (lo muestra u oculta en el mapa, el calor y
+   * la tabla; el último a la vista no se oculta) y la cuenta de su color.
+   * El principal lleva el borde de su color y la mira. La etiqueta y
+   * «Principal» van en el nombre del botón y en su globo de ayuda. Con un
+   * solo número, un chip que solo informa, como antes.
+   */
   var lanesBox = document.getElementById("lanes");
   var laneChips = new Map();
+  if (multi) lanesBox.setAttribute("data-tip", LANES_HINT);
   data.numbers.forEach(function (number) {
-    var chip = el("button", "carril");
-    chip.type = "button";
-    chip.style.setProperty("--carril", number.color);
-    chip.setAttribute("aria-pressed", "true");
-    chip.append(el("span", "carril-punto"));
-    if (number.letter) chip.append(el("span", "carril-letra", number.letter));
-    chip.append(el("span", "carril-cifra", number.phone));
-    if (number.label) chip.append(el("span", "carril-etiqueta", number.label));
     // Con más de MAX_TRACK_POINTS consultas en el periodo, el reporte trae
-    // las más recientes (cases_repository.py): se dice en el title.
+    // las más recientes (cases_repository.py): se dice en su globo de ayuda.
     var cutNote = number.truncated
-      ? "Solo van las " + number.stops.length + " consultas más recientes del periodo\n"
+      ? "Solo van las " + number.stops.length + " consultas más recientes del periodo. "
       : "";
-    if (multi) {
-      // La etiqueta se recorta con «…»: entera, en el title.
-      chip.title =
-        (number.label ? number.phone + " · " + number.label + "\n" : "") +
-        cutNote +
-        "Mostrar u ocultar este número en el mapa, el calor y la tabla";
-      chip.addEventListener("click", function () {
-        var on = state.numbers.has(number.index);
-        // Siempre queda al menos uno a la vista.
-        if (on && state.numbers.size === 1) return;
-        if (on) state.numbers.delete(number.index);
-        else state.numbers.add(number.index);
-        chip.setAttribute("aria-pressed", String(!on));
-        refresh(true);
-      });
-      chip.addEventListener("mouseenter", function () {
-        highlightLane(number.index);
-      });
-      chip.addEventListener("mouseleave", function () {
-        highlightLane(null);
-      });
-    } else {
+    if (!multi) {
+      var chip = el("button", "carril");
+      chip.type = "button";
+      chip.style.setProperty("--carril", number.color);
+      chip.setAttribute("aria-pressed", "true");
+      chip.append(el("span", "carril-punto"));
+      if (number.letter) chip.append(el("span", "carril-letra", number.letter));
+      chip.append(el("span", "carril-cifra", number.phone));
+      if (number.label) chip.append(el("span", "carril-etiqueta", number.label));
       chip.disabled = true;
       var single = (number.label ? number.phone + " · " + number.label + "\n" : "") + cutNote;
       if (single) chip.title = single.trim();
+      lanesBox.append(chip);
+      return;
     }
-    laneChips.set(number.index, chip);
-    lanesBox.append(chip);
+    var box = el("div", "trayecto-carril");
+    box.style.setProperty("--carril-color", number.color);
+    var see = el("button", "trayecto-carril-ver");
+    see.type = "button";
+    var aim = strokeIcon("trayecto-carril-mira", AIM_PATHS);
+    var primary = el("span", "solo-lector", ", Principal");
+    see.append(aim);
+    if (number.letter) see.append(el("span", "trayecto-carril-letra", number.letter));
+    see.append(el("span", "trayecto-carril-cifra", number.phone));
+    if (number.label) see.append(el("span", "solo-lector", ", " + number.label));
+    see.append(primary);
+    see.addEventListener("click", function () {
+      followNumber(number.index);
+    });
+    var eye = el("button", "trayecto-carril-mostrar");
+    eye.type = "button";
+    var showText = "Ver en el mapa: " + laneShortName(number);
+    eye.setAttribute("aria-label", showText);
+    eye.setAttribute("data-tip", showText);
+    eye.addEventListener("click", function () {
+      toggleNumber(number.index);
+      hideTip();
+    });
+    box.append(see, eye, colorBead(number.color, "trayecto-carril-cuenta"));
+    box.addEventListener("mouseenter", function () {
+      highlightLane(number.index);
+    });
+    box.addEventListener("mouseleave", function () {
+      highlightLane(null);
+    });
+    laneChips.set(number.index, {
+      box: box,
+      see: see,
+      aim: aim,
+      primary: primary,
+      eye: eye,
+      on: null,
+      tip: (number.label ? number.label + " · " : "") + cutNote,
+    });
+    lanesBox.append(box);
   });
+
+  /**
+   * El que sigue la cámara si se oculta el principal (toggleShown de
+   * ui/trajectoryLanes.ts): el siguiente que se ve, en el orden del reporte
+   * y dando la vuelta.
+   */
+  function nextShown(from) {
+    var order = data.numbers.map(function (number) {
+      return number.index;
+    });
+    var at = order.indexOf(from);
+    var after = order.slice(at + 1).concat(order.slice(0, at));
+    var found = after.find(function (index) {
+      return state.numbers.has(index);
+    });
+    return found == null ? from : found;
+  }
+
+  /** El ojo de un número: lo muestra u oculta (el último a la vista se queda). */
+  function toggleNumber(index) {
+    var on = state.numbers.has(index);
+    if (on && state.numbers.size === 1) return;
+    if (on) {
+      state.numbers.delete(index);
+      if (state.principal === index) state.principal = nextShown(index);
+    } else {
+      state.numbers.add(index);
+    }
+    refresh(true);
+  }
+
+  /**
+   * Seguir a un número (followLane de useShownLanes): pasa a ser el
+   * principal y, si estaba oculto, se ve. No cambia el modo de la cámara
+   * (eso lo hace «Cámara:») y, si ya se veía, no toca el reloj.
+   */
+  function followNumber(index) {
+    if (!data.numbers[index]) return;
+    state.principal = index;
+    if (!state.numbers.has(index)) {
+      state.numbers.add(index);
+      refresh(true);
+      return;
+    }
+    syncLanes();
+    camera.primed = false;
+    lastIndexKey = null;
+    renderFrame();
+  }
 
   // ------------------------------------------------------------ Filtros de la tabla
 
@@ -1009,9 +1185,16 @@
       return Array.prototype.slice.call(select.options);
     }
 
+    // Una opción con data-color lleva la cuenta de ese color antes de su
+    // texto, en el campo y en la lista («Cámara:» de CameraControls).
+    function withBead(node, option) {
+      if (option && option.dataset.color) node.append(colorBead(option.dataset.color, "selector-cuenta"));
+      node.append(document.createTextNode(option ? option.textContent : ""));
+    }
+
     function sync() {
-      var chosen = select.options[select.selectedIndex];
-      valueText.textContent = chosen ? chosen.textContent : "";
+      valueText.replaceChildren();
+      withBead(valueText, select.options[select.selectedIndex]);
     }
 
     function mark(index) {
@@ -1053,7 +1236,7 @@
         item.id = menu.id + "-" + i;
         item.setAttribute("role", "option");
         item.setAttribute("aria-selected", String(i === select.selectedIndex));
-        item.append(document.createTextNode(option.textContent));
+        withBead(item, option);
         if (option.dataset.extra) item.append(el("small", null, option.dataset.extra));
         item.addEventListener("click", function () {
           choose(i);
@@ -1182,12 +1365,63 @@
     [sourcePicker, fromPicker, toPicker].forEach(function (picker) {
       picker.sync();
     });
+    // Los ojos también: todos los números a la vista (los chips se
+    // ponen al día en refresh, syncLanes).
     data.numbers.forEach(function (number) {
       state.numbers.add(number.index);
-      laneChips.get(number.index).setAttribute("aria-pressed", "true");
     });
     refresh(true);
   });
+
+  /*
+   * «Cámara:» (CameraControls de TrajectoryPlayer.tsx): con dos números o
+   * más a la vista, a quién sigue la cámara, con la cuenta del color de cada
+   * uno en el campo y en la lista. Elegir ahí es pedir «Seguir».
+   */
+  var cameraSelect = document.getElementById("camera-target");
+  var cameraTargetBox = document.getElementById("camera-target-box");
+  var cameraPicker = selector(cameraSelect);
+  cameraSelect.addEventListener("change", function () {
+    followNumber(Number(cameraSelect.value));
+    setCamera("follow");
+  });
+
+  /**
+   * Pone al día los chips y «Cámara:» con los números que se ven y el
+   * principal: el borde y la mira del principal, el ojo de cada uno (el
+   * último a la vista no se apaga) y las opciones de «Cámara:».
+   */
+  function syncLanes() {
+    var lead = principalLane();
+    var leadIndex = lead ? lead.number.index : null;
+    laneChips.forEach(function (chip, index) {
+      var on = state.numbers.has(index);
+      var isLead = index === leadIndex;
+      chip.box.dataset.on = String(on);
+      chip.box.dataset.lead = String(isLead);
+      chip.see.setAttribute("aria-pressed", String(isLead));
+      chip.see.setAttribute("data-tip", chip.tip + (isLead ? LANE_PRIMARY_HINT : LANE_FOLLOW_HINT));
+      chip.aim.hidden = !isLead;
+      chip.primary.hidden = !isLead;
+      chip.eye.setAttribute("aria-pressed", String(on));
+      chip.eye.disabled = on && state.numbers.size === 1;
+      if (chip.on !== on) {
+        chip.on = on;
+        chip.eye.replaceChildren(strokeIcon("trayecto-carril-ojo", on ? EYE_PATHS : EYE_OFF_PATHS));
+      }
+    });
+    var shown = timeline.lanes;
+    cameraTargetBox.hidden = shown.length < 2;
+    cameraSelect.replaceChildren();
+    shown.forEach(function (lane) {
+      var option = el("option", null, laneName(lane.number));
+      option.value = String(lane.number.index);
+      option.dataset.color = lane.number.color;
+      cameraSelect.append(option);
+    });
+    if (leadIndex != null) cameraSelect.value = String(leadIndex);
+    cameraPicker.sync();
+  }
 
   // ------------------------------------------------------------ Enlaces (mapa ↔ tabla)
 
@@ -1633,7 +1867,6 @@
       });
       var go = function () {
         if (!map) return;
-        setFollow(false);
         flyToZone(place.lng, place.lat, HEAT_ZOOM);
         if (state.mode === "heat") openPlacePopup(place);
         document.getElementById("scene").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
@@ -1893,7 +2126,6 @@
       row.append(el("span", "coincidencia-rango", i + 1), coincidenceSide(item.a), coincidenceSide(item.b), cifras);
       var go = function () {
         var stop = coincidenceStop(item.latest === "b" ? item.b : item.a);
-        setFollow(false);
         if (stop) select(stop, { seek: true });
         if (!map) return;
         if (state.mode !== "route") setMode("route");
@@ -1909,6 +2141,81 @@
       });
       list.append(row);
     });
+  }
+
+  /*
+   * El aviso en vivo sobre el mapa (.trayecto-coinc-aviso de
+   * TrajectoryPlayer.tsx): los números que en este momento están a menos
+   * del radio de la carpeta y cuyas últimas consultas se hicieron con menos
+   * de 30 min de diferencia (coincidencesAt de ui/trajectoryLanes.ts). Va
+   * arriba, a la derecha del panel de datos: largo («Coincidencia: A y B a
+   * 361 m (10 min)») y, en un mapa angosto, corto («Coincidencia ●● 361 m ·
+   * 10 min», con la cuenta de cada número). Solo en el recorrido.
+   */
+  var liveKey = "";
+
+  function renderLiveCoincidences(frames) {
+    var radiusM = data.coincidences && data.coincidences.radiusM > 0 ? data.coincidences.radiusM : 0;
+    var pairs = [];
+    if (multi && radiusM && state.mode === "route") {
+      timeline.lanes.forEach(function (laneA, a) {
+        timeline.lanes.forEach(function (laneB, b) {
+          var fa = frames[a];
+          var fb = frames[b];
+          if (b <= a || !fa || !fb || !fa.position || !fb.position || !fa.arrived || !fb.arrived) return;
+          var meters = haversine(
+            { lng: fa.position[0], lat: fa.position[1] },
+            { lng: fb.position[0], lat: fb.position[1] },
+          );
+          var gap = Math.abs(fa.arrived.ms - fb.arrived.ms);
+          if (meters < radiusM && gap < COINCIDENCE_MINUTES * MS_PER_MINUTE) {
+            pairs.push({ a: laneA.number, b: laneB.number, meters: meters, minutes: Math.round(gap / MS_PER_MINUTE) });
+          }
+        });
+      });
+    }
+    var key = pairs
+      .map(function (pair) {
+        return pair.a.index + "-" + pair.b.index + ":" + distanceText(pair.meters) + ":" + pair.minutes;
+      })
+      .join("|");
+    if (key === liveKey) return;
+    liveKey = key;
+    sceneTop.replaceChildren();
+    sceneTop.hidden = !pairs.length;
+    if (!pairs.length) return;
+    var box = el("div", "trayecto-coinc-avisos");
+    box.setAttribute(
+      "data-tip",
+      "Los dos marcadores están a menos de " +
+        distanceText(radiusM) +
+        " y sus consultas se hicieron con menos de " +
+        COINCIDENCE_MINUTES +
+        " minutos de diferencia.",
+    );
+    pairs.forEach(function (pair) {
+      var meters = distanceText(pair.meters);
+      var long =
+        "Coincidencia: " + laneName(pair.a) + " y " + laneName(pair.b) + " a " + meters + " (" + pair.minutes + " min)";
+      var chip = el("span", "chip trayecto-coinc-aviso");
+      chip.append(el("span", "trayecto-coinc-punto-vivo"), el("span", "trayecto-coinc-largo", long));
+      var short = el("span", "trayecto-coinc-corto");
+      short.title = long;
+      var datum = el("span", "trayecto-coinc-dato");
+      datum.append(
+        colorBead(pair.a.color, "trayecto-coinc-cuenta"),
+        colorBead(pair.b.color, "trayecto-coinc-cuenta"),
+        document.createTextNode(meters + " · " + pair.minutes + " min"),
+      );
+      short.append(
+        document.createTextNode("Coincidencia "),
+        datum,
+        el("span", "solo-lector", laneName(pair.a) + " y " + laneName(pair.b)),
+      );
+      chip.append(short);
+      box.append(chip);
+    });
+    sceneTop.append(box);
   }
 
   function renderNotes() {
@@ -1932,8 +2239,10 @@
    * fecha del reloj; el lugar con el radio de la antena; lo recorrido y el
    * total. Sin velocidad (sigue en la tabla, la gráfica y la ficha).
    *
-   * Con varios números es el que sigue la cámara (el primero que ya tiene
-   * dónde estar). En el calor, o sin consultas, se esconde (applyMode).
+   * Con varios números es siempre el del principal (el que sigue la
+   * cámara), aunque aún no empiece: entonces dice «Empieza el…» y el lugar
+   * de su primera antena. En el calor, o sin consultas, se esconde
+   * (applyMode).
    */
 
   var scene = document.getElementById("scene");
@@ -1947,6 +2256,7 @@
     stop: document.getElementById("hud-stop"),
     stopN: document.getElementById("hud-stop-n"),
     marks: document.getElementById("hud-marks"),
+    starts: document.getElementById("hud-starts"),
     time: document.getElementById("hud-time"),
     date: document.getElementById("hud-date"),
     place: document.getElementById("hud-place"),
@@ -2013,10 +2323,13 @@
       setText(hud.date, dateFormat.format(date));
     }
     // El lugar: el de la última antena a la que llegó (sus coordenadas: el
-    // reporte no trae nombres de lugar), con su radio. Cambia de parada en
-    // parada, no en cada cuadro (el lector de pantalla lo anuncia).
+    // reporte no trae nombres de lugar), con su radio; con varios números,
+    // si aún espera su primera, el de esa (TrajectoryHud: spot), sin radio.
+    // Cambia de parada en parada, no en cada cuadro (el lector de pantalla
+    // lo anuncia).
     var arrived = frame && frame.arrived;
-    var where = arrived ? arrived.coords : "—";
+    var spot = arrived || (multi && lane && lane.first) || null;
+    var where = spot ? spot.coords : "—";
     setText(hud.place, where);
     hud.place.title = where;
     var radius = arrived && arrived.radiusM != null ? "Radio " + distanceText(arrived.radiusM) : "";
@@ -2034,7 +2347,15 @@
    */
   function renderHudStop(lane, stop) {
     hud.marks.replaceChildren();
-    hud.stop.hidden = !stop;
+    // Con varios números, si el principal aún no llega a su primera antena:
+    // cuándo empieza (followStatus de ui/trajectoryLanes.ts y StopLine de
+    // TrajectoryHud.tsx, CASE_TEXTS.hudStartsAt). Solo cambia al cambiar de
+    // parada: la espera termina justo al llegar a la suya.
+    var startsAt = multi && lane && lane.first && playback.t < lane.first.slot * STEP_MS ? lane.first.ms : null;
+    setText(hud.starts, startsAt == null ? "" : "Empieza el " + startAtText(startsAt));
+    hud.starts.hidden = startsAt == null;
+    hud.stop.hidden = !stop && startsAt == null;
+    hud.stopN.hidden = !stop;
     if (!stop) {
       setText(hud.stopN, "");
       return;
@@ -2063,16 +2384,28 @@
   var playButton = document.getElementById("play");
   var cursorLine = el("div", "cursor");
   bar.append(cursorLine);
+  var trackNames = document.getElementById("track-names");
 
   function renderTicks() {
     tracksBox.replaceChildren();
+    trackNames.replaceChildren();
     tickOf.clear();
     var first = timeline.stops[0];
     var last = timeline.stops[timeline.stops.length - 1];
     document.getElementById("time-start").textContent = first ? shortFormat.format(new Date(first.ms)) : "";
     document.getElementById("time-end").textContent = last ? shortFormat.format(new Date(last.ms)) : "";
     var rows = multi ? timeline.lanes : [{ number: data.numbers[0], stops: timeline.stops }];
+    // Con varios números, a la izquierda de cada pista su nombre y la
+    // cuenta de su color (LaneTracks de TrajectoryTimeline.tsx): la
+    // etiqueta o el número tapado; entero, en su globo de ayuda.
+    trackNames.hidden = !multi;
     rows.forEach(function (lane) {
+      if (multi) {
+        var name = el("span", "pista-nombre");
+        name.setAttribute("data-tip", numberName(lane.number) + (lane.number.label ? " · " + lane.number.label : ""));
+        name.append(colorBead(lane.number.color), el("span", "pista-nombre-texto", laneShortName(lane.number)));
+        trackNames.append(name);
+      }
       var row = el("div", "pista-numero");
       row.style.setProperty("--c", lane.number.color);
       lane.stops.forEach(function (stop) {
@@ -2107,7 +2440,9 @@
     if (!playing) return;
     if (state.mode !== "route") setMode("route");
     if (playback.t >= timeline.duration) seek(0);
-    if (!state.follow && timeline.lanes.some(function (lane) { return lane.first; })) setFollow(true);
+    // Play solo reproduce: la cámara se queda en su modo (Benji, 04/12/2026:
+    // antes la ponía a perseguir sin pedirlo). En la vista general se queda
+    // encuadrando todo; libre, donde la dejó la persona.
     playback.last = null;
     if (reduceMotion) {
       var hop = function () {
@@ -2467,11 +2802,22 @@
       var marker = new lib.Marker({ element: wrapMarker(button) }).setLngLat([stop.lng, stop.lat]).addTo(map);
       pinOf.set(stop, { marker: marker, button: button });
     });
+    // El marcador de cada número (.trayecto-marcador de casos.css). Con
+    // varios, tocarlo lo vuelve el principal (TrajectoryMap.tsx).
+    mapBox.classList.toggle("trayecto-varios", multi);
     data.numbers.forEach(function (number) {
-      var node = el("div", "marcador");
+      var node = el("div", "trayecto-marcador");
       ["onda", "anillo", "rumbo", "nucleo"].forEach(function (part) {
-        node.append(el("span", "marcador-" + part));
+        node.append(el("span", "trayecto-marcador-" + part));
       });
+      if (multi) {
+        node.setAttribute("data-tip", laneName(number) + " · " + LANE_FOLLOW_HINT);
+        node.addEventListener("click", function (event) {
+          event.stopPropagation();
+          hideTip();
+          followNumber(number.index);
+        });
+      }
       var marker = new lib.Marker({ element: node, rotationAlignment: "map", pitchAlignment: "map" });
       markers.set(number.index, { marker: marker, node: node, last: undefined, shown: false });
     });
@@ -2505,7 +2851,6 @@
       button.addEventListener("click", function (event) {
         event.stopPropagation();
         hideTip();
-        setFollow(false);
         flyToZone(place.lng, place.lat, HEAT_ZOOM);
         openPlacePopup(place);
       });
@@ -2549,6 +2894,9 @@
       }),
     };
     overviewShown = false;
+    // La cámara ya no está en la vista general ni detrás del principal: queda
+    // libre (ningún botón marcado) hasta que la persona elija otra vez.
+    markCamera("free");
     if (reduceMotion) map.jumpTo(target);
     else map.flyTo(Object.assign({ duration: FLY_MS }, target));
   }
@@ -2566,6 +2914,8 @@
     if (reduceMotion) map.jumpTo(view);
     else map.easeTo(Object.assign({ duration: RETURN_MS, essential: true }, view));
     overviewShown = savedOverview;
+    // De vuelta en la vista general, se vuelve a marcar (TrajectoryMap.tsx).
+    if (savedOverview) markCamera("overview");
   }
 
   /** Engancha el regreso a la ✕ de una ficha (cerrarla de otro modo no regresa). */
@@ -2655,21 +3005,30 @@
     focusMarker.setLngLat([place.lng, place.lat]).addTo(map);
   }
 
+  /**
+   * Pone el marcador de un número donde va (markerSpot): si aún no llega a
+   * su primera antena, espera en ella tenue y sin rumbo (.en-espera; antes
+   * no se veía y, con dos números, parecía que solo había uno). En el calor
+   * no hay marcadores.
+   */
   function placeMarker(lane, frame) {
     var entry = markers.get(lane.number.index);
     if (!entry) return;
-    if (!frame.position || state.mode !== "route") {
+    var spot = markerSpot(lane, frame);
+    if (!spot || state.mode !== "route") {
       if (entry.shown) entry.marker.remove();
       entry.shown = false;
       return;
     }
-    entry.marker.setLngLat(frame.position);
+    entry.marker.setLngLat(spot.position);
     if (!entry.shown) entry.marker.addTo(map);
     entry.shown = true;
     var color = multi ? lane.number.color : frame.arrived ? stopColor(frame.arrived) : LANE_BLUE;
-    entry.node.style.setProperty("--color", color);
-    entry.node.style.setProperty("--rumbo", (frame.bearing || 0) + "deg");
+    var heading = frame.bearing == null && lane.legs.length ? lane.legs[0].bearing : frame.bearing || 0;
+    entry.node.style.setProperty("--trayecto-color", color);
+    entry.node.style.setProperty("--trayecto-rumbo", heading + "deg");
     entry.node.classList.toggle("en-movimiento", frame.moving);
+    entry.node.classList.toggle("en-espera", spot.waiting);
     if (frame.arrived !== entry.last) {
       entry.last = frame.arrived;
       // Vuelve a lanzar la onda: quitar la clase, forzar el repintado, ponerla.
@@ -2679,30 +3038,51 @@
     }
   }
 
-  function setFollow(on) {
-    state.follow = on;
+  // Los dos modos de la cámara, en la barra de arriba del mapa.
+  var camOverview = document.getElementById("cam-overview");
+  var camFollow = document.getElementById("cam-follow");
+
+  /**
+   * Marca el modo de la cámara en sus botones, sin moverla (CameraMode de
+   * TrajectoryPlayer.tsx): «overview», «follow» o «free» (la persona movió
+   * el mapa o fue a una parada: ninguno marcado).
+   */
+  function markCamera(mode) {
+    state.camera = mode;
     camera.primed = false;
-    document.getElementById("cam-follow").setAttribute("aria-pressed", String(on));
-    if (on) renderFrame();
+    setAttr(camOverview, "aria-pressed", String(mode === "overview"));
+    setAttr(camFollow, "aria-pressed", String(mode === "follow"));
+  }
+
+  /**
+   * Lo que pide la persona con «Vista general», «Seguir» o «Cámara:»: la
+   * vista general encuadra todo lo que se ve y se queda ahí al reproducir;
+   * seguir va detrás del principal desde este cuadro. Nada más la cambia.
+   */
+  function setCamera(mode) {
+    markCamera(mode);
+    if (mode === "overview") overview(OVERVIEW_MS);
+    else renderFrame();
   }
 
   // ------------------------------------------------------------ Lo que tapa el mapa
 
-  // Lo que tapa el mapa (MapCovers de TrajectoryMap.tsx): arriba, las
-  // cámaras; a la izquierda desde arriba, el panel de datos; abajo, en el
-  // calor, su leyenda y, sin calles, el aviso de la esquina. Antes eran dos
-  // números fijos (la tira del HUD abajo y los chips arriba), que no sabían
-  // del panel ni de si estaba plegado.
+  // Lo que tapa el mapa (MapCovers de TrajectoryMap.tsx): arriba, el aviso
+  // de las coincidencias de este momento; a la izquierda desde arriba, el
+  // panel de datos; abajo, en el calor, su leyenda y, sin calles, el aviso
+  // de la esquina. Las cámaras ya no tapan: van en la barra de arriba, fuera
+  // del mapa (CameraControls). Antes eran dos números fijos (la tira del HUD
+  // abajo y los chips arriba), que no sabían del panel ni de si estaba plegado.
   var mapBox = document.getElementById("map");
   var sceneTop = document.getElementById("scene-top");
   var heatLegend = document.getElementById("heat-legend");
 
   /**
    * Cuántos pixeles tapa cover desde la orilla de arriba, con aire y tope
-   * (covered de TrajectoryMap.tsx; 0 si no hay nada).
+   * (covered de TrajectoryMap.tsx; 0 si no hay nada o está escondido).
    */
   function coveredAbove(height, cover) {
-    if (!cover) return 0;
+    if (!cover || cover.hidden) return 0;
     return Math.min(Math.max(0, cover.offsetTop + cover.offsetHeight) + COVER_GAP_PX, height * MAX_COVER_SHARE);
   }
 
@@ -2865,7 +3245,15 @@
     overviewShown = true;
   }
 
+  /**
+   * La cámara detrás del principal (cameraTarget de ui/trajectoryLanes.ts):
+   * donde va su marcador o, si aún no llega a su primera antena, ahí
+   * esperando (mirando hacia su primer tramo); después de la última, se
+   * queda en ella. Nunca salta a otro número.
+   */
   function chase(lane, frame) {
+    var spot = markerSpot(lane, frame);
+    if (!spot) return;
     overviewShown = false;
     var now = performance.now();
     var leg = null;
@@ -2873,8 +3261,9 @@
       if (item.departMs <= playback.t) leg = item;
     });
     leg = leg || lane.legs[0] || null;
-    var targetZoom = chaseZoom(leg ? leg.distanceM : 0, frame.position[1], layout.width);
-    var targetBearing = frame.bearing == null ? camera.bearing : frame.bearing;
+    var targetZoom = chaseZoom(leg ? leg.distanceM : 0, spot.position[1], layout.width);
+    var heading = frame && frame.bearing != null ? frame.bearing : lane.legs.length ? lane.legs[0].bearing : null;
+    var targetBearing = heading == null ? camera.bearing : heading;
     var share = reduceMotion || !camera.primed ? 1 : 1 - Math.exp(-Math.min(MAX_SMOOTH_DT_MS, now - camera.at) / CAMERA_SMOOTH_MS);
     if (!camera.primed) {
       camera.zoom = map.getZoom();
@@ -2885,7 +3274,7 @@
     camera.at = now;
     camera.primed = true;
     map.jumpTo({
-      center: frame.position,
+      center: spot.position,
       zoom: camera.zoom,
       bearing: camera.bearing,
       pitch: CHASE_PITCH,
@@ -3059,7 +3448,6 @@
       if (state.mode === "heat") {
         var place = placeAt(event.point);
         if (place) {
-          setFollow(false);
           flyToZone(place.lng, place.lat, HEAT_ZOOM);
           openPlacePopup(place);
           return;
@@ -3082,12 +3470,27 @@
       // «styleimagemissing»; con el resolvedor llega antes y no avisa.
       if (!map.hasImage(id)) map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });
     });
-    ["dragstart", "rotatestart", "pitchstart", "wheel", "touchstart"].forEach(function (type) {
+    // La persona movió el mapa (la cámara del script no trae originalEvent):
+    // la cámara queda libre, sin modo marcado, y ni sigue ni reencuadra
+    // sola. Tocar sin arrastrar (un chip, un pin) no la suelta.
+    ["dragstart", "rotatestart", "pitchstart", "wheel"].forEach(function (type) {
       map.on(type, function (event) {
-        // Solo cuando la persona mueve el mapa (no la cámara del script).
-        if (event.originalEvent && state.follow) setFollow(false);
+        if (event.originalEvent && state.camera !== "free") markCamera("free");
       });
     });
+    // De lejos el marcador es una baliza (.trayecto-lejos) y su cuenta gira
+    // al revés que el mapa: la luz se queda arriba a la izquierda de la
+    // pantalla (--trayecto-giro, TrajectoryMap.tsx).
+    var markFar = function () {
+      mapBox.classList.toggle("trayecto-lejos", map.getZoom() < FAR_ZOOM);
+    };
+    var markTurn = function () {
+      mapBox.style.setProperty("--trayecto-giro", map.getBearing() + "deg");
+    };
+    markFar();
+    markTurn();
+    map.on("zoom", markFar);
+    map.on("rotate", markTurn);
     makePins();
     if (!hasStreets && !live) noStreets();
     map.once("idle", collapseCredit);
@@ -3148,13 +3551,12 @@
     }
   }
 
-  document.getElementById("cam-follow").addEventListener("click", function () {
-    if (state.mode !== "route") setMode("route");
-    setFollow(!state.follow);
+  // «Seguir» solo está en el recorrido (en el calor se esconde, applyMode).
+  camFollow.addEventListener("click", function () {
+    setCamera("follow");
   });
-  document.getElementById("cam-overview").addEventListener("click", function () {
-    setFollow(false);
-    overview(OVERVIEW_MS);
+  camOverview.addEventListener("click", function () {
+    setCamera("overview");
   });
   document.getElementById("cam-full").addEventListener("click", function () {
     var section = document.getElementById("trayecto");
@@ -3171,6 +3573,7 @@
   // ------------------------------------------------------------ Modo: recorrido o calor
 
   var modeBox = document.querySelector(".modos");
+  var cameraMode = document.getElementById("camera-mode");
 
   function applyMode() {
     var heat = state.mode === "heat";
@@ -3178,6 +3581,10 @@
     // leyenda; nada encima de nada) y sin consultas no hay qué decir. Como
     // en «Casos» (hudShown de TrajectoryPlayer.tsx).
     hud.box.hidden = heat || !timeline.stops.length;
+    // Sin antenas no hay a dónde mover la cámara; en el calor no hay
+    // marcador que seguir (CameraControls). El modo elegido se queda.
+    cameraMode.hidden = !located(timeline.stops).length;
+    camFollow.hidden = heat;
     if (map && map.getLayer("heat")) {
       map.setLayoutProperty("heat", "visibility", heat ? "visible" : "none");
       ["rings-fill", "rings-line", "route"].forEach(function (id) {
@@ -3208,14 +3615,17 @@
       button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
     });
     if (mode === "heat") {
+      // En el calor no hay nada que mover: la reproducción se detiene y la
+      // cámara no persigue, pero su modo se queda para volver al recorrido.
       setPlaying(false);
-      setFollow(false);
       if (popup) popup.remove();
     }
     // Primero se esconde el panel y se ve la leyenda: la vista general del
     // calor se mide ya sin él y con ella.
     applyMode();
-    if (mode === "heat") overview(OVERVIEW_MS);
+    if (state.camera === "overview") overview(OVERVIEW_MS);
+    camera.primed = false;
+    lastIndexKey = null;
     highlightLane(hotLane);
     renderFrame();
   }
@@ -3259,13 +3669,11 @@
     var frames = timeline.lanes.map(function (lane) {
       return laneFrame(lane, t);
     });
-    // El panel de datos y la cámara van con el primer número que ya tenga
-    // dónde estar: con varios números, el panel es el del que se sigue.
-    var leadIndex = frames.findIndex(function (frame) {
-      return frame.position;
-    });
-    var lead = leadIndex >= 0 ? timeline.lanes[leadIndex] : timeline.lanes[0];
-    var leadFrame = leadIndex >= 0 ? frames[leadIndex] : frames[0];
+    // El panel de datos y la cámara son siempre del principal, aunque aún no
+    // empiece o ya haya terminado (antes saltaban al primero que tuviera
+    // dónde estar, y la cámara brincaba de un número a otro).
+    var lead = principalLane();
+    var leadFrame = frames[timeline.lanes.indexOf(lead)];
     var moving = frames.some(function (frame) {
       return frame.moving;
     });
@@ -3299,6 +3707,9 @@
         node.classList.toggle("ahora", stop === timeline.stops[index]);
       });
     }
+    // El aviso de los que coinciden en este momento va con los marcadores
+    // (se mueven entre antenas): al ritmo de la estela, no en cada cuadro.
+    if (slow || changed) renderLiveCoincidences(frames);
     if (!map) return;
     if (changed) {
       pinOf.forEach(function (entry, stop) {
@@ -3344,7 +3755,8 @@
         entry.shown = false;
       }
     });
-    if (state.follow && state.mode === "route" && leadFrame && leadFrame.position) chase(lead, leadFrame);
+    // Solo si la persona pidió «Seguir» (en el calor no hay a quién).
+    if (state.camera === "follow" && state.mode === "route" && markerSpot(lead, leadFrame)) chase(lead, leadFrame);
   }
 
   // ------------------------------------------------------------ Selección
@@ -3372,7 +3784,7 @@
         .addTo(map);
       returnOnClose(popup);
     }
-    if (options.fly && !state.follow) {
+    if (options.fly && state.camera !== "follow") {
       if (state.mode !== "route") setMode("route");
       flyToZone(stop.lng, stop.lat);
       scene.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
@@ -3398,10 +3810,13 @@
     lastIndexKey = null;
     updateStatic();
     applyMode();
+    syncLanes();
     highlightLane(null);
     // Al abrir, todo el periodo ya recorrido: Play empieza desde el inicio.
     seek(timeline.duration);
-    if (refit) overview(OVERVIEW_MS);
+    // Solo la vista general se reencuadra: «Seguir» ya va tras el principal
+    // y, con la cámara libre, no se le mueve el mapa a la persona.
+    if (refit && state.camera === "overview") overview(OVERVIEW_MS);
   }
 
   renderDetail(null);

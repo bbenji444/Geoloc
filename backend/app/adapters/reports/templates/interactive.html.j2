@@ -6,11 +6,12 @@
   script (interactive.js) lo llena con textContent a partir del JSON.
 
   Se ve y se maneja como el trayecto de «Casos» (TrajectoryPlayer y
-  styles/casos.css del frontend): chips por número, escena con el panel de
-  datos vertical arriba a la izquierda (TrajectoryHud), cámara que sigue al
-  marcador, línea de tiempo con una pista por número, y un modo «Mapa de
-  calor» (dónde se registraron más geos, geo_counts.py; Benji, 04/12/2026:
-  «de menos geos a más geos»).
+  styles/casos.css del frontend): chips por número, los mandos de la cámara
+  en una barra fuera del mapa («Vista general» de entrada o «Seguir» al
+  principal; Play no la cambia), escena con el panel de datos vertical
+  arriba a la izquierda (TrajectoryHud), línea de tiempo con una pista por
+  número, y un modo «Mapa de calor» (dónde se registraron más geos,
+  geo_counts.py; Benji, 04/12/2026: «de menos geos a más geos»).
 
   Mapa mixto (Benji, 03/12/2026): las calles de la zona vienen dentro del
   JSON, recortadas del mapa base propio del sistema (embedded_tiles.py), así
@@ -74,12 +75,26 @@
      columnas quedan parejas (Benji, 03/12/2026: sin hueco bajo la línea). #}
   <div class="principal">
   <section class="trayecto" id="trayecto" aria-label="Trayecto" tabindex="-1">
+    {# «Trayecto» y un chip por número (LaneChips de TrajectoryPlayer.tsx):
+       tocar el número lo vuelve el principal (la cámara y el panel son los
+       suyos), el ojo lo muestra u oculta y la cuenta dice su color. Con un
+       solo número, un chip que solo informa. El script los arma. #}
     <header class="trayecto-cabeza">
       <p class="hud-kicker">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8 3 3"/><circle cx="8" cy="11" r="1.2"/><circle cx="12" cy="14" r="1.2"/><circle cx="18" cy="6" r="1.2"/></svg>
         Trayecto
       </p>
-      <div class="modos" role="group" aria-label="Qué se ve en el mapa">
+      <div class="carriles" id="lanes" role="group" aria-label="Números en el trayecto"></div>
+    </header>
+
+    {# Los mandos van fuera del mapa, como CameraControls de «Casos» (Benji,
+       02/12/2026: encima del mapa tapaban mucho): recorrido o calor; el
+       modo de la cámara («Vista general», de entrada, o «Seguir»; ninguno
+       marcado si la persona movió el mapa) y, con dos números o más, a
+       quién sigue; a la derecha, la pantalla completa. Dentro de #trayecto:
+       a pantalla completa siguen a la vista. #}
+    <div class="trayecto-mandos-camara" id="camera-bar">
+      <div class="modos" role="group" aria-label="Cómo se ve el trayecto">
         <button type="button" class="modo" data-mode="route" aria-pressed="true">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c3-6 11-2 14-12"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="7" r="2"/></svg>
           Recorrido
@@ -90,8 +105,28 @@
         </button>
         <span class="modo-luz" aria-hidden="true"></span>
       </div>
-      <div class="carriles" id="lanes" role="group" aria-label="Números del reporte"></div>
-    </header>
+      <div class="trayecto-camara-modo" id="camera-mode" role="group" aria-label="Cámara">
+        <button type="button" class="trayecto-camara" id="cam-overview" aria-pressed="true" aria-label="Vista general" data-tip="Vista general">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M9 9l-4-4M15 9l4-4M9 15l-4 4M15 15l4 4"/></svg>
+          <span class="trayecto-camara-texto">Vista general</span>
+        </button>
+        <button type="button" class="trayecto-camara" id="cam-follow" aria-pressed="false" aria-label="Cámara: seguir" data-tip="Cámara: seguir">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 18-7-4-7 4z"/></svg>
+          <span class="trayecto-camara-texto">Seguir</span>
+        </button>
+        <span class="trayecto-camara-quien" id="camera-target-box" hidden>
+          <svg class="trayecto-camara-quien-icono" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          <span class="trayecto-camara-rotulo" aria-hidden="true">Cámara:</span>
+          <span class="solo-lector" id="camera-target-label">A quién sigue la cámara</span>
+          <select id="camera-target" aria-labelledby="camera-target-label"></select>
+        </span>
+      </div>
+      <span class="trayecto-mandos-fin">
+        <button type="button" class="trayecto-camara solo-icono" id="cam-full" aria-label="Pantalla completa" data-tip="Pantalla completa">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="abre" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="cierra" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+        </button>
+      </span>
+    </div>
 
     <div class="escena" id="scene" data-mode="route">
       <div id="map" role="region" aria-label="Mapa interactivo"></div>
@@ -120,6 +155,9 @@
             <div class="trayecto-hud-parada" id="hud-stop" hidden>
               <p class="trayecto-hud-parada-n" id="hud-stop-n"></p>
               <p class="trayecto-hud-marcas" id="hud-marks"></p>
+              {# Con varios números, si el principal aún no llega a su
+                 primera consulta: «Empieza el dd/mm hh:mm» (hudStartsAt). #}
+              <p class="trayecto-hud-espera" id="hud-starts" title="Este número todavía no tiene consultas a esta hora: su marcador espera en su primera ubicación y arranca al llegar su primera consulta." hidden></p>
             </div>
             <dl class="trayecto-hud-lista">
               <div class="trayecto-hud-dato">
@@ -138,23 +176,11 @@
           </div>
         </div>
       </section>
-      {# Arriba solo quedan las cámaras, a la derecha del panel: la parada en
-         la que va (antes una tira aquí) pasó al panel. #}
-      <div class="arriba" id="scene-top">
-        <div class="camaras">
-          <button type="button" class="camara" id="cam-follow" aria-pressed="false" aria-label="Cámara: seguir">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-            <span class="largo">Cámara: seguir</span><span class="corto">Seguir</span>
-          </button>
-          <button type="button" class="camara" id="cam-overview" aria-label="Vista general">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M9 9l-4-4M15 9l4-4M9 15l-4 4M15 15l4 4"/></svg>
-            <span class="largo">Vista general</span><span class="corto">General</span>
-          </button>
-          <button type="button" class="camara solo-icono" id="cam-full" aria-label="Pantalla completa" data-tip="Pantalla completa">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="abre" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="cierra" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
-          </button>
-        </div>
-      </div>
+      {# Arriba, a la derecha del panel, como .trayecto-arriba de «Casos»:
+         el aviso de los números que coinciden en este momento. Las cámaras
+         ya no van aquí (están en la barra de arriba del mapa). Vacío, se
+         esconde y no tapa nada. #}
+      <div class="arriba" id="scene-top" hidden></div>
       <div class="map-status" id="map-status" role="status"></div>
       <div class="leyenda-calor" id="heat-legend" aria-label="Leyenda del mapa de calor">
         <p class="leyenda-titulo">¿Dónde se registraron más geos?</p>
@@ -181,10 +207,16 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12"/><path d="M6 6l8 6-8 6z" class="lleno"/></svg>
         </button>
       </div>
-      <div class="barra" id="bar">
-        <div class="pista" aria-hidden="true"><div class="relleno" id="fill"></div></div>
-        <input type="range" class="rango" id="slider" min="0" max="1" step="any" value="1" aria-label="Momento del trayecto">
-        <div class="pistas" id="tracks" aria-hidden="true"></div>
+      {# Con varios números, a la izquierda de sus pistas el nombre y la
+         cuenta de cada uno (TrajectoryTimeline de «Casos»); la barra que se
+         arrastra va a su derecha, sobre las pistas. #}
+      <div class="barra-marco">
+        <div class="pistas-nombres" id="track-names" aria-hidden="true" hidden></div>
+        <div class="barra" id="bar">
+          <div class="pista" aria-hidden="true"><div class="relleno" id="fill"></div></div>
+          <input type="range" class="rango" id="slider" min="0" max="1" step="any" value="1" aria-label="Momento del trayecto">
+          <div class="pistas" id="tracks" aria-hidden="true"></div>
+        </div>
       </div>
       <div class="fechas"><span id="time-start"></span><span id="time-end"></span></div>
       <div class="velocidad">

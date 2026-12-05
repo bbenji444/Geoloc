@@ -10,6 +10,10 @@
  * búsqueda automática allá. La caché se vacía al cambiar de persona
  * (`useAuth`).
  *
+ * La vista guardada de cada carpeta (los números prendidos, ADR-0008) va con
+ * su propia llave (`CASE_VIEW_KEY`): se lee al abrir la carpeta y se guarda
+ * con `useSaveCaseView`.
+ *
  * Lo usan la sección «Casos» (`components/Cases/`) y el botón «Agregar a
  * caso» del historial y de la ficha. No hace: no guarda nada en el navegador.
  */
@@ -31,15 +35,18 @@ import {
 import {
   addCaseNumber,
   type CaseInput,
+  type CaseView,
   createCase,
   deleteCase,
   fetchTrack,
   followNumber,
   getCase,
+  getCaseView,
   listCases,
   type NumberInput,
   removeCaseNumber,
   renameCaseNumber,
+  saveCaseView,
   searchHistoryNumbers,
   type TrackPeriod,
   updateCase,
@@ -205,4 +212,40 @@ function useRefreshWithAutomatic() {
       client.invalidateQueries({ queryKey: [CASES_KEY] }),
       client.invalidateQueries({ queryKey: [AUTOMATIC_KEY] }),
     ]);
+}
+
+/**
+ * Primera parte de la llave de la vista guardada de cada carpeta. Va aparte
+ * de `CASES_KEY` a propósito: los avisos en vivo y los cambios de la carpeta
+ * no la vuelven a pedir (solo se lee al abrirla, ADR-0008).
+ */
+export const CASE_VIEW_KEY = 'case-view';
+
+/**
+ * Los números que la persona dejó prendidos en una carpeta (se pide al
+ * abrirla). Un error no se reintenta: la carpeta abre como siempre.
+ */
+export function useCaseView(id: number) {
+  return useQuery({
+    queryKey: [CASE_VIEW_KEY, id],
+    queryFn: ({ signal }) => getCaseView(id, signal),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Guarda la vista de una carpeta. Lo guardado queda en la caché, para que al
+ * volver a abrirla se arranque con lo último. Un error no se muestra: lo
+ * elegido se queda en la memoria de la pestaña.
+ */
+export function useSaveCaseView() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey: [CASE_VIEW_KEY],
+    mutationFn: ({ id, view }: { id: number; view: CaseView }) => saveCaseView(id, view),
+    onSuccess: (saved, { id }) => {
+      client.setQueryData([CASE_VIEW_KEY, id], saved);
+    },
+  });
 }

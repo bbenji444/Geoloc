@@ -35,12 +35,16 @@
  *   la izquierda (más angosta en la tableta) con su propia barra, y el
  *   reproductor ocupa el resto; más angosta (celular), el reproductor
  *   primero y los números debajo (`styles/casos.css`).
+ * - Al abrirla, los números prendidos en el mapa son los que la persona dejó
+ *   la última vez (Benji, 05/12/2026: «si dejé prendidos todos, van a estar
+ *   todos»): `useSavedLanes` los lee y guarda en el servidor (ADR-0008).
  *
  * Lo usa `CasesPage`. No hace: no lleva la reproducción (`TrajectoryPlayer`).
  */
 import { useState } from 'react';
 
 import { useCase, useDeleteCase, useSaveCase } from '../../hooks/useCases';
+import { useSavedLanes } from '../../hooks/useSavedLanes';
 import type { LookupSource } from '../../services/lookups';
 import { useCasePeriod, useCasesStore } from '../../store/cases';
 import { useCoincidenceRadius } from '../../store/coincidenceRadius';
@@ -65,6 +69,9 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const detail = useCase(caseId);
   const save = useSaveCase();
   const remove = useDeleteCase();
+  // Los números prendidos arrancan con los que la persona dejó y cada cambio
+  // se guarda en el servidor (Benji, 05/12/2026, ADR-0008).
+  useSavedLanes(caseId, detail.data?.entries);
   const watching = useCasesStore((s) => s.watching);
   const back = useCasesStore((s) => s.back);
   // El reporte lleva el mismo periodo que el mapa y la lista de números, y

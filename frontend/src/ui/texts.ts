@@ -654,6 +654,10 @@ export const CASE_TEXTS = {
   cameraModeLabel: 'Cámara',
   followCamera: 'Cámara: seguir',
   overview: 'Vista general',
+  // El botón de abajo a la derecha del mapa (Benji, 05/12/2026: «un tipo
+  // zoom inverso… todos los puntos en el mapa de una manera céntrica»):
+  // hace lo mismo que «Vista general».
+  fitAll: 'Centrar todos los puntos',
   // Benji, 02/12/2026: «que ese mismo seguimiento también se pueda ver en el globo».
   globeView: 'Vista en globo',
   globeViewExit: 'Salir del globo',

@@ -2671,6 +2671,43 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
 .trayecto-camara-modo .trayecto-camara-quien {
   margin-left: 4px;
 }
+/* «Centrar todos los puntos», abajo a la derecha del mapa (Benji,
+   05/12/2026): el botón de cámara de siempre, cuadrado y sobre un fondo
+   oscuro para verse sobre el mapa claro y el oscuro. Dentro del corchete de
+   la esquina, sin tocarlo; ahí no hay otra cosa (los controles del mapa van
+   arriba a la derecha y la leyenda del calor abajo a la izquierda). Las
+   fichas que flotan junto a un punto van encima (z-index). */
+.trayecto-centrar {
+  --trayecto-centrar-orilla: 12px;
+  position: absolute;
+  right: var(--trayecto-centrar-orilla);
+  bottom: var(--trayecto-centrar-orilla);
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: rgb(2 12 20 / 0.88);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 210 255 / 0.35),
+    0 2px 6px rgb(0 0 0 / 0.35);
+}
+.trayecto-centrar:hover {
+  background: rgb(4 30 44 / 0.94);
+}
+.trayecto-centrar .hud-icon {
+  font-size: 20px;
+}
+/* Mientras está abierta la ficha de abajo (mapa chico), que no se asome. */
+.trayecto-escena:has(.punto-ficha-abajo:not(:empty)) > .trayecto-centrar {
+  visibility: hidden;
+}
+@media (pointer: coarse) {
+  .trayecto-centrar {
+    --trayecto-centrar-orilla: 8px;
+    width: 44px;
+    height: 44px;
+  }
+}
 .trayecto-calor-leyenda {
   position: absolute;
   bottom: 8px;

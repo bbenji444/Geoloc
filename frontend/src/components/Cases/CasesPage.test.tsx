@@ -1492,6 +1492,36 @@ describe('la cámara la elige la persona', () => {
     expect(Number(screen.getByTestId('globo-del-trayecto').dataset.overview)).toBe(before + 1);
   });
 
+  it('«Centrar todos los puntos», en el mapa, pide la vista general en el recorrido, el calor y el globo', async () => {
+    await openWithTwo();
+    const overviews = () => Number(screen.getByTestId('globo-del-trayecto').dataset.overview);
+    const fitAll = () => screen.getByRole('button', { name: 'Centrar todos los puntos' });
+    // Va dentro del mapa, no en la barra de mandos.
+    expect(fitAll().closest('.trayecto-escena')).toBeTruthy();
+    expect(fitAll().getAttribute('title')).toBe('Centrar todos los puntos');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cámara: seguir' }));
+    let before = overviews();
+    fireEvent.click(fitAll());
+    expect(pressed('Vista general')).toBe(true);
+    expect(mapFollows()).toBe('false');
+    expect(overviews()).toBe(before + 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    before = overviews();
+    fireEvent.click(fitAll());
+    expect(overviews()).toBe(before + 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Recorrido' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mover el mapa con la mano' }));
+    expect(pressed('Vista general')).toBe(false);
+    before = overviews();
+    fireEvent.click(fitAll());
+    expect(pressed('Vista general')).toBe(true);
+    expect(overviews()).toBe(before + 1);
+  });
+
   it('mover el mapa con la mano la deja libre, y Play no la pone a seguir', async () => {
     await openWithTwo();
     fireEvent.click(screen.getByRole('button', { name: 'Cámara: seguir' }));

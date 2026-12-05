@@ -956,6 +956,22 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           )}
         </div>
         {mode === 'heat' && located && <HeatLegend most={heatMost} />}
+        {/* Abajo a la derecha del mapa (Benji, 05/12/2026: «un tipo zoom
+            inverso… todos los puntos de una manera céntrica»): lo mismo que
+            «Vista general», a la mano. Ahí no hay nada más: los controles
+            del mapa van arriba a la derecha y la leyenda del calor abajo a
+            la izquierda. */}
+        {located && !empty && (
+          <button
+            type="button"
+            className="trayecto-camara trayecto-centrar"
+            aria-label={CASE_TEXTS.fitAll}
+            title={CASE_TEXTS.fitAll}
+            onClick={showOverview}
+          >
+            <CaseIcon name="zoom_out_map" />
+          </button>
+        )}
         {waiting && !tracks.error && <p className="trayecto-aviso">{CASE_TEXTS.trackLoading}</p>}
         {tracks.error && (
           <p role="alert" className="trayecto-aviso text-rose-300">

@@ -536,6 +536,7 @@ export function AutomaticForm({
             id={summaryId}
             missingId={missingId}
             plan={plan}
+            source={source}
             count={count}
             missing={missingText}
             blocking={isBlockingProblem(missing)}

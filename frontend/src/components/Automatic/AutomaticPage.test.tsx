@@ -468,7 +468,8 @@ describe('el formulario', () => {
     const plan = shown.getByText('Se consultará el 55 5000 7777 (Telcel) hoy, a las 13:00.');
     expect(shown.getByText('1 consulta en total · hoy 13:00')).toBeTruthy();
     // Ya listo, el botón apunta al resumen.
-    expect(save.getAttribute('aria-describedby')).toBe(plan.parentElement?.id);
+    // (La frase entera es la del lector de pantalla; a la vista, con el logo.)
+    expect(save.getAttribute('aria-describedby')).toBe(plan.closest('section > div')?.id);
 
     fireEvent.click(save);
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
@@ -494,7 +495,9 @@ describe('el formulario', () => {
     addTime('15:25');
     expect(within(dialog).getByRole('button', { name: 'Quitar las 15:25' })).toBeTruthy();
     expect(save.disabled).toBe(false);
-    expect(within(preview(dialog)).getByText(/hoy, a las 15:25/)).toBeTruthy();
+    expect(
+      within(preview(dialog)).getByText(/hoy, a las 15:25/, { selector: '.sr-only' }),
+    ).toBeTruthy();
     expect(within(dialog).queryByText(/^Falta/)).toBeNull();
   });
 
@@ -540,7 +543,11 @@ describe('el formulario', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'jueves' }));
     expect(monday.getAttribute('aria-pressed')).toBe('true');
     expect(save.disabled).toBe(false);
-    expect(within(preview(dialog)).getByText(/los lunes y jueves, a las 13:00/)).toBeTruthy();
+    expect(
+      within(preview(dialog)).getByText(/los lunes y jueves, a las 13:00/, {
+        selector: '.sr-only',
+      }),
+    ).toBeTruthy();
 
     // De vuelta a «Todos los días» se manda la lista vacía, como el monitor.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Todos los días' }));
@@ -632,7 +639,9 @@ describe('el formulario', () => {
     // Junto a las horas, corto.
     expect(within(whenStep(dialog)).getByText('Todas las horas de hoy ya pasaron.')).toBeTruthy();
     // La regla se sigue diciendo; lo que no hay es cuántas faltan.
-    expect(within(preview(dialog)).getByText(/hoy, a las 07:00\.$/)).toBeTruthy();
+    expect(
+      within(preview(dialog)).getByText(/hoy, a las 07:00\.$/, { selector: '.sr-only' }),
+    ).toBeTruthy();
     expect(within(preview(dialog)).queryByText(/consultas? en total/)).toBeNull();
     // No suma a las del día: solo la otra (3).
     expect(within(dialog).getByText(/Llevas 3 consultas al día programadas/)).toBeTruthy();

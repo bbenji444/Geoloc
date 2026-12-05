@@ -28,6 +28,7 @@ import { daysInRange } from '../../ui/automaticSummary';
 import { todayInMexico } from '../../ui/calendar';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
+import { CarrierText } from '../ui/CarrierText';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 
@@ -73,7 +74,9 @@ export function ConfirmAutomatic({
 
   return (
     <Modal title={TEXTS.automaticConfirmTitle} onClose={onCancel}>
-      <p className="text-sm text-slate-200">{text}</p>
+      <p className="text-sm text-slate-200">
+        <CarrierText text={text} source={input.source} />
+      </p>
       {summary && <p className="text-xs text-slate-300">{summary}</p>}
       {notices.map((notice) => (
         <p key={notice} className="automatica-confirma-aviso">

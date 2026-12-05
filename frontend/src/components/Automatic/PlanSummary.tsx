@@ -30,6 +30,8 @@
  */
 import { splitMissing } from '../../ui/automaticSummary';
 import { TEXTS } from '../../ui/texts';
+import type { LookupSource } from '../../services/lookups';
+import { CarrierText } from '../ui/CarrierText';
 import { CountUp } from '../ui/CountUp';
 import { Icon } from '../ui/Icon';
 
@@ -62,6 +64,8 @@ interface PlanSummaryProps {
   missingId: string;
   /** Qué se va a consultar y cuándo, o `null` si la regla aún no tiene horas. */
   plan: string | null;
+  /** La compañía: su nombre en `plan` se pinta con su logo. */
+  source: LookupSource;
   /** Cuántas consultas son, la primera y la última, o `null` si no queda ninguna. */
   count: SummaryCount | null;
   /** Lo que falta para guardar, o `null` si ya se puede. */
@@ -78,6 +82,7 @@ export function PlanSummary({
   id,
   missingId,
   plan,
+  source,
   count,
   missing,
   blocking = false,
@@ -98,7 +103,7 @@ export function PlanSummary({
         )}
         {plan !== null && (
           <p key={plan} className="automatica-resumen-plan">
-            {plan}
+            <CarrierText text={plan} source={source} />
           </p>
         )}
         {count !== null && (

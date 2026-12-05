@@ -228,6 +228,16 @@ function fakeApi(items: unknown[] = [OPEN, CLOSED, FOREIGN], entries: unknown[] 
     if (url.endsWith('/follow')) {
       return json({ case: { ...OPEN, entries }, automatic: FOLLOW_AUTOMATIC }, 201);
     }
+    // «Editar» la etiqueta: la carpeta vuelve con la nueva.
+    if (method === 'PATCH' && url.endsWith('/numbers')) {
+      const { query, label } = body as { query: string; label: string };
+      // Se queda guardada: la carpeta que se vuelve a pedir ya la trae.
+      entries = (entries as (typeof ENTRY)[]).map((entry) =>
+        entry.query === query ? { ...entry, label } : entry,
+      );
+      return json({ ...OPEN, entries });
+    }
+    // El trayecto es del número que se pidió.
     if (url.endsWith('/track')) return json({ ...TRACK, query: (body as { query: string }).query });
     // Antes que `/numbers`: `/history/numbers` también termina así.
     if (url.endsWith('/history/numbers')) return json(HISTORY_NUMBERS);
@@ -425,7 +435,7 @@ describe('una carpeta abierta', () => {
 });
 
 describe('el panel de números', () => {
-  it('cada número lleva las mismas tres acciones; con seguimiento activo, la suya se queda encendida y no abre otro', async () => {
+  it('cada número lleva las mismas cuatro acciones; con seguimiento activo, la suya se queda encendida y no abre otro', async () => {
     const followed = {
       ...OTHER_ENTRY,
       follow: {
@@ -449,6 +459,7 @@ describe('el panel de números', () => {
     expect(follow.getAttribute('aria-disabled')).toBe('false');
     expect(within(plain).getByRole('button', { name: 'Consultas del historial' })).toBeTruthy();
     expect(within(plain).getByRole('button', { name: /^Quitar / })).toBeTruthy();
+    expect(within(plain).getByRole('button', { name: 'Editar 55 5000 0001' })).toBeTruthy();
     // Con seguimiento activo: el mismo botón, encendido y desactivado, que dice cuál es.
     const active = within(followedRow).getByRole('button', {
       name: 'Seguimiento activo cada 1 hora',
@@ -591,6 +602,33 @@ describe('el panel de números', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('«Editar» cambia la etiqueta de un número y se ve al guardar', async () => {
+    const calls = fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const panel = await screen.findByRole('region', { name: /Números del caso/ });
+    fireEvent.click(await within(panel).findByRole('button', { name: 'Editar 55 5000 0001' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar número' });
+    const label = within(dialog).getByLabelText<HTMLInputElement>('Etiqueta (opcional)');
+    expect(label.value).toBe('Sospechoso');
+    const save = within(dialog).getByRole('button', { name: 'Guardar' });
+    // Sin cambios no hay nada que guardar.
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(label, { target: { value: 'Demo — Galaxy S23' } });
+    fireEvent.click(save);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Editar número' })).toBeNull();
+    });
+    const patch = calls.find((call) => call.method === 'PATCH');
+    expect(patch?.url).toMatch(/cases\/3\/numbers$/);
+    expect(patch?.url).not.toContain(NUMBER);
+    expect(patch?.body).toEqual({ query: NUMBER, label: 'Demo — Galaxy S23' });
+    // La carpeta se vuelve a pedir: la etiqueta nueva se ve en el renglón.
+    expect(await within(panel).findByText('Demo — Galaxy S23')).toBeTruthy();
   });
 
   it('cada número muestra el logo de la compañía de sus consultas', async () => {

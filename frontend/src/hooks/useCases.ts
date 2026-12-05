@@ -34,6 +34,7 @@ import {
   listCases,
   type NumberInput,
   removeCaseNumber,
+  renameCaseNumber,
   searchHistoryNumbers,
   updateCase,
 } from '../services/cases';
@@ -172,6 +173,16 @@ export function useRemoveCaseNumber() {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: ({ id, query }: { id: number; query: string }) => removeCaseNumber(id, query),
+    onSuccess: refresh,
+  });
+}
+
+/** Cambia la etiqueta de un número («Editar»): se ve al día en todo el caso. */
+export function useRenameCaseNumber() {
+  const refresh = useRefresh();
+  return useMutation({
+    mutationFn: ({ id, query, label }: { id: number; query: string; label: string }) =>
+      renameCaseNumber(id, query, label),
     onSuccess: refresh,
   });
 }

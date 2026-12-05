@@ -11,7 +11,7 @@
  * puntos de su trayecto; si hubo de las dos, los dos logos; sin consultas,
  * ninguno).
  *
- * Las acciones son siempre las mismas tres, cuadradas, con su nombre en el
+ * Las acciones son siempre las mismas cuatro, cuadradas, con su nombre en el
  * `title` y el `aria-label` (Benji, 03/12/2026: un número tenía dos relojes
  * y el otro solo uno, y no se entendía por qué):
  *
@@ -21,6 +21,7 @@
  *   automática» de «Automáticas» (`FollowModal`), con el número, su compañía
  *   y la nota del caso. Con uno activo se queda, encendido en verde y
  *   desactivado (`aria-disabled`).
+ * - Editar (lápiz, `edit`): cambia la etiqueta del número (`RenameNumberModal`).
  * - Historial (reloj con flecha, `history`): «Consultas del historial» abre
  *   la lista de sus consultas de antes para ligar las que se elijan (o
  *   todas) al caso. El reloj se queda solo aquí.
@@ -47,7 +48,12 @@
  */
 import { type CSSProperties, useId, useState } from 'react';
 
-import { useAddCaseNumber, useRemoveCaseNumber, useTracks } from '../../hooks/useCases';
+import {
+  useAddCaseNumber,
+  useRemoveCaseNumber,
+  useRenameCaseNumber,
+  useTracks,
+} from '../../hooks/useCases';
 import { type LookupSource, sourceName } from '../../services/lookups';
 import { type CaseDetail, caseFieldErrors, type CaseNumber } from '../../services/cases';
 import {
@@ -104,6 +110,7 @@ function NumberRow({
 }: NumberRowProps) {
   const remove = useRemoveCaseNumber();
   const [linking, setLinking] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const every = entry.follow ? followGap(entry.follow.times) : null;
   const followText = entry.follow
     ? every === null
@@ -164,6 +171,17 @@ function NumberRow({
           <button
             type="button"
             className="hud-icon-btn"
+            aria-label={`${CASE_TEXTS.editNumber} ${formatPhone(entry.query)}`}
+            title={`${CASE_TEXTS.editNumber}: ${CASE_TEXTS.editNumberHint}`}
+            onClick={() => {
+              setRenaming(true);
+            }}
+          >
+            <CaseIcon name="edit" />
+          </button>
+          <button
+            type="button"
+            className="hud-icon-btn"
             aria-label={CASE_TEXTS.linkFromHistory}
             title={`${CASE_TEXTS.linkFromHistory}: ${CASE_TEXTS.linkFromHistoryHint}`}
             onClick={() => {
@@ -205,6 +223,15 @@ function NumberRow({
           </span>
         )}
       </p>
+      {renaming && (
+        <RenameNumberModal
+          caseId={detail.id}
+          entry={entry}
+          onClose={() => {
+            setRenaming(false);
+          }}
+        />
+      )}
       {linking && (
         <LinkHistoryModal
           caseId={detail.id}
@@ -215,6 +242,80 @@ function NumberRow({
         />
       )}
     </div>
+  );
+}
+
+interface RenameNumberModalProps {
+  caseId: number;
+  entry: CaseNumber;
+  onClose: () => void;
+}
+
+/**
+ * «Editar» un número: su etiqueta («Demo — Galaxy S23»). Es lo único del
+ * número que se guarda en el servidor (el color de su ruta se elige en el
+ * trayecto y vive en la pantalla). Al guardar, la etiqueta se ve al día en
+ * todo el caso (la carpeta se vuelve a pedir).
+ */
+function RenameNumberModal({ caseId, entry, onClose }: RenameNumberModalProps) {
+  const id = useId();
+  const rename = useRenameCaseNumber();
+  const [label, setLabel] = useState(entry.label);
+  const fields = caseFieldErrors(rename.error);
+  const unchanged = label.trim() === entry.label;
+  return (
+    <Modal title={CASE_TEXTS.editNumberTitle} onClose={onClose}>
+      <form
+        className="caso-formulario space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (unchanged || rename.isPending) return;
+          rename.mutate({ id: caseId, query: entry.query, label }, { onSuccess: onClose });
+        }}
+      >
+        <p className="caso-editar-cifra">{formatPhone(entry.query)}</p>
+        <div>
+          <label htmlFor={`${id}-label`} className="hud-label">
+            {CASE_TEXTS.label}
+          </label>
+          <input
+            id={`${id}-label`}
+            value={label}
+            maxLength={MAX_LABEL_CHARS}
+            autoComplete="off"
+            placeholder={CASE_TEXTS.labelPlaceholder}
+            onChange={(event) => {
+              setLabel(event.target.value);
+            }}
+            className="hud-input"
+          />
+          <p className="mt-1 text-xs text-slate-400">{CASE_TEXTS.editNumberEmptyHint}</p>
+          {(fields.label ?? []).map((message) => (
+            <p key={message} className="mt-1 text-xs text-rose-300">
+              {message}
+            </p>
+          ))}
+        </div>
+        {rename.error && fields.label === undefined && (
+          <p role="alert" className="text-xs text-rose-300">
+            {rename.error.message}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          <HudButton variant="ghost" size="sm" onClick={onClose}>
+            {TEXTS.cancel}
+          </HudButton>
+          <HudButton
+            type="submit"
+            variant="solid"
+            size="sm"
+            disabled={unchanged || rename.isPending}
+          >
+            {rename.isPending ? CASE_TEXTS.editNumberSaving : CASE_TEXTS.editNumberSave}
+          </HudButton>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

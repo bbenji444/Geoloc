@@ -588,6 +588,14 @@ export const CASE_TEXTS = {
   followHint: 'Consultarlo solo cada cierto tiempo (búsqueda automática)',
   following: (every: string) => `Seguimiento ${every}`,
   followPaused: 'Seguimiento en pausa',
+  // «Editar» un número de la carpeta (Benji, 04/12/2026: «debe de haber una
+  // opción para editar el nombre de cada número»).
+  editNumber: 'Editar',
+  editNumberHint: 'Cambiar su etiqueta',
+  editNumberTitle: 'Editar número',
+  editNumberSave: 'Guardar',
+  editNumberSaving: 'Guardando…',
+  editNumberEmptyHint: 'Déjala vacía para quitarla.',
   remove: 'Quitar',
   removeWhat: (number: string) => `${number} de la carpeta`,
   removeHint: 'Su búsqueda automática, si tiene, sigue en «Automáticas».',

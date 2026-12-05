@@ -430,6 +430,38 @@ async def test_quitar_un_numero_y_su_seguimiento(
     assert after.summary.numbers == ()
 
 
+async def test_cambiar_la_etiqueta_de_un_numero_solo_la_duena(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser, pepe: AuthUser, jefe: AuthUser
+) -> None:
+    store = PostgresCases(api_engine)
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        await store.add_number(case_id, NUMBER, "Sospechoso 1", LookupLinks(), _audit(ana))
+        renamed = await store.set_label(
+            case_id, NUMBER, "Demo — Galaxy S23", _audit(ana, "case.number_renamed")
+        )
+        not_there = await store.set_label(case_id, OTHER, "Otro", _audit(ana))
+    with as_user(pepe):
+        pepe_renames = await store.set_label(case_id, NUMBER, "De Pepe", _audit(pepe))
+    with as_user(jefe):
+        jefe_renames = await store.set_label(case_id, NUMBER, "Del jefe", _audit(jefe))
+    with as_user(ana):
+        detail = await store.get_case(case_id)
+
+    assert (renamed, not_there, pepe_renames, jefe_renames) == (True, False, False, False)
+    assert detail is not None
+    assert detail.numbers[0].label == "Demo — Galaxy S23"
+    with sync_engine.begin() as conn:
+        actions = conn.execute(
+            text(
+                "SELECT count(*) FROM audit_log WHERE action = 'case.number_renamed' "
+                "AND entity_id = :id"
+            ),
+            {"id": str(case_id)},
+        ).scalar_one()
+    assert actions == 1
+
+
 def test_la_base_vuelve_a_revisar_numero_estado_y_nombre(
     sync_engine: Engine, ana: AuthUser
 ) -> None:

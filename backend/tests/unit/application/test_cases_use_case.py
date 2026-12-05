@@ -16,6 +16,7 @@ from app.application.use_cases.cases import (
     ACTION_FOLLOW_STARTED,
     ACTION_NUMBER_ADDED,
     ACTION_NUMBER_REMOVED,
+    ACTION_NUMBER_RENAMED,
     ACTION_REOPENED,
     ACTION_UPDATED,
     CaseForm,
@@ -26,6 +27,7 @@ from app.domain.access import AuthUser, Role
 from app.domain.automatic_plan import IntervalRequest, ScheduleMode
 from app.domain.cases import (
     HISTORY_PAGE_SIZE,
+    MAX_LABEL_CHARS,
     MAX_LINK_LOOKUPS,
     CaseStatus,
     TrackPoint,
@@ -357,6 +359,47 @@ async def test_si_el_numero_se_quita_a_la_mitad_la_busqueda_no_queda_huerfana(
     with pytest.raises(CaseNotFoundError):
         await cases.follow(ANA, IP, case_id, _follow())
     assert automatic.items == {}
+
+
+# --- «Editar» la etiqueta de un número (04/12/2026) --------------------------
+
+
+async def test_editar_la_etiqueta_de_un_numero(cases: ManageCases, store: FakeCaseStore) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER, label="Sospechoso 1")
+
+    detail = await cases.rename_number(ANA, IP, case_id, "+52 55 5000 0001", "  Demo   Galaxy ")
+
+    assert detail.numbers[0].label == "Demo Galaxy"
+    assert store.audits[-1].action == ACTION_NUMBER_RENAMED
+    assert store.audits[-1].payload == {"numero": "55 •••• 0001", "etiqueta": "Demo Galaxy"}
+    # Vacía la quita.
+    cleared = await cases.rename_number(ANA, IP, case_id, NUMBER, "")
+    assert cleared.numbers[0].label == ""
+
+
+async def test_editar_la_etiqueta_revisa_largo_numero_y_carpeta(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER, label="Sospechoso 1")
+    audits = len(store.audits)
+
+    with pytest.raises(CaseValidationError):
+        await cases.rename_number(ANA, IP, case_id, NUMBER, "x" * (MAX_LABEL_CHARS + 1))
+    with pytest.raises(CaseValidationError):
+        await cases.rename_number(ANA, IP, case_id, "123", "Otro")
+    with pytest.raises(CaseNotFoundError):
+        await cases.rename_number(ANA, IP, case_id, OTHER, "Otro")
+    with pytest.raises(CaseForbiddenError):
+        await cases.rename_number(ANA, IP, store.seed_foreign(), NUMBER, "Otro")
+    await cases.update(ANA, IP, case_id, CaseForm("Robo en Centro", "", CaseStatus.CLOSED))
+    audits += 1
+    with pytest.raises(CaseClosedError):
+        await cases.rename_number(ANA, IP, case_id, NUMBER, "Otro")
+
+    assert len(store.audits) == audits
+    assert (await cases.get(case_id)).numbers[0].label == "Sospechoso 1"
 
 
 def test_la_nota_del_seguimiento_se_recorta() -> None:

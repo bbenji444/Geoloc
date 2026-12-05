@@ -16,6 +16,7 @@ import {
   parseCase,
   parseTrack,
   removeCaseNumber,
+  renameCaseNumber,
   searchHistoryNumbers,
   updateCase,
 } from './cases';
@@ -315,6 +316,19 @@ describe('lo que se manda', () => {
     });
     expect(result.automatic.note).toBe('Caso: Robo en Centro');
     expect(result.case.id).toBe(3);
+  });
+});
+
+describe('editar la etiqueta', () => {
+  it('va por PATCH con el número en el cuerpo, nunca en la URL', async () => {
+    const spy = reply(DETAIL);
+    const detail = await renameCaseNumber(3, NUMBER, '  Demo — Galaxy S23 ');
+    const request = sent(spy);
+    expect(request.url).toMatch(/cases\/3\/numbers$/);
+    expect(request.url).not.toContain(NUMBER);
+    expect(request.method).toBe('PATCH');
+    expect(request.body).toEqual({ query: NUMBER, label: 'Demo — Galaxy S23' });
+    expect(detail.id).toBe(3);
   });
 });
 

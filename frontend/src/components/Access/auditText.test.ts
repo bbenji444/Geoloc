@@ -145,6 +145,18 @@ describe('frases de la bitácora del localizador', () => {
     expect(describe_('case.number_removed', { numero: '55 •••• 0004' }).text).toBe(
       'Benjamín quitó un número de un caso',
     );
+    const renamed = describe_('case.number_renamed', {
+      numero: '55 •••• 0004',
+      etiqueta: 'Demo — Galaxy S23',
+    });
+    expect(renamed).toMatchObject({
+      text: 'Benjamín cambió la etiqueta de un número de un caso a «Demo — Galaxy S23»',
+      extra: '55 •••• 0004',
+      group: 'cases',
+    });
+    expect(describe_('case.number_renamed', { numero: '55 •••• 0004', etiqueta: '' }).text).toBe(
+      'Benjamín quitó la etiqueta de un número de un caso',
+    );
     expect(describe_('case.follow_started', { numero: '55 •••• 0004' }).text).toBe(
       'Benjamín empezó a seguir un número de un caso con una búsqueda automática',
     );

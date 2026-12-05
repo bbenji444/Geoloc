@@ -74,6 +74,7 @@ ACTION_REOPENED = "case.reopened"
 ACTION_DELETED = "case.deleted"
 ACTION_NUMBER_ADDED = "case.number_added"
 ACTION_NUMBER_REMOVED = "case.number_removed"
+ACTION_NUMBER_RENAMED = "case.number_renamed"
 ACTION_FOLLOW_STARTED = "case.follow_started"
 # La nota de la búsqueda automática dice de qué carpeta salió.
 FOLLOW_NOTE_PREFIX = "Caso: "
@@ -358,6 +359,34 @@ class ManageCases:
             Actor(user.username, ip), ACTION_NUMBER_REMOVED, {"numero": masked_phone(clean)}
         )
         if not await self._store.remove_number(case_id, clean, audit):
+            raise CaseNotFoundError(_NOT_IN_CASE)
+        await self._changed(user, case_id)
+        return await self.get(case_id)
+
+    async def rename_number(
+        self, user: AuthUser, ip: str | None, case_id: int, query: str, label: str
+    ) -> CaseDetail:
+        """Cambia la etiqueta de un número de una carpeta propia y abierta.
+
+        Es la acción «Editar» de «Números del caso» (Benji, 04/12/2026: «debe
+        de haber una opción para editar el nombre de cada número»). Una
+        etiqueta vacía la borra (el número se ve solo con sus dígitos).
+
+        Raises:
+            CaseNotFoundError: Si no existe, no puede verla o el número no está.
+            CaseForbiddenError: Si no es suya.
+            CaseClosedError: Si está cerrada.
+            CaseValidationError: Si el número o la etiqueta no cumplen.
+        """
+        clean = case_phone(query)
+        clean_label = case_label(label)
+        await self._open(case_id)
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_NUMBER_RENAMED,
+            {"numero": masked_phone(clean), "etiqueta": clean_label},
+        )
+        if not await self._store.set_label(case_id, clean, clean_label, audit):
             raise CaseNotFoundError(_NOT_IN_CASE)
         await self._changed(user, case_id)
         return await self.get(case_id)

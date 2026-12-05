@@ -241,6 +241,15 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
       return line(`${who} agregó un número a un caso`, text(d.numero));
     case 'case.number_removed':
       return line(`${who} quitó un número de un caso`, text(d.numero));
+    case 'case.number_renamed': {
+      const label = text(d.etiqueta);
+      return line(
+        label
+          ? `${who} cambió la etiqueta de un número de un caso a ${quoted(label)}`
+          : `${who} quitó la etiqueta de un número de un caso`,
+        text(d.numero),
+      );
+    }
     case 'case.follow_started':
       return line(
         `${who} empezó a seguir un número de un caso con una búsqueda automática`,

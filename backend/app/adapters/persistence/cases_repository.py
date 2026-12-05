@@ -226,6 +226,13 @@ _UNLINK = text(
 _REMOVE_NUMBER = text(
     "DELETE FROM case_numbers WHERE case_id = :id AND query = :query AND user_id = app_user_id()"
 )
+# La etiqueta de un número («Editar» en «Números del caso»).
+_SET_LABEL = text(
+    """
+    UPDATE case_numbers SET label = :label
+    WHERE case_id = :id AND query = :query AND user_id = app_user_id()
+    """
+)
 _SET_FOLLOW = text(
     """
     UPDATE case_numbers SET automatic_lookup_id = :automatic_id
@@ -431,6 +438,16 @@ class PostgresCases:
                 return False
             # Sus consultas ligadas a mano dejan de contar para el caso.
             await conn.execute(_UNLINK, values)
+            await conn.execute(_TOUCH, {"id": case_id})
+            await _audit(conn, audit, case_id)
+        return True
+
+    async def set_label(self, case_id: int, query: str, label: str, audit: AuditEntry) -> bool:
+        """Ver ``CaseStorePort.set_label``."""
+        values = {"id": case_id, "query": query, "label": label}
+        async with self._engine.begin() as conn:
+            if (await conn.execute(_SET_LABEL, values)).rowcount == 0:
+                return False
             await conn.execute(_TOUCH, {"id": case_id})
             await _audit(conn, audit, case_id)
         return True

@@ -172,9 +172,10 @@ async def test_cada_cambio_a_una_carpeta_avisa_con_su_id() -> None:
             DEMO, LookupSource.A, "", (540, 600, 660), (), date(2026, 12, 7), False, True
         ),
     )
+    await cases.rename_number(ANA, IP, case_id, DEMO, "Demo — Galaxy S23")
     await cases.remove_number(ANA, IP, case_id, DEMO)
     await cases.delete(ANA, IP, case_id)
 
     case = Change(ChangeKind.CASE, case_id, ANA.user_id)
     automatic_change = Change(ChangeKind.AUTOMATIC, follow.stored.lookup_id, ANA.user_id)
-    assert changes.published == [case, case, case, automatic_change, case, case, case]
+    assert changes.published == [case, case, case, automatic_change, case, case, case, case]

@@ -13,6 +13,7 @@
  *   para el desplegable de «Agregar número».
  * - `fetchTrack` trae los puntos del trayecto de un número: solo las
  *   consultas ligadas al caso.
+ * - `renameCaseNumber` cambia la etiqueta de un número («Editar»).
  * - `followNumber` crea la búsqueda automática que lo sigue, con lo mismo que
  *   una de «Automáticas» (`AutomaticInput`).
  * - `caseFieldErrors` reparte los 422 (`invalid_case`, `invalid_schedule`)
@@ -352,6 +353,23 @@ export async function addCaseNumber(id: number, input: NumberInput): Promise<Cas
     if (typeof input.located === 'boolean') body.located = input.located;
   }
   return parseCase(await requestJson(caseUrl(id, '/numbers'), { method: 'POST', body }));
+}
+
+/**
+ * Cambia la etiqueta de un número de una carpeta propia y abierta (vacía la
+ * quita). El número va en el cuerpo, como al quitarlo.
+ */
+export async function renameCaseNumber(
+  id: number,
+  query: string,
+  label: string,
+): Promise<CaseDetail> {
+  return parseCase(
+    await requestJson(caseUrl(id, '/numbers'), {
+      method: 'PATCH',
+      body: { query, label: label.trim() },
+    }),
+  );
 }
 
 /** Un número del historial propio que empieza con lo escrito. */

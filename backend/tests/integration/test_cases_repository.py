@@ -8,6 +8,7 @@ México y con el tope de las 500 más recientes) y el seguimiento. Desde el
 prueba y coordenadas ficticias alrededor del Zócalo.
 """
 
+import asyncio
 import itertools
 import json
 from collections.abc import AsyncIterator, Iterator
@@ -17,8 +18,8 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.adapters.persistence.access_scope import as_user, create_api_engine
@@ -27,7 +28,7 @@ from app.application.audit import Actor, AuditEntry
 from app.application.clock import MEXICO_CITY
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
-from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, CaseStatus, TrackPeriod
+from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, CaseStatus, CaseView, TrackPeriod
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
@@ -45,7 +46,14 @@ DRAFT = CaseDraft("Robo en Centro", "Notas del caso")
 WHOLE = (None, None)
 
 # Las tablas que llenan las pruebas, en el orden en que se pueden vaciar.
-_CLEANUP_TABLES = ("case_lookups", "case_numbers", "cases", "automatic_lookups", "lookups")
+_CLEANUP_TABLES = (
+    "case_shown_numbers",
+    "case_lookups",
+    "case_numbers",
+    "cases",
+    "automatic_lookups",
+    "lookups",
+)
 _CLEANUP = {
     table: text(
         f"DELETE FROM {table} WHERE user_id IN "  # noqa: S608 — nombres fijos de esta prueba.
@@ -647,3 +655,129 @@ def test_la_base_vuelve_a_revisar_numero_estado_y_nombre(
             with pytest.raises(IntegrityError, match=constraint), conn.begin_nested():
                 conn.execute(text(statement), {"u": ana.user_id, "c": case_id})
         conn.rollback()
+
+
+async def test_cada_quien_guarda_sus_numeros_prendidos_sin_tocar_los_de_otro(
+    api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser, pepe: AuthUser, jefe: AuthUser
+) -> None:
+    # Benji, 05/12/2026: al volver a la carpeta, los mismos prendidos. Es de
+    # cada persona: el jefe que abre la carpeta de Ana guarda la suya.
+    store = PostgresCases(api_engine)
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        for query in (NUMBER, OTHER, "5550006666"):
+            await store.add_number(case_id, query, "", _audit(ana))
+        never = await store.get_view(case_id)
+        anas = await store.save_view(case_id, CaseView((NUMBER, OTHER, "5550009999"), OTHER))
+    with as_user(jefe):
+        jefe_before = await store.get_view(case_id)
+        jefes = await store.save_view(case_id, CaseView(("5550006666",), "5550006666"))
+    with as_user(pepe):
+        pepe_reads = await store.get_view(case_id)
+        pepe_saves = await store.save_view(case_id, CaseView((NUMBER,), NUMBER))
+    with as_user(ana):
+        anas_again = await store.get_view(case_id)
+
+    assert never == CaseView()
+    # En el orden de la carpeta (del más reciente) y sin el que no está en ella.
+    assert anas == CaseView((OTHER, NUMBER), OTHER)
+    assert anas_again == anas
+    assert jefe_before == CaseView()
+    assert jefes == CaseView(("5550006666",), "5550006666")
+    assert (pepe_reads, pepe_saves) == (None, None)
+    with sync_engine.connect() as conn:
+        audits = conn.execute(
+            text("SELECT count(*) FROM audit_log WHERE entity_id = :id"), {"id": str(case_id)}
+        ).scalar_one()
+    # Crear la carpeta y agregar tres números; guardar vistas no se anota.
+    assert audits == 4
+
+
+async def test_quitar_un_numero_lo_apaga_en_la_vista_de_todos(
+    api_engine: AsyncEngine, ana: AuthUser, jefe: AuthUser
+) -> None:
+    store = PostgresCases(api_engine)
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        await store.add_number(case_id, NUMBER, "", _audit(ana))
+        await store.add_number(case_id, OTHER, "", _audit(ana))
+        await store.save_view(case_id, CaseView((NUMBER, OTHER), OTHER))
+    with as_user(jefe):
+        await store.save_view(case_id, CaseView((OTHER,), OTHER))
+    with as_user(ana):
+        await store.remove_number(case_id, OTHER, _audit(ana, "case.number_removed"))
+        anas = await store.get_view(case_id)
+        # Volverlo a agregar no lo prende solo: es otro renglón de la carpeta.
+        await store.add_number(case_id, OTHER, "", _audit(ana))
+        readded = await store.get_view(case_id)
+    with as_user(jefe):
+        jefes = await store.get_view(case_id)
+
+    assert anas == CaseView((NUMBER,), None)
+    assert readded == anas
+    assert jefes == CaseView()
+
+
+async def test_dos_guardados_a_la_vez_no_chocan(api_engine: AsyncEngine, ana: AuthUser) -> None:
+    # Dos pestañas guardando al mismo tiempo se turnan; queda una de las dos.
+    store = PostgresCases(api_engine)
+    with as_user(ana):
+        case_id = await store.create_case(DRAFT, _audit(ana))
+        await store.add_number(case_id, NUMBER, "", _audit(ana))
+        await store.add_number(case_id, OTHER, "", _audit(ana))
+        first = CaseView((NUMBER, OTHER), NUMBER)
+        second = CaseView((OTHER,), OTHER)
+        await asyncio.gather(
+            *(store.save_view(case_id, view) for view in (first, second, first, second))
+        )
+        final = await store.get_view(case_id)
+
+    assert final in {CaseView((OTHER, NUMBER), NUMBER), second}
+
+
+def test_la_base_no_deja_leer_ni_escribir_la_vista_de_otro(
+    sync_engine: Engine, ana: AuthUser, pepe: AuthUser
+) -> None:
+    def scope(conn: Connection, username: str) -> None:
+        conn.execute(text("SELECT set_config('app.role', 'user', true)"))
+        conn.execute(text("SELECT set_config('app.username', :u, true)"), {"u": username})
+
+    insert = text(
+        "INSERT INTO case_shown_numbers (user_id, case_id, case_number_id, watching) "
+        "VALUES (:u, :c, :n, :w)"
+    )
+    with sync_engine.connect() as conn:
+        scope(conn, ANA)
+        case_id = conn.execute(
+            text("INSERT INTO cases (user_id, name) VALUES (:u, 'Caso') RETURNING id"),
+            {"u": ana.user_id},
+        ).scalar_one()
+        numbers = [
+            conn.execute(
+                text(
+                    "INSERT INTO case_numbers (case_id, user_id, query) "
+                    "VALUES (:c, :u, :q) RETURNING id"
+                ),
+                {"c": case_id, "u": ana.user_id, "q": query},
+            ).scalar_one()
+            for query in (NUMBER, OTHER)
+        ]
+        conn.execute(insert, {"u": ana.user_id, "c": case_id, "n": numbers[0], "w": True})
+        # Un solo principal por persona y carpeta.
+        with pytest.raises(IntegrityError, match="one_watching"), conn.begin_nested():
+            conn.execute(insert, {"u": ana.user_id, "c": case_id, "n": numbers[1], "w": True})
+        # La carpeta de la fila tiene que ser la del número.
+        with pytest.raises(IntegrityError, match="case_shown_numbers_number"), conn.begin_nested():
+            conn.execute(insert, {"u": ana.user_id, "c": case_id + 1, "n": numbers[1], "w": False})
+
+        scope(conn, PEPE)
+        seen = conn.execute(text("SELECT count(*) FROM case_shown_numbers")).scalar_one()
+        changed = conn.execute(text("UPDATE case_shown_numbers SET watching = false")).rowcount
+        deleted = conn.execute(text("DELETE FROM case_shown_numbers")).rowcount
+        with pytest.raises(DBAPIError, match="row-level security"), conn.begin_nested():
+            conn.execute(insert, {"u": ana.user_id, "c": case_id, "n": numbers[1], "w": False})
+        scope(conn, ANA)
+        still = conn.execute(text("SELECT count(*) FROM case_shown_numbers")).scalar_one()
+        conn.rollback()
+
+    assert (seen, changed, deleted, still) == (0, 0, 0, 1)

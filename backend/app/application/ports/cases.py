@@ -9,7 +9,10 @@ se guarda con su registro de auditoría en la misma transacción.
 El trayecto de un número son **todas** las consultas que hizo la dueña de la
 carpeta dentro de un periodo (Benji, 04/12/2026); ya no se ligan consultas a
 mano y la tabla ``case_lookups`` ya no se lee ni se escribe. También busca en
-el historial **propio** los números para el desplegable de «Agregar número».
+el historial **propio** los números para el desplegable de «Agregar número»,
+y guarda qué números deja prendidos cada persona en el mapa de cada
+carpeta (``CaseView``, migración 0011): esa vista es **de quien pide**,
+también en las carpetas ajenas que ve el superusuario.
 
 No hace: no decide reglas (``domain/cases.py``) ni crea las búsquedas
 automáticas del seguimiento (``ManageAutomaticLookups``).
@@ -20,7 +23,7 @@ from datetime import datetime
 from typing import Protocol
 
 from app.application.audit import AuditEntry
-from app.domain.cases import CaseDraft, CaseStatus, TrackPoint
+from app.domain.cases import CaseDraft, CaseStatus, CaseView, TrackPoint
 
 # El periodo ya pasado a instantes en UTC: desde (inclusive) y hasta
 # (exclusive); ``None`` es sin límite de ese lado (``TrackPeriod.window``).
@@ -267,5 +270,33 @@ class CaseStorePort(Protocol):
             located: ``True``: solo los que tienen alguna consulta con
                 coordenadas; ``False``: alguna sin ellas; ``None``: todos. Las
                 cuentas de cada número siguen siendo de todas sus consultas.
+        """
+        ...
+
+    async def get_view(self, case_id: int) -> CaseView | None:
+        """Los números que quien pide dejó prendidos en el mapa de la carpeta.
+
+        Solo los que siguen en la carpeta, en su orden (del más reciente al
+        más viejo). Una vista vacía es «nunca se guardó».
+
+        Returns:
+            La vista de quien pide, o ``None`` si no puede ver la carpeta.
+        """
+        ...
+
+    async def save_view(self, case_id: int, view: CaseView) -> CaseView | None:
+        """Reemplaza la vista de quien pide en una carpeta que puede ver.
+
+        También en las ajenas (superusuario): la vista es suya, no cambia la
+        carpeta ni la de la dueña. Los números que no están en la carpeta se
+        ignoran. No deja registro en la bitácora: no cambia nada del caso.
+
+        Args:
+            case_id: La carpeta.
+            view: Los prendidos y el principal, ya revisados.
+
+        Returns:
+            La vista como quedó guardada (``get_view``), o ``None`` si no
+            puede ver la carpeta.
         """
         ...

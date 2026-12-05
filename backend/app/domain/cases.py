@@ -21,7 +21,9 @@ Aquí viven las reglas que no dependen de la base ni de HTTP:
 - el resumen de un trayecto: cuántos puntos tienen coordenadas, cuánto se
   recorrió (por el camino más corto sobre la Tierra) y en cuánto tiempo;
 - el principio de un número que se escribe en «Agregar número» para
-  buscarlo en el historial propio (``history_prefix``).
+  buscarlo en el historial propio (``history_prefix``);
+- qué números deja prendidos cada persona en el mapa de una carpeta y cuál
+  es el principal (``CaseView``, Benji, 05/12/2026).
 
 No hace: no lee ni guarda nada (repositorio), no decide quién ve qué
 (seguridad por filas, migración 0006) ni consulta a las compañías.
@@ -61,6 +63,10 @@ MIN_PREFIX_DIGITS = 2
 # Cuántos números del historial se sugieren a la vez: los que caben en el
 # desplegable sin desplazarlo; al escribir más dígitos se afina.
 MAX_HISTORY_NUMBERS = 8
+# Cuántos números prendidos guarda la vista de una carpeta: muchos más de los
+# que caben en un mapa (una carpeta de trabajo tiene unos cuantos); solo pone
+# tope al cuerpo de la petición.
+MAX_VIEW_NUMBERS = 100
 _NOT_DIGITS = re.compile(r"[^0-9]")
 # La lada de país que se puede escribir al principio (no es parte de los 10).
 _COUNTRY_PREFIX = "+52"
@@ -385,3 +391,69 @@ def summarize(points: Sequence[TrackPoint]) -> TrackSummary:
         started_at=located[0][0] if located else None,
         ended_at=located[-1][0] if located else None,
     )
+
+
+def _view_phone(field: str, raw: str) -> str:
+    # Las reglas de un número de la carpeta, con el error en el campo que lo trajo.
+    try:
+        return clean_phone(raw)
+    except ScheduleValidationError as error:
+        raise _invalid(field, error.message) from error
+
+
+@dataclass(frozen=True, slots=True)
+class CaseView:
+    """Qué números de una carpeta deja prendidos una persona en su mapa.
+
+    Benji, 05/12/2026: «si antes de salir de la carpeta dejaste prendido,
+    por ejemplo, el morado y el rojo, cuando vuelvas a entrar estén
+    prendidos esos dos». Es **de cada persona**: el superusuario que abre la
+    carpeta de otra guarda la suya sin cambiar la de la dueña.
+
+    El principal (``watching``, el que sigue la cámara) siempre está
+    prendido: si llega fuera de ``shown``, se le suma al principio.
+
+    Attributes:
+        shown: Los números prendidos (10 dígitos), sin repetir, en el orden
+            en que llegaron.
+        watching: El principal, o ``None`` si no se eligió.
+    """
+
+    shown: tuple[str, ...] = ()
+    watching: str | None = None
+
+    @classmethod
+    def validated(cls, shown: Sequence[str], watching: str | None) -> "CaseView":
+        """Revisa lo que mandó la pantalla.
+
+        Acepta los números con espacios, guiones o +52 (como al agregarlos)
+        y quita los repetidos. No revisa que estén en la carpeta: los que ya
+        no estén se ignoran al guardar.
+
+        Args:
+            shown: Los números prendidos.
+            watching: El principal, o ``None``.
+
+        Returns:
+            La vista lista para guardar.
+
+        Raises:
+            CaseValidationError: Si un número no tiene 10 dígitos (campo
+                ``shown`` o ``watching``) o si son más de
+                ``MAX_VIEW_NUMBERS`` (campo ``shown``).
+
+        Example:
+            >>> CaseView.validated(["5550000001"], "5550000004").shown
+            ('5550000004', '5550000001')
+        """
+        clean: list[str] = []
+        for raw in shown:
+            number = _view_phone("shown", raw)
+            if number not in clean:
+                clean.append(number)
+        lead = None if watching is None else _view_phone("watching", watching)
+        if lead is not None and lead not in clean:
+            clean.insert(0, lead)
+        if len(clean) > MAX_VIEW_NUMBERS:
+            raise _invalid("shown", f"Se pueden prender hasta {MAX_VIEW_NUMBERS} números.")
+        return cls(tuple(clean), lead)

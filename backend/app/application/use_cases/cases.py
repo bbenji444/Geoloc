@@ -23,11 +23,14 @@ Leer el historial o un trayecto no se anota en la bitácora; agregar un número
 sí, tapado.
 Cada cambio a una carpeta deja un aviso de cambio con su id (ADR-0007), para
 que las otras pestañas y los superusuarios la vean al día sin recargar.
+Qué números deja prendidos cada persona en el mapa (``view``, Benji,
+05/12/2026) es suyo y no cambia el caso: no va a la bitácora ni deja aviso.
 
 No hace: no consulta a las compañías (eso lo hace el reloj de la F6 o la
 persona) ni sabe de HTTP.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from app.application.audit import Actor, AuditEntry
@@ -51,6 +54,7 @@ from app.domain.cases import (
     MAX_HISTORY_NUMBERS,
     CaseDraft,
     CaseStatus,
+    CaseView,
     TrackPeriod,
     TrackPoint,
     TrackSummary,
@@ -402,6 +406,48 @@ class ManageCases:
             raise CaseNotFoundError(_NOT_IN_CASE)
         await self._changed(user, case_id)
         return await self.get(case_id), automatic
+
+    async def view(self, case_id: int) -> CaseView:
+        """Los números que quien pide dejó prendidos en el mapa de la carpeta.
+
+        Benji, 05/12/2026: al volver a la carpeta se ven los mismos que dejó
+        prendidos. Vacía si nunca la guardó (la pantalla prende solo el
+        principal).
+
+        Raises:
+            CaseNotFoundError: Si no existe o no puede verla.
+        """
+        found = await self._store.get_view(case_id)
+        if found is None:
+            raise CaseNotFoundError(_NOT_FOUND)
+        return found
+
+    async def save_view(self, case_id: int, shown: Sequence[str], watching: str | None) -> CaseView:
+        """Guarda los números prendidos y el principal de quien pide.
+
+        La vista es de cada persona: el superusuario guarda la suya en las
+        carpetas ajenas (las ve, aunque no las cambie) y la dueña conserva la
+        propia. Vale también con la carpeta cerrada: no cambia el caso, por
+        eso no va a la bitácora ni deja aviso de cambio.
+
+        Args:
+            case_id: La carpeta.
+            shown: Los números prendidos.
+            watching: El principal, o ``None``.
+
+        Returns:
+            La vista como quedó (sin los números que ya no están).
+
+        Raises:
+            CaseNotFoundError: Si no existe o no puede verla.
+            CaseValidationError: Si un número no tiene 10 dígitos o son
+                demasiados.
+        """
+        view = CaseView.validated(shown, watching)
+        saved = await self._store.save_view(case_id, view)
+        if saved is None:
+            raise CaseNotFoundError(_NOT_FOUND)
+        return saved
 
     async def _changed(self, user: AuthUser, case_id: int) -> None:
         # Solo el dueño cambia una carpeta (``_own``): el aviso es suyo.

@@ -443,3 +443,41 @@ async def test_borrar_responde_204(client: httpx2.AsyncClient) -> None:
 
     assert deleted.status_code == 204
     assert again.status_code == 404
+
+
+async def test_la_vista_se_lee_y_se_guarda_con_los_numeros_en_el_cuerpo(
+    client: httpx2.AsyncClient,
+) -> None:
+    case_id = await _create(client)
+    for query in (NUMBER, "5550000004"):
+        await client.post(f"{URL}/{case_id}/numbers", json={"query": query})
+
+    empty = await client.get(f"{URL}/{case_id}/view")
+    saved = await client.put(
+        f"{URL}/{case_id}/view", json={"shown": [NUMBER, "5550000004"], "watching": "5550000004"}
+    )
+    again = await client.get(f"{URL}/{case_id}/view")
+
+    assert empty.status_code == 200
+    assert empty.headers["cache-control"] == "no-store"
+    assert empty.json() == {"shown": [], "watching": None}
+    assert saved.status_code == 200
+    assert set(saved.json()["shown"]) == {NUMBER, "5550000004"}
+    assert saved.json()["watching"] == "5550000004"
+    assert again.json() == saved.json()
+
+
+async def test_la_vista_responde_404_y_422_en_espanol(client: httpx2.AsyncClient) -> None:
+    case_id = await _create(client)
+
+    missing = await client.get(f"{URL}/999/view")
+    bad = await client.put(f"{URL}/{case_id}/view", json={"shown": ["555"], "watching": None})
+    too_long = await client.put(f"{URL}/{case_id}/view", json={"shown": ["5" * 30]})
+
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "case_not_found"
+    assert bad.status_code == 422
+    assert bad.json()["error"]["code"] == "invalid_case"
+    assert bad.json()["error"]["details"]["problemas"][0]["campo"] == "shown"
+    assert too_long.status_code == 422
+    assert "Parámetros inválidos" in too_long.json()["error"]["message"]

@@ -9,8 +9,10 @@ from app.domain.cases import (
     MAX_LABEL_CHARS,
     MAX_NAME_CHARS,
     MAX_NOTES_CHARS,
+    MAX_VIEW_NUMBERS,
     CaseDraft,
     CaseStatus,
+    CaseView,
     TrackPeriod,
     TrackPoint,
     case_label,
@@ -223,3 +225,29 @@ def test_un_periodo_al_reves_dice_el_campo_y_las_dos_fechas() -> None:
     message = str(problems[0]["mensaje"])
     assert "05/12/2026" in message
     assert "08/12/2026" in message
+
+
+def test_la_vista_limpia_los_numeros_y_quita_los_repetidos() -> None:
+    view = CaseView.validated(["55 5000 0001", "+52 5550000004", "5550000001"], "5550000004")
+
+    assert view == CaseView(("5550000001", "5550000004"), "5550000004")
+
+
+def test_el_principal_siempre_va_prendido() -> None:
+    assert CaseView.validated(["5550000001"], "5550006666").shown == ("5550006666", "5550000001")
+    assert CaseView.validated([], None) == CaseView()
+
+
+def test_la_vista_dice_que_numero_esta_mal_y_pone_tope() -> None:
+    with pytest.raises(CaseValidationError) as shown:
+        CaseView.validated(["555"], None)
+    with pytest.raises(CaseValidationError) as watching:
+        CaseView.validated(["5550000001"], "12")
+    too_many = [f"55500{index:05d}" for index in range(MAX_VIEW_NUMBERS + 1)]
+    with pytest.raises(CaseValidationError) as many:
+        CaseView.validated(too_many, None)
+
+    assert _campo(shown) == "shown"
+    assert _campo(watching) == "watching"
+    assert _campo(many) == "shown"
+    assert str(MAX_VIEW_NUMBERS) in many.value.message

@@ -19,7 +19,7 @@ from app.application.ports.cases import (
     TrackPoints,
     Window,
 )
-from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, TrackPoint
+from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, CaseView, TrackPoint
 
 NOW = datetime(2026, 12, 1, 16, 0, tzinfo=UTC)
 
@@ -43,6 +43,8 @@ class FakeCaseStore:
         self.history: dict[str, list[TrackPoint]] = {}
         # El último periodo (en UTC) que pidió ``track``.
         self.last_window: Window | None = None
+        # La vista de quien pide en cada carpeta (los números prendidos).
+        self.views: dict[int, CaseView] = {}
 
     def seed_foreign(self, name: str = "Ajena") -> int:
         """Una carpeta de otra persona que quien pide puede ver (superusuario)."""
@@ -182,6 +184,23 @@ class FakeCaseStore:
             and any(_passes(point, located) for point in points)
         ]
         return sorted(found, key=lambda item: item.last_at, reverse=True)[:limit]
+
+    async def get_view(self, case_id: int) -> CaseView | None:
+        stored = self._visible(case_id)
+        if stored is None:
+            return None
+        saved = self.views.get(case_id, CaseView())
+        # Como la base: solo los que siguen en la carpeta, del más reciente al más viejo.
+        order = list(reversed(stored.numbers))
+        shown = tuple(query for query in order if query in saved.shown)
+        watching = saved.watching if saved.watching in shown else None
+        return CaseView(shown, watching)
+
+    async def save_view(self, case_id: int, view: CaseView) -> CaseView | None:
+        if self._visible(case_id) is None:
+            return None
+        self.views[case_id] = view
+        return await self.get_view(case_id)
 
 
 def _passes(point: TrackPoint, located: bool | None) -> bool:

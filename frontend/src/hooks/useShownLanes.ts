@@ -9,12 +9,14 @@
  * seleccionar qué activamos y qué no». Por eso la lista vive en el almacén
  * (`store/cases.ts`) y aquí solo se lee y se cambia.
  *
- * No hace: no pide trayectos ni elige colores.
+ * No hace: no pide trayectos ni elige colores, y no guarda lo prendido en el
+ * servidor (`useSavedLanes`).
  */
 import { useCallback, useMemo } from 'react';
 
 import type { CaseNumber } from '../services/cases';
 import { useCasesStore } from '../store/cases';
+import { visibleLanes } from '../ui/savedLanes';
 import { toggleShown } from '../ui/trajectoryLanes';
 
 /** Los números a la vista y cómo cambiarlos. */
@@ -48,35 +50,18 @@ export interface ShownLanes {
  *   const { visible, toggle } = useShownLanes(detail.entries, 'a');
  *   toggle('b'); // ahora se ven «a» y «b»
  */
-/**
- * Los que se ven, en el orden de la carpeta: el que se sigue y los elegidos.
- *
- * Args:
- *   order: Los números de la carpeta, en su orden.
- *   lead: El que sigue la cámara.
- *   shown: Los elegidos en el almacén.
- *
- * Returns:
- *   Los que se ven (el que se sigue, aunque la carpeta aún no lo traiga).
- */
-function visibleOf(order: readonly string[], lead: string, shown: readonly string[]): string[] {
-  const queries = order.filter((query) => query === lead || shown.includes(query));
-  // Mientras la carpeta se actualiza, el que se sigue puede no estar aún.
-  return queries.length > 0 ? queries : [lead];
-}
-
 export function useShownLanes(entries: readonly CaseNumber[], lead: string): ShownLanes {
   const shown = useCasesStore((state) => state.shown);
   const setShown = useCasesStore((state) => state.setShown);
   const watch = useCasesStore((state) => state.watch);
   const order = useMemo(() => entries.map((item) => item.query), [entries]);
-  const visible = useMemo(() => visibleOf(order, lead, shown), [order, lead, shown]);
+  const visible = useMemo(() => visibleLanes(order, lead, shown), [order, lead, shown]);
   // Los cambios leen el almacén al momento (no lo del último repintado): dos
   // ojos tocados seguidos, antes de repintar, no se pisan.
   const current = useCallback(() => {
     const state = useCasesStore.getState();
     const now = state.watching !== null && order.includes(state.watching) ? state.watching : lead;
-    return { now, seen: visibleOf(order, now, state.shown) };
+    return { now, seen: visibleLanes(order, now, state.shown) };
   }, [order, lead]);
   const toggle = useCallback(
     (query: string) => {

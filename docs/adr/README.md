@@ -22,3 +22,4 @@ Sirven para que alguien nuevo entienda _por qué_ el proyecto es como es, no sol
 | [0005](0005-reportes-de-casos.md) | Reportes de casos y consultas en PDF y HTML interactivo | Aceptado |
 | [0006](0006-automaticas-cada-x-minutos-y-rango-de-fechas.md) | Búsquedas automáticas cada X minutos y con rango de fechas | Propuesto |
 | [0007](0007-avisos-en-vivo.md) | Avisos en vivo para que la pantalla se actualice sola | Propuesto |
+| [0008](0008-numeros-prendidos-por-persona.md) | Los números prendidos de cada carpeta se guardan en el servidor, por persona | Propuesto |

@@ -11,11 +11,14 @@ import {
   deleteCase,
   fetchTrack,
   followNumber,
+  getCaseView,
   listCases,
   parseCase,
+  parseCaseView,
   parseTrack,
   removeCaseNumber,
   renameCaseNumber,
+  saveCaseView,
   searchHistoryNumbers,
   updateCase,
 } from './cases';
@@ -365,5 +368,30 @@ describe('errores por campo', () => {
   it('otros errores no son de un campo', () => {
     expect(caseFieldErrors(new ApiError('Sin red', 'network_error'))).toEqual({});
     expect(caseFieldErrors(new Error('x'))).toEqual({});
+  });
+});
+
+describe('los números prendidos (ADR-0008)', () => {
+  it('se leen y se guardan con los números en el cuerpo, nunca en la URL', async () => {
+    const view = { shown: [NUMBER, '5550000004'], watching: NUMBER };
+    const read = reply(view);
+    expect(await getCaseView(3)).toEqual(view);
+    expect(sent(read).url).toMatch(/cases\/3\/view$/);
+    expect(sent(read).method).toBe('GET');
+
+    const write = reply(view);
+    expect(await saveCaseView(3, view)).toEqual(view);
+    const request = sent(write);
+    expect(request.url).toMatch(/cases\/3\/view$/);
+    expect(request.url).not.toContain(NUMBER);
+    expect(request.method).toBe('PUT');
+    expect(request.body).toEqual(view);
+  });
+
+  it('rechaza una vista sin su lista o con un principal que no es texto', () => {
+    expect(parseCaseView({ shown: [], watching: null })).toEqual({ shown: [], watching: null });
+    expect(() => parseCaseView({ watching: null })).toThrow(ApiError);
+    expect(() => parseCaseView({ shown: [5], watching: null })).toThrow(ApiError);
+    expect(() => parseCaseView({ shown: [], watching: 7 })).toThrow(ApiError);
   });
 });

@@ -22,6 +22,10 @@
   si había más.
 - ``POST /{id}/follow``: seguimiento con el formulario de «Automáticas» (una búsqueda
   automática de la F6).
+- ``GET /{id}/view`` y ``PUT /{id}/view``: los números que quien pide deja
+  prendidos en el mapa de la carpeta y su principal (Benji, 05/12/2026).
+  Son de cada persona (el superusuario guarda los suyos en las ajenas) y
+  van en el cuerpo; guardar no cambia la carpeta ni va a la bitácora.
 
 ``POST /{id}/history/lookups`` (las consultas para ligar a mano) se quitó el
 04/12/2026 junto con ``lookupId``, ``lookupIds``, ``linkAll`` e
@@ -54,7 +58,9 @@ from app.domain.cases import (
     MAX_NAME_CHARS,
     MAX_NOTES_CHARS,
     MAX_TRACK_POINTS,
+    MAX_VIEW_NUMBERS,
     CaseStatus,
+    CaseView,
     TrackPeriod,
     TrackPoint,
 )
@@ -159,6 +165,38 @@ class NumberLabelIn(NumberRef):
     label: str = Field(
         max_length=MAX_LABEL_CHARS * 2, description="Etiqueta («Sospechoso 1»); vacía la quita."
     )
+
+
+class CaseViewIn(_CamelModel):
+    """Los números que quien pide deja prendidos en el mapa (en el cuerpo, nunca en la URL)."""
+
+    shown: list[Annotated[str, Field(max_length=_MAX_QUERY_CHARS)]] = Field(
+        default_factory=list,
+        max_length=MAX_VIEW_NUMBERS * 2,
+        description="Los números prendidos (10 dígitos); vacía = solo el principal.",
+    )
+    watching: str | None = Field(
+        default=None,
+        max_length=_MAX_QUERY_CHARS,
+        description="El principal (el que sigue la cámara); null = el primero de la carpeta.",
+    )
+
+
+class CaseViewOut(_CamelModel):
+    """Los números que quien pide dejó prendidos, como quedaron guardados."""
+
+    shown: list[str] = Field(
+        description=(
+            "Los prendidos que siguen en la carpeta, del más reciente al más viejo; "
+            "vacía = nunca se guardó (solo el principal)."
+        )
+    )
+    watching: str | None = Field(description="El principal; null si no se guardó.")
+
+    @classmethod
+    def of(cls, view: CaseView) -> "CaseViewOut":
+        """Desde el caso de uso."""
+        return cls(shown=list(view.shown), watching=view.watching)
 
 
 class CaseSummaryOut(_CamelModel):
@@ -507,3 +545,27 @@ async def rename_number(
     return CaseOut.of_detail(
         await cases.rename_number(user, client_ip(request), case_id, body.query, body.label)
     )
+
+
+@router.get(
+    "/{case_id}/view",
+    response_model=CaseViewOut,
+    summary="Mis números prendidos en el mapa de la carpeta",
+    responses=_ERRORS,
+)
+async def get_view(case_id: CaseId, _user: CurrentUser, cases: Cases) -> CaseViewOut:
+    """Los que quien pide dejó prendidos (Benji, 05/12/2026). No cambia nada."""
+    return CaseViewOut.of(await cases.view(case_id))
+
+
+@router.put(
+    "/{case_id}/view",
+    response_model=CaseViewOut,
+    summary="Guardar mis números prendidos en el mapa de la carpeta",
+    responses=_ERRORS,
+)
+async def save_view(
+    case_id: CaseId, body: CaseViewIn, _user: CurrentUser, cases: Cases
+) -> CaseViewOut:
+    """Reemplaza la vista de quien pide; también en carpetas ajenas o cerradas."""
+    return CaseViewOut.of(await cases.save_view(case_id, body.shown, body.watching))

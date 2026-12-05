@@ -8,6 +8,7 @@ import pytest
 
 from app.application.audit import AuditEntry
 from app.application.clock import MEXICO_CITY
+from app.application.ports.cases import CaseNumber
 from app.application.use_cases.automatic_lookups import AutomaticLookupForm, ManageAutomaticLookups
 from app.application.use_cases.cases import (
     ACTION_CLOSED,
@@ -29,6 +30,7 @@ from app.domain.cases import (
     MAX_LABEL_CHARS,
     MAX_TRACK_POINTS,
     CaseStatus,
+    CaseView,
     TrackPeriod,
     TrackPoint,
 )
@@ -523,3 +525,63 @@ async def test_el_filtro_de_ubicacion_del_desplegable(
 
     assert [item.query for item in located] == [NUMBER]
     assert [item.query for item in unlocated] == [OTHER, NUMBER]
+
+
+async def test_la_vista_arranca_vacia_y_guarda_los_prendidos(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    # Benji, 05/12/2026: «si dejé prendidos el morado y el rojo, al volver
+    # estén prendidos esos dos».
+    case_id = await _new(cases)
+    for query in (NUMBER, "5550000004", "5550006666"):
+        await cases.add_number(ANA, IP, case_id, query)
+    audits = len(store.audits)
+
+    first = await cases.view(case_id)
+    saved = await cases.save_view(case_id, ["5550006666", "55 5000 0001"], "5550000001")
+    again = await cases.view(case_id)
+
+    assert first == CaseView()
+    assert set(saved.shown) == {"5550006666", NUMBER}
+    assert saved.watching == NUMBER
+    assert again == saved
+    # No cambia el caso: no va a la bitácora.
+    assert len(store.audits) == audits
+
+
+async def test_la_vista_ignora_numeros_que_ya_no_estan(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    await cases.add_number(ANA, IP, case_id, "5550000004")
+    await cases.save_view(case_id, [NUMBER, "5550000004"], "5550000004")
+
+    await cases.remove_number(ANA, IP, case_id, "5550000004")
+    after = await cases.view(case_id)
+    unknown = await cases.save_view(case_id, ["5550009999"], "5550009999")
+
+    assert after == CaseView((NUMBER,), None)
+    assert unknown == CaseView()
+
+
+async def test_la_vista_vale_en_ajenas_y_cerradas_pero_no_en_invisibles(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    foreign = store.seed_foreign()
+    store.items[foreign].numbers[NUMBER] = CaseNumber(NUMBER, "", NOW, 0, None, None, None)
+    closed = await _new(cases, "Cerrada")
+    await cases.add_number(ANA, IP, closed, NUMBER)
+    await cases.update(ANA, IP, closed, CaseForm("Cerrada", "", CaseStatus.CLOSED))
+
+    in_foreign = await cases.save_view(foreign, [NUMBER], NUMBER)
+    in_closed = await cases.save_view(closed, [NUMBER], None)
+
+    assert in_foreign == CaseView((NUMBER,), NUMBER)
+    assert in_closed == CaseView((NUMBER,), None)
+    with pytest.raises(CaseNotFoundError):
+        await cases.view(999)
+    with pytest.raises(CaseNotFoundError):
+        await cases.save_view(999, [NUMBER], None)
+    with pytest.raises(CaseValidationError):
+        await cases.save_view(closed, ["123"], None)

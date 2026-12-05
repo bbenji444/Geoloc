@@ -15,6 +15,8 @@
  *   (`fromDate` y `toDate`, días de la Ciudad de México): las 500 más
  *   recientes, con `truncated` si había más.
  * - `renameCaseNumber` cambia la etiqueta de un número («Editar»).
+ * - `getCaseView` y `saveCaseView` leen y guardan los números que la persona
+ *   deja prendidos en el mapa de la carpeta (Benji, 05/12/2026, ADR-0008).
  * - `followNumber` crea la búsqueda automática que lo sigue, con lo mismo que
  *   una de «Automáticas» (`AutomaticInput`).
  * - `caseFieldErrors` reparte los 422 (`invalid_case`, `invalid_schedule`)
@@ -473,6 +475,47 @@ export async function followNumber(id: number, input: AutomaticInput): Promise<F
   });
   if (!isObject(body)) throw badFormat();
   return { case: parseCase(body.case), automatic: parseAutomatic(body.automatic) };
+}
+
+/**
+ * Los números que la persona dejó prendidos en el mapa de una carpeta y su
+ * principal (Benji, 05/12/2026). Es de cada persona: el superusuario guarda
+ * la suya en las carpetas ajenas sin cambiar la de la dueña (ADR-0008).
+ */
+export interface CaseView {
+  /** Los prendidos que siguen en la carpeta; vacía = nunca se guardó. */
+  shown: string[];
+  /** El principal (el que sigue la cámara); `null` si no se guardó. */
+  watching: string | null;
+}
+
+/**
+ * Revisa la forma de una vista guardada.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseCaseView(body: unknown): CaseView {
+  if (!isObject(body)) throw badFormat();
+  const { shown, watching } = body;
+  if (!Array.isArray(shown) || !shown.every((item) => typeof item === 'string')) {
+    throw badFormat();
+  }
+  if (!isOptionalText(watching)) throw badFormat();
+  return { shown, watching };
+}
+
+/** La vista guardada de la carpeta (los números van en la respuesta, no en la URL). */
+export async function getCaseView(id: number, signal?: AbortSignal): Promise<CaseView> {
+  return parseCaseView(await requestJson(caseUrl(id, '/view'), { signal }));
+}
+
+/**
+ * Reemplaza la vista guardada de la carpeta; responde cómo quedó (sin los
+ * números que ya no están). No cambia la carpeta ni va a la bitácora.
+ */
+export async function saveCaseView(id: number, view: CaseView): Promise<CaseView> {
+  const body = { shown: view.shown, watching: view.watching };
+  return parseCaseView(await requestJson(caseUrl(id, '/view'), { method: 'PUT', body }));
 }
 
 /** Los mensajes del servidor por campo (`name`, `query`, `everyMinutes`…). */

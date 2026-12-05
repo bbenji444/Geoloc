@@ -34,6 +34,11 @@ carpeta mostrará, y así ni el superusuario ve aquí números de otras
 personas. No usa índices nuevos: recorre las consultas de la persona por
 ``lookups_user_id``.
 
+**Los números prendidos** (``get_view`` y ``save_view``, migración 0011,
+ADR-0008) son de quien pide, también en las carpetas ajenas que ve el
+superusuario: guardar reemplaza sus filas de esa carpeta y no toca las de
+nadie más ni la bitácora.
+
 No hace: no aplica las reglas (``domain/cases.py``) ni crea búsquedas
 automáticas.
 """
@@ -57,7 +62,7 @@ from app.application.ports.cases import (
     Window,
 )
 from app.domain.automatic_lookups import PHONE_DIGITS
-from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, CaseStatus, TrackPoint
+from app.domain.cases import MAX_TRACK_POINTS, CaseDraft, CaseStatus, CaseView, TrackPoint
 from app.domain.lookup import LookupStatus
 
 ENTITY = "case"
@@ -233,6 +238,36 @@ _TRACK = text(
     ORDER BY created_at, id
     """  # noqa: S608 — solo se interpolan fragmentos fijos de este módulo, no datos.
 )
+# La vista de quien pide (migración 0011): sus números prendidos que siguen
+# en la carpeta, en el orden de la carpeta. La política solo deja leer las
+# filas propias; el filtro lo dice también aquí.
+_VISIBLE = text("SELECT 1 FROM cases WHERE id = :id AND deleted_at IS NULL")
+_VIEW = text(
+    """
+    SELECT n.query, v.watching
+    FROM case_shown_numbers v
+    JOIN case_numbers n ON n.id = v.case_number_id AND n.case_id = v.case_id
+    WHERE v.case_id = :id AND v.user_id = app_user_id()
+    ORDER BY n.added_at DESC, n.id DESC
+    """
+)
+# Dos guardados de la misma persona y carpeta a la vez (dos pestañas) se
+# turnan: sin esto, los dos borraban lo de antes y el segundo chocaba con lo
+# que insertó el primero (llave primaria o «un solo principal»).
+_VIEW_LOCK = text(
+    "SELECT pg_advisory_xact_lock("
+    "hashtextextended('case_shown_numbers:' || app_user_id() || ':' || CAST(:id AS text), 0))"
+)
+_CLEAR_VIEW = text("DELETE FROM case_shown_numbers WHERE case_id = :id AND user_id = app_user_id()")
+# Solo los números que están en la carpeta: los demás se ignoran.
+_SAVE_VIEW = text(
+    """
+    INSERT INTO case_shown_numbers (user_id, case_id, case_number_id, watching)
+    SELECT app_user_id(), n.case_id, n.id, coalesce(n.query = CAST(:watching AS text), false)
+    FROM case_numbers n
+    WHERE n.case_id = :id AND n.query = ANY(CAST(:shown AS text[]))
+    """
+)
 _AUDIT = text(
     "INSERT INTO audit_log (user_id, action, entity_type, entity_id, payload, ip) "
     "VALUES (:user_id, :action, :entity_type, :entity_id, CAST(:payload AS jsonb), "
@@ -311,7 +346,7 @@ def track_point(row: RowMapping | Mapping[str, Any]) -> TrackPoint:
 
 
 class PostgresCases:
-    """``CaseStorePort`` sobre las tablas de la migración 0006.
+    """``CaseStorePort`` sobre las tablas de las migraciones 0006 y 0011.
 
     Args:
         engine: Engine de la API (``create_api_engine``).
@@ -462,3 +497,31 @@ class PostgresCases:
                 )
                 for row in rows.mappings()
             ]
+
+    async def get_view(self, case_id: int) -> CaseView | None:
+        """Ver ``CaseStorePort.get_view``."""
+        async with self._engine.connect() as conn:
+            return await _read_view(conn, case_id)
+
+    async def save_view(self, case_id: int, view: CaseView) -> CaseView | None:
+        """Ver ``CaseStorePort.save_view``."""
+        async with self._engine.begin() as conn:
+            if (await conn.execute(_VISIBLE, {"id": case_id})).first() is None:
+                return None
+            await conn.execute(_VIEW_LOCK, {"id": case_id})
+            await conn.execute(_CLEAR_VIEW, {"id": case_id})
+            if view.shown:
+                await conn.execute(
+                    _SAVE_VIEW,
+                    {"id": case_id, "shown": list(view.shown), "watching": view.watching},
+                )
+            return await _read_view(conn, case_id)
+
+
+async def _read_view(conn: AsyncConnection, case_id: int) -> CaseView | None:
+    """La vista de quien pide, o ``None`` si no ve la carpeta."""
+    if (await conn.execute(_VISIBLE, {"id": case_id})).first() is None:
+        return None
+    rows = (await conn.execute(_VIEW, {"id": case_id})).mappings().all()
+    watching = next((row["query"] for row in rows if row["watching"]), None)
+    return CaseView(tuple(row["query"] for row in rows), watching)

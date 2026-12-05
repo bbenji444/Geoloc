@@ -266,10 +266,21 @@ function emptyTrack(body: TrackBody) {
   };
 }
 
+/**
+ * Lo que el servidor guarda de los números prendidos (ADR-0008): la vista de
+ * quien pide, y si leerla o guardarla falla.
+ */
+interface ViewServer {
+  view: { shown: string[]; watching: string | null };
+  failRead?: boolean;
+  failSave?: boolean;
+}
+
 function fakeApi(
   items: unknown[] = [OPEN, CLOSED, FOREIGN],
   entries: unknown[] = [ENTRY],
   trackOf: (body: TrackBody) => unknown = echoTrack,
+  server: ViewServer = { view: { shown: [], watching: null } },
 ) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) =>
@@ -291,6 +302,16 @@ function fakeApi(
       if (method === 'DELETE') return json(null, 204);
       if (method === 'PUT') return json({ ...FOLLOW_AUTOMATIC, ...(body as object) });
       return json({ items: [FOLLOW_AUTOMATIC], dailyRuns: 2, dailyLimit: 12 });
+    }
+    // Los números prendidos de quien pide (ADR-0008): se leen y se guardan.
+    if (url.endsWith('/view')) {
+      if (method === 'PUT') {
+        if (server.failSave) return json({ error: { code: 'boom', message: 'Falló' } }, 500);
+        server.view = body as ViewServer['view'];
+        return json(server.view);
+      }
+      if (server.failRead) return json({ error: { code: 'boom', message: 'Falló' } }, 500);
+      return json(server.view);
     }
     if (url.endsWith('/follow')) {
       return json({ case: { ...OPEN, entries }, automatic: FOLLOW_AUTOMATIC }, 201);
@@ -1999,5 +2020,131 @@ describe('«Agregar a caso»', () => {
     fakeApi();
     render(withClient(<AddToCaseButton query={NUMBER} />, ['localizar']));
     expect(screen.queryByRole('button', { name: /Agregar a caso/ })).toBeNull();
+  });
+});
+
+describe('los números prendidos se recuerdan (Benji, 05/12/2026)', () => {
+  const THREE = [ENTRY, OTHER_ENTRY, THIRD_ENTRY];
+
+  function eye(group: HTMLElement, label: string): HTMLElement {
+    return within(group).getByRole('button', { name: `Ver en el mapa: ${label}` });
+  }
+
+  function viewSaves(calls: Call[]): Call[] {
+    return calls.filter((call) => call.url.endsWith('/view') && call.method === 'PUT');
+  }
+
+  it('al abrir, se prenden los que se dejaron y se ignoran los que ya no están', async () => {
+    fakeApi(undefined, THREE, echoTrack, {
+      view: { shown: [OTHER, THIRD, '5550009999'], watching: OTHER },
+    });
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const group = await numbersPanel();
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    });
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
+    expect(eye(group, 'Sospechoso').getAttribute('aria-pressed')).toBe('false');
+    expect(eye(group, 'Vecino').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('sin nada guardado, solo el principal, y abrir no guarda nada', async () => {
+    const calls = fakeApi(undefined, THREE);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    await numbersPanel();
+    await waitFor(() => {
+      expect(useCasesStore.getState().restoredId).toBe(3);
+    });
+    expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
+    expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(NUMBER);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(viewSaves(calls)).toEqual([]);
+  });
+
+  it('prender varios seguidos se guarda una vez, con los números en el cuerpo, y al volver siguen prendidos', async () => {
+    const server: ViewServer = { view: { shown: [], watching: null } };
+    const calls = fakeApi(undefined, THREE, echoTrack, server);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    const group = await numbersPanel();
+    await waitFor(() => {
+      expect(useCasesStore.getState().restoredId).toBe(3);
+    });
+
+    fireEvent.click(eye(group, 'Testigo'));
+    fireEvent.click(eye(group, 'Vecino'));
+    await waitFor(() => {
+      expect(viewSaves(calls)).toHaveLength(1);
+    });
+    const [saved] = viewSaves(calls);
+    expect(saved?.body).toEqual({ shown: [NUMBER, OTHER, THIRD], watching: NUMBER });
+    expect(saved?.url).not.toContain(NUMBER);
+    expect(window.localStorage.length).toBe(0);
+
+    // Salir de la carpeta y volver (o recargar): siguen los tres.
+    cleanup();
+    useCasesStore.getState().back();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    const again = await numbersPanel();
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('3');
+    });
+    expect(eye(again, 'Testigo').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lo pendiente se guarda al volver a la lista, sin esperar', async () => {
+    const server: ViewServer = { view: { shown: [], watching: null } };
+    const calls = fakeApi(undefined, THREE, echoTrack, server);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    const group = await numbersPanel();
+    await waitFor(() => {
+      expect(useCasesStore.getState().restoredId).toBe(3);
+    });
+
+    fireEvent.click(eye(group, 'Vecino'));
+    fireEvent.click(screen.getByRole('button', { name: /Volver a carpetas/ }));
+
+    await waitFor(() => {
+      expect(viewSaves(calls)).toHaveLength(1);
+    });
+    expect(server.view).toEqual({ shown: [NUMBER, THIRD], watching: NUMBER });
+  });
+
+  it('si guardar falla, la pantalla sigue igual; si leer falla, abre como siempre y no pisa lo guardado', async () => {
+    const failing: ViewServer = { view: { shown: [], watching: null }, failSave: true };
+    fakeApi(undefined, THREE, echoTrack, failing);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    const group = await numbersPanel();
+    await waitFor(() => {
+      expect(useCasesStore.getState().restoredId).toBe(3);
+    });
+    fireEvent.click(eye(group, 'Testigo'));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    cleanup();
+    vi.unstubAllGlobals();
+    useCasesStore.getState().back();
+    const unreadable: ViewServer = { view: { shown: [OTHER], watching: OTHER }, failRead: true };
+    const calls = fakeApi(undefined, THREE, echoTrack, unreadable);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    const again = await numbersPanel();
+    await waitFor(() => {
+      expect(useCasesStore.getState().restoredId).toBe(3);
+    });
+    expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
+    fireEvent.click(eye(again, 'Vecino'));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(viewSaves(calls)).toEqual([]);
+    expect(unreadable.view).toEqual({ shown: [OTHER], watching: OTHER });
   });
 });

@@ -13,8 +13,11 @@
  * Los números a la vista (`shown`) viven aquí y no en el reproductor porque
  * los cambian dos lugares: el ojo de cada número en «Números del caso» y los
  * chips de la «Vista en globo» (Benji, 04/12/2026: los chips de arriba del
- * mapa se quitaron para darle ese alto). Se olvidan al abrir otra carpeta o
- * al volver a la lista.
+ * mapa se quitaron para darle ese alto). Al abrir una carpeta arrancan con
+ * lo que la persona dejó prendido (Benji, 05/12/2026, ADR-0008): lo guarda
+ * el servidor, por persona y carpeta, nunca el navegador. `restore` lo pone
+ * una sola vez por visita (`restoredId`) y `useSavedLanes` guarda cada
+ * cambio; sin nada guardado, como antes, solo el principal.
  *
  * El periodo de cada carpeta (Benji, 04/12/2026: «Hoy · 7 días · 30 días ·
  * Todo» o «Del … al …», `ui/casePeriod.ts`) también vive aquí, solo en
@@ -26,7 +29,9 @@
  */
 import { create } from 'zustand';
 
+import type { CaseView } from '../services/cases';
 import { ALL_TIME, type CasePeriod } from '../ui/casePeriod';
+import { restoreLanes } from '../ui/savedLanes';
 
 /** La pestaña de «Casos» en la URL. */
 export const CASES_HASH = '#/casos';
@@ -41,6 +46,16 @@ interface CasesState {
    * sigue). Seguir a uno lo suma (`watch`).
    */
   shown: readonly string[];
+  /**
+   * La carpeta cuya vista guardada ya se puso en esta visita (`restore`);
+   * `null` = aún no. Abrir otra carpeta o volver a la lista lo borra.
+   */
+  restoredId: number | null;
+  /**
+   * Si en esta visita se guardan los cambios: solo cuando se pudo leer lo
+   * guardado (si no, se pisaría con lo de fábrica).
+   */
+  savesView: boolean;
   /** El color elegido de cada número, por carpeta (`laneColorKey`). */
   laneColors: Readonly<Record<string, string>>;
   /** El periodo elegido de cada carpeta (por su id); sin él, «Todo». */
@@ -49,6 +64,17 @@ interface CasesState {
   back: () => void;
   watch: (query: string | null) => void;
   setShown: (queries: readonly string[]) => void;
+  /**
+   * Pone una sola vez por visita lo que la persona dejó prendido
+   * (`restoreLanes`): el que se pidió seguir al abrir, si hay, gana como
+   * principal.
+   *
+   * @param id La carpeta (si ya no es la abierta, no hace nada).
+   * @param saved Lo guardado, o `null` si no se pudo leer (arranca como
+   *   siempre y no guarda en esta visita).
+   * @param order Los números de la carpeta, en su orden.
+   */
+  restore: (id: number, saved: CaseView | null, order: readonly string[]) => void;
   setLaneColor: (key: string, color: string) => void;
   setPeriod: (caseId: number, period: CasePeriod) => void;
 }
@@ -59,11 +85,19 @@ export const useCasesStore = create<CasesState>()((set) => ({
   shown: [],
   laneColors: {},
   periods: {},
+  restoredId: null,
+  savesView: false,
   open: (id, watching = null) => {
-    set({ openId: id, watching, shown: watching === null ? [] : [watching] });
+    set({
+      openId: id,
+      watching,
+      shown: watching === null ? [] : [watching],
+      restoredId: null,
+      savesView: false,
+    });
   },
   back: () => {
-    set({ openId: null, watching: null, shown: [] });
+    set({ openId: null, watching: null, shown: [], restoredId: null, savesView: false });
   },
   // Otro principal se suma a los que se ven; los demás se quedan.
   watch: (query) => {
@@ -74,6 +108,13 @@ export const useCasesStore = create<CasesState>()((set) => ({
   },
   setShown: (queries) => {
     set({ shown: queries });
+  },
+  restore: (id, saved, order) => {
+    set((state) => {
+      if (state.openId !== id || state.restoredId === id) return {};
+      const start = restoreLanes(order, saved, state.watching);
+      return { ...start, restoredId: id, savesView: saved !== null };
+    });
   },
   setLaneColor: (key, color) => {
     set((state) => ({ laneColors: { ...state.laneColors, [key]: color } }));

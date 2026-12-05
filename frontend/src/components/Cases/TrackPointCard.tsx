@@ -29,12 +29,9 @@ import { formatWhen } from '../../ui/history';
 import { formatPhone } from '../../ui/phone';
 import { CASE_TEXTS } from '../../ui/texts';
 import { formatSpeed, type Stop } from '../../ui/trajectory';
-import { formatDwell } from '../../ui/trajectoryHeat';
-import type { LegDetail, StopDetail } from '../../ui/trajectoryPoint';
+import { formatDuration, type LegDetail, type StopDetail } from '../../ui/trajectoryPoint';
 import { CarrierLogo } from '../ui/CarrierLogo';
 import { CaseIcon } from './CaseIcon';
-
-const MS_PER_HOUR = 3_600_000;
 
 /** De quién es el punto: su nombre, sus dígitos y su color en el mapa. */
 export interface PointCardLane {
@@ -59,7 +56,7 @@ function when(stop: Stop): string {
 }
 
 function duration(ms: number): string {
-  return formatDwell(ms / MS_PER_HOUR);
+  return formatDuration(ms);
 }
 
 /** Un dato de la ficha: rótulo arriba, cifra abajo. */
@@ -151,7 +148,11 @@ export function TrackPointCard({ lane, detail, place, onClose }: TrackPointCardP
       onKeyDown={onKeyDown}
     >
       <header className="calor-ficha-cabeza">
-        <span className="trayecto-carril-punto punto-ficha-color" aria-hidden="true" />
+        <span
+          className="color-3d punto-ficha-color"
+          style={{ '--color-3d': lane.color } as CSSProperties}
+          aria-hidden="true"
+        />
         <div className="punto-ficha-quien">
           <p className="calor-ficha-lugar" title={lane.name}>
             {lane.name}

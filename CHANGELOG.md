@@ -25,6 +25,17 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Cambiado
 
+- **«Casos» rediseñado (F7, Benji, 05/12/2026)**
+  - Cada número carga todas sus consultas, y arriba del mapa se elige el periodo: Hoy, 7 días, 30 días, Todo (de fábrica) o Fechas. La lista de números, el mapa y el reporte usan el mismo periodo. Se quitó «Consultas del historial».
+  - Colores mate, con un relieve discreto y sin brillos, en «Casos» y en los reportes. Ya no hay vista dividida.
+  - El panel de datos va vertical, angosto y pegado a la izquierda del mapa: número, parada con su compañía, hora, lugar y recorrido, sin velocidad. Se pliega tocando su cabeza.
+  - Arriba a la derecha, el interruptor «Todo el trazado». Al reproducir en «Vista general», la cámara ya no persigue al marcador.
+  - «Cámara:» muestra el color de cada número. En «Vista en globo», la fila de arriba lleva solo los números.
+  - Mapa de calor por geos: la leyenda va «de menos geos a más geos» y al tocar una zona dice cuántos geos tiene.
+  - Coincidencias: el radio se ajusta ahí mismo (0.5 km de fábrica, de 100 m a 5 km). Al elegir una, el mapa vuela a ella y abre una ficha con los dos números, la distancia y los minutos.
+  - Las automáticas salen en el panel de «Localizar». Sus corridas se listan en una sola columna, en orden.
+- **Reporte de una carpeta igual que la pantalla (F7, ADR-0005):** lleva el periodo y el radio de coincidencias elegidos, los números en el orden de la lista con la misma letra y el mismo color (también el que se le cambió a mano a un número), y en el HTML el mismo panel de datos vertical.
+
 - **Letras de los mapas del PDF (F7, ADR-0005):** los nombres de calles y colonias, la escala, la leyenda del calor, las marcas A1/B1 y la «N» del norte van en Orbitron, como el resto del PDF. Los nombres se acomodan con el ancho real de la letra (no se salen de su calle ni se meten bajo la escala o el norte) y las marcas crecen lo justo para su etiqueta.
 - **Logo de Oráculo en el PDF (F7, ADR-0005):** la banda azul marino de cada hoja lleva el logo de Oráculo (el mismo vector de la interfaz) a la izquierda del número.
 - **Diseño del PDF (F7, ADR-0005):** con el formato del ejemplo pero la identidad del sistema: azul marino con el cian de Oráculo como acento discreto, rótulos chicos en mayúsculas espaciadas, esquinas rectas (marcas A1/B1 rectangulares, también en los mapas) y tablas con líneas horizontales y zebra tenue.

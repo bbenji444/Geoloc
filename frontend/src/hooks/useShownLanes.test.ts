@@ -12,7 +12,8 @@ function entry(query: string): CaseNumber {
     query,
     label: '',
     addedAt: '2026-12-01T00:00:00Z',
-    linked: 1,
+    geos: 1,
+    firstAt: null,
     lastAt: null,
     follow: null,
   };

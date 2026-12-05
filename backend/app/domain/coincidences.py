@@ -12,11 +12,16 @@ es la regla del registro, la misma que ``coincidenceLog`` del frontend:
   orden de la reproducción: por hora, a la misma hora primero el número de
   arriba, y dentro de un número su propio orden (``buildLanes``).
 - En cada consulta de un número se compara con la **última consulta ya
-  hecha** de cada otro número: si están a menos de 500 m y con menos de
-  30 min entre ellas, es una coincidencia que ocurre a la hora de la consulta
-  nueva.
+  hecha** de cada otro número: si están a menos del radio (500 m si no se
+  elige otro) y con menos de 30 min entre ellas, es una coincidencia que
+  ocurre a la hora de la consulta nueva.
 - Cada par de consultas sale una sola vez; si un número vuelve a consultarse
   cerca del otro, es otra coincidencia (otro renglón del registro).
+
+El radio se puede cambiar (Benji, 04/12/2026: «debemos de poder definir el
+radio… lo tenemos por defecto a 0,5 kilómetro, pero eso también debe de ser
+editable»): de ``COINCIDENCE_MIN_M`` a ``COINCIDENCE_MAX_M``
+(``coincidence_radius``). Los 30 minutos no cambian.
 
 Es una función pura: no lee nada ni da formato (eso es del reporte,
 ``adapters/reports/coincidences.py``). No dice que dos personas se conozcan:
@@ -29,15 +34,52 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.domain.cases import TrackPoint, distance_m
+from app.domain.errors import CaseValidationError
 
-# Cerca en el lugar: menos de 500 m (menos que el radio típico de una antena
-# urbana, así que caben en la misma zona). Igual que COINCIDENCE_M del frontend.
+# Cerca en el lugar, si no se elige otro radio: menos de 500 m (menos que el
+# radio típico de una antena urbana, así que caben en la misma zona). Igual
+# que COINCIDENCE_M del frontend.
 COINCIDENCE_M = 500.0
+# Los límites del radio que se puede elegir (Benji, 04/12/2026; la pantalla
+# lo mueve de 100 en 100): menos de 100 m es más fino que cualquier antena, y
+# más de 5 km ya junta colonias enteras.
+COINCIDENCE_MIN_M = 100
+COINCIDENCE_MAX_M = 5000
 # Cerca en el tiempo: menos de 30 minutos entre las dos consultas. Igual que
 # COINCIDENCE_MS del frontend.
 COINCIDENCE_MINUTES = 30
 SECONDS_PER_MINUTE = 60
 COINCIDENCE_SECONDS = COINCIDENCE_MINUTES * SECONDS_PER_MINUTE
+# El campo de la pantalla y de la API al que apunta el error del radio.
+_RADIUS_FIELD = "coincidenceM"
+
+
+def coincidence_radius(meters: float) -> float:
+    """El radio de coincidencia elegido, revisado.
+
+    Args:
+        meters: El radio en metros.
+
+    Returns:
+        El mismo radio, en metros.
+
+    Raises:
+        CaseValidationError: Si está fuera de ``COINCIDENCE_MIN_M`` a
+            ``COINCIDENCE_MAX_M`` (campo ``coincidenceM``).
+
+    Example:
+        >>> coincidence_radius(800)
+        800.0
+    """
+    if not COINCIDENCE_MIN_M <= meters <= COINCIDENCE_MAX_M:
+        message = (
+            f"El radio de coincidencia va de {COINCIDENCE_MIN_M} a {COINCIDENCE_MAX_M} m; "
+            f"llegó {meters:g} m."
+        )
+        raise CaseValidationError(
+            message, {"problemas": [{"campo": _RADIUS_FIELD, "mensaje": message}]}
+        )
+    return float(meters)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,13 +116,17 @@ class Coincidence:
         return math.floor(self.gap_seconds / SECONDS_PER_MINUTE + 0.5)
 
 
-def find_coincidences(tracks: Sequence[Sequence[TrackPoint]]) -> tuple[Coincidence, ...]:
+def find_coincidences(
+    tracks: Sequence[Sequence[TrackPoint]], radius_m: float = COINCIDENCE_M
+) -> tuple[Coincidence, ...]:
     """Todas las coincidencias entre los números, en el orden en que ocurren.
 
     Args:
         tracks: Las consultas de cada número, en el orden de la carpeta (el
             índice de cada uno es el que sale en ``index_a`` e ``index_b``).
             Las que no traen coordenadas no cuentan.
+        radius_m: Cerca en el lugar: a menos de estos metros (ya revisado con
+            ``coincidence_radius``; 500 m si no se elige otro).
 
     Returns:
         Las coincidencias, de la primera a la última; vacío con un solo
@@ -88,7 +134,8 @@ def find_coincidences(tracks: Sequence[Sequence[TrackPoint]]) -> tuple[Coinciden
 
     Example:
         A en una antena a las 09:00 y B a 200 m a las 09:20: una coincidencia
-        a las 09:20 de 200 m y 20 min.
+        a las 09:20 de 200 m y 20 min. Si estaban a 800 m, solo lo es con un
+        radio de más de 800 m.
     """
     turns = sorted(
         (
@@ -110,7 +157,7 @@ def find_coincidences(tracks: Sequence[Sequence[TrackPoint]]) -> tuple[Coinciden
                 continue  # pragma: no cover — solo hay consultas con coordenadas
             meters = distance_m(point.lat, point.lng, seen.lat, seen.lng)
             gap = abs((at - seen.at).total_seconds())
-            if meters < COINCIDENCE_M and gap < COINCIDENCE_SECONDS:
+            if meters < radius_m and gap < COINCIDENCE_SECONDS:
                 first, second = (other, number) if other < number else (number, other)
                 found.append(
                     Coincidence(

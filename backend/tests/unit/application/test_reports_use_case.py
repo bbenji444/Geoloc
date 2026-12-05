@@ -1,5 +1,7 @@
 """``GenerateReports``: qué lleva el reporte, quién lo ve y qué queda en la bitácora."""
 
+from datetime import UTC, date, datetime
+
 import pytest
 
 from app.application.use_cases.reports import (
@@ -9,7 +11,8 @@ from app.application.use_cases.reports import (
     ENTITY_LOOKUP,
 )
 from app.domain.access import AuthUser, Role
-from app.domain.errors import CaseNotFoundError
+from app.domain.cases import TrackPeriod
+from app.domain.errors import CaseNotFoundError, CaseValidationError
 from app.domain.reports import LookupNotFoundError, ReportFormat, ReportKind
 from tests.unit.fake_reports import (
     DEMO_NUMBER,
@@ -33,7 +36,7 @@ async def world() -> SampleWorld:
     return await sample_world()
 
 
-async def test_reporte_de_carpeta_con_lo_del_caso(world: SampleWorld) -> None:
+async def test_reporte_de_carpeta_con_todas_las_consultas(world: SampleWorld) -> None:
     report = await world.reports().case(ANA, IP, world.case_id, ReportFormat.PDF)
 
     assert report.content == b"%PDF-falso"
@@ -44,23 +47,58 @@ async def test_reporte_de_carpeta_con_lo_del_caso(world: SampleWorld) -> None:
     assert data.title == "Robo en Coyoacán <prueba>"
     assert data.generated_by == "Ana Analista"
     assert data.generated_by_username == "ana"
-    # El primero que se agregó es el número 1.
+    # En el orden de la carpeta, como la lista de «Casos» (el más reciente
+    # arriba): cada número sale con la letra y el color de la pantalla.
     assert [number.query for number in data.numbers] == [DEMO_NUMBER, OTHER_NUMBER]
     demo = data.numbers[0]
-    # Sin «todo el historial», la consulta que no es del caso no va.
-    assert [p.lookup_id for p in demo.points] == [101, 102, 103, 104, 105]
+    # Benji, 04/12/2026: todas las consultas del número, sin ligarlas.
+    assert [p.lookup_id for p in demo.points] == [101, 102, 103, 104, 105, 106]
     assert len(demo.legs) == len(demo.points)
     assert demo.follow is not None
-    assert data.totals.points == 8
-    assert data.totals.located == 7
+    assert demo.truncated is False
+    assert data.totals.points == 9
+    assert data.totals.located == 8
+    # Sin periodo ni radio: todo el historial y los 500 m de fábrica.
+    assert data.period == TrackPeriod()
+    assert data.coincidence_m == 500
+    assert world.cases.last_window == (None, None)
 
 
-async def test_todo_el_historial_trae_tambien_lo_que_no_es_del_caso(world: SampleWorld) -> None:
-    await world.reports().case(ANA, IP, world.case_id, ReportFormat.HTML, include_all=True)
+async def test_el_reporte_usa_el_periodo_del_trayecto_y_el_radio_elegido(
+    world: SampleWorld,
+) -> None:
+    # Las consultas de ejemplo son del 01/12/2026 (09:00 a 12:20 en la
+    # Ciudad de México): desde el 02/12 no queda ninguna.
+    later = TrackPeriod(date(2026, 12, 2), None)
+    same_day = TrackPeriod(date(2026, 12, 1), date(2026, 12, 1))
 
-    data = world.documents.seen[-1]
-    assert data.include_all is True
-    assert 106 in [p.lookup_id for p in data.numbers[0].points]
+    await world.reports().case(
+        ANA, IP, world.case_id, ReportFormat.PDF, period=later, coincidence_m=800
+    )
+    empty = world.documents.seen[-1]
+    await world.reports().case(ANA, IP, world.case_id, ReportFormat.HTML, period=same_day)
+    whole = world.documents.seen[-1]
+
+    assert empty.period == later
+    assert empty.coincidence_m == 800
+    assert [number.points for number in empty.numbers] == [(), ()]
+    assert empty.totals.points == 0
+    assert whole.totals.points == 9
+    assert world.cases.last_window == (
+        datetime(2026, 12, 1, 6, 0, tzinfo=UTC),
+        datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+    )
+
+
+async def test_un_radio_fuera_de_sus_limites_no_arma_nada(world: SampleWorld) -> None:
+    for radius in (50, 5001):
+        with pytest.raises(CaseValidationError):
+            await world.reports().case(
+                ANA, IP, world.case_id, ReportFormat.PDF, coincidence_m=radius
+            )
+
+    assert world.documents.seen == []
+    assert world.store.records == []
 
 
 async def test_el_reporte_de_carpeta_queda_en_la_bitacora_sin_numeros(world: SampleWorld) -> None:
@@ -73,8 +111,24 @@ async def test_el_reporte_de_carpeta_queda_en_la_bitacora_sin_numeros(world: Sam
     assert (entity_type, entity_id) == (ENTITY_CASE, world.case_id)
     assert audit.payload["formato"] == "html"
     assert audit.payload["numeros"] == 2
-    assert audit.payload["todo_el_historial"] is False
+    # El periodo y el radio con que se armó (sin límites: null).
+    assert (audit.payload["desde"], audit.payload["hasta"]) == (None, None)
+    assert audit.payload["radio_m"] == 500
+    assert "todo_el_historial" not in audit.payload
     assert DEMO_NUMBER not in str(dict(audit.payload))
+
+
+async def test_la_bitacora_dice_el_periodo_y_el_radio_elegidos(world: SampleWorld) -> None:
+    period = TrackPeriod(date(2026, 12, 1), date(2026, 12, 4))
+
+    await world.reports().case(
+        ANA, IP, world.case_id, ReportFormat.PDF, period=period, coincidence_m=1500
+    )
+
+    audit = world.store.records[-1][0]
+    assert audit.payload["desde"] == "2026-12-01"
+    assert audit.payload["hasta"] == "2026-12-04"
+    assert audit.payload["radio_m"] == 1500
 
 
 async def test_html_se_entrega_en_utf8(world: SampleWorld) -> None:
@@ -140,4 +194,32 @@ async def test_consulta_que_no_es_propia(world: SampleWorld) -> None:
     with pytest.raises(LookupNotFoundError):
         await world.reports().lookup(ANA, IP, 999, ReportFormat.HTML)
 
+    assert world.store.records == []
+
+
+async def test_el_color_elegido_en_la_pantalla_va_en_su_numero(world: SampleWorld) -> None:
+    # Benji, 05/12/2026: si se le cambió el color a un número en «Casos», el
+    # reporte lo pinta igual; los demás, con el de fábrica (sin color aquí).
+    await world.reports().case(
+        ANA,
+        IP,
+        world.case_id,
+        ReportFormat.HTML,
+        colors={OTHER_NUMBER: "#C06A52", "5550000001": "#123456"},
+    )
+
+    data = world.documents.seen[-1]
+    assert {number.query: number.color for number in data.numbers} == {
+        DEMO_NUMBER: None,
+        OTHER_NUMBER: "#c06a52",
+    }
+
+
+async def test_un_color_mal_escrito_no_arma_nada(world: SampleWorld) -> None:
+    with pytest.raises(CaseValidationError):
+        await world.reports().case(
+            ANA, IP, world.case_id, ReportFormat.PDF, colors={OTHER_NUMBER: "rojo"}
+        )
+
+    assert world.documents.seen == []
     assert world.store.records == []

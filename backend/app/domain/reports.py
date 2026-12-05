@@ -12,6 +12,8 @@ cómo se dibuja:
   línea recta, tiempo y velocidad estimada (la misma estimación que el HUD
   del reproductor, ADR-0003);
 - los totales de varios trayectos juntos;
+- el **color** que el analista le eligió a un número en «Casos», revisado
+  (``lane_colors``): el reporte lo pinta igual que la pantalla;
 - el número de expediente y el nombre del archivo, que **nunca** llevan el
   número consultado (el nombre del archivo queda en la carpeta de descargas
   y en el historial del navegador).
@@ -21,7 +23,8 @@ ni arma el PDF o el HTML (``adapters/reports/``).
 """
 
 import itertools
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -29,7 +32,7 @@ from zoneinfo import ZoneInfo
 
 from app.domain.cases import TrackPoint, TrackSummary, distance_m
 from app.domain.devices import InvalidImeiError, tac_of
-from app.domain.errors import NotFoundError
+from app.domain.errors import CaseValidationError, NotFoundError
 
 # El expediente y el nombre del archivo van en la hora de la Ciudad de México,
 # la misma de la pantalla (CLAUDE.md §6.3).
@@ -42,6 +45,11 @@ _CODE_ID_DIGITS = 6
 # Cuántos equipos distintos (TAC) caben en un reporte: un caso con más
 # teléfonos que esto ya no se lee en fichas, y cada foto pesa.
 MAX_REPORT_DEVICES = 12
+# El color de un número como lo arma la pantalla (``LANE_COLORS`` y
+# ``laneColorPalette.ts`` del frontend): «#» y seis cifras hexadecimales.
+# Solo eso llega al PDF y al HTML, así que nada se cuela en el SVG ni en el CSS.
+_LANE_COLOR = re.compile(r"#[0-9a-f]{6}")
+_COLORS_FIELD = "colors"
 
 
 class LookupNotFoundError(NotFoundError):
@@ -261,3 +269,37 @@ def tacs(points: Sequence[TrackPoint], limit: int = MAX_REPORT_DEVICES) -> tuple
         if tac not in found:
             found.append(tac)
     return tuple(itertools.islice(found, limit))
+
+
+def lane_colors(colors: Mapping[str, str]) -> dict[str, str]:
+    """Los colores que el analista eligió en «Casos» para sus números, revisados.
+
+    Benji, 05/12/2026: el mismo número, del mismo color en la pantalla y en
+    el reporte. El de fábrica sale de su lugar en la carpeta
+    (``adapters/reports/view.py``); este solo llega si se cambió.
+
+    Args:
+        colors: El color de cada número que se cambió (``#rrggbb``), por sus
+            10 dígitos.
+
+    Returns:
+        Los mismos colores, en minúsculas.
+
+    Raises:
+        CaseValidationError: Si alguno no es ``#`` con seis cifras
+            hexadecimales (campo ``colors``).
+
+    Example:
+        >>> lane_colors({"5550006666": "#4A90B8"})
+        {'5550006666': '#4a90b8'}
+    """
+    checked: dict[str, str] = {}
+    for query, color in colors.items():
+        value = color.strip().lower()
+        if _LANE_COLOR.fullmatch(value) is None:
+            message = "El color de un número va como #rrggbb (seis cifras hexadecimales)."
+            raise CaseValidationError(
+                message, {"problemas": [{"campo": _COLORS_FIELD, "mensaje": message}]}
+            )
+        checked[query] = value
+    return checked

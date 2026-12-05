@@ -141,4 +141,35 @@ describe('HudSelect', () => {
     fireEvent.scroll(list);
     expect(list.scrollTop).toBe(200);
   });
+
+  it('con renderOption dibuja otra cosa en el campo y en cada opción; nombre y búsqueda, por el texto', () => {
+    // Localizador, F7: la cuenta de color de cada número en «Cámara:».
+    const onChange = vi.fn();
+    render(
+      <HudSelect
+        label="Estado"
+        value="14"
+        options={OPTIONS}
+        onChange={onChange}
+        renderOption={(option) => (
+          <>
+            <span data-marca={option.value} aria-hidden="true" />
+            {option.label}
+          </>
+        )}
+      />,
+    );
+
+    const field = screen.getByRole('combobox', { name: 'Estado' });
+    expect(field.querySelector('[data-marca="14"]')).not.toBeNull();
+    expect(field.textContent).toBe('Jalisco');
+    fireEvent.click(field);
+    for (const option of OPTIONS) {
+      const item = screen.getByRole('option', { name: option.label });
+      expect(item.querySelector(`[data-marca="${option.value}"]`)).not.toBeNull();
+    }
+    fireEvent.keyDown(field, { key: 'm' });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('16');
+  });
 });

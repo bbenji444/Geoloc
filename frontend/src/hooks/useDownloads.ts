@@ -17,7 +17,12 @@
 import { useMutation } from '@tanstack/react-query';
 
 import type { ApiFile } from '../services/http';
-import { fetchCaseReport, fetchLookupReport, type ReportFormat } from '../services/reports';
+import {
+  type CaseReportOptions,
+  fetchCaseReport,
+  fetchLookupReport,
+  type ReportFormat,
+} from '../services/reports';
 import { REPORT_TEXTS } from '../ui/texts';
 
 // Tiempo antes de liberar el archivo en memoria: el navegador lo sigue
@@ -48,9 +53,10 @@ export function saveFile(file: ApiFile, fallbackName: string): void {
   }, REVOKE_DELAY_MS);
 }
 
-/** De qué se pide el reporte. */
+/** De qué se pide el reporte (el de una carpeta, con su periodo y su radio). */
 export type ReportTarget =
-  { kind: 'case'; caseId: number; includeAll: boolean } | { kind: 'lookup'; lookupId: number };
+  | { kind: 'case'; caseId: number; options: CaseReportOptions }
+  | { kind: 'lookup'; lookupId: number };
 
 /**
  * Muestra el HTML interactivo como página en la pestaña que se abrió al
@@ -76,7 +82,7 @@ async function run(target: ReportTarget, format: ReportFormat, tab: Window | nul
   try {
     const file =
       target.kind === 'case'
-        ? await fetchCaseReport(target.caseId, format, target.includeAll)
+        ? await fetchCaseReport(target.caseId, format, target.options)
         : await fetchLookupReport(target.lookupId, format);
     if (format === 'html') showPage(file, tab);
     else saveFile(file, FALLBACK_NAME[format]);

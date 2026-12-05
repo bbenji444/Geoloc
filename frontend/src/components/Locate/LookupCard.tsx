@@ -382,7 +382,7 @@ export function LookupCard({
           </HudButton>
         )}
         {/* Guardar el número en una carpeta de caso (F7, ADR-0003). */}
-        <AddToCaseButton query={result.query} lookupId={result.lookupId} variant="button" />
+        <AddToCaseButton query={result.query} variant="button" />
         {/* Su reporte en PDF o HTML interactivo (F7, ADR-0005). */}
         <ReportButton subject={{ kind: 'lookup', lookupId: result.lookupId }} />
         {copied === 'si' && <span className="text-xs text-emerald-300">{TEXTS.copied}</span>}

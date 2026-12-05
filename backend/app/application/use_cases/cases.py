@@ -10,15 +10,17 @@ El seguimiento «cada X minutos» de un número se guarda como una búsqueda
 automática de la F6 (``ManageAutomaticLookups``), con su tope diario y su
 fecha de fin; la carpeta solo recuerda cuál es.
 
-«Agregar número» busca en el historial **propio** (Benji, 02/12/2026: «que
-conforme yo voy escribiendo el número, me vaya saliendo el dropdown… y ya yo
-decido cuáles agregar»): los números que empiezan con lo escrito y, de uno,
-sus consultas por páginas, para ligar las elegidas o todas al agregarlo.
-Las dos listas se filtran por si traen ubicación (``located``; Benji,
-02/12/2026: «por default siempre solo las que tienen ubicación»), y
-«Todas» liga solo las que pasan el filtro.
-Leer el historial no se anota en la bitácora (como ver un trayecto); ligar
-sí, con los ids de las consultas.
+El trayecto de un número son **todas** sus geolocalizaciones (Benji,
+04/12/2026: «el propio sistema va a cargar todas las geolocalizaciones que
+tengamos de ese número… de qué rango a qué rango»): las consultas que hizo la
+dueña de la carpeta dentro del periodo que se elige arriba del mapa
+(``TrackPeriod``, días de la Ciudad de México). Ya no se ligan consultas a
+mano: «Agregar número» solo guarda el número y su etiqueta, y su desplegable
+busca en el historial **propio** los números que empiezan con lo escrito
+(Benji, 02/12/2026: «que conforme yo voy escribiendo el número, me vaya
+saliendo el dropdown»).
+Leer el historial o un trayecto no se anota en la bitácora; agregar un número
+sí, tapado.
 Cada cambio a una carpeta deja un aviso de cambio con su id (ADR-0007), para
 que las otras pestañas y los superusuarios la vean al día sin recargar.
 
@@ -26,16 +28,15 @@ No hace: no consulta a las compañías (eso lo hace el reloj de la F6 o la
 persona) ni sabe de HTTP.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from app.application.audit import Actor, AuditEntry
+from app.application.clock import MEXICO_CITY
 from app.application.ports.cases import (
     CaseDetail,
     CaseStorePort,
     CaseSummary,
     HistoryNumber,
-    LookupLinks,
 )
 from app.application.ports.changes import ChangePublisherPort
 from app.application.use_cases.automatic_lookups import (
@@ -47,16 +48,15 @@ from app.application.use_cases.changes import NO_CHANGES
 from app.domain.access import AuthUser
 from app.domain.automatic_lookups import MAX_NOTE_CHARS, masked_phone
 from app.domain.cases import (
-    HISTORY_PAGE_SIZE,
     MAX_HISTORY_NUMBERS,
     CaseDraft,
     CaseStatus,
+    TrackPeriod,
     TrackPoint,
     TrackSummary,
     case_label,
     case_phone,
     history_prefix,
-    link_ids,
     summarize,
 )
 from app.domain.changes import Change, ChangeKind
@@ -100,34 +100,22 @@ class CaseForm:
 
 @dataclass(frozen=True, slots=True)
 class CaseTrack:
-    """El trayecto de un número dentro de una carpeta.
+    """El trayecto de un número dentro de una carpeta, en un periodo.
 
     Attributes:
         query: El número.
-        include_all: Si trae todo su historial o solo lo del caso.
+        period: De qué día a qué día (sin límites: todo su historial).
+        truncated: Si el periodo tenía más de ``MAX_TRACK_POINTS``
+            consultas (van solo las más recientes).
         points: Sus puntos, del más viejo al más nuevo.
         summary: Distancia, puntos y horas.
     """
 
     query: str
-    include_all: bool
+    period: TrackPeriod
+    truncated: bool
     points: tuple[TrackPoint, ...]
     summary: TrackSummary
-
-
-@dataclass(frozen=True, slots=True)
-class HistoryPage:
-    """Una página de las consultas de un número en el historial propio.
-
-    Attributes:
-        query: El número.
-        items: Sus consultas, de la más nueva a la más vieja.
-        next_before: El cursor para la siguiente página (``None`` si no hay más).
-    """
-
-    query: str
-    items: tuple[TrackPoint, ...]
-    next_before: int | None
 
 
 def _payload(draft: CaseDraft) -> dict[str, object]:
@@ -237,53 +225,30 @@ class ManageCases:
             raise CaseNotFoundError(_NOT_FOUND)
         await self._changed(user, case_id)
 
-    async def add_number(  # noqa: PLR0913 — persona, IP, carpeta y los datos del número.
-        self,
-        user: AuthUser,
-        ip: str | None,
-        case_id: int,
-        query: str,
-        *,
-        label: str = "",
-        lookup_id: int | None = None,
-        lookup_ids: Sequence[int] = (),
-        link_all: bool = False,
-        located: bool | None = None,
+    async def add_number(
+        self, user: AuthUser, ip: str | None, case_id: int, query: str, *, label: str = ""
     ) -> CaseDetail:
         """Agrega un número a una carpeta propia y abierta.
 
-        Es la acción «Agregar a caso» del historial y de la ficha: con
-        ``lookup_id``, esa consulta queda ligada al caso aunque sea de antes.
-        Desde «Agregar número» se eligen varias de su historial
-        (``lookup_ids``) o todas (``link_all``); con ``located``, «todas»
-        son solo las que traen coordenadas (``True``) o las que no
-        (``False``), igual que el filtro de la lista. Si el número ya estaba,
-        solo cambia su etiqueta (si se manda una) y liga las consultas.
+        Es «Agregar número» de la carpeta y «Agregar a caso» del historial y
+        de la ficha. Solo guarda el número y su etiqueta: desde ese momento
+        la carpeta muestra todas sus geolocalizaciones (las de antes también).
+        Si el número ya estaba, solo cambia su etiqueta (si se manda una).
 
         Raises:
             CaseNotFoundError: Si no existe o no puede verla.
             CaseForbiddenError: Si no es suya.
             CaseClosedError: Si está cerrada.
-            CaseValidationError: Si el número, la etiqueta o cuántas
-                consultas se ligan no cumplen.
+            CaseValidationError: Si el número o la etiqueta no cumplen.
         """
         clean = case_phone(query)
         clean_label = case_label(label)
-        chosen = link_ids([*([lookup_id] if lookup_id is not None else []), *lookup_ids])
         await self._open(case_id)
-        payload: dict[str, object] = {"numero": masked_phone(clean), "consulta": lookup_id}
-        # Qué se ligó queda en la bitácora (los ids, nunca el número completo).
-        if lookup_ids:
-            payload["consultas"] = list(chosen)
-        # El filtro solo cambia qué son «todas»: sin ellas no se guarda.
-        every_located = located if link_all else None
-        if link_all:
-            payload["todas"] = True
-        if every_located is not None:
-            payload["con_ubicacion"] = every_located
-        audit = AuditEntry(Actor(user.username, ip), ACTION_NUMBER_ADDED, payload)
-        links = LookupLinks(chosen, link_all, every_located)
-        if not await self._store.add_number(case_id, clean, clean_label, links, audit):
+        # En la bitácora, el número tapado (CLAUDE.md §8).
+        audit = AuditEntry(
+            Actor(user.username, ip), ACTION_NUMBER_ADDED, {"numero": masked_phone(clean)}
+        )
+        if not await self._store.add_number(case_id, clean, clean_label, audit):
             raise CaseNotFoundError(_NOT_FOUND)
         await self._changed(user, case_id)
         return await self.get(case_id)
@@ -294,7 +259,7 @@ class ManageCases:
         """Los números del historial propio que empiezan con lo que se escribió.
 
         Es el desplegable de «Agregar número»: solo las consultas de quien
-        pide (las únicas que puede ligar a su carpeta). No cambia nada.
+        pide (las que su carpeta mostrará). No cambia nada.
 
         Args:
             case_id: La carpeta.
@@ -312,33 +277,6 @@ class ManageCases:
         return await self._store.history_numbers(
             case_id, clean, MAX_HISTORY_NUMBERS, located=located
         )
-
-    async def history_lookups(
-        self, case_id: int, query: str, before: int | None, located: bool | None = None
-    ) -> HistoryPage:
-        """Las consultas propias de un número, por páginas, para elegir cuáles ligar.
-
-        Args:
-            case_id: La carpeta.
-            query: El número (10 dígitos).
-            before: El cursor de la página anterior.
-            located: ``True``: solo las que traen coordenadas; ``False``: solo
-                las que no; ``None``: todas.
-
-        Raises:
-            CaseNotFoundError: Si no existe o no puede verla.
-            CaseForbiddenError: Si no es suya.
-            CaseValidationError: Si el número no tiene 10 dígitos.
-        """
-        clean = case_phone(query)
-        await self._own(case_id)
-        # Una de más para saber si hay otra página sin contar todas.
-        rows = await self._store.history_lookups(
-            case_id, clean, before, HISTORY_PAGE_SIZE + 1, located=located
-        )
-        items = tuple(rows[:HISTORY_PAGE_SIZE])
-        more = len(rows) > HISTORY_PAGE_SIZE and len(items) > 0
-        return HistoryPage(clean, items, items[-1].lookup_id if more else None)
 
     async def remove_number(
         self, user: AuthUser, ip: str | None, case_id: int, query: str
@@ -391,21 +329,30 @@ class ManageCases:
         await self._changed(user, case_id)
         return await self.get(case_id)
 
-    async def track(self, case_id: int, query: str, *, include_all: bool) -> CaseTrack:
-        """El trayecto de un número de la carpeta (también para el superusuario).
+    async def track(self, case_id: int, query: str, period: TrackPeriod | None = None) -> CaseTrack:
+        """El trayecto de un número de la carpeta en un periodo (también para el superusuario).
 
-        Quién ve qué lo decide la seguridad por filas: el dueño ve sus
-        consultas y el superusuario las de todos.
+        Son todas las consultas que hizo la dueña de la carpeta con ese
+        número dentro del periodo (días de la Ciudad de México, los dos
+        inclusive), nunca las de otra persona; el superusuario las ve en las
+        carpetas de los demás porque la seguridad por filas le deja leerlas.
+
+        Args:
+            case_id: La carpeta.
+            query: El número.
+            period: De qué día a qué día; ``None`` (o sin límites) es todo su
+                historial.
 
         Raises:
             CaseNotFoundError: Si no puede ver la carpeta o el número no está.
             CaseValidationError: Si el número no tiene 10 dígitos.
         """
         clean = case_phone(query)
-        points = await self._store.track(case_id, clean, include_all)
-        if points is None:
+        period = period or TrackPeriod()
+        found = await self._store.track(case_id, clean, period.window(MEXICO_CITY))
+        if found is None:
             raise CaseNotFoundError(_NOT_IN_CASE)
-        return CaseTrack(clean, include_all, tuple(points), summarize(points))
+        return CaseTrack(clean, period, found.truncated, found.points, summarize(found.points))
 
     async def follow(
         self, user: AuthUser, ip: str | None, case_id: int, form: AutomaticLookupForm

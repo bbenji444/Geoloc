@@ -16,11 +16,18 @@
  * La lista se dibuja en `document.body` (portal) con posición fija: así no la
  * recorta ningún panel con `overflow`, y abre hacia arriba si abajo no cabe.
  *
+ * Con `renderOption` el campo y cada opción dibujan otra cosa en lugar del
+ * texto (en el localizador, la cuenta de color de cada número antes de su
+ * nombre, en «Cámara:» del trayecto). Lo dibujado tiene que incluir el texto:
+ * es el nombre de la opción para el lector de pantalla, y escribir sigue
+ * buscando por `label`.
+ *
  * No hace: no guarda el valor (lo recibe y avisa con `onChange`).
  */
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -52,6 +59,8 @@ interface HudSelectProps<T extends string | number> {
   /** Borde rojo: el servidor rechazó el valor. */
   invalid?: boolean;
   className?: string;
+  /** Lo que va en el campo y en cada opción; sin él, el texto de la opción. */
+  renderOption?: (option: HudSelectOption<T>) => ReactNode;
 }
 
 // Lo escrito para buscar se olvida tras esta pausa (como en un <select>).
@@ -69,6 +78,7 @@ export function HudSelect<T extends string | number>({
   size = 'md',
   invalid = false,
   className = '',
+  renderOption,
 }: HudSelectProps<T>) {
   const autoId = useId();
   const triggerId = id ?? `${autoId}-campo`;
@@ -82,6 +92,7 @@ export function HudSelect<T extends string | number>({
   const [place, setPlace] = useState<MenuPlacement | null>(null);
   const selectedIndex = options.findIndex((option) => option.value === value);
   const selected = options[selectedIndex];
+  const show = (option: HudSelectOption<T>) => (renderOption ? renderOption(option) : option.label);
 
   const openMenu = () => {
     if (disabled || options.length === 0) return;
@@ -240,7 +251,7 @@ export function HudSelect<T extends string | number>({
           invalid ? 'border-rose-500/70' : ''
         } ${className}`}
       >
-        <span className="min-w-0 truncate">{selected?.label ?? ''}</span>
+        <span className="min-w-0 truncate">{selected ? show(selected) : ''}</span>
         <Icon name="expand_more" className="hud-select-chevron" />
       </button>
       {open &&
@@ -278,7 +289,7 @@ export function HudSelect<T extends string | number>({
                   choose(index);
                 }}
               >
-                <span className="min-w-0 truncate">{option.label}</span>
+                <span className="min-w-0 truncate">{show(option)}</span>
                 {index === selectedIndex && <Icon name="check" className="hud-menu-check" />}
               </li>
             ))}

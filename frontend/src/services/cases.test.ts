@@ -9,7 +9,6 @@ import {
   caseFieldErrors,
   createCase,
   deleteCase,
-  fetchHistoryLookups,
   fetchTrack,
   followNumber,
   listCases,
@@ -45,7 +44,8 @@ const DETAIL = {
       query: NUMBER,
       label: 'Sospechoso',
       addedAt: '2026-12-01T16:00:00Z',
-      linked: 2,
+      geos: 2,
+      firstAt: '2026-11-30T15:00:00Z',
       lastAt: '2026-12-01T17:00:00Z',
       follow: {
         automaticLookupId: 9,
@@ -67,13 +67,14 @@ const POINT = {
   lng: -99.1332,
   radiusM: 900,
   cellId: '2001',
-  inCase: true,
   automatic: false,
 };
 
 const TRACK = {
   query: NUMBER,
-  includeAll: false,
+  fromDate: null,
+  toDate: null,
+  truncated: false,
   points: [POINT, { ...POINT, lookupId: 41, lat: null, lng: null, status: 'not_found' }],
   located: 1,
   distanceM: 0,
@@ -131,13 +132,28 @@ describe('forma de la respuesta', () => {
   it('lee una carpeta con sus números y su seguimiento', () => {
     const item = parseCase(DETAIL);
     expect(item.entries[0]?.follow?.times).toEqual(['09:00', '10:00']);
-    expect(item.entries[0]?.linked).toBe(2);
+    // Cuántas geolocalizaciones tiene, de todo su historial, y la primera y la última.
+    expect(item.entries[0]).toMatchObject({
+      geos: 2,
+      firstAt: '2026-11-30T15:00:00Z',
+      lastAt: '2026-12-01T17:00:00Z',
+    });
     expect(item.own).toBe(true);
   });
 
-  it('acepta un número sin seguimiento ni consultas', () => {
-    const entry = { ...DETAIL.entries[0], follow: null, lastAt: null, linked: 0 };
-    expect(parseCase({ ...DETAIL, entries: [entry] }).entries[0]?.follow).toBeNull();
+  it('acepta un número sin seguimiento ni geolocalizaciones', () => {
+    const entry = { ...DETAIL.entries[0], follow: null, firstAt: null, lastAt: null, geos: 0 };
+    expect(parseCase({ ...DETAIL, entries: [entry] }).entries[0]).toMatchObject({
+      follow: null,
+      geos: 0,
+      firstAt: null,
+    });
+  });
+
+  it('rechaza un número sin su cuenta de geolocalizaciones (la forma de antes)', () => {
+    const before: Record<string, unknown> = { ...DETAIL.entries[0], linked: 2 };
+    delete before.geos;
+    expect(() => parseCase({ ...DETAIL, entries: [before] })).toThrow(ApiError);
   });
 
   it('rechaza un estado que no conoce o una carpeta sin números', () => {
@@ -150,6 +166,22 @@ describe('forma de la respuesta', () => {
     expect(track.points).toHaveLength(2);
     expect(track.points[1]?.lat).toBeNull();
     expect(track.averageKmh).toBeNull();
+    expect(track).toMatchObject({ fromDate: null, toDate: null, truncated: false });
+  });
+
+  it('lee el periodo del trayecto y si se recortó a las más recientes', () => {
+    const track = parseTrack({
+      ...TRACK,
+      fromDate: '2026-11-28',
+      toDate: '2026-12-04',
+      truncated: true,
+    });
+    expect(track).toMatchObject({ fromDate: '2026-11-28', toDate: '2026-12-04', truncated: true });
+    // Un día que no es «AAAA-MM-DD» o sin `truncated` no se adivina.
+    expect(() => parseTrack({ ...TRACK, fromDate: '28/11/2026' })).toThrow(ApiError);
+    const partial: Record<string, unknown> = { ...TRACK };
+    delete partial.truncated;
+    expect(() => parseTrack(partial)).toThrow(ApiError);
   });
 
   it('lee el IMEI y el modelo del punto; si no vienen, quedan en null', () => {
@@ -206,24 +238,34 @@ describe('lo que se manda', () => {
 
   it('el número siempre va en el cuerpo, nunca en la URL', async () => {
     let spy = reply(DETAIL);
-    await addCaseNumber(3, { query: NUMBER, label: ' Sospechoso ', lookupId: 40 });
+    // Agregar es solo el número y su etiqueta (Benji, 04/12/2026).
+    await addCaseNumber(3, { query: NUMBER, label: ' Sospechoso ' });
     expect(sent(spy).url).toMatch(/cases\/3\/numbers$/);
-    expect(sent(spy).body).toEqual({ query: NUMBER, label: 'Sospechoso', lookupId: 40 });
+    expect(sent(spy).body).toEqual({ query: NUMBER, label: 'Sospechoso' });
+    spy = reply(DETAIL);
+    await addCaseNumber(3, { query: NUMBER });
+    expect(sent(spy).body).toEqual({ query: NUMBER, label: '' });
 
     spy = reply(DETAIL);
     await removeCaseNumber(3, NUMBER);
     expect(sent(spy).url).toMatch(/cases\/3\/numbers\/remove$/);
 
     spy = reply(TRACK);
-    await fetchTrack(3, NUMBER);
-    // Solo las consultas del caso: «Todo su historial» ya no existe (03/12/2026).
-    expect(sent(spy)).toMatchObject({ method: 'POST', body: { query: NUMBER, includeAll: false } });
+    await fetchTrack(3, NUMBER, { fromDate: '2026-11-28', toDate: '2026-12-04' });
+    // El periodo va en el cuerpo; «includeAll» ya no existe.
+    expect(sent(spy)).toMatchObject({ method: 'POST' });
+    expect(sent(spy).body).toEqual({ query: NUMBER, fromDate: '2026-11-28', toDate: '2026-12-04' });
+    expect(sent(spy).url).toMatch(/cases\/3\/track$/);
+    expect(sent(spy).url).not.toContain(NUMBER);
 
-    for (const [url] of spy.mock.calls) expect(url as string).not.toContain(NUMBER);
+    // «Todo»: los dos lados sin límite, explícitos.
+    spy = reply(TRACK);
+    await fetchTrack(3, NUMBER, { fromDate: null, toDate: null });
+    expect(sent(spy).body).toEqual({ query: NUMBER, fromDate: null, toDate: null });
   });
 
   it('el historial para «Agregar número» va por POST con lo escrito en el cuerpo', async () => {
-    let spy = reply({
+    const spy = reply({
       items: [{ query: NUMBER, lookups: 3, located: 2, lastAt: POINT.at, inCase: false }],
     });
     const numbers = await searchHistoryNumbers(3, '5550');
@@ -231,54 +273,20 @@ describe('lo que se manda', () => {
     expect(sent(spy).url).toMatch(/cases\/3\/history\/numbers$/);
     expect(numbers[0]).toMatchObject({ query: NUMBER, lookups: 3, inCase: false });
 
-    spy = reply({ query: NUMBER, items: [POINT], nextBefore: 40 });
-    const page = await fetchHistoryLookups(3, NUMBER, null);
-    expect(sent(spy)).toMatchObject({ method: 'POST', body: { query: NUMBER, before: null } });
-    expect(page).toMatchObject({ nextBefore: 40, items: [{ lookupId: 40 }] });
-    expect(sent(spy).url).not.toContain(NUMBER);
-
     // Una respuesta a medias no se adivina: es un error de formato.
     reply({ items: [{ query: NUMBER }] });
     await expect(searchHistoryNumbers(3, '55')).rejects.toBeInstanceOf(ApiError);
   });
 
-  it('agregar con las consultas elegidas o con todas', async () => {
-    let spy = reply(DETAIL);
-    await addCaseNumber(3, { query: NUMBER, lookupIds: [41, 40] });
-    expect(sent(spy).body).toEqual({
-      query: NUMBER,
-      label: '',
-      lookupId: null,
-      lookupIds: [41, 40],
-    });
-
-    spy = reply(DETAIL);
-    await addCaseNumber(3, { query: NUMBER, linkAll: true, lookupIds: [] });
-    expect(sent(spy).body).toEqual({ query: NUMBER, label: '', lookupId: null, linkAll: true });
-
-    // «Todas» con el filtro de la lista; sin «Todas», el filtro no viaja.
-    spy = reply(DETAIL);
-    await addCaseNumber(3, { query: NUMBER, linkAll: true, located: true });
-    expect(sent(spy).body).toMatchObject({ linkAll: true, located: true });
-    spy = reply(DETAIL);
-    await addCaseNumber(3, { query: NUMBER, lookupIds: [40], located: true });
-    expect(sent(spy).body).not.toHaveProperty('located');
-  });
-
-  it('el filtro de ubicación del historial va en el cuerpo', async () => {
+  it('el filtro de ubicación del desplegable va en el cuerpo', async () => {
     let spy = reply({ items: [] });
     await searchHistoryNumbers(3, '5550', undefined, true);
     expect(sent(spy).body).toEqual({ prefix: '5550', located: true });
 
-    spy = reply({ query: NUMBER, items: [], nextBefore: null });
-    await fetchHistoryLookups(3, NUMBER, 40, undefined, false);
-    expect(sent(spy).body).toEqual({ query: NUMBER, before: 40, located: false });
-    expect(sent(spy).url).not.toContain(NUMBER);
-
-    // Sin filtro («Todas»), no se manda.
-    spy = reply({ query: NUMBER, items: [], nextBefore: null });
-    await fetchHistoryLookups(3, NUMBER, null);
-    expect(sent(spy).body).toEqual({ query: NUMBER, before: null });
+    // Sin filtro, no se manda.
+    spy = reply({ items: [] });
+    await searchHistoryNumbers(3, '5550');
+    expect(sent(spy).body).toEqual({ prefix: '5550' });
   });
 
   it('seguir un número devuelve la carpeta y la búsqueda automática', async () => {

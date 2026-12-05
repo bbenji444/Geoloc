@@ -6,8 +6,10 @@ de un parámetro: la seguridad por filas de la migración 0006 deja leer las
 propias (y todas al superusuario) y cambiar **solo las propias**. Cada cambio
 se guarda con su registro de auditoría en la misma transacción.
 
-También busca en el historial **propio** los números y las consultas que se
-pueden ligar a una carpeta («Agregar número» con su desplegable).
+El trayecto de un número son **todas** las consultas que hizo la dueña de la
+carpeta dentro de un periodo (Benji, 04/12/2026); ya no se ligan consultas a
+mano y la tabla ``case_lookups`` ya no se lee ni se escribe. También busca en
+el historial **propio** los números para el desplegable de «Agregar número».
 
 No hace: no decide reglas (``domain/cases.py``) ni crea las búsquedas
 automáticas del seguimiento (``ManageAutomaticLookups``).
@@ -19,6 +21,10 @@ from typing import Protocol
 
 from app.application.audit import AuditEntry
 from app.domain.cases import CaseDraft, CaseStatus, TrackPoint
+
+# El periodo ya pasado a instantes en UTC: desde (inclusive) y hasta
+# (exclusive); ``None`` es sin límite de ese lado (``TrackPeriod.window``).
+Window = tuple[datetime | None, datetime | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,43 +51,37 @@ class CaseNumber:
     Attributes:
         query: Sus 10 dígitos.
         label: Etiqueta libre («Sospechoso 1»).
-        added_at: Desde cuándo está en la carpeta (sus consultas desde ahí
-            cuentan para el caso).
-        linked: Cuántas consultas suyas cuentan para el caso.
-        last_at: Su consulta más reciente que cuenta, si hay.
+        added_at: Cuándo entró a la carpeta (solo informa: el trayecto ya no
+            depende de esta fecha).
+        geos: Cuántas geolocalizaciones tiene: sus consultas **con
+            coordenadas** hechas por la dueña de la carpeta, de todo el
+            historial y sin las canceladas.
+        first_at: La primera de esas geolocalizaciones, si hay.
+        last_at: La más reciente, si hay.
         follow: Su seguimiento automático, si se creó desde la carpeta.
     """
 
     query: str
     label: str
     added_at: datetime
-    linked: int
+    geos: int
+    first_at: datetime | None
     last_at: datetime | None
     follow: CaseFollow | None
 
 
 @dataclass(frozen=True, slots=True)
-class LookupLinks:
-    """Qué consultas del historial se ligan a mano al agregar un número.
+class TrackPoints:
+    """Las consultas de un número dentro de un periodo, ya recortadas.
 
     Attributes:
-        ids: Las elegidas en la lista (``lookups.id``).
-        every: Todas las suyas de ese número (la casilla «Todas»), aunque no
-            se hayan cargado en la pantalla.
-        located: Con ``every``, el filtro que se veía en la lista: ``True``
-            solo las que traen coordenadas, ``False`` solo las que no y
-            ``None`` todas. Las elegidas una por una (``ids``) se ligan
-            siempre.
+        points: De la más vieja a la más nueva; a lo más
+            ``MAX_TRACK_POINTS`` (las más recientes del periodo).
+        truncated: Si en el periodo había más de ``MAX_TRACK_POINTS``.
     """
 
-    ids: tuple[int, ...] = ()
-    every: bool = False
-    located: bool | None = None
-
-    @property
-    def any(self) -> bool:
-        """Si hay algo que ligar."""
-        return self.every or bool(self.ids)
+    points: tuple[TrackPoint, ...]
+    truncated: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,23 +184,16 @@ class CaseStorePort(Protocol):
         """
         ...
 
-    async def add_number(
-        self,
-        case_id: int,
-        query: str,
-        label: str,
-        links: LookupLinks,
-        audit: AuditEntry,
-    ) -> bool:
+    async def add_number(self, case_id: int, query: str, label: str, audit: AuditEntry) -> bool:
         """Agrega un número a una propia (si ya estaba, cambia su etiqueta).
+
+        No liga consultas: el trayecto del número toma todas las que hizo la
+        dueña de la carpeta (``track``).
 
         Args:
             case_id: La carpeta.
             query: Los 10 dígitos.
             label: Su etiqueta (vacía = la deja como estaba si ya existía).
-            links: Las consultas suyas que se ligan al caso (las que se
-                eligieron en el historial o la ficha, o todas); se ignoran
-                las que no son de quien pide o son de otro número.
             audit: Su registro de auditoría.
 
         Returns:
@@ -240,16 +233,22 @@ class CaseStorePort(Protocol):
         """
         ...
 
-    async def track(self, case_id: int, query: str, include_all: bool) -> list[TrackPoint] | None:
-        """Las consultas del número que cuentan para el trayecto, de la más vieja a la más nueva.
+    async def track(self, case_id: int, query: str, window: Window) -> TrackPoints | None:
+        """Las consultas del número dentro del periodo, de la más vieja a la más nueva.
 
-        Cuentan las ligadas a mano y las hechas desde que el número entró a la
-        carpeta; con ``include_all``, todas las del dueño de la carpeta. Nunca
-        las canceladas. A lo más ``MAX_TRACK_POINTS`` (las más recientes).
+        Son **todas** las que hizo la dueña de la carpeta con ese número
+        (nunca las de otra persona), sin las canceladas, con ``created_at``
+        desde el inicio del periodo (inclusive) hasta su fin (exclusive). A
+        lo más ``MAX_TRACK_POINTS``: las más recientes del periodo.
+
+        Args:
+            case_id: La carpeta.
+            query: Los 10 dígitos.
+            window: El periodo en UTC (``TrackPeriod.window``).
 
         Returns:
-            Los puntos, o ``None`` si no puede ver la carpeta o el número no
-            está en ella.
+            Los puntos y si se recortaron, o ``None`` si no puede ver la
+            carpeta o el número no está en ella.
         """
         ...
 
@@ -258,9 +257,8 @@ class CaseStorePort(Protocol):
     ) -> list[HistoryNumber]:
         """Los números del historial **propio** que empiezan con ``prefix``.
 
-        Solo las consultas de quien pide (las únicas que se pueden ligar a su
-        carpeta), sin las canceladas; del consultado más recientemente al
-        más viejo.
+        Solo las consultas de quien pide (las que su carpeta mostrará), sin
+        las canceladas; del consultado más recientemente al más viejo.
 
         Args:
             case_id: La carpeta (para decir cuáles ya están en ella).
@@ -269,30 +267,5 @@ class CaseStorePort(Protocol):
             located: ``True``: solo los que tienen alguna consulta con
                 coordenadas; ``False``: alguna sin ellas; ``None``: todos. Las
                 cuentas de cada número siguen siendo de todas sus consultas.
-        """
-        ...
-
-    async def history_lookups(
-        self,
-        case_id: int,
-        query: str,
-        before: int | None,
-        limit: int,
-        *,
-        located: bool | None = None,
-    ) -> list[TrackPoint]:
-        """Las consultas propias de un número, de la más nueva a la más vieja.
-
-        Pagina por cursor: con ``before``, solo las de ``id`` menor. Cada una
-        dice si ya cuenta para la carpeta (``in_case``). Sin las canceladas.
-
-        Args:
-            case_id: La carpeta.
-            query: Los 10 dígitos.
-            before: El ``id`` de la última de la página anterior.
-            limit: Cuántas a lo más.
-            located: ``True``: solo las que traen coordenadas; ``False``: solo
-                las que no; ``None``: todas. Se filtra en la base, así ninguna
-                página sale vacía por el filtro.
         """
         ...

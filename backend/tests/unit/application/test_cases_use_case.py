@@ -1,7 +1,7 @@
 """``ManageCases``: propias, ajenas solo para leer, números, trayecto y seguimiento."""
 
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -26,10 +26,10 @@ from app.application.use_cases.cases import (
 from app.domain.access import AuthUser, Role
 from app.domain.automatic_plan import IntervalRequest, ScheduleMode
 from app.domain.cases import (
-    HISTORY_PAGE_SIZE,
     MAX_LABEL_CHARS,
-    MAX_LINK_LOOKUPS,
+    MAX_TRACK_POINTS,
     CaseStatus,
+    TrackPeriod,
     TrackPoint,
 )
 from app.domain.errors import (
@@ -124,14 +124,14 @@ async def test_una_carpeta_que_no_existe_es_404(cases: ManageCases) -> None:
         await cases.update(ANA, IP, 99, CaseForm("x", ""))
 
 
-async def test_agregar_y_quitar_numeros_con_la_consulta_ligada(
+async def test_agregar_y_quitar_numeros_solo_con_numero_y_etiqueta(
     cases: ManageCases, store: FakeCaseStore
 ) -> None:
+    # Benji, 04/12/2026: ya no se eligen consultas del historial; la carpeta
+    # carga sola todas las del número.
     case_id = await _new(cases)
 
-    added = await cases.add_number(
-        ANA, IP, case_id, "55 5000-0001", label="Sospechoso", lookup_id=4
-    )
+    added = await cases.add_number(ANA, IP, case_id, "55 5000-0001", label="Sospechoso")
     again = await cases.add_number(ANA, IP, case_id, NUMBER)
     removed = await cases.remove_number(ANA, IP, case_id, NUMBER)
 
@@ -140,14 +140,34 @@ async def test_agregar_y_quitar_numeros_con_la_consulta_ligada(
     # Volver a agregarlo no borra su etiqueta.
     assert again.numbers[0].label == "Sospechoso"
     assert removed.summary.numbers == ()
-    assert store.items[case_id].links == {4}
     added_audit = store.audits[1]
     assert added_audit.action == ACTION_NUMBER_ADDED
-    # Nunca el número completo en la bitácora.
-    assert added_audit.payload == {"numero": "55 •••• 0001", "consulta": 4}
+    # Nunca el número completo en la bitácora, y ya sin consultas ligadas.
+    assert added_audit.payload == {"numero": "55 •••• 0001"}
     assert store.audits[-1].action == ACTION_NUMBER_REMOVED
     with pytest.raises(CaseNotFoundError):
         await cases.remove_number(ANA, IP, case_id, NUMBER)
+
+
+async def test_un_numero_dice_cuantas_geos_tiene_y_la_primera_y_la_ultima(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    store.points[NUMBER] = [
+        _point(1, 0, lat=19.40),
+        _point(2, 10, lat=None),
+        _point(3, 30, lat=19.44),
+    ]
+
+    detail = await cases.add_number(ANA, IP, case_id, NUMBER)
+
+    (number,) = detail.numbers
+    # Las geos son las consultas con coordenadas (la 2 no cuenta).
+    assert (number.geos, number.first_at, number.last_at) == (
+        2,
+        NOW,
+        NOW + timedelta(minutes=30),
+    )
 
 
 async def test_una_carpeta_cerrada_no_cambia_sus_numeros(cases: ManageCases) -> None:
@@ -178,7 +198,7 @@ async def test_borrar_la_deja_fuera_de_la_lista(cases: ManageCases, store: FakeC
     assert store.audits[-1].action == ACTION_DELETED
 
 
-def _point(lookup_id: int, minutes: int, *, in_case: bool, lat: float | None) -> TrackPoint:
+def _point(lookup_id: int, minutes: int, *, lat: float | None) -> TrackPoint:
     return TrackPoint(
         lookup_id=lookup_id,
         at=NOW + timedelta(minutes=minutes),
@@ -188,32 +208,76 @@ def _point(lookup_id: int, minutes: int, *, in_case: bool, lat: float | None) ->
         lng=-99.1332 if lat is not None else None,
         radius_m=None,
         cell_id=None,
-        in_case=in_case,
         automatic=False,
     )
 
 
-async def test_el_trayecto_del_caso_o_con_todo_el_historial(
+async def test_el_trayecto_trae_todas_las_consultas_del_numero(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    # Benji, 04/12/2026: «el propio sistema va a cargar todas las
+    # geolocalizaciones que tengamos de ese número».
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    store.points[NUMBER] = [
+        _point(1, 0, lat=19.40),
+        _point(2, 10, lat=19.43),
+        _point(3, 20, lat=None),
+        _point(4, 30, lat=19.44),
+    ]
+
+    everything = await cases.track(case_id, "+52 55 5000 0001")
+
+    assert [point.lookup_id for point in everything.points] == [1, 2, 3, 4]
+    assert everything.summary.points == 4
+    assert everything.summary.located == 3
+    assert everything.period == TrackPeriod()
+    assert everything.truncated is False
+    assert store.last_window == (None, None)
+    with pytest.raises(CaseNotFoundError):
+        await cases.track(case_id, "5550000004")
+
+
+async def test_el_periodo_son_dias_de_la_ciudad_de_mexico_completos(
+    cases: ManageCases, store: FakeCaseStore
+) -> None:
+    case_id = await _new(cases)
+    await cases.add_number(ANA, IP, case_id, NUMBER)
+    # NOW es el 01/12/2026 10:00 en la Ciudad de México (16:00 UTC).
+    store.points[NUMBER] = [
+        _point(1, -24 * 60, lat=19.40),  # 30/11 10:00
+        _point(2, 0, lat=19.41),  # 01/12 10:00
+        _point(3, 14 * 60 - 1, lat=19.42),  # 01/12 23:59
+        _point(4, 14 * 60, lat=19.43),  # 02/12 00:00
+    ]
+    day = date(2026, 12, 1)
+
+    found = await cases.track(case_id, NUMBER, TrackPeriod(day, day))
+
+    assert [point.lookup_id for point in found.points] == [2, 3]
+    assert found.period == TrackPeriod(day, day)
+    assert store.last_window == (
+        datetime(2026, 12, 1, 6, 0, tzinfo=UTC),
+        datetime(2026, 12, 2, 6, 0, tzinfo=UTC),
+    )
+
+
+async def test_con_mas_consultas_de_las_que_caben_van_las_mas_recientes(
     cases: ManageCases, store: FakeCaseStore
 ) -> None:
     case_id = await _new(cases)
     await cases.add_number(ANA, IP, case_id, NUMBER)
     store.points[NUMBER] = [
-        _point(1, 0, in_case=False, lat=19.40),
-        _point(2, 10, in_case=True, lat=19.43),
-        _point(3, 20, in_case=True, lat=None),
-        _point(4, 30, in_case=True, lat=19.44),
+        _point(index, index, lat=19.43) for index in range(1, MAX_TRACK_POINTS + 2)
     ]
 
-    mine = await cases.track(case_id, NUMBER, include_all=False)
-    everything = await cases.track(case_id, "+52 55 5000 0001", include_all=True)
+    found = await cases.track(case_id, NUMBER)
 
-    assert [point.lookup_id for point in mine.points] == [2, 3, 4]
-    assert mine.summary.located == 2
-    assert everything.summary.points == 4
-    assert everything.include_all is True
-    with pytest.raises(CaseNotFoundError):
-        await cases.track(case_id, "5550000004", include_all=False)
+    assert found.truncated is True
+    assert len(found.points) == MAX_TRACK_POINTS
+    # La más vieja se queda fuera; van en orden de hora.
+    assert found.points[0].lookup_id == 2
+    assert found.points[-1].lookup_id == MAX_TRACK_POINTS + 1
 
 
 # El seguimiento usa el mismo formulario que «Automáticas» (04/12/2026).
@@ -417,9 +481,9 @@ async def test_el_desplegable_sugiere_numeros_del_historial_por_su_principio(
     case_id = await _new(cases)
     await cases.add_number(ANA, IP, case_id, NUMBER)
     store.history = {
-        NUMBER: [_point(1, 0, in_case=False, lat=19.43), _point(2, 5, in_case=False, lat=None)],
-        OTHER: [_point(3, 30, in_case=False, lat=19.44)],
-        "5559999999": [_point(4, 40, in_case=False, lat=19.45)],
+        NUMBER: [_point(1, 0, lat=19.43), _point(2, 5, lat=None)],
+        OTHER: [_point(3, 30, lat=19.44)],
+        "5560000001": [_point(4, 40, lat=19.45)],
     }
 
     found = await cases.history_numbers(case_id, "+52 55 500")
@@ -440,98 +504,22 @@ async def test_el_historial_de_una_carpeta_ajena_no_se_busca(
 
     with pytest.raises(CaseForbiddenError):
         await cases.history_numbers(foreign, "55")
-    with pytest.raises(CaseForbiddenError):
-        await cases.history_lookups(foreign, NUMBER, None)
     with pytest.raises(CaseNotFoundError):
         await cases.history_numbers(99, "55")
 
 
-async def test_las_consultas_de_un_numero_van_por_paginas_con_cursor(
+async def test_el_filtro_de_ubicacion_del_desplegable(
     cases: ManageCases, store: FakeCaseStore
 ) -> None:
     case_id = await _new(cases)
+    # NUMBER con una consulta con coordenadas y otra sin ellas; OTHER, solo sin.
     store.history = {
-        NUMBER: [_point(index, index, in_case=False, lat=19.43) for index in range(1, 61)]
+        NUMBER: [_point(1, 1, lat=19.43), _point(2, 2, lat=None)],
+        OTHER: [_point(7, 7, lat=None)],
     }
 
-    first = await cases.history_lookups(case_id, "55 5000 0001", None)
-    second = await cases.history_lookups(case_id, NUMBER, first.next_before)
+    located = await cases.history_numbers(case_id, "5550", located=True)
+    unlocated = await cases.history_numbers(case_id, "5550", located=False)
 
-    assert len(first.items) == HISTORY_PAGE_SIZE
-    assert first.items[0].lookup_id == 60
-    assert first.next_before == 11
-    assert [point.lookup_id for point in second.items] == list(range(10, 0, -1))
-    assert second.next_before is None
-
-
-async def test_agregar_un_numero_con_varias_consultas_o_todas(
-    cases: ManageCases, store: FakeCaseStore
-) -> None:
-    case_id = await _new(cases)
-    store.history = {
-        NUMBER: [_point(index, index, in_case=False, lat=19.43) for index in (1, 2, 3)]
-    }
-
-    await cases.add_number(ANA, IP, case_id, NUMBER, label="Víctima", lookup_ids=[2, 1, 2])
-    chosen = await cases.history_lookups(case_id, NUMBER, None)
-    await cases.add_number(ANA, IP, case_id, NUMBER, link_all=True)
-    everything = await cases.history_lookups(case_id, NUMBER, None)
-
-    assert [point.in_case for point in chosen.items] == [False, True, True]
-    assert all(point.in_case for point in everything.items)
-    # Sin repetir, en el orden elegido; y «todas» queda dicho en la bitácora.
-    assert store.audits[1].payload == {
-        "numero": "55 •••• 0001",
-        "consulta": None,
-        "consultas": [2, 1],
-    }
-    assert store.audits[2].payload == {"numero": "55 •••• 0001", "consulta": None, "todas": True}
-
-
-async def test_el_filtro_de_ubicacion_en_el_historial_y_en_todas(
-    cases: ManageCases, store: FakeCaseStore
-) -> None:
-    case_id = await _new(cases)
-    # 1 y 3 con coordenadas; 2 sin ellas. Otro número solo sin coordenadas.
-    store.history = {
-        NUMBER: [
-            _point(1, 1, in_case=False, lat=19.43),
-            _point(2, 2, in_case=False, lat=None),
-            _point(3, 3, in_case=False, lat=19.44),
-        ],
-        "5550000002": [_point(7, 7, in_case=False, lat=None)],
-    }
-
-    with_location = await cases.history_lookups(case_id, NUMBER, None, located=True)
-    without = await cases.history_lookups(case_id, NUMBER, None, located=False)
-    numbers = await cases.history_numbers(case_id, "5550", located=True)
-    # «Todas» con el filtro «Con ubicación», más la 2 elegida a mano.
-    await cases.add_number(ANA, IP, case_id, NUMBER, link_all=True, located=True)
-    only_located = set(store.items[case_id].links)
-    await cases.add_number(ANA, IP, case_id, NUMBER, lookup_ids=[2], located=True)
-
-    assert [point.lookup_id for point in with_location.items] == [3, 1]
-    assert [point.lookup_id for point in without.items] == [2]
-    assert [item.query for item in numbers] == [NUMBER]
-    assert only_located == {1, 3}
-    assert store.items[case_id].links == {1, 2, 3}
-    # Sin «Todas», el filtro no se guarda ni cambia lo que se liga.
-    assert store.last_links is not None
-    assert store.last_links.located is None
-    assert store.audits[1].payload == {
-        "numero": "55 •••• 0001",
-        "consulta": None,
-        "todas": True,
-        "con_ubicacion": True,
-    }
-
-
-async def test_no_se_ligan_mas_consultas_de_las_que_caben(
-    cases: ManageCases, store: FakeCaseStore
-) -> None:
-    case_id = await _new(cases)
-
-    with pytest.raises(CaseValidationError):
-        await cases.add_number(ANA, IP, case_id, NUMBER, lookup_ids=range(1, MAX_LINK_LOOKUPS + 2))
-
-    assert store.items[case_id].numbers == {}
+    assert [item.query for item in located] == [NUMBER]
+    assert [item.query for item in unlocated] == [OTHER, NUMBER]

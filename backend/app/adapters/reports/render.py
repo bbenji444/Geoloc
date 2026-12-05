@@ -9,10 +9,11 @@ locales y el PDF con WeasyPrint sin acceso a internet. Lo que cambia:
   carta blanca, barra azul marino con el número, todo en Orbitron). Cada
   número lleva su hoja (``sheet.py``: ubicación de la antena con QR, red,
   mapas y equipo) y sus «Consultas»; la carpeta, el trayecto de todos
-  (``track_map.track_svg``), «¿Dónde pasó más tiempo?»
-  (``track_map.heat_svg`` con los sitios de ``dwell.py``),
-  las «Coincidencias» (500 m y 30 min, ``app.domain.coincidences``) y las
-  «Antenas compartidas» (``coincidences.py``).
+  (``track_map.track_svg``), «¿Dónde se registraron más geos?»
+  (``track_map.heat_svg`` con los sitios de ``geo_counts.py``), las
+  «Coincidencias» (el radio del reporte, 500 m si no se elige otro, y
+  30 min, ``app.domain.coincidences``) y las «Antenas compartidas»
+  (``coincidences.py``).
 - **HTML interactivo** (el monitor no tiene uno así): ``interactive.html.j2``
   con su CSS y su script, MapLibre adentro (``vendor/``) y los datos en
   JSON (``interactive.py``). Un solo archivo que se abre sin servidor.
@@ -45,8 +46,14 @@ from app.adapters.reports.coincidences import (
     coincidence_rows,
     shared_sites,
 )
-from app.adapters.reports.dwell import MAX_DWELL_HOURS, TOP_PLACES, places
 from app.adapters.reports.embedded_tiles import embed_basemap
+from app.adapters.reports.geo_counts import (
+    HEAT_LEGEND_HIGH,
+    HEAT_LEGEND_LOW,
+    TOP_PLACES,
+    geos_text,
+    places,
+)
 from app.adapters.reports.interactive import (
     classic_script,
     classic_worker,
@@ -60,9 +67,12 @@ from app.adapters.reports.labels import (
     coords_text,
     distance_text,
     hours_text,
+    meters_text,
     mexico_datetime,
     mexico_seconds,
     mexico_time,
+    period_phrase,
+    period_text,
     phone_text,
     source_name,
     speed_text,
@@ -73,7 +83,7 @@ from app.adapters.reports.track_map import heat_svg, track_svg
 from app.adapters.reports.view import device_title, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.cases import TrackSummary
-from app.domain.coincidences import COINCIDENCE_M, COINCIDENCE_MINUTES
+from app.domain.coincidences import COINCIDENCE_MINUTES
 from app.domain.devices import DeviceImage
 from app.domain.lookup import LookupSource
 from app.domain.reports import ReportKind
@@ -200,6 +210,7 @@ class ReportRenderer:
             "distance": distance_text,
             "speed": speed_text,
             "hours": hours_text,
+            "geos": geos_text,
             "phone": phone_text,
             "source_name": source_name,
             "carrier_logo": logo_uri,
@@ -237,7 +248,7 @@ class ReportRenderer:
         views = number_views(data)
         is_case = data.kind is ReportKind.CASE
         ranked = places(views)
-        found = coincidence_rows(views) if is_case else ()
+        found = coincidence_rows(views, data.coincidence_m) if is_case else ()
         # El trayecto de todos y el calor van con la carpeta. En una consulta
         # la hoja del número ya trae su mapa, y el «calor» de un solo punto
         # no dice nada.
@@ -251,10 +262,11 @@ class ReportRenderer:
             shared=shared_sites(views),
             coincidences=found[:MAX_COINCIDENCE_ROWS],
             coincidence_total=len(found),
-            coincidence_m=distance_text(COINCIDENCE_M),
+            coincidence_m=meters_text(data.coincidence_m),
             coincidence_minutes=COINCIDENCE_MINUTES,
             followed=[view for view in views if view.number.follow],
-            dwell_cap=hours_text(MAX_DWELL_HOURS),
+            period=period_text(data.period),
+            period_phrase=period_phrase(data.period),
             subtitle=subtitle(data),
             company_sources=company_sources(data),
             coords=coords_text,
@@ -314,6 +326,10 @@ class ReportRenderer:
         return self._env.get_template(HTML_TEMPLATE).render(
             data=data,
             subtitle=subtitle(data),
+            # Los extremos de la leyenda del calor (geo_counts.py), los mismos
+            # del PDF.
+            heat_low=HEAT_LEGEND_LOW,
+            heat_high=HEAT_LEGEND_HIGH,
             streets=bool(embedded and embedded.tiles),
             live_origin=live_origin(self._live_url),
             oraculo_icon=oraculo_icon_uri(),

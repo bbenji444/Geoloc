@@ -14,8 +14,9 @@ nadie:
   de un número de prueba, pero con la hora de su parada (``DEMO_NUMBERS``) y a
   nombre de la persona del modo dev (``DEV_USER``);
 - **la carpeta** se crea o se reemplaza con ``ManageCases`` (cada cambio con su
-  auditoría): sus cuatro números con su etiqueta y sus 8 consultas ligadas a
-  mano;
+  auditoría): sus cuatro números con su etiqueta. Desde el 04/12/2026 la
+  carpeta muestra sola todas las consultas de cada número que hizo su dueña
+  (con el periodo de arriba del mapa): ya no se ligan a mano;
 - **la ficha de cada equipo** (ADR-0004) se arma y se guarda en la caché con
   ``LookUpDevice``, como al tocar el IMEI en la app: el reporte de la carpeta
   solo usa fichas ya guardadas (nunca sale a internet), así que sin este
@@ -37,11 +38,12 @@ no tiene ficha. El
 5550008888 era un Moto G84, pero el Moto G84 no tiene artículo en Wikipedia
 ni elemento en Wikidata (03/12/2026): su ficha salía solo con el título.
 
-**Por qué el martes 01/12/2026.** La carpeta «Demo presentación» sigue al
-5550006666 desde el 02/12/2026 08:50: toda consulta suya desde entonces
-cuenta para ella (``case_numbers.added_at``). Con las 8 de aquí un día antes,
-su trayecto no cambia. Las cuatro rutas son del mismo día, ya pasado, para que
-la reproducción no tenga horas futuras.
+**Por qué el martes 01/12/2026.** Las cuatro rutas son del mismo día, ya
+pasado, para que la reproducción no tenga horas futuras. Como una carpeta
+muestra todas las consultas de sus números (Benji, 04/12/2026), las 8 de
+5550006666 también salen en «Demo presentación» y las de su búsqueda
+automática en esta: para ver solo la demo, el periodo va del 01/12/2026 al
+01/12/2026.
 
 Uso (WSL, en la carpeta del proyecto): ``make demo-final``.
 
@@ -125,13 +127,17 @@ class DemoNumber:
         return tuple(datetime.combine(DEMO_DAY, stop, DEMO_TZ) for stop in self.stops)
 
 
-# En el orden en que se ven en la carpeta (y en el de sus colores de fábrica:
-# cian, rosa, verde lima y violeta, ``frontend/src/ui/trajectoryLanes.ts``).
+# En el orden en que se ven en la carpeta (y en el de sus colores de fábrica,
+# mate desde el 04/12/2026: azul acero, rosa, oliva y lavanda, ``LANE_COLORS``
+# de ``frontend/src/ui/trajectoryLanes.ts``).
 # Inicios escalonados 20 minutos (09:00, 09:20, 09:40, 10:00) para que los recorridos se
 # traslapen en la reproducción; paradas de 20 a 40 minutos y una larga por
-# número (100, 80, 65 y 75 minutos) para «¿Dónde pasó más tiempo?» y el mapa de
-# calor. Dos coincidencias a propósito (menos de 500 m y de 30 minutos, las de
-# ``COINCIDENCE_M`` y ``COINCIDENCE_MS`` de la pantalla), cerca pero nunca en
+# número (100, 80, 65 y 75 minutos). Cada parada es una geo en una antena
+# distinta: con solo este día el mapa de calor (geos por lugar, 04/12/2026)
+# sale parejo; se calienta donde el número se consultó más veces (por ejemplo,
+# con la búsqueda automática de 5550006666). Dos coincidencias a propósito
+# (menos de 500 m, el radio de fábrica, y de 30 minutos: ``COINCIDENCE_M`` y
+# ``COINCIDENCE_MS`` de la pantalla), cerca pero nunca en
 # el mismo punto: 6666 en La Ciudadela a las 10:00 con 7777 en Metro Balderas
 # desde las 09:50 (unos 360 m), y 6666 en Plaza Río de Janeiro a las 12:05 con
 # 8888 en Colima y Salamanca a las 12:20 (unos 350 m).
@@ -270,8 +276,7 @@ async def recorded_route(recorded: LookupSourcePort, number: DemoNumber) -> list
 
 async def _save_lookups(
     engine: AsyncEngine, number: DemoNumber, route: Sequence[Location], duration_ms: int
-) -> list[int]:
-    ids: list[int] = []
+) -> None:
     async with engine.begin() as conn:
         for at, location in zip(number.stop_times(), route, strict=True):
             values = {
@@ -292,8 +297,6 @@ async def _save_lookups(
                         "duration_ms": duration_ms,
                     },
                 )
-            ids.append(int(found))
-    return ids
 
 
 async def _empty_case(cases: ManageCases, user: AuthUser) -> int:
@@ -343,24 +346,17 @@ async def build_demo_case(
         ManageAutomaticLookups(PostgresAutomaticLookups(engine), lambda: datetime.now(DEMO_TZ)),
     )
     with as_user(user):
-        lookups: dict[str, list[int]] = {}
         for number in DEMO_NUMBERS:
             # Una fuente nueva por número: empieza en su primer punto.
             route = await recorded_route(FixtureLookupSource(fixture_dir), number)
-            lookups[number.query] = await _save_lookups(engine, number, route, duration_ms)
+            await _save_lookups(engine, number, route, duration_ms)
         case_id = await _empty_case(cases, user)
         # El último que entra sale primero en la carpeta (``added_at`` más
         # reciente): se agregan al revés para que queden en el orden de
-        # ``DEMO_NUMBERS``.
+        # ``DEMO_NUMBERS``. Sus consultas salen solas en la carpeta (son de
+        # la misma persona): no se ligan.
         for number in reversed(DEMO_NUMBERS):
-            await cases.add_number(
-                user,
-                None,
-                case_id,
-                number.query,
-                label=number.label,
-                lookup_ids=lookups[number.query],
-            )
+            await cases.add_number(user, None, case_id, number.query, label=number.label)
     return case_id
 
 

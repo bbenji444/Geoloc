@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { TrackPoint } from '../services/cases';
 import { buildTimeline, type Position } from './trajectory';
 import {
+  formatDuration,
   legDetail,
   type MapView,
   pickAnchor,
@@ -35,7 +36,6 @@ function point(minutes: number, at: Position | null, lookupId: number): TrackPoi
     lat: at?.[1] ?? null,
     radiusM: 900,
     cellId: '2001',
-    inCase: true,
     automatic: false,
   };
 }
@@ -131,5 +131,21 @@ describe('la cámara de la ficha técnica', () => {
   it('no se mueve si no hay vista guardada o si va persiguiendo al marcador', () => {
     expect(returnCamera(null, false, false)).toBeNull();
     expect(returnCamera(before, true, false)).toBeNull();
+  });
+});
+
+describe('formatDuration (el tiempo en la ficha técnica)', () => {
+  it('dice horas y minutos, redondeado al minuto', () => {
+    expect(formatDuration(2 * 3_600_000 + 15 * MINUTE)).toBe('2 h 15 min');
+    expect(formatDuration(45 * MINUTE)).toBe('45 min');
+    expect(formatDuration(3 * 3_600_000)).toBe('3 h');
+    expect(formatDuration(5 * MINUTE + 29_000)).toBe('5 min');
+    expect(formatDuration(5 * MINUTE + 31_000)).toBe('6 min');
+  });
+
+  it('nada, negativo o sin dato es 0 min', () => {
+    expect(formatDuration(0)).toBe('0 min');
+    expect(formatDuration(-MINUTE)).toBe('0 min');
+    expect(formatDuration(Number.NaN)).toBe('0 min');
   });
 });

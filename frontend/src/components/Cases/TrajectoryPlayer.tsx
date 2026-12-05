@@ -4,10 +4,14 @@
  * Junta las piezas: pide los puntos (`useTracks`), arma la línea de tiempo
  * (`ui/trajectory.ts`, y `ui/trajectoryLanes.ts` con varios números), lleva
  * el reloj (`useTrajectoryPlayback`) y pinta el globo (`TrajectoryMap`), el
- * HUD (`TrajectoryHud`) y la barra (`TrajectoryTimeline`).
+ * panel de datos (`TrajectoryHud`) y la barra (`TrajectoryTimeline`).
  *
- * - Solo usa las consultas ligadas al caso (Benji quitó «Todo su historial»
- *   el 03/12/2026: se trabaja con las geos que se eligieron).
+ * - **El periodo** (Benji, 04/12/2026): en el renglón de arriba de los
+ *   mandos, «Hoy · 7 días · 30 días · Todo» o «Del … al …»
+ *   (`CasePeriodFilter`, por carpeta en `store/cases.ts`). Cada número trae
+ *   todas sus consultas de esos días (ya no se eligen cuáles ligar al caso).
+ *   Sin ninguna en el periodo, un aviso claro sobre el mapa; si el servidor
+ *   cortó alguno (más de 500), un aviso discreto junto al periodo.
  * - **Varios números a la vez** (Benji, 02/12/2026: «que tú puedas ver un
  *   número, otro o ambos al mismo tiempo»): si la carpeta tiene más de uno,
  *   cada número de «Números del caso» (`CaseNumbers`) lleva su ojo y su
@@ -23,27 +27,25 @@
  *   principal es el `watching` de la carpeta. Lo cambian tocar el número
  *   en la lista (o su chip en la «Vista en globo»), tocar su marcador o una
  *   antena suya en el globo, y el selector «Cámara:». La cámara va detrás de
- *   él, su renglón (o su chip) lleva la mira y «Principal», y el HUD dice
- *   sus cifras («Siguiendo a …»). Si ya se veía, cambiar de principal no
+ *   él, su renglón (o su chip) lleva la mira y «Principal», y el panel de
+ *   datos es el suyo, con su número. Si ya se veía, cambiar de principal no
  *   reinicia la reproducción. El ojo lo muestra u oculta: cualquiera,
  *   mientras quede uno a la vista; si se oculta el principal, la cámara pasa
  *   sola al siguiente (`toggleShown`).
  * - **La cámara no salta a otro número** (Benji, 03/12/2026): si el seguido
  *   todavía no tiene consulta a la hora del reloj, la cámara se queda quieta
- *   en su primera ubicación, su marcador espera atenuado y la parada de
- *   arriba dice «Empieza el 02/12 09:00»; al llegar su primera consulta
+ *   en su primera ubicación, su marcador espera atenuado y el panel de
+ *   datos dice «Empieza el 02/12 09:00»; al llegar su primera consulta
  *   arranca, y tras la última se queda en ella (`cameraTarget`). La parada
  *   («Parada N de M»), el lugar y lo recorrido son los del seguido, contados
  *   con sus propias consultas (`followStatus`).
- * - **«Vista dividida»** (Benji, 03/12/2026): junto a las cámaras. Parte la
- *   escena en un mapa por número a la vista (`TrajectorySplit`, tope
- *   `SPLIT_MAX_PANELS` con aviso), cada uno siguiendo a su número, con la
- *   misma barra, Play y velocidades moviendo a todos. Con un solo número a
- *   la vista el botón se desactiva y explica por qué. Funciona igual en
- *   recorrido, en calor y en «Vista en globo».
  * - Los mandos (recorrido o calor, a quién sigue la cámara y las cámaras)
  *   van en una barra fuera del mapa, compacta o con etiquetas cortas
- *   (preferencia de vista en `localStorage`, con `try/catch`).
+ *   (preferencia de vista en `localStorage`, `ui/viewFlag.ts`).
+ * - **«Todo el trazado»** (Benji, 04/12/2026), a la derecha de los mandos:
+ *   encendido (de entrada) se ven la ruta y todas las paradas; apagado,
+ *   salen conforme avanza la reproducción. Se recuerda igual que los mandos
+ *   compactos (solo «si» o «no»).
  * - Rediseño compacto (Benji, 02/12/2026: «más compacto… que no tenga
  *   tantos colores»): el globo va sin viñeta ni líneas de monitor y los
  *   colores fuertes quedan para lo que distingue a cada número. En la
@@ -52,9 +54,14 @@
  * - **Su color**: el cuadrito de cada número (en la lista o en su chip)
  *   abre la paleta (`LaneColorPicker`). Se recuerda por carpeta y número solo en la memoria
  *   de la pestaña (`store/cases.ts`) y tampoco reinicia la reproducción.
- * - Al dar Play, la cámara sigue al marcador del principal; si la persona
- *   mueve el globo, deja de seguir hasta que vuelva a pedirlo («Cámara:
- *   seguir»). «Vista general» encuadra a todos los que se ven.
+ * - **La cámara la elige la persona** (Benji, 04/12/2026: Play la ponía a
+ *   perseguir sola): «Vista general» (de entrada) encuadra a todos los que
+ *   se ven y ahí se queda toda la reproducción; «Seguir» va detrás del
+ *   principal. Play, las paradas, la barra, otro periodo, mostrar u ocultar
+ *   un número, el calor o la «Vista en globo» nunca la cambian de modo.
+ *   Elegir a quién seguir en «Cámara:» es pedir «Seguir». Si la persona
+ *   mueve el globo, la cámara queda libre (ningún modo marcado) hasta que
+ *   pida uno.
  * - «Vista en globo» abre el reproductor a pantalla completa, encima de todo
  *   (Benji, 02/12/2026: «como si pusieras pantalla completa de la pestaña
  *   principal, se hiciera el zoom y… el trayecto en el globo completo»), con
@@ -65,11 +72,17 @@
  *   parada anterior o siguiente.
  * - Con «Reducir movimiento» del sistema, avanza de parada en parada sin
  *   viaje animado.
- * - **«Recorrido / Mapa de calor»** (Benji, 02/12/2026: «mide el calor
- *   equivalente al tiempo que estuvo ahí»): junto a las cámaras. El calor
- *   junta las antenas de todos los números que se ven, cada una pesa su
- *   tiempo de permanencia (`ui/trajectoryHeat.ts`), con su leyenda. Al
- *   cambiar a calor se pausa la reproducción (no hay nada que mover).
+ * - **«Recorrido / Mapa de calor»** (Benji, 02/12/2026): junto a las
+ *   cámaras. El calor junta las antenas de todos los números que se ven y
+ *   cada número en cada sitio pesa **cuántas geos** registró ahí, como en
+ *   el reporte (04/12/2026: «no tiempo, sino cuántas geos»;
+ *   `ui/trajectoryHeat.ts`), con su leyenda de «Menos geos» a «Más geos».
+ *   Al cambiar a calor se pausa la reproducción (no hay nada que mover).
+ * - **Coincidencias** (`TrajectoryCoincidences`): con el radio de la
+ *   carpeta (`store/coincidenceRadius.ts`, 500 m de fábrica, editable).
+ *   Elegir una pausa, lleva el reloj a ese momento y el mapa vuela una vez
+ *   a ella con su ficha (`CoincidenceCard`), sin perseguir a nadie; Play,
+ *   pasar a calor, la ✕ o Esc la cierran.
  * - **Fluidez**: el reloj repinta este componente en cada cuadro, así que
  *   lo que no cambia con el reloj (los chips de los números y los botones
  *   de cámara) va aparte y memorizado (`memo`), con funciones estables.
@@ -80,6 +93,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -92,7 +106,9 @@ import { useTracks } from '../../hooks/useCases';
 import { useShownLanes } from '../../hooks/useShownLanes';
 import { useTrajectoryPlayback } from '../../hooks/useTrajectoryPlayback';
 import type { CaseNumber, Track } from '../../services/cases';
-import { useCasesStore } from '../../store/cases';
+import { useCasePeriod, useCasesStore } from '../../store/cases';
+import { useCoincidenceRadius, useCoincidenceRadiusStore } from '../../store/coincidenceRadius';
+import { isAllTime, isTrackFor, periodRange } from '../../ui/casePeriod';
 import { formatDistance } from '../../ui/geo';
 import { prefersReducedMotion } from '../../ui/motion';
 import { formatPhone } from '../../ui/phone';
@@ -103,10 +119,9 @@ import {
   coincidenceLog,
   reachedCount,
 } from '../../ui/trajectoryCoincidences';
-import { HEAT_LEGEND } from '../../ui/trajectoryHeat';
+import { heatLaneInputs, heatLegendMarks, heatSites, maxGeos } from '../../ui/trajectoryHeat';
 import {
   buildLanesFor,
-  COINCIDENCE_M,
   COINCIDENCE_MS,
   coincidencesAt,
   followedIndex,
@@ -117,17 +132,19 @@ import {
   laneShortName,
   tintLanes,
 } from '../../ui/trajectoryLanes';
-import { canSplit, splitPanels } from '../../ui/trajectorySplit';
+import { readViewFlag, saveViewFlag } from '../../ui/viewFlag';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
 import { HudChip } from '../ui/HudChip';
 import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
+import { HudSwitch } from '../ui/HudSwitch';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
+import { CasePeriodFilter } from './CasePeriodFilter';
+import type { CoincidenceFocus } from './CoincidenceCard';
 import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryCoincidences } from './TrajectoryCoincidences';
-import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
+import { TrajectoryHud } from './TrajectoryHud';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
-import { TrajectorySplit } from './TrajectorySplit';
 import { type TimelineLane, TrajectoryTimeline } from './TrajectoryTimeline';
 
 interface TrajectoryPlayerProps {
@@ -154,6 +171,12 @@ function useSameItems<T>(items: readonly T[]): readonly T[] {
   return same ? kept : items;
 }
 
+/**
+ * Cómo va la cámara: la vista general, siguiendo al principal o libre (la
+ * persona movió el globo).
+ */
+type CameraMode = 'overview' | 'follow' | 'free';
+
 /** Cómo se ve el trayecto: el recorrido animado o el mapa de calor. */
 type ViewMode = 'route' | 'heat';
 const VIEW_MODES: readonly { value: ViewMode; label: string }[] = [
@@ -161,19 +184,25 @@ const VIEW_MODES: readonly { value: ViewMode; label: string }[] = [
   { value: 'heat', label: CASE_TEXTS.viewModeHeat },
 ];
 
-/** La leyenda del mapa de calor: la rampa con tiempos reales (no cambia). */
-const HeatLegend = memo(function HeatLegend() {
+/**
+ * La leyenda del mapa de calor: de «Menos geos» a «Más geos», con marcas en
+ * geos reales donde caen en la rampa (Benji, 04/12/2026). Solo cambia si
+ * cambia el tope (`most`, las geos del sitio con más).
+ */
+const HeatLegend = memo(function HeatLegend({ most }: { most: number }) {
   return (
     <div className="trayecto-calor-leyenda" title={CASE_TEXTS.heatLegendHint}>
       <span className="trayecto-calor-leyenda-titulo">{CASE_TEXTS.heatLegendTitle}</span>
       <span className="trayecto-calor-leyenda-extremos">
-        <span>{HEAT_LEGEND.from}</span>
-        <span>{HEAT_LEGEND.to}</span>
+        <span>{CASE_TEXTS.heatLegendFrom}</span>
+        <span>{CASE_TEXTS.heatLegendTo}</span>
       </span>
       <span className="trayecto-calor-leyenda-rampa" aria-hidden="true" />
       <span className="trayecto-calor-leyenda-marcas">
-        {HEAT_LEGEND.marks.map((label) => (
-          <span key={label}>{label}</span>
+        {heatLegendMarks(most).map((mark) => (
+          <span key={mark.geos} style={{ '--marca-en': mark.at } as CSSProperties}>
+            {CASE_TEXTS.heatGeos(mark.geos)}
+          </span>
         ))}
       </span>
       <span className="trayecto-calor-leyenda-toque">{CASE_TEXTS.heatLegendTap}</span>
@@ -195,6 +224,12 @@ interface LaneChipsProps {
  * Los chips de los números (seguir, mostrar u ocultar y color), solo en la
  * «Vista en globo»: ahí la lista «Números del caso» no se ve. No dependen
  * del reloj: memorizados, no se repintan en cada cuadro de la reproducción.
+ *
+ * Cada chip lleva solo el número, el ojo y su color (Benji, 04/12/2026: sin
+ * etiqueta ni «Principal», para que no se amontonen). El principal se
+ * distingue por el borde de su color y la mira. La etiqueta y «Principal»
+ * siguen en el nombre del botón para el lector de pantalla, y la etiqueta en
+ * el `title`.
  */
 const LaneChips = memo(function LaneChips({
   caseId,
@@ -218,6 +253,8 @@ const LaneChips = memo(function LaneChips({
         const on = visible.includes(item.query);
         const color = chosenColor(item.query) ?? laneColor(index);
         const short = laneShortName(item);
+        // El chip ya no muestra la etiqueta: va al principio del `title`.
+        const hint = lead ? CASE_TEXTS.lanePrimaryHint : CASE_TEXTS.laneFollowHint;
         return (
           <div
             key={item.query}
@@ -231,19 +268,15 @@ const LaneChips = memo(function LaneChips({
               type="button"
               className="trayecto-carril-ver"
               aria-pressed={lead}
-              title={CASE_TEXTS.laneFollowHint}
+              title={item.label ? `${item.label} · ${hint}` : hint}
               onClick={() => {
                 onFollow(item.query);
               }}
             >
-              {lead ? (
-                <CaseIcon name="gps_fixed" className="trayecto-carril-mira" />
-              ) : (
-                <span className="trayecto-carril-punto" aria-hidden="true" />
-              )}
+              {lead && <CaseIcon name="gps_fixed" className="trayecto-carril-mira" />}
               <span className="trayecto-carril-cifra">{formatPhone(item.query)}</span>
-              {item.label && <span className="trayecto-carril-etiqueta">{item.label}</span>}
-              {lead && <span className="trayecto-carril-principal">{CASE_TEXTS.lanePrimary}</span>}
+              {item.label && <span className="sr-only">{`, ${item.label}`}</span>}
+              {lead && <span className="sr-only">{`, ${CASE_TEXTS.lanePrimary}`}</span>}
             </button>
             <button
               type="button"
@@ -274,24 +307,28 @@ const LaneChips = memo(function LaneChips({
 });
 
 interface CameraControlsProps {
+  /**
+   * El periodo de la carpeta (`CasePeriodFilter`), en su propio renglón
+   * arriba de los mandos. Llega ya armado y memorizado: no cambia con el reloj.
+   */
+  period: ReactNode;
   /** Con varios números: a quién sigue la cámara (para cambiarlo). */
-  lead?: { query: string; color: string };
-  options: readonly { value: string; label: string }[];
-  follow: boolean;
+  lead?: { query: string };
+  /** A quién puede seguir: cada número a la vista, con su nombre y su color. */
+  options: readonly { value: string; label: string; color: string }[];
+  camera: CameraMode;
   globe: boolean;
   mode: ViewMode;
   /** Solo íconos (compacto) o íconos con su etiqueta corta. */
   compact: boolean;
   /** Sin coordenadas no hay a dónde mover la cámara: solo el modo. */
   located: boolean;
-  /**
-   * La «Vista dividida»: si se ofrece (carpeta con varios números), si se
-   * puede (dos o más a la vista) y si está puesta.
-   */
-  split?: { can: boolean; on: boolean };
-  onToggleSplit: () => void;
+  /** «Todo el trazado»: la ruta y todas las paradas desde el inicio. */
+  fullRoute: boolean;
+  onFullRoute: (on: boolean) => void;
+  /** Eligió a quién seguir en «Cámara:» (y con eso, «Seguir»). */
   onFollow: (query: string) => void;
-  onToggleFollow: () => void;
+  onFollowMode: () => void;
   onOverview: () => void;
   onToggleGlobe: () => void;
   onMode: (mode: ViewMode) => void;
@@ -307,7 +344,6 @@ function CameraButton({
   pressed,
   onClick,
   className,
-  disabled = false,
 }: {
   icon: CaseIconName;
   label: string;
@@ -317,24 +353,15 @@ function CameraButton({
   onClick: () => void;
   /** Clase extra (p. ej. la salida del globo, que resalta). */
   className?: string;
-  /**
-   * No se puede usar ahora: se queda a la vista con su explicación en el
-   * `title` (un `disabled` de verdad no enseña el `title` en todos los
-   * navegadores), y tocarlo no hace nada.
-   */
-  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       className={`trayecto-camara${className ? ` ${className}` : ''}`}
       aria-pressed={pressed}
-      aria-disabled={disabled || undefined}
       aria-label={label}
       title={label}
-      onClick={() => {
-        if (!disabled) onClick();
-      }}
+      onClick={onClick}
     >
       <CaseIcon name={icon} />
       {!compact && <span className="trayecto-camara-texto">{short}</span>}
@@ -344,88 +371,93 @@ function CameraButton({
 
 /**
  * La barra de mandos, **fuera del mapa** (Benji, 02/12/2026: encima del
- * globo tapaban mucho): recorrido o calor, a quién sigue la cámara y las
- * cámaras. Compacta (solo íconos con su nombre al pasar el ratón) o con
- * etiquetas cortas, a gusto. Memorizada: no cambia con el reloj.
+ * globo tapaban mucho): arriba, en su renglón, el periodo; debajo, recorrido
+ * o calor, el modo de la cámara y a quién sigue, y la «Vista en globo».
+ * Compacta (solo íconos con su nombre al pasar el ratón) o con etiquetas
+ * cortas, a gusto; en la «Vista en globo», siempre con etiquetas (la salida
+ * se tiene que ver) y sin el botón de tamaño. El modo de la cámara siempre
+ * lleva su nombre: es una elección que se tiene que ver. Memorizada: no
+ * cambia con el reloj.
  */
 const CameraControls = memo(function CameraControls({
+  period,
   lead,
   options,
-  follow,
+  camera,
   globe,
   mode,
   compact,
   located,
-  split,
+  fullRoute,
+  onFullRoute,
   onFollow,
-  onToggleFollow,
+  onFollowMode,
   onOverview,
   onToggleGlobe,
   onMode,
   onToggleCompact,
-  onToggleSplit,
 }: CameraControlsProps) {
-  const splitOn = split?.on === true && split.can;
+  const fullRouteShown = located && mode === 'route';
+  // En «Cámara:», cada número lleva la cuenta de su color, en el campo y en
+  // la lista: se reconoce como en la lista de la carpeta y en el mapa.
+  const colors = new Map(options.map((option) => [option.value, option.color]));
+  const renderTarget = (option: { value: string; label: string }) => (
+    <>
+      <span
+        className="color-3d trayecto-camara-cuenta"
+        style={{ '--color-3d': colors.get(option.value) } as CSSProperties}
+        aria-hidden="true"
+      />
+      {option.label}
+    </>
+  );
   return (
-    <div className="trayecto-mandos-camara" data-compact={compact}>
+    <div className="trayecto-mandos-camara" data-compact={compact && !globe}>
+      {period}
       <HudSegmented
         label={CASE_TEXTS.viewModeLabel}
         options={VIEW_MODES}
         value={mode}
         onChange={onMode}
       />
-      {/* Con varios números, a cuál sigue la cámara, a la vista y para
-          cambiarlo (también con su chip o su marcador). */}
-      {located && lead && !splitOn && (
-        <span
-          className="trayecto-camara-quien"
-          style={{ '--carril-color': lead.color } as CSSProperties}
-        >
-          <CaseIcon name="gps_fixed" className="trayecto-camara-quien-icono" />
-          <HudSelect
-            size="sm"
-            label={CASE_TEXTS.cameraTargetLabel}
-            value={lead.query}
-            options={options}
-            onChange={onFollow}
-          />
-        </span>
-      )}
-      {located && mode === 'route' && (
-        <CameraButton
-          icon="navigation"
-          label={CASE_TEXTS.followCamera}
-          short={CASE_TEXTS.followCameraShort}
-          compact={compact}
-          pressed={follow}
-          onClick={onToggleFollow}
-        />
-      )}
+      {/* El modo de la cámara: uno marcado, o ninguno si la persona movió
+          el globo. Siempre con su nombre (no depende de «compacto»). */}
       {located && (
-        <CameraButton
-          icon="zoom_out_map"
-          label={CASE_TEXTS.overview}
-          short={CASE_TEXTS.overviewShort}
-          compact={compact}
-          onClick={onOverview}
-        />
-      )}
-      {split && (
-        <CameraButton
-          icon="view_column"
-          label={
-            !split.can
-              ? CASE_TEXTS.splitViewNeedsTwo
-              : splitOn
-                ? CASE_TEXTS.splitViewExit
-                : CASE_TEXTS.splitView
-          }
-          short={CASE_TEXTS.splitViewShort}
-          compact={compact}
-          pressed={splitOn}
-          disabled={!split.can}
-          onClick={onToggleSplit}
-        />
+        <div className="trayecto-camara-modo" role="group" aria-label={CASE_TEXTS.cameraModeLabel}>
+          <CameraButton
+            icon="zoom_out_map"
+            label={CASE_TEXTS.overview}
+            short={CASE_TEXTS.overviewShort}
+            compact={false}
+            pressed={camera === 'overview'}
+            onClick={onOverview}
+          />
+          {mode === 'route' && (
+            <CameraButton
+              icon="navigation"
+              label={CASE_TEXTS.followCamera}
+              short={CASE_TEXTS.followCameraShort}
+              compact={false}
+              pressed={camera === 'follow'}
+              onClick={onFollowMode}
+            />
+          )}
+          {/* Con varios números, a cuál sigue (también lo cambian su
+              renglón, su chip o su marcador). */}
+          {lead && (
+            <span className="trayecto-camara-quien">
+              <CaseIcon name="gps_fixed" className="trayecto-camara-quien-icono" />
+              <HudSelect
+                size="sm"
+                label={CASE_TEXTS.cameraTargetLabel}
+                value={lead.query}
+                options={options}
+                onChange={onFollow}
+                renderOption={renderTarget}
+              />
+            </span>
+          )}
+        </div>
       )}
       <CameraButton
         icon={globe ? 'close' : 'public'}
@@ -438,39 +470,44 @@ const CameraControls = memo(function CameraControls({
         pressed={globe}
         onClick={onToggleGlobe}
       />
-      <button
-        type="button"
-        className="trayecto-camara trayecto-camara--tamano"
-        aria-pressed={!compact}
-        aria-label={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
-        title={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
-        onClick={onToggleCompact}
-      >
-        <CaseIcon name={compact ? 'unfold_more' : 'unfold_less'} />
-      </button>
+      {/* A la derecha y juntos: si no caben en el renglón, bajan juntos (el
+          botón de tamaño solo quedaba suelto abajo a la izquierda, a 1280 px
+          con un número). */}
+      {(fullRouteShown || !globe) && (
+        <span className="trayecto-mandos-fin">
+          {/* «Todo el trazado» es del recorrido (en calor no hay ruta) y con
+              su nombre siempre a la vista; tocar el nombre también lo cambia
+              (`label`). */}
+          {fullRouteShown && (
+            <label className="trayecto-trazado" title={CASE_TEXTS.fullRouteHint}>
+              <span className="trayecto-trazado-texto">{CASE_TEXTS.fullRoute}</span>
+              <HudSwitch checked={fullRoute} onChange={onFullRoute} label={CASE_TEXTS.fullRoute} />
+            </label>
+          )}
+          {/* En el globo los mandos siempre llevan etiqueta (arriba): el
+              botón no cambiaría nada y quedaba solo en un renglón del celular. */}
+          {!globe && (
+            <button
+              type="button"
+              className="trayecto-camara"
+              aria-pressed={!compact}
+              aria-label={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
+              title={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
+              onClick={onToggleCompact}
+            >
+              <CaseIcon name={compact ? 'unfold_more' : 'unfold_less'} />
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 });
 
-// Dónde se recuerda si los mandos van compactos (solo una preferencia de
-// vista: nada del caso ni de los números).
+// Dónde se recuerda si los mandos van compactos y si se ve todo el trazado
+// (solo preferencias de vista: nada del caso ni de los números).
 const COMPACT_KEY = 'localizador.trayecto.mandos-compactos';
-
-function readCompact(): boolean {
-  try {
-    return window.localStorage.getItem(COMPACT_KEY) !== 'no';
-  } catch {
-    return true;
-  }
-}
-
-function saveCompact(compact: boolean) {
-  try {
-    window.localStorage.setItem(COMPACT_KEY, compact ? 'si' : 'no');
-  } catch {
-    // Sin almacenamiento (ventana privada): se recuerda solo mientras dure la pestaña.
-  }
-}
+const FULL_ROUTE_KEY = 'localizador.trayecto.todo-el-trazado';
 
 export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerProps) {
   // El principal (el que sigue la cámara) es `entry`, el `watching` de la
@@ -478,7 +515,6 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // marcador o el selector «Cámara:». Los que se ven, en el orden de la
   // carpeta (cada número tiene siempre la misma pista), los comparte con la
   // lista de la izquierda (`useShownLanes`).
-  const watch = useCasesStore((state) => state.watch);
   const leadQuery = entry.query;
   const {
     visible: visibleNow,
@@ -491,7 +527,13 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // La misma lista mientras no cambien los números: cambiar de principal
   // entre los que ya se ven no rearma (ni reinicia) la reproducción.
   const visible = useSameItems(visibleNow);
-  const tracks = useTracks(caseId, visible);
+  // El periodo de la carpeta (de entrada, «Todo»): cada número trae sus
+  // consultas de esos días.
+  const period = useCasePeriod(caseId);
+  const range = periodRange(period);
+  const { fromDate, toDate } = range;
+  const allTime = isAllTime(period);
+  const tracks = useTracks(caseId, visible, range);
   const data = useSameItems<Track | undefined>(tracks.data);
   const laneSet = useMemo(() => buildLanesFor(entries, visible, data), [entries, visible, data]);
   const { master } = laneSet;
@@ -514,13 +556,19 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     () => (multi ? baseLanes.map((lane) => frameAt(lane.timeline, playback.t)) : [frame]),
     [multi, baseLanes, playback.t, frame],
   );
-  // «Vista dividida»: un mapa por número a la vista (con tope).
-  const [split, setSplit] = useState(false);
-  const splitting = split && canSplit(lanes.length);
-  // En la vista dividida no se unen coincidencias (cada mapa ve a uno solo).
+  // El radio de las coincidencias de esta carpeta (Benji, 04/12/2026: «por
+  // defecto a 0,5 kilómetro… editable»): lo usan el aviso, el registro y el mapa.
+  const coincidenceM = useCoincidenceRadius(caseId);
+  const setCoincidenceRadius = useCoincidenceRadiusStore((state) => state.setRadius);
+  const changeCoincidenceM = useCallback(
+    (meters: number) => {
+      setCoincidenceRadius(caseId, meters);
+    },
+    [setCoincidenceRadius, caseId],
+  );
   const coincidences = useMemo(
-    () => (multi && !splitting ? coincidencesAt(baseLanes, laneFrames) : []),
-    [multi, splitting, baseLanes, laneFrames],
+    () => (multi ? coincidencesAt(baseLanes, laneFrames, coincidenceM) : []),
+    [multi, baseLanes, laneFrames, coincidenceM],
   );
   // En una carpeta de varios números, cada uno va siempre de su color,
   // aunque se vea solo: si no, al ocultar el azul el rosa se pintaba con el
@@ -547,7 +595,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       })),
     [lanes],
   );
-  // Las cifras de abajo: con varios números, las del principal con el reloj común.
+  // El panel de datos: con varios números, el del principal con el reloj común.
   const leadLane = lanes[primary];
   const leadFrame = laneFrames[primary] ?? frame;
   const hudTimeline = multi && leadLane ? leadLane.timeline : master;
@@ -558,124 +606,176 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   const leadSpot = markerSpot(leadTimeline, leadFrame);
   const leadEntry = entries.find((item) => item.query === leadLane?.query) ?? entry;
 
-  const [follow, setFollow] = useState(false);
+  // Cómo va la cámara: lo elige la persona y nada más lo cambia (Benji,
+  // 04/12/2026: Play la ponía a perseguir sin pedirlo).
+  const [camera, setCamera] = useState<CameraMode>('overview');
   const [globe, setGlobe] = useState(false);
   const [overviewKey, setOverviewKey] = useState(0);
   const [place, setPlace] = useState<string | null>(null);
   const [mode, setMode] = useState<ViewMode>('route');
-  // Lo que tapa el globo (las paradas arriba, el HUD abajo): la cámara
-  // encuadra entre los dos. Un solo objeto para que el mapa no reencuadre en
-  // cada cuadro.
+  // Lo que tapa el globo (las coincidencias arriba, el panel de datos a la
+  // izquierda): la cámara encuadra en lo que queda. Un solo objeto para que
+  // el mapa no reencuadre en cada cuadro.
   const topRef = useRef<HTMLDivElement>(null);
-  const hudRef = useRef<HTMLDivElement>(null);
-  const covers = useMemo<MapCovers>(() => ({ top: topRef, bottom: hudRef }), []);
-
-  // Otro trayecto: la vista general (la cámara no persigue hasta dar Play).
-  // En la vista dividida, en cambio, cada panel sigue de cerca a su número
-  // (también al ocultar o mostrar uno). La pantalla completa se queda: sumar
-  // o quitar un número con su ojo también cambia el trayecto.
-  const [owner, setOwner] = useState(master);
-  if (owner !== master) {
-    setOwner(master);
-    setFollow(splitting);
-  }
+  const hudRef = useRef<HTMLElement>(null);
+  const covers = useMemo<MapCovers>(() => ({ top: topRef, left: hudRef }), []);
+  // El panel de datos sale solo en el recorrido y con paradas: al aparecer o
+  // irse, el mapa lo vuelve a medir.
+  const hudShown = master.stops.length > 0 && mode === 'route' && leadLane !== undefined;
 
   const located = master.firstLocated !== null;
+  // La persona movió el globo: la cámara queda libre, sin modo marcado.
   const onUserMove = useCallback(() => {
-    setFollow(false);
+    setCamera('free');
+  }, []);
+  // Cerró una ficha y la cámara regresó a la vista general.
+  const onOverviewBack = useCallback(() => {
+    setCamera('overview');
   }, []);
   const onPlace = useCallback((value: string | null) => {
     setPlace(value);
   }, []);
+  // La coincidencia que se ve en el mapa (su `id`; ver `jumpToCoincidence`).
+  const [coincidenceId, setCoincidenceId] = useState<string | null>(null);
+  // Play solo reproduce: la cámara se queda en su modo. Al reproducir, la
+  // ficha de la coincidencia se cierra (sus marcadores se van).
   const togglePlay = () => {
-    if (!playback.playing && located) setFollow(true);
+    if (!playback.playing) setCoincidenceId(null);
     playback.toggle();
   };
-  const [compact, setCompact] = useState(readCompact);
+  const [compact, setCompact] = useState(() => readViewFlag(COMPACT_KEY, true));
   const toggleCompact = useCallback(() => {
     setCompact((current) => {
-      saveCompact(!current);
+      saveViewFlag(COMPACT_KEY, !current);
       return !current;
     });
   }, []);
-  const toggleFollow = useCallback(() => {
-    setFollow((current) => !current);
+  // «Todo el trazado»: de entrada, encendido.
+  const [fullRoute, setFullRoute] = useState(() => readViewFlag(FULL_ROUTE_KEY, true));
+  const changeFullRoute = useCallback((on: boolean) => {
+    setFullRoute(on);
+    saveViewFlag(FULL_ROUTE_KEY, on);
+  }, []);
+  const startFollow = useCallback(() => {
+    setCamera('follow');
   }, []);
   const showOverview = useCallback(() => {
-    setFollow(false);
+    setCamera('overview');
     setOverviewKey((key) => key + 1);
   }, []);
-  const { pause, playing } = playback;
-  const toggleSplit = useCallback(() => {
-    const next = !split;
-    setSplit(next);
-    // Al dividir, cada panel arranca siguiendo de cerca a su número, aunque
-    // no se haya dado Play (antes se abrían en la vista general, de lejos).
-    // Al volver al mapa normal, sigue solo si ya se estaba reproduciendo.
-    setFollow(next || playing);
-  }, [split, playing]);
+  // Elegir a quién seguir en «Cámara:» es pedir «Seguir».
+  const followPicked = useCallback(
+    (query: string) => {
+      followLane(query);
+      setCamera('follow');
+    },
+    [followLane],
+  );
+  const { pause } = playback;
   const toggleGlobe = useCallback(() => {
-    // En la vista dividida los paneles siguen de cerca también en el globo.
-    setFollow(splitting);
     setGlobe((current) => !current);
-  }, [splitting]);
+  }, []);
   const changeMode = useCallback(
     (value: ViewMode) => {
       setMode(value);
-      // En calor no hay nada que mover: la reproducción y la cámara se detienen.
-      if (value === 'heat') {
-        pause();
-        setFollow(false);
-        // En la vista dividida cada panel venía pegado a su marcador: se
-        // abre para que se vea todo el calor de su número.
-        if (splitting) setOverviewKey((key) => key + 1);
-      } else if (splitting) {
-        // De vuelta al recorrido, cada panel vuelve a seguir de cerca.
-        setFollow(true);
-      }
+      // En calor no hay nada que mover: la reproducción se detiene y la
+      // cámara no persigue (su modo se queda para volver al recorrido).
+      if (value === 'heat') pause();
     },
-    [pause, splitting],
+    [pause],
   );
   // El registro de «Coincidencias» (fuera del mapa, TrajectoryCoincidences):
   // se arma con las líneas de tiempo, no con el reloj; también en la vista
   // dividida y en el globo.
   const coincidenceEntries = useMemo(
-    () => (multi ? coincidenceLog(baseLanes) : []),
-    [multi, baseLanes],
+    () => (multi ? coincidenceLog(baseLanes, coincidenceM) : []),
+    [multi, baseLanes, coincidenceM],
   );
   const coincidencesReached = reachedCount(coincidenceEntries, playback.t);
   const { seek } = playback;
-  // Tocar una coincidencia: el reloj va a ese momento y la cámara a ese
-  // lugar (sigue a uno de los dos números; los dos están ahí, a < 500 m).
+  // Tocar una coincidencia (Benji, 04/12/2026: «nos redirige a ese punto…
+  // más claro en el mapa»): se pausa, el reloj va a ese momento y el mapa
+  // vuela una sola vez a ella y la explica en su ficha (`CoincidenceCard`).
+  // La cámara no persigue a nadie: se queda ahí hasta cerrar la ficha o dar
+  // Play.
   const jumpToCoincidence = useCallback(
     (item: CoincidenceEntry) => {
       pause();
       if (mode === 'heat') changeMode('route');
       seek(item.t);
-      const pair = [lanes[item.a]?.query, lanes[item.b]?.query];
-      const target = item.latest === 'a' ? pair[0] : pair[1];
-      if (!pair.includes(leadQuery) && target) watch(target);
-      setFollow(true);
+      // La cámara vuela una vez a la coincidencia y queda libre (ningún
+      // modo marcado): ni persigue ni regresa sola a la vista general.
+      setCamera('free');
+      setCoincidenceId(item.id);
+      // En el celular el mapa queda arriba de la lista: se trae a la vista
+      // para ver el círculo y su ficha. Donde ya se ve entero (la
+      // computadora) la página no se mueve («nearest»). Que la lista se
+      // pliegue en este clic no lo cambia: queda debajo del mapa.
+      const scene = topRef.current?.closest('.trayecto-escena');
+      // jsdom (pruebas) no sabe desplazar.
+      if (typeof scene?.scrollIntoView === 'function') {
+        scene.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      }
     },
-    [pause, mode, changeMode, seek, lanes, leadQuery, watch],
+    [pause, mode, changeMode, seek, reduced],
+  );
+  const closeCoincidence = useCallback(() => {
+    setCoincidenceId(null);
+  }, []);
+  // Cambiar a calor la cierra (no se dibuja en calor); al volver no reaparece.
+  const [coincidenceMode, setCoincidenceMode] = useState(mode);
+  if (coincidenceMode !== mode) {
+    setCoincidenceMode(mode);
+    setCoincidenceId(null);
+  }
+  // Si la persona pide «Seguir», la ficha se cierra: la cámara ya no se
+  // queda en la coincidencia.
+  if (camera === 'follow' && coincidenceId !== null) setCoincidenceId(null);
+  // Si cambia el radio y ya no es coincidencia, o cambian los números, se va sola.
+  const coincidenceIndex = coincidenceEntries.findIndex((item) => item.id === coincidenceId);
+  const coincidenceEntry = coincidenceEntries[coincidenceIndex];
+  const coincidenceFocus = useMemo<CoincidenceFocus | null>(() => {
+    const a = coincidenceEntry ? lanes[coincidenceEntry.a] : undefined;
+    const b = coincidenceEntry ? lanes[coincidenceEntry.b] : undefined;
+    if (!coincidenceEntry || !a || !b) return null;
+    return {
+      entry: coincidenceEntry,
+      number: coincidenceIndex + 1,
+      radiusM: coincidenceM,
+      a,
+      b,
+    };
+  }, [coincidenceEntry, coincidenceIndex, coincidenceM, lanes]);
+  // El tope de la leyenda del calor: las geos del sitio con más (un número
+  // en un lugar, como el reporte).
+  const heatMost = useMemo(
+    () => (mode === 'heat' ? maxGeos(heatSites(heatLaneInputs(mapLanes))) : 0),
+    [mode, mapLanes],
   );
   const cameraLead = useMemo(
-    () => (multi && leadLane ? { query: leadLane.query, color: leadLane.color } : undefined),
+    () => (multi && leadLane ? { query: leadLane.query } : undefined),
     [multi, leadLane],
   );
-  // El botón de la vista dividida sale en carpetas con varios números.
-  const splitCan = canSplit(lanes.length);
-  const splitState = useMemo(
-    () => (entries.length > 1 ? { can: splitCan, on: split } : undefined),
-    [entries.length, splitCan, split],
-  );
-  const panels = useMemo(() => {
-    const { queries, hidden } = splitPanels(mapLanes.map((lane) => lane.query));
-    return { lanes: mapLanes.filter((lane) => queries.includes(lane.query)), hidden };
-  }, [mapLanes]);
   const cameraOptions = useMemo(
-    () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane) })),
+    () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane), color: lane.color })),
     [lanes],
+  );
+  // Los números a la vista cuyo trayecto cortó el servidor en este periodo
+  // (más de MAX_TRACK_POINTS consultas): el aviso junto al periodo los nombra.
+  const truncated = useMemo(
+    () =>
+      entries
+        .filter((item) => {
+          const track = data[visible.indexOf(item.query)];
+          return isTrackFor(track, item.query, { fromDate, toDate }) && track.truncated;
+        })
+        .map(laneShortName),
+    [entries, data, visible, fromDate, toDate],
+  );
+  // Armado aquí y memorizado: los mandos no se repintan con el reloj.
+  const periodFilter = useMemo(
+    () => <CasePeriodFilter caseId={caseId} truncated={truncated} />,
+    [caseId, truncated],
   );
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (OWN_KEYS_TAGS.includes((event.target as HTMLElement).tagName)) return;
@@ -711,8 +811,9 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   }, [globe]);
 
   const clock = formatHudClock(frame.clock);
-  // Mientras llega el trayecto de algún número (la caché aún trae otro).
-  const waiting = visible.some((query, i) => data[i]?.query !== query);
+  // Mientras llega el trayecto de algún número o de otro periodo (la caché
+  // aún trae el de antes).
+  const waiting = visible.some((query, i) => !isTrackFor(data[i], query, range));
   const empty = !waiting && master.stops.length === 0;
 
   const player = (
@@ -761,119 +862,135 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
 
       {/* Los mandos van fuera del mapa: encima del globo tapaban mucho. */}
       <CameraControls
+        period={periodFilter}
         lead={cameraLead}
         options={cameraOptions}
-        follow={follow}
+        camera={camera}
         globe={globe}
         mode={mode}
         compact={compact}
         located={located}
-        split={splitState}
-        onToggleSplit={toggleSplit}
-        onFollow={followLane}
-        onToggleFollow={toggleFollow}
+        fullRoute={fullRoute}
+        onFullRoute={changeFullRoute}
+        onFollow={followPicked}
+        onFollowMode={startFollow}
         onOverview={showOverview}
         onToggleGlobe={toggleGlobe}
         onMode={changeMode}
         onToggleCompact={toggleCompact}
       />
 
-      <div
-        className={`trayecto-escena${splitting ? ' trayecto-escena--dividida' : ''}`}
-        data-moving={frame.moving || leadFrame.moving}
-      >
-        {splitting && (
-          <TrajectorySplit
-            lanes={panels.lanes}
-            frames={laneFrames.slice(0, panels.lanes.length)}
-            clock={frame.clock}
-            hidden={panels.hidden}
-            follow={follow}
+      <div className="trayecto-escena" data-moving={frame.moving || leadFrame.moving}>
+        <GraphicsBoundary fallback={null}>
+          <TrajectoryMap
+            lanes={mapLanes}
+            frames={laneFrames}
+            primary={primary}
+            onPickLane={followLane}
+            relations={coincidences}
+            // En calor no hay nada que perseguir.
+            follow={camera === 'follow' && mode === 'route'}
             globe={globe}
             reduced={reduced}
             overviewKey={overviewKey}
+            onUserMove={onUserMove}
+            onOverview={onOverviewBack}
+            onPlace={onPlace}
+            covers={covers}
+            coversKey={hudShown ? 'panel' : ''}
             heat={mode === 'heat'}
+            fullRoute={fullRoute}
+            coincidence={coincidenceFocus}
+            onCloseCoincidence={closeCoincidence}
           />
-        )}
-        {/* Un solo mapa: no se monta junto con los paneles (cada mapa es un
-            contexto WebGL). */}
-        {!splitting && (
-          <GraphicsBoundary fallback={null}>
-            <TrajectoryMap
-              lanes={mapLanes}
-              frames={laneFrames}
-              primary={primary}
-              onPickLane={followLane}
-              relations={coincidences}
-              follow={follow}
-              globe={globe}
-              reduced={reduced}
-              overviewKey={overviewKey}
-              onUserMove={onUserMove}
-              onPlace={onPlace}
-              covers={covers}
-              heat={mode === 'heat'}
-            />
-          </GraphicsBoundary>
-        )}
-        {!splitting && (
-          <div ref={topRef} className="trayecto-arriba">
-            {/* La parada y las coincidencias son del recorrido: en calor no
-                hay parada en la que vaya. La parada es la del seguido, con
-                sus propias consultas; si aún no empieza, cuándo empieza. */}
-            {mode === 'route' && (
-              <TrajectoryStopChips
-                timeline={leadTimeline}
-                index={multi ? leadStatus.stop : frame.index}
-                moving={leadFrame.moving}
-                startsAt={multi ? leadStatus.startsAt : null}
-                lane={
-                  multi && leadLane
-                    ? { name: laneName(leadLane), color: leadLane.color }
-                    : undefined
-                }
-              />
-            )}
-            {mode === 'route' && coincidences.length > 0 && (
-              <div
-                className="flex flex-wrap items-center gap-1.5"
-                title={CASE_TEXTS.coincidenceHint(COINCIDENCE_M, COINCIDENCE_MS / MS_PER_MINUTE)}
-              >
-                {coincidences.map((pair) => (
-                  <HudChip key={`${String(pair.a)}-${String(pair.b)}`} tone="rose" dot live>
-                    {CASE_TEXTS.coincidence(
-                      laneName(lanes[pair.a]),
-                      laneName(lanes[pair.b]),
-                      formatDistance(pair.meters),
-                      pair.minutes,
-                    )}
+        </GraphicsBoundary>
+        <div ref={topRef} className="trayecto-arriba">
+          {/* Las coincidencias son del recorrido: en calor no hay. La parada
+                en la que va, en el panel de datos (Benji, 05/12/2026). */}
+          {mode === 'route' && coincidences.length > 0 && (
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              title={CASE_TEXTS.coincidenceHint(
+                formatDistance(coincidenceM),
+                COINCIDENCE_MS / MS_PER_MINUTE,
+              )}
+            >
+              {coincidences.map((pair) => {
+                const a = lanes[pair.a];
+                const b = lanes[pair.b];
+                const meters = formatDistance(pair.meters);
+                const long = CASE_TEXTS.coincidence(laneName(a), laneName(b), meters, pair.minutes);
+                return (
+                  <HudChip
+                    key={`${String(pair.a)}-${String(pair.b)}`}
+                    tone="rose"
+                    dot
+                    live
+                    className="trayecto-coinc-aviso"
+                  >
+                    {/* Junto al panel de datos, en el mapa angosto, el largo
+                        bajaba a cinco renglones: ahí sale el corto, con la
+                        cuenta de color de cada número (coincidencias.css). */}
+                    <span className="trayecto-coinc-largo">{long}</span>
+                    <span className="trayecto-coinc-corto" title={long}>
+                      {CASE_TEXTS.coincidenceShortTitle}{' '}
+                      <span className="trayecto-coinc-dato">
+                        {[a, b].map((lane, index) => (
+                          <span
+                            key={index}
+                            className="color-3d trayecto-coinc-cuenta"
+                            style={{ '--color-3d': lane?.color } as CSSProperties}
+                            aria-hidden="true"
+                          />
+                        ))}
+                        {CASE_TEXTS.coincidenceShort(meters, pair.minutes)}
+                      </span>
+                      <span className="sr-only">
+                        {CASE_TEXTS.coincidencePair(laneName(a), laneName(b))}
+                      </span>
+                    </span>
                   </HudChip>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {mode === 'heat' && located && <HeatLegend />}
+                );
+              })}
+            </div>
+          )}
+        </div>
+        {mode === 'heat' && located && <HeatLegend most={heatMost} />}
         {waiting && !tracks.error && <p className="trayecto-aviso">{CASE_TEXTS.trackLoading}</p>}
         {tracks.error && (
           <p role="alert" className="trayecto-aviso text-rose-300">
             {tracks.error.message}
           </p>
         )}
-        {empty && <p className="trayecto-aviso">{CASE_TEXTS.trackEmpty}</p>}
+        {empty && allTime && <p className="trayecto-aviso">{CASE_TEXTS.trackEmpty}</p>}
+        {/* Con fechas: que se vea que es el periodo, no el número. */}
+        {empty && !allTime && (
+          <p role="status" className="trayecto-aviso">
+            {CASE_TEXTS.trackEmptyPeriod}
+            <span className="trayecto-aviso-pista">{CASE_TEXTS.trackEmptyPeriodHint}</span>
+          </p>
+        )}
         {!empty && !waiting && !located && (
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}
-        {!splitting && master.stops.length > 0 && mode === 'route' && (
+        {/* El panel de datos, del principal: su parada (con sus propias
+              consultas; si aún no empieza, cuándo empieza), la hora, el
+              lugar y lo recorrido. La cuenta va del color con que el mapa
+              pinta al número; sin color propio, del de su compañía. */}
+        {hudShown && (
           <TrajectoryHud
             timeline={hudTimeline}
             frame={hudFrame}
             place={place}
+            lane={{
+              query: leadLane.query,
+              label: leadLane.label,
+              color: leadLane.tinted === true || colorByNumber ? leadLane.color : null,
+            }}
+            stop={multi ? leadStatus.stop : frame.index}
+            startsAt={multi ? leadStatus.startsAt : null}
             spot={multi ? (leadSpot?.position ?? null) : null}
             hudRef={hudRef}
-            lane={
-              multi && leadLane ? { name: laneName(leadLane), color: leadLane.color } : undefined
-            }
           />
         )}
       </div>
@@ -881,7 +998,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       {master.stops.length > 0 && (
         <TrajectoryTimeline
           timeline={master}
-          playback={{ ...playback, toggle: togglePlay }}
+          playback={playback}
           reached={frame.index}
           clockText={`${clock.date} ${clock.time}`}
           lanes={timelineLanes}
@@ -895,6 +1012,9 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
           reached={coincidencesReached}
           playing={playback.playing}
           onJump={jumpToCoincidence}
+          radiusM={coincidenceM}
+          onRadius={changeCoincidenceM}
+          selected={coincidenceFocus?.entry.id ?? null}
         />
       )}
     </section>

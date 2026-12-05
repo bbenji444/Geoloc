@@ -35,6 +35,8 @@
 @import './operadores.css';
 /* El registro de «Coincidencias» del trayecto (03/12/2026). */
 @import './coincidencias.css';
+/* La cuenta de color mate con relieve y «Casos» sin brillos (04/12/2026). */
+@import './colores3d.css';
 
 /* ── Encabezado del celular: un solo renglón ────────────────────────────────
    En el monitor eran dos renglones (100 px) que tapaban el globo. Aquí: logo,

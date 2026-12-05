@@ -11,6 +11,7 @@ import io
 import json
 import re
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -29,13 +30,16 @@ from app.adapters.reports.interactive import (
 from app.adapters.reports.render import (
     MAPLIBRE_MODULE,
     MAPLIBRE_WORKER,
+    WEB_SCRIPT,
     ReportRenderer,
     live_origin,
 )
 from app.adapters.reports.track_map import track_svg
-from app.adapters.reports.view import number_views
+from app.adapters.reports.view import PALETTE, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.access import AuthUser, Role
+from app.domain.cases import TrackPeriod
+from app.domain.coincidences import COINCIDENCE_M
 from app.domain.reports import ReportFormat
 from tests.unit.fake_basemap import (
     LINESTRING,
@@ -76,9 +80,13 @@ def renderer() -> ReportRenderer:
     return ReportRenderer()
 
 
-async def _case_data(*, include_all: bool = False) -> ReportData:
+async def _case_data(
+    *, period: TrackPeriod | None = None, coincidence_m: float = COINCIDENCE_M
+) -> ReportData:
     world = await sample_world()
-    await world.reports().case(ANA, None, world.case_id, ReportFormat.PDF, include_all=include_all)
+    await world.reports().case(
+        ANA, None, world.case_id, ReportFormat.PDF, period=period, coincidence_m=coincidence_m
+    )
     return world.documents.seen[-1]
 
 
@@ -134,7 +142,7 @@ async def test_el_pdf_de_una_consulta(renderer: ReportRenderer) -> None:
 
 
 async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRenderer) -> None:
-    data = await _case_data(include_all=True)
+    data = await _case_data()
 
     page = renderer.html(data)
 
@@ -163,18 +171,21 @@ async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRende
     assert payload["basemap"] is None
     assert payload["live"] is None
     assert payload["code"] == data.code
-    assert payload["includeAll"] is True
+    # Benji, 04/12/2026: todas las consultas del número, sin «todo el
+    # historial» ni consultas ligadas.
+    assert "includeAll" not in payload
     assert payload["numbers"][0]["query"] == DEMO_NUMBER
+    assert payload["numbers"][0]["truncated"] is False
     stops = payload["numbers"][0]["stops"]
-    assert [stop["tag"] for stop in stops][:2] == ["A1", "A2"]
-    assert any(not stop["inCase"] for stop in stops)
+    assert [stop["tag"] for stop in stops] == ["A1", "A2", "A3", "A4", "A5", "A6"]
+    assert not any("inCase" in stop for stop in stops)
     assert payload["devices"][0]["image"].startswith("data:image/png;base64,")
 
 
 async def test_los_filtros_de_la_tabla_son_selectores_con_rotulo(
     renderer: ReportRenderer,
 ) -> None:
-    page = renderer.html(await _case_data(include_all=True))
+    page = renderer.html(await _case_data())
 
     # Sin calendario nativo (cada navegador lo pinta a su modo, fuera del
     # estilo del sistema): las fechas se eligen por día en un selector.
@@ -186,6 +197,96 @@ async def test_los_filtros_de_la_tabla_son_selectores_con_rotulo(
         # que lo reemplaza en pantalla (interactive.js, selector()).
         assert f'aria-labelledby="{field}-label"' in select.group(0)
         assert f'id="{field}-label"' in page
+
+
+async def test_la_portada_dice_el_periodo_y_el_radio() -> None:
+    # Benji, 04/12/2026: el reporte dice con qué periodo y con qué radio de
+    # coincidencia se armó.
+    whole = await _case_data()
+    bounded = await _case_data(
+        period=TrackPeriod(date(2026, 12, 1), date(2026, 12, 4)), coincidence_m=1500
+    )
+    since = await _case_data(period=TrackPeriod(date(2026, 12, 1), None))
+    until = await _case_data(period=TrackPeriod(None, date(2026, 12, 4)))
+
+    assert subtitle(whole) == (
+        "Carpeta abierta · 2 números · Periodo: todo el historial · Radio de coincidencia: 500 m"
+    )
+    assert subtitle(bounded) == (
+        "Carpeta abierta · 2 números · Periodo: del 01/12/2026 al 04/12/2026 · "
+        "Radio de coincidencia: 1,500 m"
+    )
+    assert "· Periodo: desde el 01/12/2026 ·" in subtitle(since)
+    assert "· Periodo: hasta el 04/12/2026 ·" in subtitle(until)
+    assert subtitle(await _lookup_data()) == "Consulta individual del historial"
+
+
+async def test_el_pdf_lleva_el_periodo_y_el_radio_en_la_ficha_y_las_coincidencias(
+    renderer: ReportRenderer,
+) -> None:
+    data = await _case_data(
+        period=TrackPeriod(date(2026, 12, 1), date(2026, 12, 4)), coincidence_m=800
+    )
+
+    markup = renderer.pdf_markup(data)
+    text = _pdf_text(renderer.pdf(data))
+
+    assert "<th>Periodo</th><td>Del 01/12/2026 al 04/12/2026</td>" in markup
+    assert "<th>Radio de coincidencia</th><td>800 m</td>" in markup
+    assert "Radio de coincidencia: 800 m. Dos números a menos de 800 m entre" in markup
+    assert "periodo: del 01/12/2026 al 04/12/2026" in markup
+    assert re.search(r"Del\s+01/12/2026\s+al\s+04/12/2026", text)
+    assert re.search(r"Radio\s+de\s+coincidencia:\s+800\s+m", text)
+
+
+async def test_un_periodo_sin_consultas_lo_dice(renderer: ReportRenderer) -> None:
+    data = await _case_data(period=TrackPeriod(date(2026, 12, 2), None))
+
+    markup = renderer.pdf_markup(data)
+
+    assert "Sin consultas en el periodo (desde el 02/12/2026)." in markup
+
+
+async def test_el_html_lleva_el_periodo_y_el_radio(renderer: ReportRenderer) -> None:
+    data = await _case_data(period=TrackPeriod(None, date(2026, 12, 4)), coincidence_m=2000)
+
+    page = renderer.html(data)
+
+    content = _payload(page)
+    assert "Periodo: hasta el 04/12/2026 · Radio de coincidencia: 2,000 m" in page
+    assert content["subtitle"] == subtitle(data)
+    assert content["coincidences"]["radiusM"] == 2000
+    assert content["coincidences"]["rule"].startswith("Radio de coincidencia: 2,000 m. ")
+    assert "period" not in content
+
+
+async def test_los_colores_son_mate_y_sin_brillos(renderer: ReportRenderer) -> None:
+    # Benji, 04/12/2026 (por su jefe): «que no sean tan IA o tan
+    # brillosos… un poquito más mate».
+    data = await _case_data()
+
+    content = _payload(renderer.html(data))
+    single = _payload(renderer.html(replace(data, numbers=data.numbers[:1])))
+
+    assert PALETTE == (
+        "#4a90b8",
+        "#b0607e",
+        "#8f9e45",
+        "#8170b8",
+        "#c06a52",
+        "#c4a443",
+        "#5a74b0",
+        "#4f9a7c",
+        "#c57f3e",
+    )
+    assert [number["color"] for number in content["numbers"]] == ["#4a90b8", "#b0607e"]
+    # La ruta de un solo número va en azul acero.
+    assert single["numbers"][0]["color"] == "#4a90b8"
+    # Sin las capas de brillo de la ruta (el halo y el núcleo blanco de antes).
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    assert "-glow" not in script
+    assert "-core" not in script
+    assert 'var LANE_BLUE = "#4a90b8";' in script
 
 
 def _located(data: ReportData) -> list[tuple[float, float]]:
@@ -519,6 +620,198 @@ async def test_elegir_un_lugar_o_una_consulta_lleva_el_mapa_a_nivel_de_calle(
     assert "FOCUS_ZOOM" not in page
 
 
+async def test_el_panel_de_datos_es_vertical_y_dice_lo_primordial(
+    renderer: ReportRenderer,
+) -> None:
+    # Benji, 05/12/2026, como en «Casos» (TrajectoryHud): «de manera vertical
+    # pegada al lado izquierdo del mapa… sin ocupar tanto espacio… lo más
+    # primordial». La tira de la parada (arriba) y la del HUD con la
+    # velocidad (abajo) se juntan en un solo panel.
+    page = renderer.html(await _case_data())
+
+    panel = re.search(r'<section class="trayecto-hud" id="hud"[^>]*>(.*?)</section>', page, re.S)
+    assert panel is not None
+    assert 'aria-label="Panel de datos"' in panel.group(0)
+    body = panel.group(1)
+    # La cabeza: la cuenta del color del número, el número y su etiqueta.
+    assert 'class="color-3d trayecto-hud-cuenta" id="hud-color"' in body
+    # De arriba abajo: la parada con su compañía, la hora y la fecha, el
+    # lugar con su radio, y lo recorrido con el total.
+    parts = (
+        "hud-number",
+        "hud-label",
+        "hud-stop-n",
+        "hud-marks",
+        "hud-time",
+        "hud-date",
+        "hud-place",
+        "hud-radius",
+        "hud-traveled",
+        "hud-total",
+    )
+    spots = [body.index(f'id="{part}"') for part in parts]
+    assert spots == sorted(spots)
+    # A la vista lo dice el ícono; el rótulo, el lector de pantalla.
+    labels = re.findall(r'<span class="solo-lector">([^<]+)</span>', body)
+    assert labels == ["Hora", "Lugar", "Recorrido"]
+    # Sin velocidad en el panel: sigue en la gráfica, las cifras y 1×…8×.
+    assert "elocidad" not in body
+    assert 'aria-label="Velocidad por tramo"' in page
+    assert '"Velocidad media"' in page
+    assert 'aria-label="Velocidad de la reproducción"' in page
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    fill = _css_block(script, "function renderHud(lane, frame, clock) {")
+    assert "speed" not in fill
+    assert "elocidad" not in fill
+    # Los chips de arriba y los medidores de abajo ya no existen (la palabra
+    # queda en los comentarios que cuentan cómo era antes).
+    assert 'id="stop-chips"' not in page
+    assert 'class="hud"' not in page
+    assert ".medidor" not in page
+    assert '"medidor' not in script
+    assert "renderStopChips" not in script
+    # «Parada N de M» con las paradas del número, su compañía y sus avisos.
+    stop = _css_block(script, "function renderHudStop(lane, stop) {")
+    assert '"Parada " + (lane.stops.indexOf(stop) + 1) + " de " + lane.stops.length' in stop
+    assert "carrierLogo(stop.source, stop.sourceName)" in stop
+    assert '"Sin coordenadas"' in stop
+    assert '"Automática"' in stop
+    # Con varios números, el panel es el del número que sigue la cámara.
+    assert "renderHud(lead, leadFrame, clock);" in script
+    assert "renderHudStop(lead, leadStop);" in script
+    assert "chase(lead, leadFrame);" in script
+    # La cuenta, mate y del color con que el mapa pinta su marcador.
+    assert "multi ? number.color : marker ? stopColor(marker) : LANE_BLUE" in fill
+    bead = _css_block(page, "\n.color-3d {")
+    assert "var(--color-3d, var(--numero))" in bead
+    assert "inset 0 0 0 1px rgb(2 6 23 / 0.35)" in bead
+
+
+async def test_toda_la_cabeza_pliega_el_panel(renderer: ReportRenderer) -> None:
+    # Benji, 04/12/2026: el panel se pliega y, plegado, queda solo la cabeza.
+    page = renderer.html(await _case_data())
+
+    button = re.search(r'<button[^>]*id="hud-toggle"[^>]*>', page)
+    assert button is not None
+    for attribute in (
+        'aria-expanded="true"',
+        'aria-controls="hud-body"',
+        'aria-label="Plegar el panel de datos"',
+    ):
+        assert attribute in button.group(0)
+    assert 'id="hud-body"' in page
+    # El ::after del botón cubre todo el renglón de la cabeza.
+    assert "position: relative" in _css_block(page, "\n.trayecto-hud-cabeza {")
+    assert "inset: 0" in _css_block(page, "\n.trayecto-hud-plegar::after {")
+    # Plegado, el cuerpo se cierra (grid-template-rows de 1fr a 0fr), con
+    # animación que «Reducir movimiento» quita (la regla de todo el reporte).
+    closed = '.trayecto-hud[data-collapsed="true"] .trayecto-hud-cuerpo {'
+    assert "grid-template-rows: 0fr" in _css_block(page, closed)
+    assert "transition: grid-template-rows" in _css_block(page, "\n.trayecto-hud-cuerpo {")
+    reduced = _css_block(page, "@media (prefers-reduced-motion: reduce) {")
+    assert "transition: none !important" in reduced
+    # El script dice el estado al lector y cambia el nombre del botón.
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    toggle = _css_block(script, "function setHudCollapsed(collapsed) {")
+    assert 'hud.toggle.setAttribute("aria-expanded", String(!collapsed));' in toggle
+    assert 'hud.body.setAttribute("aria-hidden", String(collapsed));' in toggle
+    assert 'var HUD_EXPAND = "Desplegar el panel de datos";' in script
+    # La elección no se guarda en el navegador.
+    assert "localStorage." not in script
+    assert "sessionStorage." not in script
+    # Para el dedo, la cabeza mide 44 px (especificación 9.6).
+    touch = _css_block(page, "@media (max-width: 767px), (pointer: coarse) {")
+    assert ".trayecto-hud-cabeza {\n    min-height: 44px;" in touch
+
+
+async def test_el_panel_no_se_encima_ni_se_imprime(renderer: ReportRenderer) -> None:
+    page = renderer.html(await _case_data())
+
+    # Arriba a la izquierda dentro del mapa: 188 px; 152 en un trayecto
+    # angosto (celular, con letra más chica) y 212 en uno ancho.
+    panel = _css_block(page, "\n.trayecto-hud {")
+    assert "top: var(--trayecto-hud-orilla)" in panel
+    assert "left: var(--trayecto-hud-orilla)" in panel
+    assert "width: var(--trayecto-hud-ancho)" in panel
+    assert "--trayecto-hud-ancho: 188px" in page
+    narrow = _css_block(page, "@container trayecto (max-width: 639px) {")
+    assert "--trayecto-hud-ancho: 152px" in narrow
+    assert ".trayecto-hud-hora {\n    font-size: 13px;" in narrow
+    wide = _css_block(page, "@container trayecto (min-width: 1100px) {")
+    assert "--trayecto-hud-ancho: 212px" in wide
+    # Las cámaras de arriba van a su derecha, no encima.
+    cameras = _css_block(page, ".escena:has(> .trayecto-hud:not([hidden])) > .arriba {")
+    assert "var(--trayecto-hud-orilla) + var(--trayecto-hud-ancho)" in cameras
+    # En el calor se esconde (queda la leyenda) y sin consultas también.
+    assert "hud.box.hidden = heat || !timeline.stops.length;" in page
+    # Abajo ya no se reserva la tira: escala, zoom y avisos van en su orilla.
+    assert "--hud-reserva" not in page
+    assert ".escena .maplibregl-ctrl-bottom-right," not in page
+    # En papel no sale.
+    assert ".trayecto-hud," in _css_block(page, "@media print {")
+
+
+def test_la_camara_encuadra_en_lo_que_el_panel_no_tapa() -> None:
+    # Benji, 05/12/2026 (como TrajectoryMap): la vista general, seguir e ir
+    # a una parada dejan la ruta en lo que el panel y los mandos no tapan.
+    # Antes eran dos números fijos: la tira del HUD (70 px abajo) y los
+    # chips (56 px arriba), que no sabían del panel ni de si estaba plegado.
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+
+    assert "HUD_COVER_PX" not in script
+    assert "TOP_COVER_PX" not in script
+    for constant in (
+        "var MAX_COVER_SHARE = 0.3;",
+        "var MAX_SIDE_COVER_SHARE = 0.5;",
+        "var COVER_GAP_PX = 16;",
+        "var RESIZE_TOLERANCE_PX = 2;",
+        "var FIT_MIN_FREE_SHARE = 0.25;",
+    ):
+        assert constant in script
+    # El panel cuenta del lado que menos mapa quita: a la izquierda
+    # desplegado en un mapa ancho; arriba plegado o en el celular.
+    side = _css_block(script, "function panelCover(width, height, panel) {")
+    assert "if (left * height <= top * width)" in side
+    assert "Math.min(left, width * MAX_SIDE_COVER_SHARE)" in side
+    assert "Math.min(top, height * MAX_SIDE_COVER_SHARE)" in side
+    # Escondido no tapa; en el calor tapa la leyenda y, sin calles, el aviso
+    # de la esquina (abajo al centro, encima de la ruta).
+    insets = _css_block(script, "function coverInsets(width, height) {")
+    assert "hud.box.hidden ? null : hud.box" in insets
+    assert 'state.mode === "heat" ? coveredBelow(height, heatLegend) : 0' in insets
+    assert "coveredBelow(height, cornerNotice())" in insets
+    notice = _css_block(script, "function cornerNotice() {")
+    assert 'mapStatus.classList.contains("esquina") && mapStatus.textContent' in notice
+    # La leyenda del reporte (con su nota) mide más que la de «Casos»: abajo
+    # cuenta completa, sin el tope de las cámaras; fitPadding deja lugar.
+    below = _css_block(script, "function coveredBelow(height, cover) {")
+    assert "MAX_COVER_SHARE" not in below
+    assert "COVER_GAP_PX" in below
+    # Cada encuadre usa lo medido, achicado si no cabe (fitPadding).
+    assert "padding: overviewPadding()," in _css_block(script, "function overview(duration) {")
+    assert "padding: overviewPadding()" in _css_block(script, "function intro() {")
+    chase = _css_block(script, "function chase(lane, frame) {")
+    assert "left: layout.left," in chase
+    assert "bottom: layout.bottom," in chase
+    fly = _css_block(script, "function flyToZone(lng, lat, zoom) {")
+    assert "padding: fitPadding(layout.width, layout.height, {" in fly
+    # Se mide al cambiar de tamaño (no en cada cuadro), también el aviso, y,
+    # en la vista general, se vuelve a encuadrar sin cortar un vuelo: si la
+    # cámara va en camino, al llegar.
+    assert "new ResizeObserver(onCoversResize)" in script
+    assert "[mapBox, hud.box, sceneTop, heatLegend, mapStatus].forEach(" in script
+    resize = _css_block(script, "function onCoversResize() {")
+    assert "RESIZE_TOLERANCE_PX" in resize
+    assert "requestAnimationFrame(refitOverview)" in resize
+    refit = _css_block(script, "function refitOverview() {")
+    assert "if (!overviewShown) return;" in refit
+    assert "if (!map.isMoving()) {" in refit
+    assert 'map.once("moveend", function () {' in refit
+    # El calor se encuadra ya sin el panel y con la leyenda.
+    mode = _css_block(script, "function setMode(mode) {")
+    assert mode.index("applyMode();") < mode.index("overview(OVERVIEW_MS)")
+
+
 async def test_sin_coordenadas_no_hay_mapa() -> None:
     data = await _case_data()
     empty = replace(
@@ -562,3 +855,23 @@ async def test_un_equipo_que_usan_varios_numeros_los_lista_todos(
 
     (device,) = [d for d in payload["devices"] if d["tac"] == DEMO_TAC]
     assert [n["phone"] for n in device["numbers"]] == [n["phone"] for n in payload["numbers"]]
+
+
+async def test_el_color_elegido_en_la_pantalla_va_en_el_pdf_y_en_el_html(
+    renderer: ReportRenderer,
+) -> None:
+    # Benji, 05/12/2026: el mismo número, del mismo color en la pantalla y
+    # en el reporte, también si se le cambió el de fábrica.
+    world = await sample_world()
+    await world.reports().case(
+        ANA, None, world.case_id, ReportFormat.PDF, colors={OTHER_NUMBER: "#c06a52"}
+    )
+    data = world.documents.seen[-1]
+
+    colors = {view.number.query: view.color for view in number_views(data)}
+    content = _payload(renderer.html(data))
+
+    assert colors == {DEMO_NUMBER: PALETTE[0], OTHER_NUMBER: "#c06a52"}
+    assert {n["query"]: n["color"] for n in content["numbers"]} == colors
+    assert "#c06a52" in renderer.pdf_markup(data)
+    assert PALETTE[1] not in renderer.pdf_markup(data)

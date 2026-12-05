@@ -9,10 +9,12 @@
  * - el libre: cualquier tono (0–359°) con una luz entre `LANE_LIGHT_MIN` y
  *   `LANE_LIGHT_MAX`.
  *
- * Saturación fija y luz acotada: muy claro (casi blanco) se lava sobre el
- * mapa de día, y muy oscuro se funde con el borde oscuro que lleva la ruta
+ * **Mates** (Benji, 04/12/2026: «no tan neones… más mate»; su jefe: «que
+ * no sean tan IA o tan brillosos»): saturación media fija (45 %, antes 90 %)
+ * y luz acotada. Muy claro (casi blanco) se lava sobre el mapa de día, y muy
+ * oscuro se funde con el borde oscuro que lleva la ruta
  * (`map/trajectoryLayer.ts`) y con el globo de noche. El piso de luz
- * depende del tono (`laneMinLight`): el azul puro necesita más luz que el
+ * depende del tono (`laneMinLight`): el azul necesita más luz que el
  * amarillo para contrastar 3:1 con ese borde (WCAG 1.4.11, elementos
  * gráficos), así que ningún color elegible queda por debajo.
  *
@@ -20,18 +22,24 @@
  * (eso es `store/cases.ts`) ni lo pinta.
  */
 
-/** Saturación de todos los colores, en %: vivos, como los de fábrica. */
-export const LANE_SATURATION = 90;
+/**
+ * Saturación de todos los colores, en %: mates, como los de fábrica
+ * (`LANE_COLORS`, entre 34 y 52 %); con más, vuelven a verse de neón.
+ */
+export const LANE_SATURATION = 45;
 /** Luz mínima de cualquier tono, en %; cada tono sube su piso con `laneMinLight`. */
-export const LANE_LIGHT_MIN = 45;
+export const LANE_LIGHT_MIN = 40;
 /** El borde oscuro bajo cada ruta: el mismo `CASING_COLOR` de `map/trajectoryLayer.ts`. */
 export const ROUTE_CASING = '#020617';
 /** Contraste mínimo del color contra ese borde (WCAG 2.1, 1.4.11). */
 export const MIN_CASING_CONTRAST = 3;
-/** Luz máxima, en %: por arriba, la ruta se lava sobre el mapa claro de día. */
-export const LANE_LIGHT_MAX = 72;
+/**
+ * Luz máxima, en %: por arriba, el color se vuelve pastel y la ruta se lava
+ * sobre el mapa claro de día.
+ */
+export const LANE_LIGHT_MAX = 62;
 /** Luz con la que abre el selector libre si el color actual no se puede leer. */
-export const LANE_LIGHT_DEFAULT = 58;
+export const LANE_LIGHT_DEFAULT = 52;
 /** Vueltas del círculo de tono, en grados. */
 export const HUE_TURN = 360;
 

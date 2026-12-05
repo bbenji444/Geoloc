@@ -160,6 +160,15 @@ describe('el rango del 4 al 8, cada 20 minutos', () => {
       'Todos los días, cada 20 minutos de 09:00 a 13:00 (13 consultas), del 04/12/2026 al 08/12/2026.',
     );
   });
+
+  it('cada 1 minuto va en singular, y una sola consulta dice su hora (Benji, 04/12/2026)', () => {
+    expect(ruleSummary(every('20:00', 1, { until: '20:10' }))).toBe(
+      'Todos los días, cada 1 minuto de 20:00 a 20:10 (11 consultas), hasta el 31/12/2026.',
+    );
+    expect(ruleSummary(every('20:00', 5, { count: 1 }))).toBe(
+      'Todos los días, a las 20:00 (1 consulta), hasta el 31/12/2026.',
+    );
+  });
 });
 
 describe('cruce de medianoche', () => {

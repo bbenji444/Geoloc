@@ -232,7 +232,7 @@ export const TEXTS = {
     `Se consultará ${who} ${dates}${days === null ? '' : `, ${days}`}, ${hours}.`,
   automaticSummaryAt: (list: string) => `a las ${list}`,
   automaticSummaryEvery: (every: number, from: string, to: string, nextDay: boolean) =>
-    `cada ${String(every)} minutos, de ${from} a ${to}${nextDay ? ' del día siguiente' : ''}`,
+    `cada ${String(every)} ${every === 1 ? 'minuto' : 'minutos'}, de ${from} a ${to}${nextDay ? ' del día siguiente' : ''}`,
   automaticSummaryFromToday: (end: string) => `desde hoy hasta el ${end}`,
   automaticSummaryOnlyToday: 'hoy',
   automaticSummaryOnlyDay: (day: string) => `el ${day}`,
@@ -339,7 +339,7 @@ export const TEXTS = {
     runs: number,
     nextDay: boolean,
   ) =>
-    `cada ${String(every)} minutos de ${from} a ${to}${nextDay ? ' del día siguiente' : ''} (${String(runs)} consultas)`,
+    `cada ${String(every)} ${every === 1 ? 'minuto' : 'minutos'} de ${from} a ${to}${nextDay ? ' del día siguiente' : ''} (${String(runs)} ${runs === 1 ? 'consulta' : 'consultas'})`,
   automaticRuleRange: (from: string, to: string) => `del ${from} al ${to}`,
   automaticEmail: 'Avisarme por correo',
   // Cómo van los avisos, en el renglón plegado del paso «3 · Avisos».

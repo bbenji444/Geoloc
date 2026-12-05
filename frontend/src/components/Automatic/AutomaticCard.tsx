@@ -47,12 +47,18 @@ function Runs({ id }: { id: number }) {
   if (runs.data.length === 0) {
     return <p className="text-xs text-slate-400">{TEXTS.automaticRunsEmpty}</p>;
   }
+  // Una sola columna, de la más nueva a la más vieja (Benji, 04/12/2026: en
+  // dos columnas «se ve raro»). Angosta, para que cada estado quede junto a
+  // su hora y no al otro lado de la tarjeta.
   return (
-    <ul className="grid gap-1 text-xs sm:grid-cols-2">
+    <ul className="automatica-corridas grid max-w-xs gap-1 text-xs">
       {runs.data.map((run) => {
         const view = runStatusView(run.status);
         return (
-          <li key={run.slot} className="flex items-center justify-between gap-2">
+          <li
+            key={run.slot}
+            className="automatica-corrida flex items-center justify-between gap-3 py-0.5"
+          >
             <span className="font-mono text-slate-300">{whenText(run.slot)}</span>
             <HudChip tone={view.tone}>{view.text}</HudChip>
           </li>

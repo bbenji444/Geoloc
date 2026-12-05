@@ -294,6 +294,20 @@ describe('las tarjetas', () => {
     expect(await screen.findByText('Omitida')).toBeTruthy();
     expect(calls.some((call) => call.url.endsWith('/automatic-lookups/7/runs'))).toBe(true);
   });
+
+  it('las corridas van en una sola columna, de la más nueva a la más vieja (Benji, 04/12/2026)', async () => {
+    fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver corridas' }));
+    await screen.findByText('Omitida');
+    const list = document.querySelector('.automatica-corridas');
+    // Sin la rejilla de dos columnas que se veía «rara».
+    expect(list?.className).not.toMatch(/grid-cols-/);
+    const rows = [...(list?.querySelectorAll('li') ?? [])].map((row) => row.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Exitoso');
+    expect(rows[1]).toContain('Omitida');
+  });
 });
 
 describe('el formulario', () => {

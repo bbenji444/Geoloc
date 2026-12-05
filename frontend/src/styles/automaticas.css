@@ -1544,3 +1544,10 @@ svg.automatica-resumen-icono {
     transform: none;
   }
 }
+
+/* Las corridas de una búsqueda automática («Ver corridas»): una sola
+   columna, de la más nueva a la más vieja, con una raya tenue entre una y
+   otra para seguirlas con la vista (Benji, 04/12/2026). */
+.automatica-corrida + .automatica-corrida {
+  border-top: 1px solid rgb(148 163 184 / 0.12);
+}

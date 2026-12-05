@@ -936,6 +936,13 @@ main[data-seccion='casos'] {
 .trayecto--pantalla .trayecto-linea {
   margin-top: 0;
 }
+/* Las listas y los calendarios de los mandos van en un portal al body con
+   z-index 70 (hud.css): con la «Vista en globo» abierta se abrían debajo de
+   ella, sin verse («A quién sigue la cámara» y el «Del … al …» del
+   periodo). Mientras está abierta van encima, como la paleta del color. */
+body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
+  z-index: 110;
+}
 .trayecto-escena {
   position: relative;
   /* Lo que queda de la ventana (svh: sin contar la barra del navegador del

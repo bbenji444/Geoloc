@@ -195,3 +195,31 @@ async def test_consulta_que_no_es_propia(world: SampleWorld) -> None:
         await world.reports().lookup(ANA, IP, 999, ReportFormat.HTML)
 
     assert world.store.records == []
+
+
+async def test_el_color_elegido_en_la_pantalla_va_en_su_numero(world: SampleWorld) -> None:
+    # Benji, 05/12/2026: si se le cambió el color a un número en «Casos», el
+    # reporte lo pinta igual; los demás, con el de fábrica (sin color aquí).
+    await world.reports().case(
+        ANA,
+        IP,
+        world.case_id,
+        ReportFormat.HTML,
+        colors={OTHER_NUMBER: "#C06A52", "5550000001": "#123456"},
+    )
+
+    data = world.documents.seen[-1]
+    assert {number.query: number.color for number in data.numbers} == {
+        DEMO_NUMBER: None,
+        OTHER_NUMBER: "#c06a52",
+    }
+
+
+async def test_un_color_mal_escrito_no_arma_nada(world: SampleWorld) -> None:
+    with pytest.raises(CaseValidationError):
+        await world.reports().case(
+            ANA, IP, world.case_id, ReportFormat.PDF, colors={OTHER_NUMBER: "rojo"}
+        )
+
+    assert world.documents.seen == []
+    assert world.store.records == []

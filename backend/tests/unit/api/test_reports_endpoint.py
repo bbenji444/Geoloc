@@ -10,7 +10,13 @@ from app.api.v1.reports import get_reports
 from app.core.config import Settings
 from app.domain.cases import TrackPeriod
 from app.main import create_app
-from tests.unit.fake_reports import DEMO_NUMBER, LOOKUP_ID, SampleWorld, sample_world
+from tests.unit.fake_reports import (
+    DEMO_NUMBER,
+    LOOKUP_ID,
+    OTHER_NUMBER,
+    SampleWorld,
+    sample_world,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -50,6 +56,8 @@ async def test_pdf_de_una_carpeta_como_descarga(
     data = world.documents.seen[-1]
     assert data.period == TrackPeriod()
     assert data.coincidence_m == 500
+    # Sin colores: cada número con el de fábrica.
+    assert [number.color for number in data.numbers] == [None, None]
 
 
 async def test_html_con_periodo_y_radio(client: httpx2.AsyncClient, world: SampleWorld) -> None:
@@ -139,3 +147,39 @@ async def test_solo_por_post(client: httpx2.AsyncClient, world: SampleWorld) -> 
     response = await client.get(f"{URL}/case")
 
     assert response.status_code == 405
+
+
+async def test_los_colores_de_la_pantalla_viajan_en_el_cuerpo(
+    client: httpx2.AsyncClient, world: SampleWorld
+) -> None:
+    # Benji, 05/12/2026: el color que se le cambió a un número en «Casos».
+    response = await client.post(
+        f"{URL}/case",
+        json={"caseId": world.case_id, "format": "pdf", "colors": {OTHER_NUMBER: "#c06a52"}},
+    )
+
+    assert response.status_code == 200
+    data = world.documents.seen[-1]
+    assert {number.query: number.color for number in data.numbers} == {
+        DEMO_NUMBER: None,
+        OTHER_NUMBER: "#c06a52",
+    }
+
+
+async def test_un_color_que_no_es_rrggbb_da_422_con_el_campo(
+    client: httpx2.AsyncClient, world: SampleWorld
+) -> None:
+    wrong = await client.post(
+        f"{URL}/case",
+        json={"caseId": world.case_id, "format": "pdf", "colors": {OTHER_NUMBER: "red"}},
+    )
+    garbled = await client.post(
+        f"{URL}/case",
+        json={"caseId": world.case_id, "format": "pdf", "colors": ["#c06a52"]},
+    )
+
+    assert (wrong.status_code, wrong.json()["error"]["code"]) == (422, "invalid_case")
+    (problem,) = wrong.json()["error"]["details"]["problemas"]
+    assert problem["campo"] == "colors"
+    assert (garbled.status_code, garbled.json()["error"]["code"]) == (422, "invalid_request")
+    assert world.documents.seen == []

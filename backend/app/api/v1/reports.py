@@ -5,8 +5,10 @@
   las consultas de cada número entre ``fromDate`` y ``toDate`` (el mismo
   periodo que el trayecto: días de la Ciudad de México, los dos inclusive;
   ``null`` = sin límite) y el radio de las «Coincidencias»
-  (``coincidenceM``, de 100 a 5000 m; 500 si no se manda). ``includeAll``
-  se quitó el 04/12/2026.
+  (``coincidenceM``, de 100 a 5000 m; 500 si no se manda). ``colors``
+  trae el color de cada número que se cambió en la pantalla (``#rrggbb``,
+  por sus 10 dígitos), para que el reporte lo pinte igual; los demás van con
+  el de fábrica. ``includeAll`` se quitó el 04/12/2026.
 - ``POST /lookup``: el reporte de una consulta **propia** del historial.
 
 Los ids van en el **cuerpo** (POST) como el resto del módulo, aunque no son
@@ -74,6 +76,16 @@ class CaseReportIn(_CamelModel):
         ),
     )
 
+    # Igual que el radio: el formato del color lo revisa el dominio
+    # (``lane_colors``), con el campo, en un 422 ``invalid_case``.
+    colors: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "El color de cada número que se cambió en la pantalla (#rrggbb), por sus "
+            "10 dígitos; los demás van con el de fábrica."
+        ),
+    )
+
     def period(self) -> TrackPeriod:
         """El periodo revisado (``toDate`` antes que ``fromDate`` responde 422)."""
         return TrackPeriod(self.from_date, self.to_date)
@@ -126,6 +138,7 @@ async def case_report(
         body.format,
         period=body.period(),
         coincidence_m=body.coincidence_m,
+        colors=body.colors,
     )
     return _download(report)
 

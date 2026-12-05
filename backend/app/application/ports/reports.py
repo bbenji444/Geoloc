@@ -39,6 +39,8 @@ class ReportNumber:
         summary: Puntos, distancia y horas.
         truncated: Si en el periodo había más de ``MAX_TRACK_POINTS``
             consultas (van solo las más recientes).
+        color: El color que le eligieron en «Casos» (``#rrggbb``), si se
+            cambió; sin él, el de fábrica por su lugar (``view.PALETTE``).
     """
 
     query: str
@@ -49,6 +51,7 @@ class ReportNumber:
     legs: tuple[Leg | None, ...]
     summary: TrackSummary
     truncated: bool = False
+    color: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

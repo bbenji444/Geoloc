@@ -5,18 +5,28 @@ from datetime import UTC, datetime
 import pytest
 
 from app.domain.cases import summarize
+from app.domain.errors import CaseValidationError
 from app.domain.reports import (
     MAX_REPORT_DEVICES,
     Leg,
     ReportFormat,
     ReportKind,
+    lane_colors,
     legs,
     report_code,
     report_filename,
     tacs,
     totals,
 )
-from tests.unit.fake_reports import DEMO_IMEI, DEMO_NUMBER, DEMO_TAC, OTHER_IMEI, OTHER_TAC, point
+from tests.unit.fake_reports import (
+    DEMO_IMEI,
+    DEMO_NUMBER,
+    DEMO_TAC,
+    OTHER_IMEI,
+    OTHER_NUMBER,
+    OTHER_TAC,
+    point,
+)
 
 AT = datetime(2026, 12, 2, 21, 30, tzinfo=UTC)
 
@@ -91,3 +101,26 @@ def test_los_tac_tienen_tope() -> None:
     track = [point(i, i, 19.0, -99.0, imei=f"{10000000 + i}123456") for i in range(20)]
 
     assert len(tacs(track)) == MAX_REPORT_DEVICES
+
+
+def test_el_color_elegido_en_la_pantalla_se_revisa_y_va_en_minusculas() -> None:
+    # Benji, 05/12/2026: el mismo número, del mismo color en la pantalla y
+    # en el reporte.
+    chosen = lane_colors({DEMO_NUMBER: "#4A90B8", OTHER_NUMBER: " #c06a52 "})
+
+    assert chosen == {DEMO_NUMBER: "#4a90b8", OTHER_NUMBER: "#c06a52"}
+    assert lane_colors({}) == {}
+
+
+@pytest.mark.parametrize(
+    "color", ["rojo", "#12345", "#1234567", "#gggggg", "4a90b8", "#4a90b8;}", "url(#x)", ""]
+)
+def test_un_color_que_no_es_rrggbb_se_rechaza_con_su_campo(color: str) -> None:
+    # Solo «#» y seis cifras llegan al SVG y al CSS del reporte.
+    with pytest.raises(CaseValidationError) as error:
+        lane_colors({DEMO_NUMBER: "#4a90b8", OTHER_NUMBER: color})
+
+    problems = error.value.details["problemas"]
+    assert isinstance(problems, list)
+    assert problems[0]["campo"] == "colors"
+    assert "#rrggbb" in problems[0]["mensaje"]

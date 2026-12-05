@@ -10,7 +10,8 @@ Los pasos:
    - una carpeta: la propia o, si es superusuario, cualquiera; sus números y
      el trayecto de cada uno: todas sus consultas de la dueña de la carpeta
      en el periodo elegido (el mismo filtro de días que el trayecto de
-     «Casos», Benji 04/12/2026), con el radio de coincidencia elegido;
+     «Casos», Benji 04/12/2026), con el radio de coincidencia elegido y
+     los colores que se le cambiaron a cada número en la pantalla;
    - una consulta: solo una propia, igual que el historial.
 2. De los IMEI que trajeron las consultas se toma el TAC y se busca la ficha
    del equipo **ya guardada** (ADR-0004) o, si no hay, la marca y el modelo de
@@ -23,7 +24,7 @@ No hace: no consulta a las compañías, no guarda el archivo ni sabe de HTTP.
 """
 
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -49,6 +50,7 @@ from app.domain.reports import (
     LookupNotFoundError,
     ReportFormat,
     ReportKind,
+    lane_colors,
     legs,
     report_code,
     report_filename,
@@ -149,7 +151,7 @@ class GenerateReports:
         self._documents = documents
         self._clock = clock
 
-    async def case(  # noqa: PLR0913 — persona, IP, carpeta, formato y los dos filtros.
+    async def case(  # noqa: PLR0913 — persona, IP, carpeta, formato, filtros y colores.
         self,
         user: AuthUser,
         ip: str | None,
@@ -158,6 +160,7 @@ class GenerateReports:
         *,
         period: TrackPeriod | None = None,
         coincidence_m: float = COINCIDENCE_M,
+        colors: Mapping[str, str] | None = None,
     ) -> ReportFile:
         """El reporte de una carpeta que quien pide puede ver.
 
@@ -170,15 +173,20 @@ class GenerateReports:
                 ``None`` o sin límites es todo el historial de cada número.
             coincidence_m: El radio de las «Coincidencias», en metros (de
                 ``COINCIDENCE_MIN_M`` a ``COINCIDENCE_MAX_M``).
+            colors: El color de cada número que se cambió en «Casos»
+                (``#rrggbb``), por sus 10 dígitos; los demás van con el de
+                fábrica.
 
         Returns:
             El archivo.
 
         Raises:
             CaseNotFoundError: Si no existe o no puede verla.
-            CaseValidationError: Si el radio está fuera de sus límites.
+            CaseValidationError: Si el radio está fuera de sus límites o un
+                color no es ``#rrggbb``.
         """
         radius = coincidence_radius(coincidence_m)
+        chosen = lane_colors(colors or {})
         period = period or TrackPeriod()
         window = period.window(MEXICO_CITY)
         detail = await self._cases.get_case(case_id)
@@ -206,6 +214,7 @@ class GenerateReports:
                     legs=legs(found.points),
                     summary=summarize(found.points),
                     truncated=found.truncated,
+                    color=chosen.get(entry.query),
                 )
             )
         now = self._clock()

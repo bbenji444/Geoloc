@@ -663,3 +663,23 @@ async def test_un_equipo_que_usan_varios_numeros_los_lista_todos(
 
     (device,) = [d for d in payload["devices"] if d["tac"] == DEMO_TAC]
     assert [n["phone"] for n in device["numbers"]] == [n["phone"] for n in payload["numbers"]]
+
+
+async def test_el_color_elegido_en_la_pantalla_va_en_el_pdf_y_en_el_html(
+    renderer: ReportRenderer,
+) -> None:
+    # Benji, 05/12/2026: el mismo número, del mismo color en la pantalla y
+    # en el reporte, también si se le cambió el de fábrica.
+    world = await sample_world()
+    await world.reports().case(
+        ANA, None, world.case_id, ReportFormat.PDF, colors={OTHER_NUMBER: "#c06a52"}
+    )
+    data = world.documents.seen[-1]
+
+    colors = {view.number.query: view.color for view in number_views(data)}
+    content = _payload(renderer.html(data))
+
+    assert colors == {DEMO_NUMBER: PALETTE[0], OTHER_NUMBER: "#c06a52"}
+    assert {n["query"]: n["color"] for n in content["numbers"]} == colors
+    assert "#c06a52" in renderer.pdf_markup(data)
+    assert PALETTE[1] not in renderer.pdf_markup(data)

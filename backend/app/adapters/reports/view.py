@@ -6,8 +6,10 @@ el mapa, la tabla y la línea de tiempo hablan de lo mismo, en el PDF y en el
 HTML.
 
 Los colores son los mismos de los números en el trayecto de «Casos»
-(``LANE_COLORS`` de ``frontend/src/ui/trajectoryLanes.ts``): el mismo número
-se ve del mismo color en la pantalla, en el PDF y en el HTML.
+(``LANE_COLORS`` de ``frontend/src/ui/trajectoryLanes.ts``, por su lugar en
+la carpeta), o el que el analista le eligió a un número en la pantalla
+(``ReportNumber.color``): el mismo número se ve del mismo color en la
+pantalla, en el PDF y en el HTML.
 
 No hace: no lee nada ni dibuja (``render.py``, ``track_map.py``,
 ``interactive.py``).
@@ -112,7 +114,8 @@ def number_views(data: ReportData) -> tuple[NumberView, ...]:
                 zip(number.points, number.legs, strict=True), start=1
             )
         )
-        views.append(NumberView(letter, PALETTE[index % len(PALETTE)], number, stops))
+        color = number.color or PALETTE[index % len(PALETTE)]
+        views.append(NumberView(letter, color, number, stops))
     return tuple(views)
 
 

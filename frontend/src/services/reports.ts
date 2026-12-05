@@ -4,8 +4,9 @@
  * - `fetchCaseReport` pide el reporte de una carpeta que la persona puede ver,
  *   en PDF o en HTML interactivo, con las consultas del periodo elegido
  *   (`fromDate`/`toDate`, días de la Ciudad de México; sin fechas, todo el
- *   historial de cada número) y, si se manda, el radio de las coincidencias
- *   (`coincidenceM`; sin él, el del servidor).
+ *   historial de cada número), si se manda, el radio de las coincidencias
+ *   (`coincidenceM`; sin él, el del servidor) y el color de cada número que
+ *   se cambió en la pantalla (`colors`; los demás, el de fábrica).
  * - `fetchLookupReport` pide el de una consulta propia del historial.
  *
  * Los ids van en el **cuerpo** (POST), como el resto del módulo: la URL nunca
@@ -24,11 +25,18 @@ export type ReportFormat = 'pdf' | 'html';
 
 /**
  * Qué lleva el reporte de una carpeta: el periodo de arriba del mapa (los dos
- * días en `null`, todo el historial) y el radio de las coincidencias.
+ * días en `null`, todo el historial), el radio de las coincidencias y los
+ * colores de la pantalla.
  */
 export interface CaseReportOptions extends TrackPeriod {
   /** Radio de las coincidencias en metros; sin él, el del servidor (500 m). */
   coincidenceM?: number;
+  /**
+   * El color (`#rrggbb`) de cada número que se cambió en la pantalla, por sus
+   * 10 dígitos (Benji, 05/12/2026: el mismo color en la pantalla y en el
+   * reporte); los demás van con el de fábrica.
+   */
+  colors?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -37,25 +45,28 @@ export interface CaseReportOptions extends TrackPeriod {
  * @param caseId La carpeta.
  * @param format `pdf` o `html` (interactivo, con mapa de seguimiento).
  * @param options El periodo (`fromDate`/`toDate`, `AAAA-MM-DD` o `null`) y,
- *   si se eligió, el radio de las coincidencias.
+ *   si se eligieron, el radio de las coincidencias y los colores.
  * @returns El archivo y su nombre.
  * @throws {ApiError} `case_not_found` si ya no existe o no se puede ver;
- *   `invalid_case` si el periodo o el radio no son válidos.
+ *   `invalid_case` si el periodo, el radio o un color no son válidos.
  */
 export function fetchCaseReport(
   caseId: number,
   format: ReportFormat,
   options: CaseReportOptions,
 ): Promise<ApiFile> {
-  const { fromDate, toDate, coincidenceM } = options;
+  const { fromDate, toDate, coincidenceM, colors } = options;
   // El radio solo viaja si se eligió: sin él, el servidor usa el suyo.
   const radius = coincidenceM === undefined ? {} : { coincidenceM };
+  // Los colores, solo si se cambió alguno: sin ellos, los de fábrica.
+  const tinted = colors && Object.keys(colors).length > 0 ? { colors } : {};
   return requestFile(apiUrl('reports/case'), 'POST', {
     caseId,
     format,
     fromDate,
     toDate,
     ...radius,
+    ...tinted,
   });
 }
 

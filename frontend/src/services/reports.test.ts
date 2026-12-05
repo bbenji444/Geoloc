@@ -73,6 +73,29 @@ describe('reportes', () => {
     });
   });
 
+  it('los colores de la pantalla viajan solo si se cambió alguno (Benji, 05/12/2026)', async () => {
+    const spy = stubFile();
+
+    await fetchCaseReport(7, 'pdf', {
+      fromDate: null,
+      toDate: null,
+      colors: { '5550000002': '#c06a52' },
+    });
+    await fetchCaseReport(7, 'pdf', { fromDate: null, toDate: null, colors: {} });
+
+    const [first, second] = spy.mock.calls.map(
+      ([, init]) => JSON.parse(init?.body as string) as Record<string, unknown>,
+    );
+    expect(first).toEqual({
+      caseId: 7,
+      format: 'pdf',
+      fromDate: null,
+      toDate: null,
+      colors: { '5550000002': '#c06a52' },
+    });
+    expect(second).not.toHaveProperty('colors');
+  });
+
   it('pide el de una consulta', async () => {
     const spy = stubFile(200, 'reporte-consulta-41-20261202-1530.html');
 

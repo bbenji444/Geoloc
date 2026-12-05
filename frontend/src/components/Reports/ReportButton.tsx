@@ -10,7 +10,9 @@
  *   carpeta trae las consultas del periodo elegido arriba del mapa (Benji,
  *   04/12/2026), y la ventana dice cuál; con «Todo», todo el historial de
  *   cada número. Si quien lo pone sabe el radio de las coincidencias
- *   (`coincidenceM`), viaja también; sin él, el servidor usa el suyo.
+ *   (`coincidenceM`), viaja también; sin él, el servidor usa el suyo. Lo
+ *   mismo los colores que se les cambiaron a los números en la pantalla
+ *   (`colors`): el reporte los pinta igual.
  * - Mientras se genera, el botón elegido dice «Generando…»; al terminar, el
  *   navegador descarga el archivo y la ventana dice «Listo».
  *
@@ -51,20 +53,31 @@ const FORMATS: readonly FormatOption[] = [
   { format: 'html', icon: 'map', label: REPORT_TEXTS.html, hint: REPORT_TEXTS.htmlHint },
 ];
 
-function targetOf(subject: ReportSubject, coincidenceM: number | undefined): ReportTarget {
+/** Lo que se eligió en la pantalla y el reporte de una carpeta repite. */
+interface ScreenChoices {
+  coincidenceM: number | undefined;
+  colors: Readonly<Record<string, string>> | undefined;
+}
+
+function targetOf(subject: ReportSubject, { coincidenceM, colors }: ScreenChoices): ReportTarget {
   if (subject.kind === 'lookup') return { kind: 'lookup', lookupId: subject.lookupId };
   const { fromDate, toDate } = subject.period;
   const radius = coincidenceM === undefined ? {} : { coincidenceM };
-  return { kind: 'case', caseId: subject.caseId, options: { fromDate, toDate, ...radius } };
+  const tinted = colors === undefined ? {} : { colors };
+  return {
+    kind: 'case',
+    caseId: subject.caseId,
+    options: { fromDate, toDate, ...radius, ...tinted },
+  };
 }
 
 interface ReportDialogProps {
   subject: ReportSubject;
-  coincidenceM: number | undefined;
+  choices: ScreenChoices;
   onClose: () => void;
 }
 
-function ReportDialog({ subject, coincidenceM, onClose }: ReportDialogProps) {
+function ReportDialog({ subject, choices, onClose }: ReportDialogProps) {
   const download = useReportDownload();
   const isCase = subject.kind === 'case';
 
@@ -86,7 +99,7 @@ function ReportDialog({ subject, coincidenceM, onClose }: ReportDialogProps) {
               disabled={download.running !== null}
               aria-busy={running}
               onClick={() => {
-                download.start(targetOf(subject, coincidenceM), option.format);
+                download.start(targetOf(subject, choices), option.format);
               }}
             >
               <CaseIcon name={option.icon} className="reporte-formato-icono" />
@@ -127,6 +140,11 @@ interface ReportButtonProps {
    * él, el del servidor. Lo pone quien conoce el radio elegido en pantalla.
    */
   coincidenceM?: number;
+  /**
+   * El color de cada número que se cambió en la pantalla, por sus 10 dígitos,
+   * para el reporte de una carpeta; sin él, los de fábrica.
+   */
+  colors?: Readonly<Record<string, string>>;
   /** `icon`: botoncito redondo de renglón; `button`: botón con texto. */
   variant?: 'icon' | 'button';
   /** Clases del botón redondo (tamaño y visibilidad del renglón que lo lleva). */
@@ -136,6 +154,7 @@ interface ReportButtonProps {
 export function ReportButton({
   subject,
   coincidenceM,
+  colors,
   variant = 'button',
   className = '',
 }: ReportButtonProps) {
@@ -164,7 +183,7 @@ export function ReportButton({
       {open && (
         <ReportDialog
           subject={subject}
-          coincidenceM={coincidenceM}
+          choices={{ coincidenceM, colors }}
           onClose={() => {
             setOpen(false);
           }}

@@ -1800,6 +1800,29 @@ describe('el periodo de arriba del mapa', () => {
     click.mockRestore();
   });
 
+  it('el reporte pinta cada número del color que se le eligió en la pantalla (Benji, 05/12/2026)', async () => {
+    // Solo al testigo se le cambió el color; lo de otra carpeta no se cuela.
+    const chosen = '#c06a52';
+    useCasesStore.setState({ laneColors: { [`3:${OTHER}`]: chosen, [`4:${NUMBER}`]: '#8f9e45' } });
+    const calls = await openCase();
+    Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Generar reporte' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /PDF/ }));
+
+    await waitFor(() => {
+      const body = calls.find((call) => call.url.endsWith('/reports/case'))?.body as
+        { caseId: number; colors?: Record<string, string> } | undefined;
+      expect(body?.caseId).toBe(3);
+      expect(body?.colors).toEqual({ [OTHER]: chosen });
+    });
+    click.mockRestore();
+  });
+
   it('el reporte usa el radio de coincidencias que se eligió en la carpeta (Benji, 04/12/2026)', async () => {
     const calls = await openCase();
     Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });

@@ -9,8 +9,9 @@
  *   aviso arriba).
  * - Quien la ve (dueño o superusuario) baja su reporte en PDF o HTML
  *   interactivo con «Generar reporte» (ADR-0005), con las consultas del
- *   periodo elegido arriba del mapa y el radio de coincidencias elegido en
- *   su registro (`store/coincidenceRadius.ts`).
+ *   periodo elegido arriba del mapa, el radio de coincidencias elegido en
+ *   su registro (`store/coincidenceRadius.ts`) y los colores que se les
+ *   cambiaron a sus números (`chosenLaneColors`).
  * - Encabezado compacto (rediseño del 02/12/2026): el nombre, su estado y
  *   las acciones en un renglón; las notas, debajo, en pocos renglones.
  * - Arriba, las migas: «← Volver a carpetas» es un botón HUD destacado, con
@@ -46,6 +47,7 @@ import { useCoincidenceRadius } from '../../store/coincidenceRadius';
 import { periodRange } from '../../ui/casePeriod';
 import { formatWhen } from '../../ui/history';
 import { CASE_TEXTS } from '../../ui/texts';
+import { chosenLaneColors } from '../../ui/trajectoryLanes';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
@@ -69,6 +71,8 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   // el mismo radio de coincidencias que el registro de abajo.
   const period = useCasePeriod(caseId);
   const coincidenceM = useCoincidenceRadius(caseId);
+  // Y cada número del color que se le eligió en la pantalla.
+  const laneColors = useCasesStore((s) => s.laneColors);
   const [editing, setEditing] = useState(false);
   const startEditing = () => {
     setEditing(true);
@@ -160,6 +164,11 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
                 period: periodRange(period),
               }}
               coincidenceM={coincidenceM}
+              colors={chosenLaneColors(
+                data.id,
+                data.entries.map((entry) => entry.query),
+                laneColors,
+              )}
             />
             {data.own && (
               <>

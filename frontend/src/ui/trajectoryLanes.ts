@@ -266,6 +266,34 @@ export function laneColorKey(caseId: number, query: string): string {
 }
 
 /**
+ * Los colores que la persona les cambió a los números de una carpeta, para
+ * que el reporte los pinte igual (Benji, 05/12/2026: el mismo color en la
+ * pantalla y en el PDF o el HTML). Con un solo número no hay: su ruta va
+ * del color de su compañía y no tiene selector.
+ *
+ * @param caseId La carpeta.
+ * @param queries Sus números (los 10 dígitos).
+ * @param chosen Los colores elegidos, por `laneColorKey` (`store/cases.ts`).
+ * @returns El color de cada número que se cambió, por sus 10 dígitos.
+ *
+ * @example chosenLaneColors(3, ['5550000001', '5550000002'], { '3:5550000002': '#c06a52' })
+ * // { '5550000002': '#c06a52' }
+ */
+export function chosenLaneColors(
+  caseId: number,
+  queries: readonly string[],
+  chosen: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const colors: Record<string, string> = {};
+  if (queries.length < 2) return colors;
+  for (const query of queries) {
+    const color = chosen[laneColorKey(caseId, query)];
+    if (color !== undefined) colors[query] = color;
+  }
+  return colors;
+}
+
+/**
  * Aplica los colores que eligió la persona. Devuelve los mismos objetos para
  * los números sin color elegido, y nunca toca las líneas de tiempo: cambiar
  * un color no rearma ni reinicia la reproducción.

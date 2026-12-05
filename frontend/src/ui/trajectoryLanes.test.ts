@@ -12,6 +12,7 @@ import {
   buildLanes,
   buildLanesFor,
   cameraTarget,
+  chosenLaneColors,
   clampCoincidenceM,
   COINCIDENCE_M,
   COINCIDENCE_MAX_M,
@@ -157,6 +158,20 @@ describe('los colores que elige la persona', () => {
 
   it('la clave del color es por carpeta y número', () => {
     expect(laneColorKey(3, '5550000002')).not.toBe(laneColorKey(4, '5550000002'));
+  });
+
+  it('para el reporte, solo los colores que se cambiaron en esa carpeta', () => {
+    const chosen = {
+      [laneColorKey(3, '5550000002')]: '#c06a52',
+      [laneColorKey(4, '5550000001')]: '#8f9e45',
+    };
+
+    expect(chosenLaneColors(3, ['5550000001', '5550000002'], chosen)).toEqual({
+      '5550000002': '#c06a52',
+    });
+    expect(chosenLaneColors(5, ['5550000001', '5550000002'], chosen)).toEqual({});
+    // Con un solo número no hay selector: va del color de su compañía.
+    expect(chosenLaneColors(4, ['5550000001'], chosen)).toEqual({});
   });
 });
 

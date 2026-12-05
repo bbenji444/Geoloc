@@ -250,6 +250,20 @@ async def test_guarda_cada_x_minutos_y_el_rango_y_el_reloj_los_ve(
     }
 
 
+async def test_la_base_guarda_cada_4_minutos(api_engine: AsyncEngine, ana: AuthUser) -> None:
+    # Benji, 04/12/2026: con «Otro» se puede cualquier intervalo; la regla de
+    # la base (migración 0010) ya no exige 10 minutos o más.
+    every_4 = IntervalRule(1143, 4, 3)
+    draft = replace(
+        INTERVAL_DRAFT, schedule=RunSchedule(every_4.times_of_day(), (4,)), interval=every_4
+    )
+    store = PostgresAutomaticLookups(api_engine)
+    with as_user(ana):
+        await store.create(draft, _audit(ana))
+        [saved] = await store.mine()
+    assert saved.draft.interval == every_4
+
+
 async def test_la_base_revisa_la_regla_de_cada_x_minutos(
     api_engine: AsyncEngine, sync_engine: Engine, ana: AuthUser
 ) -> None:
@@ -259,7 +273,7 @@ async def test_la_base_revisa_la_regla_de_cada_x_minutos(
     # PostgreSQL revisa las restricciones en orden alfabético: un modo que no
     # existe choca antes con la regla del intervalo, que también lo exige.
     broken = {
-        "automatic_lookups_interval_rule": "interval_minutes = 5",
+        "automatic_lookups_interval_rule": "interval_minutes = 0",
         "automatic_lookups_date_range": "starts_on = ends_on + 1",
         "automatic_lookups_(interval_rule|schedule_mode)": "schedule_mode = 'cada rato'",
     }

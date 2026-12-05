@@ -10,21 +10,24 @@
  *   el 03/12/2026: se trabaja con las geos que se eligieron).
  * - **Varios números a la vez** (Benji, 02/12/2026: «que tú puedas ver un
  *   número, otro o ambos al mismo tiempo»): si la carpeta tiene más de uno,
- *   arriba sale un chip por número con su color. Tocar un número lo suma o
- *   lo quita. Todos comparten un solo reloj: Play mueve a cada uno según la
+ *   cada número de «Números del caso» (`CaseNumbers`) lleva su ojo y su
+ *   color. Benji, 04/12/2026, quitó los chips de arriba del mapa para darle
+ *   ese alto («dejemos únicamente los números de la izquierda»): solo
+ *   quedan en la «Vista en globo», donde la lista no se ve. Cuáles se ven
+ *   lo guarda el almacén (`useShownLanes`). Todos comparten un solo reloj: Play mueve a cada uno según la
  *   hora de sus consultas, y la línea de tiempo lleva una pista por número
  *   con un mismo cursor. Si dos coinciden cerca (lugar y hora), el HUD
  *   avisa «Coincidencia» y el globo los une con una línea tenue.
  * - **A quién se sigue** (Benji, 02/12/2026: «el usuario tiene que poder
  *   elegir de qué número o persona; o sea, alternar entre uno y otro»): el
- *   principal es el `watching` de la carpeta. Lo cambian «Ver trayecto» o
- *   la tarjeta del número, tocar su chip, tocar su marcador o una antena
- *   suya en el globo, y el selector «Cámara:». La cámara va detrás de él, su
- *   chip se resalta con la mira y el HUD dice sus cifras («Siguiendo a …»).
- *   Si ya se veía, cambiar de principal no reinicia la reproducción. El ojo
- *   de cada chip lo muestra u oculta: cualquiera, mientras quede uno a la
- *   vista; si se oculta el principal, la cámara pasa sola al siguiente
- *   (`toggleShown`).
+ *   principal es el `watching` de la carpeta. Lo cambian tocar el número
+ *   en la lista (o su chip en la «Vista en globo»), tocar su marcador o una
+ *   antena suya en el globo, y el selector «Cámara:». La cámara va detrás de
+ *   él, su renglón (o su chip) lleva la mira y «Principal», y el HUD dice
+ *   sus cifras («Siguiendo a …»). Si ya se veía, cambiar de principal no
+ *   reinicia la reproducción. El ojo lo muestra u oculta: cualquiera,
+ *   mientras quede uno a la vista; si se oculta el principal, la cámara pasa
+ *   sola al siguiente (`toggleShown`).
  * - **La cámara no salta a otro número** (Benji, 03/12/2026): si el seguido
  *   todavía no tiene consulta a la hora del reloj, la cámara se queda quieta
  *   en su primera ubicación, su marcador espera atenuado y la parada de
@@ -42,11 +45,12 @@
  *   van en una barra fuera del mapa, compacta o con etiquetas cortas
  *   (preferencia de vista en `localStorage`, con `try/catch`).
  * - Rediseño compacto (Benji, 02/12/2026: «más compacto… que no tenga
- *   tantos colores»): el encabezado es un solo renglón (título, chips o
- *   número), el globo va sin viñeta ni líneas de monitor y los
- *   colores fuertes quedan para lo que distingue a cada número.
- * - **Su color**: el círculo de cada chip abre la paleta
- *   (`LaneColorPicker`). Se recuerda por carpeta y número solo en la memoria
+ *   tantos colores»): el globo va sin viñeta ni líneas de monitor y los
+ *   colores fuertes quedan para lo que distingue a cada número. En la
+ *   carpeta no hay encabezado: los mandos van directo sobre el mapa; en la
+ *   «Vista en globo», un renglón con «Trayecto» y los chips (o el número).
+ * - **Su color**: el cuadrito de cada número (en la lista o en su chip)
+ *   abre la paleta (`LaneColorPicker`). Se recuerda por carpeta y número solo en la memoria
  *   de la pestaña (`store/cases.ts`) y tampoco reinicia la reproducción.
  * - Al dar Play, la cámara sigue al marcador del principal; si la persona
  *   mueve el globo, deja de seguir hasta que vuelva a pedirlo («Cámara:
@@ -85,6 +89,7 @@ import {
 import { createPortal } from 'react-dom';
 
 import { useTracks } from '../../hooks/useCases';
+import { useShownLanes } from '../../hooks/useShownLanes';
 import { useTrajectoryPlayback } from '../../hooks/useTrajectoryPlayback';
 import type { CaseNumber, Track } from '../../services/cases';
 import { useCasesStore } from '../../store/cases';
@@ -111,7 +116,6 @@ import {
   laneName,
   laneShortName,
   tintLanes,
-  toggleShown,
 } from '../../ui/trajectoryLanes';
 import { canSplit, splitPanels } from '../../ui/trajectorySplit';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
@@ -188,7 +192,8 @@ interface LaneChipsProps {
 }
 
 /**
- * Los chips de los números (seguir, mostrar u ocultar y color). No dependen
+ * Los chips de los números (seguir, mostrar u ocultar y color), solo en la
+ * «Vista en globo»: ahí la lista «Números del caso» no se ve. No dependen
  * del reloj: memorizados, no se repintan en cada cuadro de la reproducción.
  */
 const LaneChips = memo(function LaneChips({
@@ -468,24 +473,21 @@ function saveCompact(compact: boolean) {
 }
 
 export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerProps) {
-  // Los números que se ven; el principal (el que sigue la cámara) es `entry`,
-  // el `watching` de la carpeta: lo cambian «Ver trayecto», la tarjeta del
-  // número, su chip, su marcador o el selector «Cámara:».
-  const [shown, setShown] = useState<readonly string[]>([entry.query]);
+  // El principal (el que sigue la cámara) es `entry`, el `watching` de la
+  // carpeta: lo cambian el número en la lista, su chip en el globo, su
+  // marcador o el selector «Cámara:». Los que se ven, en el orden de la
+  // carpeta (cada número tiene siempre la misma pista), los comparte con la
+  // lista de la izquierda (`useShownLanes`).
   const watch = useCasesStore((state) => state.watch);
-  // Otro principal: se suma a los que se ven (los demás se quedan).
-  const [forEntry, setForEntry] = useState(entry.query);
-  if (forEntry !== entry.query) {
-    setForEntry(entry.query);
-    setShown((current) => (current.includes(entry.query) ? current : [...current, entry.query]));
-  }
   const leadQuery = entry.query;
-  // En el orden de la carpeta: cada número tiene siempre la misma pista.
-  const visibleNow = useMemo(() => {
-    const queries = entries.map((item) => item.query).filter((query) => shown.includes(query));
-    // Mientras la carpeta se actualiza, el de «Ver trayecto» puede no estar aún.
-    return queries.length > 0 ? queries : [entry.query];
-  }, [entries, entry.query, shown]);
+  const {
+    visible: visibleNow,
+    toggle: toggleLane,
+    follow: followLane,
+  } = useShownLanes(entries, leadQuery);
+  // Seguir a otro número (`followLane`): se ve (si no se veía) y pasa a ser
+  // el principal. Si ya se veía, no toca el reloj: la reproducción sigue
+  // donde iba.
   // La misma lista mientras no cambien los números: cambiar de principal
   // entre los que ya se ven no rearma (ni reinicia) la reproducción.
   const visible = useSameItems(visibleNow);
@@ -571,7 +573,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // Otro trayecto: la vista general (la cámara no persigue hasta dar Play).
   // En la vista dividida, en cambio, cada panel sigue de cerca a su número
   // (también al ocultar o mostrar uno). La pantalla completa se queda: sumar
-  // o quitar un número con sus chips también cambia el trayecto.
+  // o quitar un número con su ojo también cambia el trayecto.
   const [owner, setOwner] = useState(master);
   if (owner !== master) {
     setOwner(master);
@@ -589,17 +591,6 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     if (!playback.playing && located) setFollow(true);
     playback.toggle();
   };
-  // Cualquier número se oculta mientras quede uno a la vista; si era el que
-  // sigue la cámara, la cámara pasa sola al siguiente que se ve.
-  const order = useMemo(() => entries.map((item) => item.query), [entries]);
-  const toggleLane = useCallback(
-    (query: string) => {
-      const next = toggleShown(order, visible, query, leadQuery);
-      setShown(next.shown);
-      if (next.lead !== leadQuery) watch(next.lead);
-    },
-    [order, visible, leadQuery, watch],
-  );
   const [compact, setCompact] = useState(readCompact);
   const toggleCompact = useCallback(() => {
     setCompact((current) => {
@@ -686,14 +677,6 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane) })),
     [lanes],
   );
-  // Seguir a otro número: se ve (si no se veía) y pasa a ser el principal.
-  // Si ya se veía, no toca el reloj: la reproducción sigue donde iba.
-  const followLane = useCallback(
-    (query: string) => {
-      watch(query);
-    },
-    [watch],
-  );
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (OWN_KEYS_TAGS.includes((event.target as HTMLElement).tagName)) return;
     if (event.key === ' ') {
@@ -741,36 +724,40 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
       onKeyDown={onKeyDown}
       className={`trayecto hud-reveal outline-none${globe ? ' trayecto--pantalla' : ''}`}
     >
-      {/* Un renglón (rediseño del 02/12/2026): «Trayecto», qué números se
-          ven. Con un solo número en la
+      {/* Solo en la «Vista en globo», donde la lista de la izquierda no se
+          ve: «Trayecto» y qué números se ven. Con un solo número en la
           carpeta, el número y su etiqueta; con varios, un chip por número
-          (el principal lleva la mira). En el celular, los chips bajan. */}
-      <header className="trayecto-cabeza">
-        <p className="hud-section-title trayecto-cabeza-titulo">
-          <CaseIcon name="timeline" />
-          {CASE_TEXTS.trackTitle}
-        </p>
-        {entries.length > 1 ? (
-          <LaneChips
-            caseId={caseId}
-            entries={entries}
-            visible={visible}
-            leadQuery={leadQuery}
-            chosenColor={chosenColor}
-            onFollow={followLane}
-            onToggle={toggleLane}
-          />
-        ) : (
-          <p className="trayecto-numero">
-            <span className="trayecto-numero-cifra">{formatPhone(leadEntry.query)}</span>
-            {leadEntry.label && (
-              <span className="trayecto-etiqueta" title={leadEntry.label}>
-                {leadEntry.label}
-              </span>
-            )}
+          (el principal lleva la mira). En la carpeta no va: el ojo y el
+          color de cada número están en «Números del caso» y el mapa se
+          lleva ese alto (Benji, 04/12/2026). */}
+      {globe && (
+        <header className="trayecto-cabeza">
+          <p className="hud-section-title trayecto-cabeza-titulo">
+            <CaseIcon name="timeline" />
+            {CASE_TEXTS.trackTitle}
           </p>
-        )}
-      </header>
+          {entries.length > 1 ? (
+            <LaneChips
+              caseId={caseId}
+              entries={entries}
+              visible={visible}
+              leadQuery={leadQuery}
+              chosenColor={chosenColor}
+              onFollow={followLane}
+              onToggle={toggleLane}
+            />
+          ) : (
+            <p className="trayecto-numero">
+              <span className="trayecto-numero-cifra">{formatPhone(leadEntry.query)}</span>
+              {leadEntry.label && (
+                <span className="trayecto-etiqueta" title={leadEntry.label}>
+                  {leadEntry.label}
+                </span>
+              )}
+            </p>
+          )}
+        </header>
+      )}
 
       {/* Los mandos van fuera del mapa: encima del globo tapaban mucho. */}
       <CameraControls

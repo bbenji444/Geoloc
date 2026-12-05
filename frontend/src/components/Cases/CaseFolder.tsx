@@ -60,7 +60,6 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const save = useSaveCase();
   const remove = useDeleteCase();
   const watching = useCasesStore((s) => s.watching);
-  const watch = useCasesStore((s) => s.watch);
   const back = useCasesStore((s) => s.back);
   const [editing, setEditing] = useState(false);
   const startEditing = () => {
@@ -234,7 +233,6 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
             detail={data}
             editable={editable}
             watching={entry?.query ?? null}
-            onWatch={watch}
             onFollow={(query, source) => {
               setFollowing({ query, source });
             }}

@@ -687,7 +687,10 @@ async def test_cada_quien_guarda_sus_numeros_prendidos_sin_tocar_los_de_otro(
     assert (pepe_reads, pepe_saves) == (None, None)
     with sync_engine.connect() as conn:
         audits = conn.execute(
-            text("SELECT count(*) FROM audit_log WHERE entity_id = :id"), {"id": str(case_id)}
+            # Con entity_type: el mismo id puede ser de una llave o de una
+            # automática de otra prueba (pasó con la prueba multiusuario).
+            text("SELECT count(*) FROM audit_log WHERE entity_type = 'case' AND entity_id = :id"),
+            {"id": str(case_id)},
         ).scalar_one()
     # Crear la carpeta y agregar tres números; guardar vistas no se anota.
     assert audits == 4

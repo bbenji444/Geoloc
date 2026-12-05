@@ -232,13 +232,17 @@ _INSERT = text(
     """
 )
 # Una consulta de la demo ya guardada: la de la misma persona, número,
-# compañía, hora y resultado (si cambió la ruta grabada, se guarda otra).
+# compañía y hora. Aunque haya cambiado la respuesta grabada no se guarda
+# otra: un número no tiene dos geos al mismo segundo (el 05/12/2026 el 8888
+# quedó con dos series, una por IMEI, y el calor contaba 2 geos en cada
+# parada). La bitácora no se edita: si cambió la ruta, la fila vieja se
+# quita a mano como administrador, con respaldo en backups/.
 _FIND = text(
     """
     SELECT id FROM lookups
     WHERE user_id = app_user_id() AND query = :query AND source = :source
-      AND created_at = :at AND result = CAST(:result AS jsonb)
-    ORDER BY id
+      AND created_at = :at
+    ORDER BY id DESC
     LIMIT 1
     """
 )

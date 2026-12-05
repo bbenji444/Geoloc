@@ -647,6 +647,15 @@ export const CASE_TEXTS = {
   replay: 'Repetir',
   previous: 'Parada anterior',
   next: 'Parada siguiente',
+  // Benji, 05/12/2026: un paso (una parada) y hasta el extremo, cada uno con
+  // su botón; el globo de ayuda dice su tecla.
+  toStart: 'Ir al inicio',
+  toEnd: 'Ir al final',
+  previousHint: 'Parada anterior (←)',
+  nextHint: 'Parada siguiente (→)',
+  toStartHint: 'Ir al inicio (Inicio)',
+  toEndHint: 'Ir al final (Fin)',
+  playHint: (label: string) => `${label} (Espacio)`,
   speed: 'Velocidad',
   timeline: 'Línea de tiempo del trayecto',
   // El modo de la cámara lo elige la persona (Benji, 04/12/2026): «Vista
@@ -654,6 +663,10 @@ export const CASE_TEXTS = {
   cameraModeLabel: 'Cámara',
   followCamera: 'Cámara: seguir',
   overview: 'Vista general',
+  // El botón de abajo a la derecha del mapa (Benji, 05/12/2026: «un tipo
+  // zoom inverso… todos los puntos en el mapa de una manera céntrica»):
+  // hace lo mismo que «Vista general».
+  fitAll: 'Centrar todos los puntos',
   // Benji, 02/12/2026: «que ese mismo seguimiento también se pueda ver en el globo».
   globeView: 'Vista en globo',
   globeViewExit: 'Salir del globo',

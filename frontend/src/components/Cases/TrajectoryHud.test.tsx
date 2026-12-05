@@ -109,7 +109,7 @@ describe('lo que dice el panel de datos', () => {
     expect(data.getByText('Parada 1 de 2')).toBeTruthy();
     expect(data.getByRole('img', { name: 'Telcel' })).toBeTruthy();
     expect(data.getByText('09:00:00')).toBeTruthy();
-    expect(data.getByText('01/12/2026')).toBeTruthy();
+    expect(panel().querySelector('.trayecto-hud-fecha')?.textContent).toBe('Mar 01/12/2026');
     expect(data.getByText('Centro, Ciudad de México')).toBeTruthy();
     expect(data.getByText('Radio 900 m')).toBeTruthy();
     expect(data.getByText('0 m')).toBeTruthy();
@@ -118,6 +118,13 @@ describe('lo que dice el panel de datos', () => {
     expect(data.getByText('Hora')).toBeTruthy();
     expect(data.getByText('Lugar')).toBeTruthy();
     expect(data.getByText('Recorrido')).toBeTruthy();
+  });
+
+  it('la fecha lleva el día de la semana y no va como detalle gris', () => {
+    render(hud());
+    const date = panel().querySelector('.trayecto-hud-fecha');
+    expect(date?.classList.contains('trayecto-hud-detalle')).toBe(false);
+    expect(date?.querySelector('.trayecto-hud-dia')?.textContent).toBe('Mar');
   });
 
   it('ya no dice la velocidad (sigue en la ficha de cada parada)', () => {

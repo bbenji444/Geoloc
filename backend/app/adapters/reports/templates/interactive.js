@@ -386,6 +386,14 @@
     month: "2-digit",
     year: "numeric",
   });
+  var weekdayFormat = new Intl.DateTimeFormat("es-MX", { timeZone: TIME_ZONE, weekday: "short" });
+
+  // «Mar», como formatHudClock de «Casos» (sin el punto de algunos navegadores).
+  function weekdayText(date) {
+    var day = weekdayFormat.format(date).replace(".", "");
+    return day.charAt(0).toUpperCase() + day.slice(1);
+  }
+
   var clockFormat = new Intl.DateTimeFormat("es-MX", {
     timeZone: TIME_ZONE,
     hour: "2-digit",
@@ -2540,6 +2548,7 @@
     marks: document.getElementById("hud-marks"),
     starts: document.getElementById("hud-starts"),
     time: document.getElementById("hud-time"),
+    day: document.getElementById("hud-day"),
     date: document.getElementById("hud-date"),
     place: document.getElementById("hud-place"),
     radius: document.getElementById("hud-radius"),
@@ -2598,10 +2607,12 @@
     hud.label.hidden = !number.label;
     if (clock == null) {
       setText(hud.time, "—");
+      setText(hud.day, "");
       setText(hud.date, "");
     } else {
       var date = new Date(clock);
       setText(hud.time, clockFormat.format(date));
+      setText(hud.day, weekdayText(date));
       setText(hud.date, dateFormat.format(date));
     }
     // El lugar: el de la última antena a la que llegó (sus coordenadas: el
@@ -2714,7 +2725,9 @@
     if (playing && !timeline.stops.length) return;
     playback.playing = playing;
     playButton.dataset.playing = String(playing);
-    playButton.setAttribute("aria-label", playing ? "Pausa" : playback.t >= timeline.duration ? "Repetir" : "Reproducir");
+    var playLabel = playing ? "Pausa" : playback.t >= timeline.duration ? "Repetir" : "Reproducir";
+    playButton.setAttribute("aria-label", playLabel);
+    playButton.setAttribute("data-tip", playLabel + " (Espacio)");
     if (playback.timer) {
       clearTimeout(playback.timer);
       playback.timer = null;
@@ -2780,9 +2793,22 @@
     seek(playback.t - start > DWELL_MS / 2 ? start : Math.max(0, index - 1) * STEP_MS);
   }
 
+  // Ir al inicio o al final, en pausa (Benji, 05/12/2026).
+  function firstStop() {
+    seek(0);
+    setPlaying(false);
+  }
+
+  function lastStop() {
+    seek(timeline.duration);
+    setPlaying(false);
+  }
+
   playButton.addEventListener("click", function () {
     setPlaying(!playback.playing);
   });
+  document.getElementById("first").addEventListener("click", firstStop);
+  document.getElementById("last").addEventListener("click", lastStop);
   document.getElementById("next").addEventListener("click", function () {
     setPlaying(false);
     nextStop();
@@ -2813,21 +2839,33 @@
     });
   });
 
-  document.addEventListener("keydown", function (event) {
-    var target = event.target;
-    if (target && /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY|A|LI)$/.test(target.tagName)) return;
-    if (event.key === " ") {
-      event.preventDefault();
+  // Los atajos, como en «Casos»; en un botón común el espacio sigue siendo suyo.
+  var PLAYER_KEYS = {
+    " ": function () {
       setPlaying(!playback.playing);
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault();
+    },
+    ArrowRight: function () {
       setPlaying(false);
       nextStop();
-    } else if (event.key === "ArrowLeft") {
-      event.preventDefault();
+    },
+    ArrowLeft: function () {
       setPlaying(false);
       previousStop();
-    }
+    },
+    Home: firstStop,
+    End: lastStop,
+  };
+
+  document.addEventListener("keydown", function (event) {
+    var target = event.target;
+    var action = Object.prototype.hasOwnProperty.call(PLAYER_KEYS, event.key) ? PLAYER_KEYS[event.key] : null;
+    if (!action || event.defaultPrevented) return;
+    var plainButton =
+      target && target.tagName === "BUTTON" && !target.getAttribute("role") && !target.hasAttribute("aria-haspopup");
+    var ownKeys = target && /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY|A|LI)$/.test(target.tagName);
+    if (ownKeys && !(plainButton && event.key !== " ")) return;
+    event.preventDefault();
+    action();
   });
 
   // ------------------------------------------------------------ Mapa
@@ -3436,6 +3474,8 @@
   // Los dos modos de la cámara, en la barra de arriba del mapa.
   var camOverview = document.getElementById("cam-overview");
   var camFollow = document.getElementById("cam-follow");
+  var camFit = document.getElementById("cam-fit");
+  camFit.appendChild(camOverview.querySelector("svg").cloneNode(true));
 
   /**
    * Marca el modo de la cámara en sus botones, sin moverla (CameraMode de
@@ -3818,6 +3858,19 @@
     // el pie de la página lo repite.
     map.addControl(new lib.AttributionControl({ compact: true }), "bottom-right");
     map.addControl(new lib.NavigationControl({ visualizePitch: true }), "bottom-right");
+    // «Centrar todos los puntos»: MapLibre lo apila encima del zoom.
+    map.addControl(
+      {
+        onAdd: function () {
+          var box = el("div", "maplibregl-ctrl trayecto-centrar-caja");
+          box.appendChild(camFit);
+          camFit.hidden = !located(timeline.stops).length;
+          return box;
+        },
+        onRemove: function () {},
+      },
+      "bottom-right",
+    );
     map.addControl(new lib.ScaleControl({ unit: "metric" }), "bottom-left");
     // La escena crece para igualar la columna de la derecha (al abrir el
     // detalle de una consulta, por ejemplo): el lienzo la sigue.
@@ -3956,6 +4009,9 @@
   camFollow.addEventListener("click", function () {
     setCamera("follow");
   });
+  camFit.addEventListener("click", function () {
+    setCamera("overview");
+  });
   camOverview.addEventListener("click", function () {
     setCamera("overview");
   });
@@ -3996,6 +4052,7 @@
     // Sin antenas no hay a dónde mover la cámara; en el calor no hay
     // marcador que seguir (CameraControls). El modo elegido se queda.
     cameraMode.hidden = !located(timeline.stops).length;
+    camFit.hidden = !map || !located(timeline.stops).length;
     camFollow.hidden = heat;
     // «Todo el trazado» es del recorrido (en el calor no hay ruta).
     fullRouteBox.hidden = heat || !located(timeline.stops).length;

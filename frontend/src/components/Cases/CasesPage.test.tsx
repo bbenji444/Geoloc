@@ -411,6 +411,63 @@ describe('una carpeta abierta', () => {
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
   });
 
+  it('los mandos van al inicio, una parada atrás, Play, una adelante y al final, también con el teclado', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
+    const slider = screen.getByRole<HTMLInputElement>('slider', {
+      name: 'Línea de tiempo del trayecto',
+    });
+    const max = slider.max;
+    const controls = slider.closest('.trayecto-linea')?.querySelector('.trayecto-mandos');
+    expect(
+      [...(controls?.querySelectorAll('button') ?? [])].map((button) => [
+        button.getAttribute('aria-label'),
+        button.getAttribute('title'),
+      ]),
+    ).toEqual([
+      ['Ir al inicio', 'Ir al inicio (Inicio)'],
+      ['Parada anterior', 'Parada anterior (←)'],
+      ['Reproducir', 'Reproducir (Espacio)'],
+      ['Parada siguiente', 'Parada siguiente (→)'],
+      ['Ir al final', 'Ir al final (Fin)'],
+    ]);
+
+    // Al final y al inicio, en pausa; la cámara no cambia.
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al final' }));
+    expect(sliderValue()).toBe(max);
+    expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Repetir' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Vista general' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al inicio' }));
+    expect(sliderValue()).toBe('0');
+    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reproducir' })).toBeTruthy();
+
+    // Con el teclado: en la página (nada enfocado) y en el botón que se
+    // acaba de tocar; en la barra, las teclas son suyas.
+    fireEvent.keyDown(document.body, { key: 'End' });
+    expect(sliderValue()).toBe(max);
+    fireEvent.keyDown(document.body, { key: 'Home' });
+    expect(sliderValue()).toBe('0');
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Ir al inicio' }), {
+      key: 'ArrowLeft',
+    });
+    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(sliderValue()).toBe('0');
+    fireEvent.keyDown(document.body, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Reproducir' })).toBeTruthy();
+  });
+
   it('el título es solo el nombre y «Carpetas» es un botón visible en las migas que regresa', async () => {
     fakeApi();
     useCasesStore.getState().open(3);
@@ -1490,6 +1547,36 @@ describe('la cámara la elige la persona', () => {
     expect(pressed('Vista general')).toBe(true);
     expect(mapFollows()).toBe('false');
     expect(Number(screen.getByTestId('globo-del-trayecto').dataset.overview)).toBe(before + 1);
+  });
+
+  it('«Centrar todos los puntos», en el mapa, pide la vista general en el recorrido, el calor y el globo', async () => {
+    await openWithTwo();
+    const overviews = () => Number(screen.getByTestId('globo-del-trayecto').dataset.overview);
+    const fitAll = () => screen.getByRole('button', { name: 'Centrar todos los puntos' });
+    // Va dentro del mapa, no en la barra de mandos.
+    expect(fitAll().closest('.trayecto-escena')).toBeTruthy();
+    expect(fitAll().getAttribute('title')).toBe('Centrar todos los puntos');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cámara: seguir' }));
+    let before = overviews();
+    fireEvent.click(fitAll());
+    expect(pressed('Vista general')).toBe(true);
+    expect(mapFollows()).toBe('false');
+    expect(overviews()).toBe(before + 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    before = overviews();
+    fireEvent.click(fitAll());
+    expect(overviews()).toBe(before + 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Recorrido' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mover el mapa con la mano' }));
+    expect(pressed('Vista general')).toBe(false);
+    before = overviews();
+    fireEvent.click(fitAll());
+    expect(pressed('Vista general')).toBe(true);
+    expect(overviews()).toBe(before + 1);
   });
 
   it('mover el mapa con la mano la deja libre, y Play no la pone a seguir', async () => {

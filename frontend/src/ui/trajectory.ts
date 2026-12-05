@@ -461,15 +461,28 @@ const HUD_TIME = new Intl.DateTimeFormat('es-MX', {
   second: '2-digit',
   hourCycle: 'h23',
 });
+const HUD_WEEKDAY = new Intl.DateTimeFormat('es-MX', {
+  timeZone: 'America/Mexico_City',
+  weekday: 'short',
+});
 
 /**
- * El reloj del HUD (Ciudad de México), con segundos: se ve correr.
+ * El reloj del HUD (Ciudad de México), con segundos: se ve correr. El día de
+ * la semana va aparte, corto y con mayúscula («Mar»), para leerse junto a la
+ * fecha (Benji, 05/12/2026: «los días y la hora tiene que verse mucho más
+ * claro»).
  *
- * @example formatHudClock(Date.parse('2026-12-01T20:34:10Z')) // { date: '01/12/2026', time: '14:34:10' }
+ * @example formatHudClock(Date.parse('2026-12-01T20:34:10Z')) // { date: '01/12/2026', time: '14:34:10', weekday: 'Mar' }
  */
-export function formatHudClock(ms: number): { date: string; time: string } {
+export function formatHudClock(ms: number): { date: string; time: string; weekday: string } {
   const date = new Date(ms);
-  return { date: HUD_DATE.format(date), time: HUD_TIME.format(date) };
+  // «mar», o «mar.» en algunos navegadores: sin punto y con mayúscula.
+  const day = HUD_WEEKDAY.format(date).replace('.', '');
+  return {
+    date: HUD_DATE.format(date),
+    time: HUD_TIME.format(date),
+    weekday: day.charAt(0).toUpperCase() + day.slice(1),
+  };
 }
 
 const START_AT = new Intl.DateTimeFormat('es-MX', {

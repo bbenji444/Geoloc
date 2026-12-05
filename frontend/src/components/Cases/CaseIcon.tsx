@@ -26,6 +26,7 @@
 export type CaseIconName =
   | 'add'
   | 'calendar_today'
+  | 'chevron_left'
   | 'arrow_back'
   | 'chevron_right'
   | 'close'

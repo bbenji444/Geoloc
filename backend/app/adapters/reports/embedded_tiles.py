@@ -60,12 +60,13 @@ from app.adapters.reports.vector_tile import VectorTileError, texts
 logger = logging.getLogger(__name__)
 
 # Tope de bytes de teselas (gzip, antes del base64, que suma un tercio): con
-# 3.3 MB el HTML no pasa de 8 MB (MapLibre y su worker ya son 1.6 MB; las
+# 3.2 MB el HTML no pasa de 8 MB y le quedan ~130 KB a la página (era 3.3;
+# el 05/12/2026 los mandos de «Casos» ya no cabían) (MapLibre y su worker ya son 1.6 MB; las
 # letras y los íconos, de 0.4 a 1.3 MB en base64 según cuántos bloques de
 # letras pidan los nombres; lo revisa test_report_render.py). Una tesela del
 # zoom 14 del Centro de la CDMX pesa ~50 KB y una del 12 ~100 KB (medido el
 # 03/12/2026): caben unas 50 del zoom 14, más de 100 km² de calle con nombre.
-MAX_EMBEDDED_BYTES = 3_300_000
+MAX_EMBEDDED_BYTES = 3_200_000
 # Tope de teselas: cada una la lee el worker de MapLibre en el navegador.
 MAX_EMBEDDED_TILES = 300
 # MapLibre dibuja las teselas vectoriales a 512 px: en el zoom z de la

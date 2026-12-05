@@ -168,7 +168,7 @@
             <dl class="trayecto-hud-lista">
               <div class="trayecto-hud-dato">
                 <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg><span class="solo-lector">Hora</span></dt>
-                <dd aria-live="off"><span class="trayecto-hud-hora" id="hud-time">—</span><span class="trayecto-hud-detalle" id="hud-date"></span></dd>
+                <dd aria-live="off"><span class="trayecto-hud-hora" id="hud-time">—</span><span class="trayecto-hud-fecha"><span class="trayecto-hud-dia" id="hud-day"></span> <span id="hud-date"></span></span></dd>
               </div>
               <div class="trayecto-hud-dato">
                 <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z"/><circle cx="12" cy="10" r="2.2"/></svg><span class="solo-lector">Lugar</span></dt>
@@ -191,6 +191,13 @@
          a la izquierda (.coinc-ficha-abajo de «Casos»); vacía, se esconde. #}
       <div class="punto-ficha-abajo coinc-ficha-abajo" id="coinc-dock" hidden></div>
       <div class="map-status" id="map-status" role="status"></div>
+      {# «Centrar todos los puntos» (Benji, 05/12/2026: «un tipo zoom
+         inverso… todos los puntos de una manera céntrica»): lo mismo que
+         «Vista general». Al cargar el mapa, el script lo pasa a la esquina
+         de abajo a la derecha, encima del zoom (como un control más de
+         MapLibre: así nunca se encima con él ni con el crédito); sin mapa,
+         no sale. Su ícono es el de «Vista general» (el script lo copia). #}
+      <button type="button" class="trayecto-camara solo-icono trayecto-centrar" id="cam-fit" aria-label="Centrar todos los puntos" data-tip="Centrar todos los puntos" hidden></button>
       {# La leyenda del calor, como HeatLegend de «Casos»: las marcas en geos
          las pone el script con lo que se ve (renderHeatLegend). #}
       <div class="leyenda-calor" id="heat-legend" aria-label="Leyenda del mapa de calor" data-tip="Cada zona calienta según cuántas geos (consultas con ubicación) se registraron ahí: la más cálida es la que tiene más. Con varios números se suman.">
@@ -203,11 +210,17 @@
     </div>
 
     <div class="linea" id="timeline">
+      {# Al inicio, una parada atrás, Play, una adelante y al final (Benji,
+         05/12/2026), como TrajectoryTimeline de «Casos»: los extremos llevan
+         la barra; el paso, solo la flecha. El globo de ayuda dice su tecla. #}
       <div class="mandos">
-        <button type="button" class="icon-btn control" id="prev" aria-label="Parada anterior" data-tip="Parada anterior (←)">
+        <button type="button" class="icon-btn control" id="first" aria-label="Ir al inicio" data-tip="Ir al inicio (Inicio)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12"/><path d="M18 6l-8 6 8 6z" class="lleno"/></svg>
         </button>
-        <button type="button" class="play" id="play" aria-label="Reproducir" data-playing="false">
+        <button type="button" class="icon-btn control" id="prev" aria-label="Parada anterior" data-tip="Parada anterior (←)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <button type="button" class="play" id="play" aria-label="Reproducir" data-tip="Reproducir (Espacio)" data-playing="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path class="i-play lleno" d="M8 5v14l11-7z"/>
             <path class="i-pause lleno" d="M7 5h4v14H7zM13 5h4v14h-4z"/>
@@ -215,6 +228,9 @@
           </svg>
         </button>
         <button type="button" class="icon-btn control" id="next" aria-label="Parada siguiente" data-tip="Parada siguiente (→)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+        </button>
+        <button type="button" class="icon-btn control" id="last" aria-label="Ir al final" data-tip="Ir al final (Fin)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 6v12"/><path d="M6 6l8 6-8 6z" class="lleno"/></svg>
         </button>
       </div>

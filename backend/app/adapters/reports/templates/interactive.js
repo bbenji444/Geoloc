@@ -714,6 +714,10 @@
     // El principal (su lugar en data.numbers): a quién sigue la cámara y de
     // quién es el panel de datos. De entrada, el primero (la letra A).
     principal: 0,
+    // «Todo el trazado» (fullRoute de TrajectoryMap.tsx): encendido, la
+    // ruta y todas las paradas desde el inicio; apagado, salen conforme las
+    // alcanza el reloj. No se guarda: el reporte no usa almacenamiento.
+    fullRoute: true,
     selected: null,
   };
 
@@ -2717,28 +2721,43 @@
     if (source) source.setData(value);
   }
 
-  /** Lo que solo cambia con los filtros: la ruta completa y el calor. */
-  function updateStatic() {
-    // Antes de que el estilo traiga las fuentes de datos no hay dónde ponerlos:
-    // addLayers vuelve a llamar al terminar.
-    if (!map || !map.getSource("route")) return;
-    var routes = timeline.lanes
-      .filter(function (lane) {
-        return lane.located.length > 1;
-      })
+  /**
+   * La ruta punteada de cada número: completa o, con «Todo el trazado»
+   * apagado, hasta la última antena que alcanzó el reloj (reachedIndex; el
+   * tramo en curso lo dibuja la estela, reachedRouteFeatures de «Casos»).
+   */
+  function routeFeatures(reachedIndex) {
+    return timeline.lanes
       .map(function (lane) {
+        var points = lane.located.filter(function (stop) {
+          return reachedIndex == null || stop.slot <= reachedIndex;
+        });
+        return { lane: lane, points: points };
+      })
+      .filter(function (item) {
+        return item.points.length > 1;
+      })
+      .map(function (item) {
         return {
           type: "Feature",
-          properties: { color: multi ? lane.number.color : LANE_BLUE, n: lane.number.index },
+          properties: { color: multi ? item.lane.number.color : LANE_BLUE, n: item.lane.number.index },
           geometry: {
             type: "LineString",
-            coordinates: lane.located.map(function (stop) {
+            coordinates: item.points.map(function (stop) {
               return [stop.lng, stop.lat];
             }),
           },
         };
       });
-    setData("route", collection(routes));
+  }
+
+  /** Lo que solo cambia con los filtros: la ruta completa y el calor. */
+  function updateStatic() {
+    // Antes de que el estilo traiga las fuentes de datos no hay dónde ponerlos:
+    // addLayers vuelve a llamar al terminar.
+    if (!map || !map.getSource("route")) return;
+    // Apagado «Todo el trazado», la ruta la pone cada cuadro (renderFrame).
+    if (state.fullRoute) setData("route", collection(routeFeatures(null)));
     // Un punto por sitio con sus geos entre las del sitio más caliente del
     // reporte (geo_counts.heat_weight): ese pesa 1. Donde caen dos números,
     // sus manchas se suman.
@@ -3574,6 +3593,17 @@
 
   var modeBox = document.querySelector(".modos");
   var cameraMode = document.getElementById("camera-mode");
+  var fullRouteBox = document.getElementById("full-route-box");
+  var fullRouteSwitch = document.getElementById("full-route");
+
+  // El interruptor (HudSwitch); el renglón entero lo cambia (es su label).
+  fullRouteSwitch.addEventListener("click", function () {
+    state.fullRoute = !state.fullRoute;
+    fullRouteSwitch.setAttribute("aria-checked", String(state.fullRoute));
+    updateStatic();
+    lastIndexKey = null;
+    renderFrame();
+  });
 
   function applyMode() {
     var heat = state.mode === "heat";
@@ -3585,6 +3615,8 @@
     // marcador que seguir (CameraControls). El modo elegido se queda.
     cameraMode.hidden = !located(timeline.stops).length;
     camFollow.hidden = heat;
+    // «Todo el trazado» es del recorrido (en el calor no hay ruta).
+    fullRouteBox.hidden = heat || !located(timeline.stops).length;
     if (map && map.getLayer("heat")) {
       map.setLayoutProperty("heat", "visibility", heat ? "visible" : "none");
       ["rings-fill", "rings-line", "route"].forEach(function (id) {
@@ -3695,7 +3727,8 @@
       "|" +
       (lead ? lead.number.index : -1) +
       ":" +
-      (leadStop ? leadStop.slot : -1);
+      (leadStop ? leadStop.slot : -1) +
+      (state.fullRoute ? "|todo" : "|alcanzado");
     var changed = key !== lastIndexKey;
     if (changed) {
       lastIndexKey = key;
@@ -3712,8 +3745,11 @@
     if (slow || changed) renderLiveCoincidences(frames);
     if (!map) return;
     if (changed) {
+      // Con «Todo el trazado» apagado, las paradas, sus radios y la ruta
+      // salen conforme las alcanza el reloj.
+      var reached = state.fullRoute ? null : index;
       pinOf.forEach(function (entry, stop) {
-        var shown = visible(stop) && state.mode === "route";
+        var shown = visible(stop) && state.mode === "route" && (reached == null || stop.slot <= reached);
         entry.button.classList.toggle("oculto", !shown);
         entry.button.classList.toggle("pendiente", shown && stop.slot > index);
         entry.button.classList.toggle("actual", shown && frames.some(function (frame) {
@@ -3724,7 +3760,7 @@
       if (map.getSource("rings")) {
         var rings = located(timeline.stops)
           .filter(function (stop) {
-            return stop.radiusM;
+            return stop.radiusM && (reached == null || stop.slot <= reached);
           })
           .map(function (stop) {
             var isCurrent = frames.some(function (frame) {
@@ -3734,6 +3770,7 @@
           });
         setData("rings", collection(rings));
       }
+      if (reached != null) setData("route", collection(routeFeatures(reached)));
     }
     // La estela solo va al worker cuando cambia algo que se vea: cada
     // PLAY_REFRESH_MS al reproducir, o al saltar de parada.

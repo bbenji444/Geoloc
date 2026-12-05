@@ -122,6 +122,12 @@
         </span>
       </div>
       <span class="trayecto-mandos-fin">
+        {# «Todo el trazado» (Benji, 04/12/2026), solo en el recorrido:
+           encendido de entrada; tocar el nombre también lo cambia. #}
+        <label class="trayecto-trazado" id="full-route-box" title="Encendido, la ruta y todas las paradas desde el inicio; apagado, salen conforme avanza la reproducción">
+          <span class="trayecto-trazado-texto">Todo el trazado</span>
+          <button type="button" class="hud-switch" id="full-route" role="switch" aria-checked="true" aria-label="Todo el trazado"></button>
+        </label>
         <button type="button" class="trayecto-camara solo-icono" id="cam-full" aria-label="Pantalla completa" data-tip="Pantalla completa">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path class="abre" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="cierra" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
         </button>

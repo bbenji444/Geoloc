@@ -16,10 +16,11 @@
  * y el otro solo uno, y no se entendía por qué):
  *
  * - Seguimiento (calendario, `calendar_today`, el mismo ícono de
- *   «Automáticas» en el riel: seguir es crear una búsqueda automática): sin seguimiento o en pausa, abre
- *   «Seguir cada cierto tiempo» (`FollowModal`). Con uno activo se queda,
- *   encendido en verde y desactivado (`aria-disabled`), y su `title` dice
- *   la frecuencia y que se cambia o pausa en «Automáticas».
+ *   «Automáticas» en el riel: seguir es crear una búsqueda automática): sin
+ *   seguimiento o en pausa, abre la misma ventana «Nueva búsqueda
+ *   automática» de «Automáticas» (`FollowModal`), con el número, su compañía
+ *   y la nota del caso. Con uno activo se queda, encendido en verde y
+ *   desactivado (`aria-disabled`).
  * - Historial (reloj con flecha, `history`): «Consultas del historial» abre
  *   la lista de sus consultas de antes para ligar las que se elijan (o
  *   todas) al caso. El reloj se queda solo aquí.
@@ -74,6 +75,9 @@ import { HistoryLookupList, HistoryNumberField, LookupFilterControl } from './Hi
 const MAX_STAGGER = 12;
 // El mismo tope que el servidor (`backend/app/domain/cases.py`).
 const MAX_LABEL_CHARS = 80;
+// Sin consultas en el caso (o con las dos compañías), «Seguir» llega con
+// Telcel, como una nueva de «Automáticas».
+const DEFAULT_SOURCE: LookupSource = 'fuente_a';
 
 interface NumberRowProps {
   detail: CaseDetail;
@@ -85,7 +89,7 @@ interface NumberRowProps {
   /** Las compañías que respondieron por él en el caso. */
   carriers: readonly LookupSource[];
   onWatch: () => void;
-  onFollow: () => void;
+  onFollow: (source: LookupSource) => void;
 }
 
 function NumberRow({
@@ -146,7 +150,14 @@ function NumberRow({
                 ? `${followLabel}. ${CASE_TEXTS.followActiveHint}`
                 : `${followLabel}: ${CASE_TEXTS.followHint}`
             }
-            onClick={followActive ? undefined : onFollow}
+            onClick={
+              followActive
+                ? undefined
+                : () => {
+                    // Llega con la compañía que respondió por él en el caso.
+                    onFollow(carriers.length === 1 && carriers[0] ? carriers[0] : DEFAULT_SOURCE);
+                  }
+            }
           >
             <CaseIcon name="calendar_today" />
           </button>
@@ -389,7 +400,7 @@ interface CaseNumbersProps {
   editable: boolean;
   watching: string | null;
   onWatch: (query: string) => void;
-  onFollow: (query: string) => void;
+  onFollow: (query: string, source: LookupSource) => void;
 }
 
 export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: CaseNumbersProps) {
@@ -466,8 +477,8 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
               onWatch={() => {
                 onWatch(entry.query);
               }}
-              onFollow={() => {
-                onFollow(entry.query);
+              onFollow={(source) => {
+                onFollow(entry.query, source);
               }}
             />
           </li>

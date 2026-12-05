@@ -12,9 +12,6 @@ Aquí viven las reglas que no dependen de la base ni de HTTP:
 - cómo se limpia un número antes de guardarlo (los 10 dígitos);
 - el resumen de un trayecto: cuántos puntos tienen coordenadas, cuánto se
   recorrió (por el camino más corto sobre la Tierra) y en cuánto tiempo;
-- las horas de un seguimiento «cada X minutos», que se guarda como una
-  búsqueda automática (F6) y por eso respeta su horario (hasta 8 al día, al
-  menos 60 minutos entre ellas);
 - el principio de un número que se escribe en «Agregar número» para
   buscarlo en el historial propio (``history_prefix``).
 
@@ -33,7 +30,6 @@ from enum import StrEnum
 from app.domain.automatic_lookups import PHONE_DIGITS, clean_phone
 from app.domain.errors import CaseValidationError, ScheduleValidationError
 from app.domain.lookup import LookupSource, LookupStatus
-from app.domain.schedule import MAX_RUNS_PER_DAY, MIN_GAP_MINUTES, MINUTES_PER_DAY, RunSchedule
 
 # Un nombre de carpeta se lee en una línea de la lista («Robo a casa
 # habitación, Coyoacán»): 120 caracteres sobran y no rompen la tarjeta.
@@ -333,48 +329,3 @@ def summarize(points: Sequence[TrackPoint]) -> TrackSummary:
         started_at=located[0][0] if located else None,
         ended_at=located[-1][0] if located else None,
     )
-
-
-def follow_times(start: int, every_minutes: int, count: int) -> tuple[int, ...]:
-    """Las horas de un seguimiento «cada X minutos» desde una hora.
-
-    El seguimiento es una búsqueda automática (F6): sus horas son fijas, hasta
-    ``MAX_RUNS_PER_DAY`` al día y con al menos ``MIN_GAP_MINUTES`` entre ellas
-    (también entre la última y la primera del día siguiente). Las que pasan
-    de la medianoche dan la vuelta al día.
-
-    Args:
-        start: Minuto del día de la primera (07:00 = 420).
-        every_minutes: Cada cuánto.
-        count: Cuántas al día.
-
-    Returns:
-        Los minutos del día, ordenados.
-
-    Raises:
-        CaseValidationError: Si ``every_minutes``, ``count`` o ``start`` no
-            cumplen el horario de las búsquedas automáticas.
-
-    Example:
-        >>> follow_times(540, 60, 3)
-        (540, 600, 660)
-    """
-    if every_minutes < MIN_GAP_MINUTES:
-        raise _invalid(
-            "everyMinutes",
-            f"El seguimiento puede ser cada {MIN_GAP_MINUTES} minutos o más: cada consulta "
-            "tarda varios minutos y se encimarían.",
-        )
-    if not 1 <= count <= MAX_RUNS_PER_DAY:
-        raise _invalid("count", f"Entre 1 y {MAX_RUNS_PER_DAY} consultas al día.")
-    if every_minutes * count > MINUTES_PER_DAY:
-        # Más darían la vuelta al día y se encimarían con las de la mañana.
-        raise _invalid(
-            "count",
-            f"Cada {every_minutes} minutos caben {MINUTES_PER_DAY // every_minutes} "
-            "consultas al día.",
-        )
-    if not 0 <= start < MINUTES_PER_DAY:
-        raise _invalid("start", "La primera hora debe estar entre 00:00 y 23:59.")
-    times = tuple((start + every_minutes * step) % MINUTES_PER_DAY for step in range(count))
-    return RunSchedule.validated(times).times

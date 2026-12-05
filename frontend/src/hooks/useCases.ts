@@ -21,6 +21,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
+import { type AutomaticInput } from '../services/automaticLookups';
 import {
   addCaseNumber,
   type CaseInput,
@@ -28,7 +29,6 @@ import {
   deleteCase,
   fetchHistoryLookups,
   fetchTrack,
-  type FollowInput,
   followNumber,
   getCase,
   listCases,
@@ -176,15 +176,23 @@ export function useRemoveCaseNumber() {
   });
 }
 
-/** Sigue un número cada X minutos: crea su búsqueda automática. */
+/**
+ * Sigue un número: crea su búsqueda automática con el formulario de
+ * «Automáticas» y la anota en la carpeta.
+ */
 export function useFollowNumber() {
-  const client = useQueryClient();
+  const refreshBoth = useRefreshWithAutomatic();
   return useMutation({
-    mutationFn: ({ id, input }: { id: number; input: FollowInput }) => followNumber(id, input),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: [CASES_KEY] }),
-        client.invalidateQueries({ queryKey: [AUTOMATIC_KEY] }),
-      ]),
+    mutationFn: ({ id, input }: { id: number; input: AutomaticInput }) => followNumber(id, input),
+    onSuccess: refreshBoth,
   });
+}
+
+function useRefreshWithAutomatic() {
+  const client = useQueryClient();
+  return () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: [CASES_KEY] }),
+      client.invalidateQueries({ queryKey: [AUTOMATIC_KEY] }),
+    ]);
 }

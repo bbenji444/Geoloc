@@ -213,10 +213,14 @@ export function parseAutomatic(body: unknown): AutomaticLookup {
 
 /** Lo que hay que mandar para guardar una búsqueda tal como está (pausar, editar). */
 export function inputOf(item: AutomaticLookup): AutomaticInput {
-  return bodyOf(item);
+  return automaticBody(item);
 }
 
-function bodyOf(input: AutomaticInput): AutomaticInput {
+/**
+ * El cuerpo que se manda al guardar una (también al seguir un número de una
+ * carpeta, `services/cases.ts`): cada modo con solo lo suyo y la nota limpia.
+ */
+export function automaticBody(input: AutomaticInput): AutomaticInput {
   const interval = input.mode === 'interval';
   return {
     query: input.query,
@@ -258,12 +262,16 @@ export async function listAutomatic(signal?: AbortSignal): Promise<AutomaticList
  *   problemas por campo salen con `automaticFieldErrors`.
  */
 export async function createAutomatic(input: AutomaticInput): Promise<AutomaticLookup> {
-  return parseAutomatic(await requestJson(apiUrl(BASE), { method: 'POST', body: bodyOf(input) }));
+  return parseAutomatic(
+    await requestJson(apiUrl(BASE), { method: 'POST', body: automaticBody(input) }),
+  );
 }
 
 /** Cambia una búsqueda automática propia (también pausarla o reanudarla). */
 export async function updateAutomatic(id: number, input: AutomaticInput): Promise<AutomaticLookup> {
-  return parseAutomatic(await requestJson(itemUrl(id), { method: 'PUT', body: bodyOf(input) }));
+  return parseAutomatic(
+    await requestJson(itemUrl(id), { method: 'PUT', body: automaticBody(input) }),
+  );
 }
 
 /** Borra una búsqueda automática propia; sus corridas siguen en la bitácora. */

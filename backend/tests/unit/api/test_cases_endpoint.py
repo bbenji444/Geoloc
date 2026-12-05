@@ -146,35 +146,57 @@ async def test_el_seguimiento_crea_una_busqueda_automatica(client: httpx2.AsyncC
     case_id = await _create(client)
     await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
 
+    # El mismo cuerpo que crear una automática (modo cada X minutos).
     follow = await client.post(
         f"{URL}/{case_id}/follow",
         json={
             "query": NUMBER,
             "source": "fuente_a",
-            "start": "09:00",
-            "everyMinutes": 60,
-            "count": 3,
+            "mode": "interval",
+            "interval": {"start": "09:00", "everyMinutes": 60, "count": 3},
             "endsOn": "2026-12-07",
+            "notifyEmail": False,
         },
     )
-    bad = await client.post(
+    again = await client.post(
         f"{URL}/{case_id}/follow",
-        json={
-            "query": NUMBER,
-            "source": "fuente_a",
-            "start": "9 am",
-            "everyMinutes": 60,
-            "count": 3,
-            "endsOn": "2026-12-07",
-        },
+        json={"query": NUMBER, "source": "fuente_a", "times": ["12:00"], "endsOn": "2026-12-07"},
     )
 
     assert follow.status_code == 201
     body = follow.json()
     assert body["automatic"]["times"] == ["09:00", "10:00", "11:00"]
+    assert body["automatic"]["mode"] == "interval"
     assert body["automatic"]["note"] == "Caso: Robo en Centro"
     assert body["case"]["entries"][0]["follow"]["automaticLookupId"] == body["automatic"]["id"]
-    assert bad.status_code == 422
+    # Ya tiene uno prendido: 422 con el campo, como en «Automáticas».
+    assert (again.status_code, again.json()["error"]["code"]) == (422, "invalid_case")
+
+
+async def test_el_seguimiento_da_422_con_el_campo_como_automaticas(
+    client: httpx2.AsyncClient,
+) -> None:
+    case_id = await _create(client)
+    await client.post(f"{URL}/{case_id}/numbers", json={"query": NUMBER})
+    base = {"query": NUMBER, "source": "fuente_a", "endsOn": "2026-12-07"}
+
+    bad_time = await client.post(f"{URL}/{case_id}/follow", json={**base, "times": ["9 am"]})
+    too_far = await client.post(
+        f"{URL}/{case_id}/follow", json={**base, "times": ["09:00"], "endsOn": "2027-03-01"}
+    )
+    bad_email = await client.post(
+        f"{URL}/{case_id}/follow",
+        json={**base, "times": ["09:00"], "reportEmails": ["no-es-correo"]},
+    )
+
+    for response in (bad_time, too_far, bad_email):
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "invalid_schedule"
+    fields = [
+        response.json()["error"]["details"]["problemas"][0]["campo"]
+        for response in (too_far, bad_email)
+    ]
+    assert fields == ["endsOn", "reportEmails"]
 
 
 def _history_point(lookup_id: int, *, lat: float | None) -> TrackPoint:

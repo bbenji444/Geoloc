@@ -38,7 +38,8 @@
  * servidor): quien decide es el servidor, y sus mensajes (422
  * `invalid_schedule`) salen junto a cada campo hasta que se cambia algo.
  *
- * Lo usa `AutomaticPage`, dentro de la ventana de «Nueva» o «Editar». No
+ * Lo usa `AutomaticEditor` (en «Automáticas» y en «Seguir» de las carpetas,
+ * con el número fijo: `queryLocked`), dentro de la ventana de «Nueva» o «Editar». No
  * hace: no guarda ni confirma el gasto (avisa con `onSubmit`).
  */
 import { type CSSProperties, useId, useState } from 'react';
@@ -154,6 +155,11 @@ interface AutomaticFormProps {
   submitLabel: string;
   /** El verbo del botón apagado: «Escribe el número para *programar*». */
   submitVerb: string;
+  /**
+   * El número viene dado y no se cambia: «Seguir» en una carpeta sigue al
+   * número de la carpeta (Cases/FollowModal).
+   */
+  queryLocked?: boolean;
   pending: boolean;
   error: Error | null;
   /** Con los avisos que no impiden guardar, para repetirlos al confirmar. */
@@ -167,6 +173,7 @@ export function AutomaticForm({
   dailyLimit = null,
   submitLabel,
   submitVerb,
+  queryLocked = false,
   pending,
   error,
   onSubmit,
@@ -381,6 +388,9 @@ export function AutomaticForm({
                 value={phone}
                 inputMode="tel"
                 autoComplete="off"
+                readOnly={queryLocked}
+                aria-readonly={queryLocked || undefined}
+                title={queryLocked ? TEXTS.automaticPhoneLocked : undefined}
                 autoFocus={initial.query === ''}
                 placeholder={TEXTS.queryPlaceholder}
                 onChange={(event) => {

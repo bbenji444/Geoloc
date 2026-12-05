@@ -5,7 +5,8 @@
  * - «+ Nueva búsqueda» abre el formulario (`AutomaticForm`) en la ventana del
  *   monitor; «Automatizar» en la ficha de un resultado llega aquí con su
  *   número y su compañía (`store/automaticDraft`).
- * - Antes de guardar se confirma el gasto (`ConfirmAutomatic`). Si el servidor
+ * - El formulario y la confirmación del gasto van en `AutomaticEditor` (la misma
+ *   ventana que «Seguir» en las carpetas). Si el servidor
  *   rechaza algo (422), se vuelve al formulario con el mensaje junto al campo.
  * - Una tarjeta por búsqueda (`AutomaticCard`), con pausar, editar y borrar.
  *
@@ -16,66 +17,22 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 
 import { useAutomaticLookups, useSaveAutomatic } from '../../hooks/useAutomaticLookups';
-import {
-  type AutomaticInput,
-  type AutomaticLookup,
-  inputOf,
-} from '../../services/automaticLookups';
+import { type AutomaticInput, inputOf } from '../../services/automaticLookups';
 import { useAutomaticDraftStore } from '../../store/automaticDraft';
-import type { PlanRule } from '../../ui/automaticPlan';
-import { todayInMexico } from '../../ui/calendar';
+import { blankAutomaticInput, otherRules } from '../../ui/automatic';
 import { TEXTS } from '../../ui/texts';
-import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
 import { SectionHeading } from '../ui/SectionHeading';
 import { AutomaticCard } from './AutomaticCard';
-import { AutomaticForm } from './AutomaticForm';
-import { ConfirmAutomatic } from './ConfirmAutomatic';
+import { AutomaticEditor } from './AutomaticEditor';
 
 // Las entradas escalonadas se cortan aquí, como en «Accesos».
 const MAX_STAGGER = 12;
 
-/**
- * Una búsqueda nueva: lo que trae la ficha, o vacía. Sin ninguna hora y con
- * hoy como último día (Benji, 04/12/2026: «para que no se queden
- * automáticas olvidadas»): la hora se elige a propósito y alargarla también.
- */
-function blankInput(draft: Partial<Pick<AutomaticInput, 'query' | 'source'>> = {}): AutomaticInput {
-  return {
-    query: draft.query ?? '',
-    source: draft.source ?? 'fuente_a',
-    note: '',
-    mode: 'times',
-    times: [],
-    interval: null,
-    days: [],
-    startsOn: null,
-    endsOn: todayInMexico(),
-    notifyEmail: false,
-    isActive: true,
-    reportEmails: [],
-  };
-}
-
-/** Lo que se está armando: el formulario y, al enviarlo, la confirmación. */
+/** Lo que se está armando (`id` nulo = nueva). */
 interface Editing {
-  /** `null` = nueva. */
   id: number | null;
   input: AutomaticInput;
-  confirming: boolean;
-  /** Los avisos «a medias» del formulario, que se repiten al confirmar. */
-  notices?: readonly string[];
-}
-
-/**
- * Las reglas de las demás búsquedas que sí corren (para el tope diario por
- * fecha): prendidas y con alguna consulta por hacer (`totalRuns`, lo que
- * falta según el servidor). Una que hoy ya hizo su última no suma.
- */
-function othersOf(items: readonly AutomaticLookup[], exceptId: number | null): PlanRule[] {
-  return items.filter(
-    (item) => item.id !== exceptId && item.isActive && !item.expired && item.totalRuns > 0,
-  );
 }
 
 export function AutomaticPage() {
@@ -85,7 +42,7 @@ export function AutomaticPage() {
   // su número y su compañía.
   const [editing, setEditing] = useState<Editing | null>(() => {
     const { draft } = useAutomaticDraftStore.getState();
-    return draft ? { id: null, input: blankInput(draft), confirming: false } : null;
+    return draft ? { id: null, input: blankAutomaticInput(draft) } : null;
   });
   const items = list.data?.items ?? [];
 
@@ -96,7 +53,7 @@ export function AutomaticPage() {
 
   const open = (id: number | null, input: AutomaticInput) => {
     save.reset();
-    setEditing({ id, input, confirming: false });
+    setEditing({ id, input });
   };
   const close = () => {
     setEditing(null);
@@ -119,7 +76,7 @@ export function AutomaticPage() {
               variant="solid"
               size="sm"
               onClick={() => {
-                open(null, blankInput());
+                open(null, blankAutomaticInput());
               }}
             >
               {TEXTS.automaticNew}
@@ -152,47 +109,22 @@ export function AutomaticPage() {
           ))}
         </ul>
       </div>
-      {editing && !editing.confirming && (
-        <Modal
+      {editing && (
+        <AutomaticEditor
+          key={editing.id ?? 'nueva'}
           title={editing.id === null ? TEXTS.automaticNewTitle : TEXTS.automaticEditTitle}
-          onClose={close}
-        >
-          <AutomaticForm
-            initial={editing.input}
-            others={othersOf(items, editing.id)}
-            dailyLimit={list.data?.dailyLimit ?? null}
-            submitLabel={editing.id === null ? TEXTS.automaticSave : TEXTS.automaticSaveChanges}
-            submitVerb={editing.id === null ? TEXTS.automaticVerbNew : TEXTS.automaticVerbEdit}
-            pending={save.isPending}
-            error={save.error}
-            onCancel={close}
-            onSubmit={(input, notices) => {
-              save.reset();
-              setEditing({ ...editing, input, notices, confirming: true });
-            }}
-          />
-        </Modal>
-      )}
-      {editing?.confirming && (
-        <ConfirmAutomatic
-          input={editing.input}
-          notices={editing.notices ?? []}
+          initial={editing.input}
+          others={otherRules(items, editing.id)}
+          dailyLimit={list.data?.dailyLimit ?? null}
+          submitLabel={editing.id === null ? TEXTS.automaticSave : TEXTS.automaticSaveChanges}
+          submitVerb={editing.id === null ? TEXTS.automaticVerbNew : TEXTS.automaticVerbEdit}
           pending={save.isPending}
-          onCancel={() => {
-            setEditing({ ...editing, confirming: false });
+          error={save.error}
+          onReset={save.reset}
+          onSave={(input, outcome) => {
+            save.mutate({ id: editing.id, input }, outcome);
           }}
-          onConfirm={() => {
-            save.mutate(
-              { id: editing.id, input: editing.input },
-              {
-                onSuccess: close,
-                // Con el error a la vista, junto al campo que hay que corregir.
-                onError: () => {
-                  setEditing({ ...editing, confirming: false });
-                },
-              },
-            );
-          }}
+          onClose={close}
         />
       )}
     </div>

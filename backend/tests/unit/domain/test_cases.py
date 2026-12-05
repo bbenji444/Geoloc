@@ -15,7 +15,6 @@ from app.domain.cases import (
     case_label,
     case_phone,
     distance_m,
-    follow_times,
     history_prefix,
     link_ids,
     summarize,
@@ -111,32 +110,6 @@ def test_un_trayecto_vacio_o_de_un_instante_no_tiene_velocidad() -> None:
     assert summarize([]).average_kmh is None
     assert summarize([]).started_at is None
     assert summarize([_point(0, ZOCALO), _point(0, BELLAS_ARTES)]).average_kmh is None
-
-
-def test_seguimiento_cada_x_minutos_da_horas_fijas() -> None:
-    assert follow_times(540, 60, 3) == (540, 600, 660)
-    # Pasa de la medianoche y da la vuelta al día, ordenado.
-    assert follow_times(1380, 120, 3) == (60, 180, 1380)
-    # Cada 3 horas, 8 veces: el día completo.
-    assert follow_times(0, 180, 8) == (0, 180, 360, 540, 720, 900, 1080, 1260)
-
-
-def test_seguimiento_con_reglas_del_horario() -> None:
-    with pytest.raises(CaseValidationError) as too_often:
-        follow_times(540, 30, 3)
-    with pytest.raises(CaseValidationError) as too_many:
-        follow_times(540, 60, 9)
-    with pytest.raises(CaseValidationError) as bad_start:
-        follow_times(1440, 60, 2)
-    # Cada 4 horas, 8 veces: darían la vuelta al día y se repetirían.
-    with pytest.raises(CaseValidationError) as wraps:
-        follow_times(0, 240, 8)
-
-    assert _campo(too_often) == "everyMinutes"
-    assert _campo(too_many) == "count"
-    assert _campo(bad_start) == "start"
-    assert _campo(wraps) == "count"
-    assert "caben 6" in wraps.value.message
 
 
 def test_el_principio_de_un_numero_para_buscar_en_el_historial() -> None:

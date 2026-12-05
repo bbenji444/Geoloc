@@ -15,8 +15,17 @@
    Las tarjetas van en fila y la tira se desplaza de lado si son muchas (con
    imán al borde de cada tarjeta). Las que aún no ocurren van tenues
    (--coinc-futura); la que acaba de ocurrir entra con un destello suave
-   (solo sin «Reducir movimiento»). La cabeza lleva la flecha que pliega la
-   tira para darle ese alto al mapa. */
+   (solo sin «Reducir movimiento»). La cabeza lleva la regla («a menos de
+   500 m y 30 min»), el radio editable y la flecha que pliega la tira para
+   darle ese alto al mapa.
+
+   Mate y formal (Benji, 04/12/2026: «no tan neones… más mate… sombras»; su
+   jefe: «que no sean tan IA o tan brillosos»): sin rosa ni cian de neón;
+   las tarjetas se asientan con una sombra corta y la elegida (la que se ve
+   en el mapa, `data-elegida`) se levanta un poco con un marco claro.
+
+   Al final, la ficha de la coincidencia en el mapa (`CoincidenceCard`) y su
+   lugar fijo arriba a la izquierda en un mapa chico. */
 
 .trayecto-coinc {
   container: coinc / inline-size;
@@ -30,10 +39,14 @@
   --coinc-hueco: 8px;
   /* Ancho de la orilla de color de cada número. */
   --coinc-orilla: 3px;
-  /* Los marcos: el de la tarjeta y la línea que separa su cabeza. */
-  --coinc-marco: rgb(0 210 255 / 0.22);
-  --coinc-marco-suave: rgb(0 210 255 / 0.12);
-  --coinc-acento: #00d2ff;
+  /* Los marcos: el de la tarjeta y la línea que separa su cabeza; el
+     acento (la rayita y «↔»), un gris azulado claro, sin neón. */
+  --coinc-marco: rgb(148 163 184 / 0.24);
+  --coinc-marco-suave: rgb(148 163 184 / 0.14);
+  --coinc-acento: #b8c9d6;
+  /* La sombra corta que asienta cada tarjeta, y la de la elegida. */
+  --coinc-sombra: 0 1px 2px rgb(0 0 0 / 0.35);
+  --coinc-sombra-alta: 0 4px 10px rgb(0 0 0 / 0.45);
   margin-top: 8px;
   padding: 6px 12px 8px;
   border: 1px solid rgb(0 210 255 / 0.16);
@@ -46,10 +59,12 @@
   margin-top: 0;
 }
 
+/* En renglones si no cabe (celular): el radio y la flecha, a la derecha. */
 .trayecto-coinc-cabeza {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   margin: 0 0 6px;
 }
 
@@ -57,12 +72,12 @@
   margin-bottom: 0;
 }
 
-/* La flecha que pliega la tira, al final de la cabeza. */
+/* La flecha que pliega la tira, al final de la cabeza (pegada al radio, que
+   empuja a los dos a la derecha). */
 .trayecto-coinc-plegar.hud-icon-btn {
   --coinc-plegar-lado: 22px;
   width: var(--coinc-plegar-lado);
   height: var(--coinc-plegar-lado);
-  margin-left: auto;
   border-radius: 2px;
   box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.18);
   font-size: 16px;
@@ -92,6 +107,96 @@
   margin: 0;
   color: var(--hud-muted);
   font-size: 11px;
+}
+
+/* La regla con el radio de ahora: «a menos de 500 m y 30 min». */
+.trayecto-coinc-regla {
+  color: var(--hud-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* «Radio [−] 0.5 km [+]» (Benji, 04/12/2026: «debemos de poder definir el
+   radio… editable»): un grupo con marco, los botones de paso y el campo en
+   kilómetros. Empuja el radio y la flecha a la derecha de la cabeza. */
+.trayecto-coinc-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--coinc-marco);
+  border-radius: 4px;
+  background: rgb(2 10 16 / 0.45);
+  box-shadow: var(--coinc-sombra);
+  cursor: default;
+}
+
+.trayecto-coinc-radio-rotulo,
+.trayecto-coinc-radio-unidad {
+  color: var(--hud-muted);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.trayecto-coinc-radio-paso {
+  /* Lado de los botones; con dedo, 44 px (abajo). */
+  --coinc-paso-lado: 22px;
+  display: grid;
+  width: var(--coinc-paso-lado);
+  height: var(--coinc-paso-lado);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(148 163 184 / 0.12);
+  color: var(--hud-ink);
+  font: 600 13px/1 var(--font-display);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.trayecto-coinc-radio-paso:hover:not(:disabled) {
+  background: rgb(148 163 184 / 0.24);
+}
+
+.trayecto-coinc-radio-paso:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.trayecto-coinc-radio-campo {
+  width: 3.4em;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid rgb(148 163 184 / 0.32);
+  border-radius: 3px;
+  background: rgb(2 6 23 / 0.65);
+  color: var(--hud-ink);
+  font: 600 11px/1.3 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.trayecto-coinc-radio-paso:focus-visible,
+.trayecto-coinc-radio-campo:focus-visible {
+  outline: 2px solid #e6fbff;
+  outline-offset: 1px;
+}
+
+/* Con dedo o en el celular: botones de 44 px y el campo alto; su letra de
+   16 px evita que el iPhone acerque la página al escribir. */
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-coinc-radio-paso {
+    --coinc-paso-lado: 44px;
+    font-size: 16px;
+  }
+
+  .trayecto-coinc-radio-campo {
+    min-height: 44px;
+    font-size: 16px;
+  }
 }
 
 /* La tira: tarjetas en fila, alineadas a la izquierda, con su barra de lado
@@ -135,17 +240,20 @@
   padding: 8px 10px;
   border: 1px solid var(--coinc-marco);
   border-radius: 4px;
-  background: rgb(0 210 255 / 0.03);
+  background: rgb(148 163 184 / 0.04);
+  box-shadow: var(--coinc-sombra);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
   transition:
     background-color 0.2s,
-    border-color 0.2s;
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
-/* La rayita cian a la izquierda de la que se toca o acaba de ocurrir. */
+/* La rayita clara a la izquierda de la que se toca, la que acaba de ocurrir
+   y la elegida. */
 .trayecto-coinc-tarjeta::before {
   content: '';
   position: absolute;
@@ -161,18 +269,26 @@
 .trayecto-coinc-tarjeta:hover,
 .trayecto-coinc-tarjeta:focus-visible,
 li[data-nueva='true'] > .trayecto-coinc-tarjeta {
-  border-color: rgb(0 210 255 / 0.5);
-  background: rgb(0 210 255 / 0.08);
+  border-color: rgb(184 201 214 / 0.45);
+  background: rgb(148 163 184 / 0.09);
 }
 
 .trayecto-coinc-tarjeta:hover::before,
 .trayecto-coinc-tarjeta:focus-visible::before,
-li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
+li[data-nueva='true'] > .trayecto-coinc-tarjeta::before,
+li[data-elegida='true'] > .trayecto-coinc-tarjeta::before {
   transform: scaleY(1);
 }
 
+/* La que se ve en el mapa: marco claro, un tinte azul acero y levantada. */
+li[data-elegida='true'] > .trayecto-coinc-tarjeta {
+  border-color: rgb(226 232 240 / 0.6);
+  background: rgb(74 144 184 / 0.14);
+  box-shadow: var(--coinc-sombra-alta);
+}
+
 .trayecto-coinc-tarjeta:focus-visible {
-  outline: 1px solid rgb(0 210 255 / 0.6);
+  outline: 2px solid #e6fbff;
   outline-offset: 1px;
 }
 
@@ -189,7 +305,7 @@ li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
 }
 
 .trayecto-coinc-numero {
-  color: #a5f3fc;
+  color: #d5e3ea;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -202,11 +318,12 @@ li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
   gap: 4px;
 }
 
+/* La distancia y los minutos: fichas grises sobrias (antes, rosa neón). */
 .trayecto-coinc-ficha {
   padding: 1px 6px;
-  border: 1px solid rgb(255 92 205 / 0.4);
+  border: 1px solid rgb(148 163 184 / 0.3);
   border-radius: 2px;
-  background: rgb(255 92 205 / 0.1);
+  background: rgb(148 163 184 / 0.1);
   color: var(--hud-ink);
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -243,16 +360,11 @@ li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
   gap: 6px;
 }
 
+/* La cuenta de color del número (`.color-3d`, styles/colores3d.css),
+   alineada con el primer renglón del nombre. */
 .trayecto-coinc-punto {
-  /* Alineado con el primer renglón del nombre. */
-  --coinc-punto-lado: 8px;
-  width: var(--coinc-punto-lado);
-  height: var(--coinc-punto-lado);
-  flex: none;
-  margin-top: 3px;
-  border-radius: 50%;
-  background: var(--carril-color, var(--coinc-acento));
-  box-shadow: 0 0 6px var(--carril-color, var(--coinc-acento));
+  --color-3d-lado: 9px;
+  margin-top: 2px;
 }
 
 /* El nombre completo: si no cabe, baja de renglón en vez de recortarse. */
@@ -320,11 +432,11 @@ li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
 
 @keyframes trayecto-coinc-entra {
   from {
-    background: rgb(255 92 205 / 0.28);
+    background: rgb(74 144 184 / 0.26);
     transform: translateY(-3px);
   }
   to {
-    background: rgb(0 210 255 / 0.08);
+    background: rgb(148 163 184 / 0.09);
     transform: none;
   }
 }
@@ -333,4 +445,140 @@ li[data-nueva='true'] > .trayecto-coinc-tarjeta::before {
 .trayecto-coinc-cabeza[data-plegable] {
   cursor: pointer;
   user-select: none;
+}
+
+/* El aviso en vivo sobre el mapa («Coincidencia: …», un `HudChip`): rosa
+   vino mate en vez del rojo de la HUD, rectangular y con el mismo vidrio
+   oscuro que «Parada N de M» (casos.css). Con el tinte translúcido de las
+   píldoras no se leía sobre el mapa claro de día (revisión del 04/12/2026). */
+.hud-chip.trayecto-coinc-aviso {
+  --chip: #cf8f9f;
+  max-width: 100%;
+  border-radius: var(--trayecto-hud-radio, 2px);
+  background: var(--trayecto-hud-fondo, rgb(0 14 22 / 0.92));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--chip) 45%, transparent),
+    var(--trayecto-hud-sombra, 0 4px 14px rgb(0 0 0 / 0.35));
+  /* En un mapa angosto el aviso largo baja de renglón en vez de salirse. */
+  white-space: normal;
+}
+
+/* ── La coincidencia elegida, en el mapa (`CoincidenceCard`) ────────────────
+   La misma ficha del calor (`.calor-ficha`, casos.css) en su `Popup`, a la
+   derecha del círculo: «Coincidencia N» y la equis; el lugar; los dos
+   números (cuenta de color, nombre, compañía, fecha y hora, antena),
+   separados por una línea punteada; abajo, distancia, diferencia y radio en
+   tres columnas. */
+.coinc-ficha-titulo {
+  flex: 1;
+  min-width: 0;
+  color: var(--hud-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.coinc-ficha-numeros {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coinc-ficha-numero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.coinc-ficha-numero + .coinc-ficha-numero {
+  padding-top: 8px;
+  border-top: 1px dashed rgb(148 163 184 / 0.22);
+}
+
+.coinc-ficha-cuenta {
+  --color-3d-lado: 12px;
+  margin-top: 2px;
+}
+
+.coinc-ficha-quien {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.coinc-ficha-nombre-linea {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.coinc-ficha-nombre {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hud-ink);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coinc-ficha-compania {
+  color: var(--hud-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.coinc-ficha-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--hud-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.coinc-ficha-cuando {
+  color: var(--hud-ink);
+}
+
+/* Distancia, diferencia y radio en tres columnas. Es lo último de la ficha:
+   sin la raya ni el aire de abajo de la del calor (no se enmarca dos veces). */
+.coinc-ficha-datos {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* En un mapa chico la ficha va fija arriba a la izquierda (el lugar de la
+   ficha técnica, `.punto-ficha-abajo`); vacío (la ficha flota en su
+   `Popup`), no se ve. No baja más que el HUD: `--coinc-libre` es dónde
+   empieza lo que tapa abajo, en pixeles desde arriba (lo mide
+   `TrajectoryMap`); si aun así no cabe, la ficha se desliza por dentro. */
+.punto-ficha-abajo.coinc-ficha-abajo {
+  max-height: calc(var(--coinc-libre, 100%) - 12px);
+}
+/* Fija (tableta), se aprieta un poco para caber arriba del HUD sin
+   deslizarse: menos aire entre sus partes y, si ya se sabe el lugar, sin
+   las coordenadas debajo (siguen en la tarjeta del registro). */
+.coinc-ficha-abajo .coinc-ficha {
+  gap: 6px;
+}
+.coinc-ficha-abajo .coinc-ficha-numero + .coinc-ficha-numero {
+  padding-top: 6px;
+}
+.coinc-ficha-abajo .punto-ficha-lugar .calor-ficha-antena {
+  display: none;
+}
+/* Con la ficha fija encima, la fila de arriba (la parada y el aviso en
+   vivo) quedaba tapada a medias y el aviso asomaba recortado a su lado: se
+   esconde mientras la ficha está abierta (la ficha dice lo mismo). */
+.trayecto-escena:has(.coinc-ficha-abajo:not(:empty)) .trayecto-arriba {
+  visibility: hidden;
+}
+.coinc-ficha-abajo:empty {
+  display: none;
 }

@@ -97,25 +97,26 @@ Cómo queda:
    - **Rendimiento** (Benji: «se traba mucho»): nada de `backdrop-filter` sobre el mapa; las animaciones sin fin solo en el marcador y en lo señalado; la estela y el HUD se refrescan a lo más cada 33 ms al reproducir (el marcador y la cámara sí van en cada cuadro); las capas se crean una vez y cambiar de modo solo cambia su visibilidad.
    - Con «Reducir movimiento» del sistema no hay animaciones y la reproducción salta de parada en parada.
    - **Formal, sin neón** (Benji, 03/12/2026: «que no se vea tan neón ni cosas tan estrepitosas… darle más formalidad, como al resto del sistema»): sin brillos ni sombras de neón, cian solo en rótulos y bordes tenues, Orbitron solo en cifras y rótulos cortos (título y texto en Roboto). Lo que flotaba en chips sobre el mapa es una sola tira («la parada») y el HUD es una tira delgada abajo, como `.trayecto-hud`. Nada entra escalonado ni cuenta hacia arriba; solo se mueven el marcador y el lugar señalado. Los filtros de la tabla usan el selector del sistema (lista con teclado y ARIA sobre un `<select>` oculto) y las fechas se eligen por día, sin el calendario nativo. Al imprimir: papel blanco, sin controles ni HUD, y la tabla completa.
-9. **Mapa de calor: «¿Dónde pasó más tiempo?»** (Benji: «me interesa muchísimo»; segunda vuelta: «mide el calor equivalente al tiempo que estuvo ahí… desde algo tenue hasta algo más cálido… sin exagerar»). Va en el HTML (modo «Recorrido / Mapa de calor», capa `heatmap` de MapLibre) y en el PDF (figura sobre las mismas calles más la tabla de los 5 lugares). La fórmula vive en `backend/app/adapters/reports/dwell.py`, con pruebas, y **«Casos» del sistema debe copiar exactamente estos números**:
-   - **Peso de una consulta:** horas hasta la siguiente consulta del mismo número (cualquiera, con o sin coordenadas), con **tope de 3 h** (`MAX_DWELL_HOURS`) y **piso de 5 min** (`MIN_DWELL_HOURS`; la última consulta lleva el piso). Una consulta sin coordenadas no pesa en ningún lugar.
-   - **Sitio:** número + coordenadas redondeadas a 4 decimales. Las horas de las consultas del mismo sitio se suman.
-   - **Normalización absoluta:** `peso = min(horas_del_sitio / 3, 1)` (`heat_weight`, `HEAT_FULL_HOURS = 3`). No se compara con el sitio de más tiempo: 45 min pintan igual en cualquier reporte.
-   - **Rampa** (`HEAT_RAMP`; peso → color, opacidad), con los colores del proyecto:
+9. **Mapa de calor: «¿Dónde se registraron más geos?»** (Benji, 04/12/2026: «no se va a tratar de tiempo, sino de geolocalizaciones… Ya no va a ser de menos tiempo a más tiempo, sino de menos geos a más geos»; del 02 al 04/12/2026 cada consulta pesaba el tiempo hasta la siguiente). Va en el HTML (modo «Recorrido / Mapa de calor», capa `heatmap` de MapLibre) y en el PDF (figura sobre las mismas calles más la tabla de los 5 lugares). La fórmula vive en `backend/app/adapters/reports/geo_counts.py` (antes `dwell.py`), con pruebas, y **«Casos» del sistema debe copiar exactamente estos números**:
+   - **Geo:** una consulta con coordenadas. Una sin coordenadas no suma en ningún lugar.
+   - **Sitio:** número + coordenadas redondeadas a 4 decimales. Se cuentan sus geos y se guardan la primera y la última.
+   - **Normalización relativa al reporte:** `peso = geos_del_sitio / geos_del_sitio_con_más` (`heat_weight`): el sitio con más geos del reporte vale 1 y los demás se comparan con él.
+   - **Rampa** (`HEAT_RAMP`; peso → color, opacidad), mate (Benji, 04/12/2026: «un poquito más mate»): azul acero, azul grisáceo, olivo, ocre y rojo óxido.
 
-     | Peso | Tiempo | Color | Opacidad |
-     |---|---|---|---|
-     | 0 | 0 | `#005f7f` | 0 |
-     | 0.0833 | 15 min | `#005f7f` | 0.35 |
-     | 0.1667 | 30 min | `#0090b8` | 0.55 |
-     | 0.3333 | 1 h | `#00d2ff` | 0.70 |
-     | 0.6667 | 2 h | `#ffb020` | 0.85 |
-     | 1 | 3 h o más | `#ff3333` | 0.92 |
+     | Peso | Color | Opacidad |
+     |---|---|---|
+     | 0 | `#2f5d78` | 0 |
+     | 0.15 | `#2f5d78` | 0.35 |
+     | 0.35 | `#4f8aa6` | 0.50 |
+     | 0.55 | `#8f9e45` | 0.65 |
+     | 0.75 | `#c4a443` | 0.80 |
+     | 1 | `#a8473a` | 0.90 |
 
-   - **Leyenda:** «Menos tiempo … Más tiempo» con marcas «15 min · 1 h · 2 h · 3 h o más».
-   - **MapLibre:** `heatmap-weight = peso`; `heatmap-color` interpola la rampa sobre `heatmap-density`. El centro del núcleo gaussiano de MapLibre vale `peso × intensidad / √(2π)`, así que con **intensidad √(2π) ≈ 2.5066** la densidad en el centro de un sitio es su peso y el color cae en sus horas. Para no saturar cuando los sitios se enciman de lejos, la intensidad es `√(2π) ×` 0.5 en zoom 9, 0.75 en zoom 11 y 1 desde zoom 13. **Radio** (px): 18 en zoom 9, 34 en 11, 64 en 13, 120 en 15, 300 en 18 (interpolación lineal).
-   - **PDF:** cada sitio es una mancha de 14 aros (WeasyPrint no pinta `radialGradient`) con el color y la opacidad de la rampa; su radio crece con la raíz del peso. Va sobre las calles claras con un velo blanco, y la leyenda en un recuadro blanco.
-   - El JSON del HTML trae todos estos números (`heat.ramp`, `heat.intensity`, `heat.radius`, `heat.legend`, `heat.fullHours`): el script no inventa ninguno.
+   - **Leyenda:** «Menos geos … Más geos» con marcas en geos (`heat_legend`): «1 geo», la mitad (si cae entre las dos) y las del sitio más caliente («12 geos»), cada una en su peso. Ningún texto del calor habla de tiempo.
+   - **MapLibre:** `heatmap-weight = peso`; `heatmap-color` interpola la rampa sobre `heatmap-density`. El centro del núcleo gaussiano de MapLibre vale `peso × intensidad / √(2π)`, así que con **intensidad √(2π) ≈ 2.5066** la densidad en el centro de un sitio es su peso y el color cae en sus geos. Para no saturar cuando los sitios se enciman de lejos, la intensidad es `√(2π) ×` 0.5 en zoom 9, 0.75 en zoom 11 y 1 desde zoom 13. **Radio** (px): 18 en zoom 9, 34 en 11, 64 en 13, 120 en 15, 300 en 18 (interpolación lineal).
+   - **PDF:** cada sitio es una mancha de 14 aros (WeasyPrint no pinta `radialGradient`) con el color y la opacidad de la rampa; su radio crece con la raíz del peso. Va sobre las calles claras con un velo blanco, y la leyenda en un recuadro blanco. La tabla «¿Dónde se registraron más geos?» lleva lugar (antena), geos, número, primera y última.
+   - **HTML:** la ventana de cada sitio dice «N geos registradas aquí», con cuántas de cada número, la primera y la última. El peso se calcula contra `heat.maxGeos` (el sitio más caliente de todo el reporte), así que los colores no cambian al filtrar.
+   - El JSON del HTML trae todos estos números (`heat.maxGeos`, `heat.ramp`, `heat.intensity`, `heat.radius`, `heat.legend`, y por sitio `geos`, `geosText`, `firstAt`, `lastAt` y `weight`): el script no inventa ninguno.
 
 ### Excepción a «sin servidores de mapas externos»
 

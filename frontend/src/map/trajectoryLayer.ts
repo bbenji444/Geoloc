@@ -9,19 +9,27 @@
  * - **radios**: el círculo de cobertura de cada antena ya visitada; la actual
  *   más fuerte. Si la compañía no mandó radio, se usa el de referencia y el
  *   borde va punteado (igual que en «Localizar»);
- * - **estela**: lo ya recorrido, con brillo en tres capas (halo, color y
- *   núcleo claro) y un degradado que se apaga hacia el inicio, como la cola
- *   de un cometa;
- * - **destello**: dos ondas que se abren desde la antena al llegar;
- * - **paradas**: un punto por antena con su número de orden (1, 2, 3…). Las
- *   que faltan, chicas y apagadas; con color de número, de su color y
- *   también numeradas (se ve todo el recorrido de cada uno);
+ * - **estela**: lo ya recorrido, mate, sobre un borde oscuro y con una
+ *   sombra corta debajo (se despega del mapa), y un degradado que se apaga
+ *   hacia el inicio, como la cola de un cometa. Sin halo ni núcleo blanco
+ *   (Benji, 04/12/2026: «que no sean tan neones… un poquito más mate, con
+ *   algún efecto 3D»; su jefe: «que no sean tan IA o tan brillosos»);
+ * - **destello**: dos ondas finas que se abren desde la antena al llegar;
+ * - **paradas**: un punto por antena con su número de orden (1, 2, 3…),
+ *   como una cuenta con relieve: sombra abajo, cuerpo con orilla oscura y
+ *   una luz suave arriba a la izquierda. Las que faltan, chicas y apagadas;
+ *   con color de número, de su color y también numeradas (se ve todo el
+ *   recorrido de cada uno);
  * - **tramos para tocar**: una línea invisible y ancha por tramo (de una
  *   antena a la siguiente) con su número y su índice, debajo de las paradas:
- *   tocar la línea abre la ficha técnica del tramo (`LEG_HIT_LAYER`).
+ *   tocar la línea abre la ficha técnica del tramo (`LEG_HIT_LAYER`);
+ * - **coincidencia elegida** (`coincidenceFocusFeatures`, Benji,
+ *   04/12/2026: «más claro en el mapa»): el radio de la carpeta alrededor
+ *   del punto medio, la línea entre los dos números y un anillo del color
+ *   de cada uno en su antena.
  *
- * El color dice la compañía, como en «Localizar»: cian para Telcel, ámbar
- * para Altán (`SOURCE_COLORS`).
+ * El color dice la compañía, como en «Localizar» (azul para Telcel, ámbar
+ * para Altán), en sus tonos mate (`TRACK_SOURCE_COLORS`).
  *
  * **Varios números a la vez** (`ui/trajectoryLanes.ts`): el color dice el
  * número (`color` en cada figura). Su ruta va en la misma capa de la ruta;
@@ -43,10 +51,10 @@ import type {
   SymbolLayerSpecification,
 } from 'maplibre-gl';
 
-import { REFERENCE_RADIUS_M } from '../services/lookups';
+import { type LookupSource, REFERENCE_RADIUS_M } from '../services/lookups';
 import type { Frame, Position, Timeline } from '../ui/trajectory';
 import type { HeatPoint } from '../ui/trajectoryHeat';
-import { coverageRing, SOURCE_COLORS } from './targetLayer';
+import { coverageRing } from './targetLayer';
 
 export const ROUTE_SOURCE = 'trayecto-ruta';
 export const TRAIL_SOURCE = 'trayecto-estela';
@@ -71,14 +79,37 @@ const FLASH_ECHO_DELAY = 0.3;
 // La onda nace en el centro de la zona y sale un poco más allá de su borde.
 const FLASH_FROM_SHARE = 0.15;
 const FLASH_TO_SHARE = 1.25;
+// La onda llega, como mucho, al 70 % de opacidad: avisa sin encenderse.
+const FLASH_OPACITY = 0.7;
 
-// El color de la estela: el cian de Oráculo, con un núcleo casi blanco.
-const TRAIL_COLOR = '#00d2ff';
-const TRAIL_CORE = '#e6fbff';
-const ROUTE_COLOR = '#bfefff';
+/**
+ * Los colores de las compañías en el trayecto de «Casos» (un solo número
+ * sin color elegido): los tonos de «Localizar» (`SOURCE_COLORS` de
+ * `map/targetLayer.ts`: azul para Telcel, ámbar para Altán), en mate como
+ * los de los números (Benji, 04/12/2026: «más mate… mucho más formal»).
+ * «Localizar» conserva los suyos.
+ */
+export const TRACK_SOURCE_COLORS: Record<LookupSource, string> = {
+  fuente_a: '#4a90b8',
+  fuente_b: '#c4a443',
+};
+// La estela y la ruta de un solo número: el azul acero mate de Telcel y del
+// primer número (`LANE_COLORS`), sin núcleo blanco ni halo (04/12/2026).
+const TRAIL_COLOR = TRACK_SOURCE_COLORS.fuente_a;
+// El mismo azul casi transparente: donde empieza la cola del cometa.
+const TRAIL_FADED = 'rgba(74, 144, 184, 0.18)';
+const ROUTE_COLOR = TRAIL_COLOR;
 /** Las antenas que faltan de un solo número (sin color de número): apagadas. */
 export const PENDING_COLOR = '#64748b';
-const STOP_STROKE = '#F8FAFC';
+// El aro claro de la antena actual: dice «aquí va» sin brillar.
+const CURRENT_STROKE = '#e2e8f0';
+// Las sombras de las líneas y de las cuentas: negras, cortas y suaves, un
+// par de pixeles hacia abajo de la pantalla (la luz viene de arriba).
+const SHADOW_COLOR = '#000000';
+const SHADOW_OFFSET: [number, number] = [0, 2];
+// La luz de cada cuenta: blanca, tenue, corrida arriba a la izquierda.
+const HIGHLIGHT_COLOR = '#ffffff';
+const HIGHLIGHT_OFFSET: [number, number] = [-2, -2.5];
 // El borde oscuro bajo las rutas, las estelas y las antenas que faltan: sin
 // él, el cian o el amarillo de un número se pierden en el mapa de día (gris
 // claro) y el rosa en las calles; con él se leen en los dos (02/12/2026).
@@ -86,6 +117,9 @@ const CASING_COLOR = '#020617';
 // La línea de relación: blanca y tenue, para que no se confunda con ninguna
 // ruta (cada una lleva el color de su número).
 const RELATION_COLOR = '#f8fafc';
+// La coincidencia elegida (su radio y su línea): gris claro neutro, que no
+// es de ningún número ni de ninguna compañía; va sobre un borde oscuro.
+const FOCUS_COLOR = '#e2e8f0';
 const LABEL_COLOR = '#03141c';
 // La fuente del mapa base (protomaps): la única con glifos servidos.
 const LABEL_FONT = 'Noto Sans Medium';
@@ -172,6 +206,58 @@ export function relationFeatures(
   return collection(pairs.map((pair) => line([pair.from, pair.to])));
 }
 
+/** La coincidencia elegida en el registro: la fuente de sus capas. */
+export const COINCIDENCE_SOURCE = 'trayecto-coincidencia';
+// El anillo de cada número en su antena: el del número de arriba (`a`) más
+// chico que el del otro, para que los dos se vean aunque estén en la misma
+// antena (quedan concéntricos). Más grandes que la parada actual (9 px).
+const FOCUS_RING_A_PX = 13;
+const FOCUS_RING_B_PX = 18;
+
+/** Lo que dibuja el mapa de la coincidencia elegida (`coincidenceFocusFeatures`). */
+export interface CoincidenceFocusShape {
+  /** El círculo del radio de la carpeta (`coincidenceRing`). */
+  ring: Position[];
+  /** Cada número en su antena, con su color: el de arriba (`a`) y el otro (`b`). */
+  a: { position: Position | null; color: string };
+  b: { position: Position | null; color: string };
+}
+
+/**
+ * La coincidencia elegida: el círculo del radio, la línea entre las dos
+ * antenas (si no son la misma) y un anillo del color de cada número.
+ *
+ * @param shape Lo que se dibuja; `null` borra la coincidencia del mapa.
+ */
+export function coincidenceFocusFeatures(
+  shape: CoincidenceFocusShape | null,
+): TrajectoryCollection {
+  if (!shape) return collection([]);
+  const features: Feature[] = [
+    {
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [shape.ring] },
+      properties: { kind: 'radio' },
+    },
+  ];
+  const { a, b } = shape;
+  if (a.position && b.position && String(a.position) !== String(b.position)) {
+    features.push(line([a.position, b.position], { kind: 'enlace' }));
+  }
+  for (const [side, ring] of [
+    [a, FOCUS_RING_A_PX],
+    [b, FOCUS_RING_B_PX],
+  ] as const) {
+    if (!side.position) continue;
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: side.position },
+      properties: { kind: 'numero', color: side.color, ring },
+    });
+  }
+  return collection(features);
+}
+
 /** La estela: lo ya recorrido hasta el marcador. */
 export function trailFeatures(frame: Frame): TrajectoryCollection {
   return collection(frame.trail.length > 1 ? [line(frame.trail)] : []);
@@ -203,7 +289,7 @@ export function stopFeatures(
   for (const stop of timeline.stops) {
     if (!stop.position) continue;
     const state = stopState(stop.index, frame);
-    const color = laneColor ?? SOURCE_COLORS[stop.point.source];
+    const color = laneColor ?? TRACK_SOURCE_COLORS[stop.point.source];
     // Con color de número, también las que faltan van de su color: así se ve
     // el recorrido completo de cada número desde el inicio, no solo el del
     // que ya arrancó (antes eran grises y el segundo número «no salía»).
@@ -242,7 +328,7 @@ export function flashFeatures(
   const stop = frame.arrivedIndex === null ? undefined : timeline.stops[frame.arrivedIndex];
   if (!stop?.position || frame.sinceArrivalMs >= FLASH_MS) return collection([]);
   const radius = stop.point.radiusM ?? REFERENCE_RADIUS_M;
-  const color = laneColor ?? SOURCE_COLORS[stop.point.source];
+  const color = laneColor ?? TRACK_SOURCE_COLORS[stop.point.source];
   const features: Feature[] = [];
   for (const delay of [0, FLASH_ECHO_DELAY]) {
     const progress = frame.sinceArrivalMs / FLASH_MS - delay;
@@ -262,6 +348,7 @@ export function flashFeatures(
 
 const IS_AREA: ExpressionSpecification = ['==', ['geometry-type'], 'Polygon'];
 const IS_POINT: ExpressionSpecification = ['==', ['geometry-type'], 'Point'];
+const IS_LINE: ExpressionSpecification = ['==', ['geometry-type'], 'LineString'];
 const IS_CURRENT: ExpressionSpecification = ['==', ['get', 'state'], 'current'];
 const IS_PENDING: ExpressionSpecification = ['==', ['get', 'state'], 'pending'];
 // La antena es de un número con su color (varios a la vista o color elegido).
@@ -304,19 +391,29 @@ export const ROUTE_MODE_LAYERS = [
   'trayecto-radio',
   'trayecto-radio-borde',
   'trayecto-radio-borde-referencia',
-  'trayecto-estela-halo',
+  'trayecto-coinc-radio',
+  'trayecto-coinc-radio-borde',
+  'trayecto-coinc-radio-linea',
+  'trayecto-estela-sombra',
+  'trayecto-estela-borde',
   'trayecto-estela',
-  'trayecto-estela-nucleo',
+  'trayecto-estelas-sombra',
   'trayecto-estelas-borde',
   'trayecto-estelas',
   'trayecto-relacion',
+  'trayecto-coinc-enlace-borde',
+  'trayecto-coinc-enlace',
   'trayecto-destello',
   LEG_HIT_LAYER,
+  'trayecto-parada-sombra',
   STOP_LAYER,
+  'trayecto-parada-luz',
   'trayecto-parada-numero',
+  'trayecto-coinc-anillo-borde',
+  'trayecto-coinc-anillo',
 ] as const;
 
-/** Los puntos del mapa de calor: uno por consulta con coordenadas, con su peso. */
+/** Los puntos del mapa de calor: uno por número y sitio (`heatPoints`), con su peso. */
 export function heatFeatures(points: readonly HeatPoint[]): TrajectoryCollection {
   return collection(
     points.map((point) => ({
@@ -329,20 +426,22 @@ export function heatFeatures(points: readonly HeatPoint[]): TrajectoryCollection
 
 /**
  * La rampa del calor (ADR-0005, `HEAT_RAMP`): peso → color y opacidad, la
- * misma del reporte. Seis paradas: nada, 15 min tenue, 30 min, 1 h cian,
- * 2 h ámbar y 3 h o más rosa (los cálidos son los del HUD, `styles/hud.css`).
+ * misma del reporte. Mate (Benji, 04/12/2026: «que no sean tan neones»): de
+ * un azul pizarra tenue (las zonas con pocas geos) a azul acero, oliva,
+ * mostaza y, en la zona con más geos, un rojo ladrillo. Antes iba de cian a
+ * ámbar y rojo encendidos.
  */
 export const HEAT_RAMP: readonly (readonly [number, string])[] = [
-  [0, 'rgba(0, 95, 127, 0)'],
-  [0.0833, 'rgba(0, 95, 127, 0.35)'],
-  [0.1667, 'rgba(0, 144, 184, 0.55)'],
-  [0.3333, 'rgba(0, 210, 255, 0.70)'],
-  [0.6667, 'rgba(255, 176, 32, 0.85)'],
-  [1, 'rgba(255, 51, 51, 0.92)'],
+  [0, 'rgba(47, 93, 120, 0)'],
+  [0.15, 'rgba(47, 93, 120, 0.35)'],
+  [0.35, 'rgba(79, 138, 166, 0.5)'],
+  [0.55, 'rgba(143, 158, 69, 0.65)'],
+  [0.75, 'rgba(196, 164, 67, 0.8)'],
+  [1, 'rgba(168, 71, 58, 0.9)'],
 ];
 // El centro del núcleo gaussiano de MapLibre vale peso × intensidad / √(2π):
 // con intensidad √(2π) la densidad en el centro de un sitio es su peso y el
-// color cae en sus horas (ADR-0005).
+// color cae en sus geos (ADR-0005).
 const SQRT_TWO_PI = Math.sqrt(2 * Math.PI);
 // De lejos los sitios se enciman y se sumarían de más: la intensidad baja a
 // la mitad en zoom 9 y llega completa en zoom 13 (ADR-0005).
@@ -485,7 +584,8 @@ export function trajectoryLayers(): (
       filter: IS_AREA,
       paint: {
         'fill-color': ['get', 'color'],
-        'fill-opacity': byState(0.2, 0.05),
+        // Bajito: la zona se adivina sin teñir el mapa (04/12/2026: mate).
+        'fill-opacity': byState(0.12, 0.04),
       },
     },
     {
@@ -495,8 +595,8 @@ export function trajectoryLayers(): (
       filter: ['all', IS_AREA, ['!', ['get', 'reference']]],
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': byState(1.8, 0.8),
-        'line-opacity': byState(0.95, 0.35),
+        'line-width': byState(1.4, 0.8),
+        'line-opacity': byState(0.7, 0.3),
       },
     },
     {
@@ -506,21 +606,63 @@ export function trajectoryLayers(): (
       filter: ['all', IS_AREA, ['get', 'reference']],
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': byState(1.8, 0.8),
-        'line-opacity': byState(0.95, 0.35),
+        'line-width': byState(1.4, 0.8),
+        'line-opacity': byState(0.7, 0.3),
         'line-dasharray': ['literal', [2, 2]],
       },
     },
     {
-      id: 'trayecto-estela-halo',
+      // La coincidencia elegida: el radio de la carpeta, apenas sombreado,
+      // con un borde oscuro y encima uno claro punteado (se lee en el mapa
+      // de día y en el globo de noche).
+      id: 'trayecto-coinc-radio',
+      type: 'fill',
+      source: COINCIDENCE_SOURCE,
+      filter: IS_AREA,
+      paint: { 'fill-color': FOCUS_COLOR, 'fill-opacity': 0.08 },
+    },
+    {
+      id: 'trayecto-coinc-radio-borde',
+      type: 'line',
+      source: COINCIDENCE_SOURCE,
+      filter: IS_AREA,
+      paint: { 'line-color': CASING_COLOR, 'line-width': 3.5, 'line-opacity': 0.45 },
+    },
+    {
+      id: 'trayecto-coinc-radio-linea',
+      type: 'line',
+      source: COINCIDENCE_SOURCE,
+      filter: IS_AREA,
+      paint: {
+        'line-color': FOCUS_COLOR,
+        'line-width': 1.5,
+        'line-opacity': 0.9,
+        'line-dasharray': ['literal', [3, 2]],
+      },
+    },
+    {
+      // La sombra de la estela: corta, suave y hacia abajo de la pantalla
+      // (el relieve que pidió Benji, 04/12/2026), en vez del halo de color.
+      id: 'trayecto-estela-sombra',
       type: 'line',
       source: TRAIL_SOURCE,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-width': 16,
-        'line-blur': 12,
-        'line-gradient': trailGradient('rgba(0, 210, 255, 0)', 'rgba(0, 210, 255, 0.55)'),
+        'line-color': SHADOW_COLOR,
+        'line-width': 7,
+        'line-blur': 3,
+        'line-opacity': 0.3,
+        'line-translate': SHADOW_OFFSET,
+        'line-translate-anchor': 'viewport',
       },
+    },
+    {
+      // El borde oscuro, como el de las estelas de varios números.
+      id: 'trayecto-estela-borde',
+      type: 'line',
+      source: TRAIL_SOURCE,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': CASING_COLOR, 'line-width': 6.5, 'line-opacity': 0.55 },
     },
     {
       id: 'trayecto-estela',
@@ -529,17 +671,21 @@ export function trajectoryLayers(): (
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-width': 4,
-        'line-gradient': trailGradient('rgba(0, 210, 255, 0.1)', TRAIL_COLOR),
+        'line-gradient': trailGradient(TRAIL_FADED, TRAIL_COLOR),
       },
     },
     {
-      id: 'trayecto-estela-nucleo',
+      id: 'trayecto-estelas-sombra',
       type: 'line',
-      source: TRAIL_SOURCE,
+      source: LANES_TRAIL_SOURCE,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
-        'line-width': 1.4,
-        'line-gradient': trailGradient('rgba(230, 251, 255, 0)', TRAIL_CORE),
+        'line-color': SHADOW_COLOR,
+        'line-width': 8,
+        'line-blur': 3,
+        'line-opacity': 0.3,
+        'line-translate': SHADOW_OFFSET,
+        'line-translate-anchor': 'viewport',
       },
     },
     {
@@ -551,8 +697,8 @@ export function trajectoryLayers(): (
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: {
         'line-color': CASING_COLOR,
-        'line-width': 8,
-        'line-opacity': 0.6,
+        'line-width': 7,
+        'line-opacity': 0.55,
       },
     },
     {
@@ -560,7 +706,7 @@ export function trajectoryLayers(): (
       type: 'line',
       source: LANES_TRAIL_SOURCE,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': ['get', 'color'], 'line-width': 4.5 },
+      paint: { 'line-color': ['get', 'color'], 'line-width': 4 },
     },
     {
       id: 'trayecto-relacion',
@@ -575,14 +721,32 @@ export function trajectoryLayers(): (
       },
     },
     {
+      // La línea entre los dos números de la coincidencia elegida, clara
+      // sobre un borde oscuro.
+      id: 'trayecto-coinc-enlace-borde',
+      type: 'line',
+      source: COINCIDENCE_SOURCE,
+      filter: IS_LINE,
+      layout: { 'line-cap': 'round' },
+      paint: { 'line-color': CASING_COLOR, 'line-width': 5, 'line-opacity': 0.5 },
+    },
+    {
+      id: 'trayecto-coinc-enlace',
+      type: 'line',
+      source: COINCIDENCE_SOURCE,
+      filter: IS_LINE,
+      layout: { 'line-cap': 'round' },
+      paint: { 'line-color': FOCUS_COLOR, 'line-width': 2, 'line-opacity': 0.95 },
+    },
+    {
+      // Fina y sin difuminar: avisa la llegada sin encenderse.
       id: 'trayecto-destello',
       type: 'line',
       source: FLASH_SOURCE,
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': 2.5,
-        'line-blur': 1,
-        'line-opacity': ['get', 'opacity'],
+        'line-width': 1.6,
+        'line-opacity': ['*', FLASH_OPACITY, ['get', 'opacity']],
       },
     },
     {
@@ -595,6 +759,22 @@ export function trajectoryLayers(): (
       paint: { 'line-color': CASING_COLOR, 'line-width': LEG_HIT_WIDTH_PX, 'line-opacity': 0 },
     },
     {
+      // Cada antena es una cuenta con relieve (04/12/2026): primero su
+      // sombra, un poco más grande y corrida hacia abajo de la pantalla.
+      id: 'trayecto-parada-sombra',
+      type: 'circle',
+      source: STOPS_SOURCE,
+      filter: IS_POINT,
+      paint: {
+        'circle-color': SHADOW_COLOR,
+        'circle-radius': byStateTinted(10.5, 8.5, 8, 5),
+        'circle-blur': 0.5,
+        'circle-opacity': byStateTinted(0.5, 0.45, 0.35, 0.25),
+        'circle-translate': SHADOW_OFFSET,
+        'circle-translate-anchor': 'viewport',
+      },
+    },
+    {
       id: STOP_LAYER,
       type: 'circle',
       source: STOPS_SOURCE,
@@ -604,10 +784,28 @@ export function trajectoryLayers(): (
         // que faltan de un número sin color.
         'circle-color': ['get', 'fill'],
         'circle-radius': byStateTinted(9, 7, 6.5, 4),
-        'circle-opacity': byStateTinted(1, 0.95, 0.75, 0.7),
-        'circle-stroke-color': ['case', IS_PENDING, CASING_COLOR, STOP_STROKE],
-        'circle-stroke-width': byStateTinted(2, 1.5, 1.5, 1),
-        'circle-stroke-opacity': byStateTinted(1, 0.85, 0.7, 0.4),
+        'circle-opacity': byStateTinted(1, 0.95, 0.8, 0.7),
+        // Orilla oscura y fina (se lee en el mapa claro); la actual, con un
+        // aro claro que dice «aquí va». Antes todas llevaban aro blanco.
+        'circle-stroke-color': ['case', IS_CURRENT, CURRENT_STROKE, CASING_COLOR],
+        'circle-stroke-width': byStateTinted(2, 1, 1, 1),
+        'circle-stroke-opacity': byStateTinted(0.95, 0.7, 0.6, 0.45),
+      },
+    },
+    {
+      // La luz de la cuenta: tenue y difuminada, arriba a la izquierda.
+      // Las que faltan de un número sin color (grises y chicas) no la llevan.
+      id: 'trayecto-parada-luz',
+      type: 'circle',
+      source: STOPS_SOURCE,
+      filter: ['all', IS_POINT, ['any', ['!', IS_PENDING], IS_TINTED]],
+      paint: {
+        'circle-color': HIGHLIGHT_COLOR,
+        'circle-radius': byStateTinted(4.2, 3.4, 3, 0),
+        'circle-blur': 1,
+        'circle-opacity': byStateTinted(0.45, 0.38, 0.3, 0),
+        'circle-translate': HIGHLIGHT_OFFSET,
+        'circle-translate-anchor': 'viewport',
       },
     },
     {
@@ -625,6 +823,33 @@ export function trajectoryLayers(): (
         'text-ignore-placement': true,
       },
       paint: { 'text-color': LABEL_COLOR, 'text-opacity': ['case', IS_PENDING, 0.85, 1] },
+    },
+    {
+      // El anillo de cada número de la coincidencia elegida, encima de todo:
+      // del color del número, sobre un borde oscuro.
+      id: 'trayecto-coinc-anillo-borde',
+      type: 'circle',
+      source: COINCIDENCE_SOURCE,
+      filter: IS_POINT,
+      paint: {
+        'circle-radius': ['get', 'ring'],
+        'circle-opacity': 0,
+        'circle-stroke-color': CASING_COLOR,
+        'circle-stroke-width': 5,
+        'circle-stroke-opacity': 0.55,
+      },
+    },
+    {
+      id: 'trayecto-coinc-anillo',
+      type: 'circle',
+      source: COINCIDENCE_SOURCE,
+      filter: IS_POINT,
+      paint: {
+        'circle-radius': ['get', 'ring'],
+        'circle-opacity': 0,
+        'circle-stroke-color': ['get', 'color'],
+        'circle-stroke-width': 2.5,
+      },
     },
   ];
 }

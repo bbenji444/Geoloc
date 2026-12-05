@@ -13,17 +13,30 @@
  *   su ficha técnica; Esc y tocar fuera la cierran (Benji, 04/12/2026).
  *   Se acerca a nivel barrio, no calle, y al cerrarla con la ✕ o con Esc la
  *   cámara regresa a la vista de antes de la primera ficha.
+ * - Elegir una coincidencia del registro dibuja su radio y sus dos antenas,
+ *   encuadra una sola vez (de frente y al norte, sin perseguir) y abre su
+ *   ficha; la ✕ y Esc la cierran y regresan, tocar el mapa solo la cierra
+ *   (Benji, 04/12/2026).
  *
- * El número es el de prueba de la demo y las coordenadas, ficticias
+ * Los números son los de prueba de la demo y las coordenadas, ficticias
  * alrededor del Zócalo.
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { COINCIDENCE_SOURCE } from '../../map/trajectoryLayer';
 import type { TrackPoint } from '../../services/cases';
+import { CASE_TEXTS } from '../../ui/texts';
 import { buildTimeline, frameAt, type Position } from '../../ui/trajectory';
+import {
+  COINCIDENCE_FLY_MS,
+  COINCIDENCE_MAX_ZOOM,
+  coincidenceLog,
+} from '../../ui/trajectoryCoincidences';
 import { HEAT_SITE_FLY_MS, HEAT_SITE_ZOOM, siteKey } from '../../ui/trajectoryHeat';
+import { buildLanes, laneName } from '../../ui/trajectoryLanes';
 import { POINT_CARD_RETURN_MS, POINT_CARD_ZOOM } from '../../ui/trajectoryPoint';
+import type { CoincidenceFocus } from './CoincidenceCard';
 import { type MapCovers, type MapLane, TrajectoryMap } from './TrajectoryMap';
 
 // El MapLibre falso va en `vi.hoisted`: `vi.mock` se sube arriba de los imports.
@@ -54,6 +67,7 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
     jumpTo = vi.fn();
     panBy = vi.fn();
     setPadding = vi.fn();
+    resize = vi.fn();
     constructor(options: { container: HTMLElement; zoom: number }) {
       this.container = options.container;
       this.zoom = options.zoom;
@@ -95,9 +109,19 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
     addSource(id: string) {
       this.sources.add(id);
     }
+    /** Lo último que se mandó a cada fuente (`setData`). */
+    sourceData = new Map<string, unknown>();
     getSource(id: string) {
-      return this.sources.has(id) ? { setData: vi.fn() } : undefined;
+      return this.sources.has(id)
+        ? {
+            setData: (data: unknown) => {
+              this.sourceData.set(id, data);
+            },
+          }
+        : undefined;
     }
+    /** Lo que devuelve leer las teselas de INEGI (el lugar). */
+    placeFeatures: { layer: { id: string }; properties: Record<string, unknown> }[] = [];
     addLayer(layer: { id: string }) {
       this.layers.add(layer.id);
     }
@@ -114,6 +138,7 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
         'trayecto-calor-zona': this.siteFeatures,
         'trayecto-parada': this.stopFeatures,
         'trayecto-tramo-toque': this.legFeatures,
+        'municipalities-fill': this.placeFeatures,
       };
       return (options?.layers ?? []).flatMap((layer) => byLayer[layer] ?? []);
     }
@@ -188,7 +213,11 @@ vi.mock('maplibre-gl', () => {
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
 vi.mock('../../map/setup', () => ({ setupMapLibre: () => undefined }));
 vi.mock('../../map/attribution', () => ({ collapseAttributionOnStart: () => () => undefined }));
-vi.mock('../../map/style', () => ({ buildMapStyle: () => ({}), featureLabel: () => null }));
+vi.mock('../../map/style', () => ({
+  buildMapStyle: () => ({}),
+  // El nombre de la alcaldía de una tesela de prueba (las demás no traen).
+  featureLabel: (props: { name?: string }) => props.name ?? null,
+}));
 
 // Puntos ficticios alrededor del Zócalo (no son datos de nadie).
 const ZOCALO: Position = [-99.1332, 19.4326];
@@ -520,5 +549,283 @@ describe('tocar una parada o un tramo del recorrido', () => {
     map.legFeatures = [];
     map.emit('mousemove', { point: { x: 0, y: 0 } });
     expect(map.canvas.style.cursor).toBe('');
+  });
+});
+
+describe('la coincidencia elegida (Benji, 04/12/2026)', () => {
+  // A unos 200 m del Zócalo: el segundo número pasa por ahí 10 min después.
+  const NEAR: Position = [-99.1332, 19.4344];
+  const A = { query: '5550006666', label: 'Objetivo', color: '#4a90b8' };
+  const B = { query: '5550007777', label: '', color: '#b0607e' };
+  const PAIR = buildLanes([
+    { ...A, points: [point(0, ZOCALO, 11)] },
+    { ...B, points: [{ ...point(10, NEAR, 12), source: 'fuente_b', cellId: null }] },
+  ]).lanes;
+  const PAIR_LANES: MapLane[] = PAIR.map((lane) => ({
+    query: lane.query,
+    name: laneName(lane),
+    color: lane.color,
+    timeline: lane.timeline,
+  }));
+  const PAIR_FRAMES = PAIR.map((lane) => frameAt(lane.timeline, 0));
+  const [ENTRY] = coincidenceLog(PAIR);
+
+  /** La coincidencia del registro como la manda el reproductor. */
+  function focusOf(radiusM = 500, colorB = B.color): CoincidenceFocus {
+    if (!ENTRY) throw new Error('falta la coincidencia de prueba');
+    return { entry: ENTRY, number: 1, radiusM, a: A, b: { ...B, color: colorB } };
+  }
+
+  interface PairOptions {
+    coincidence: CoincidenceFocus | null;
+    onClose: () => void;
+    reduced: boolean;
+  }
+
+  function pairPanel({ coincidence, onClose, reduced }: PairOptions) {
+    return (
+      <TrajectoryMap
+        lanes={PAIR_LANES}
+        frames={PAIR_FRAMES}
+        primary={0}
+        relations={[]}
+        follow={false}
+        globe={false}
+        reduced={reduced}
+        overviewKey={0}
+        onUserMove={() => undefined}
+        onPlace={() => undefined}
+        covers={COVERS}
+        heat={false}
+        close
+        coincidence={coincidence}
+        onCloseCoincidence={onClose}
+      />
+    );
+  }
+
+  /**
+   * Monta el mapa ya cargado, en la vista de antes (de fábrica, zoom 11), y
+   * luego elige la coincidencia, como al tocar su tarjeta.
+   */
+  function choose({ reduced = false, focus = focusOf(), zoom = 11 } = {}) {
+    const onClose = vi.fn();
+    const base = { onClose, reduced };
+    const view = render(pairPanel({ ...base, coincidence: null }));
+    const map = FakeMap.all.at(-1);
+    if (!map) throw new Error('no se creó el mapa');
+    act(() => {
+      map.emit('load');
+    });
+    map.zoom = zoom;
+    map.fitBounds.mockClear();
+    map.easeTo.mockClear();
+    map.jumpTo.mockClear();
+    view.rerender(pairPanel({ ...base, coincidence: focus }));
+    const show = (coincidence: CoincidenceFocus | null) => {
+      view.rerender(pairPanel({ ...base, coincidence }));
+    };
+    return { ...view, map, onClose, show };
+  }
+
+  const card = () => screen.queryByRole('region', { name: CASE_TEXTS.coincidenceCardLabel(1) });
+
+  /** Lo que el mapa tiene dibujado de la coincidencia. */
+  const drawn = (map: FakeMap) => {
+    const data = map.sourceData.get(COINCIDENCE_SOURCE) as
+      { features: { properties: Record<string, unknown> }[] } | undefined;
+    return data?.features.map((feature) => feature.properties) ?? [];
+  };
+
+  /** Cómo se encuadró la coincidencia (el único `fitBounds`). */
+  const fitOf = (map: FakeMap) =>
+    map.fitBounds.mock.calls[0]?.[1] as
+      { padding: { left: number; right: number }; [key: string]: unknown } | undefined;
+
+  it('dibuja el radio, la línea entre las dos antenas y un anillo del color de cada número', () => {
+    const { map } = choose();
+    expect(drawn(map)).toEqual([
+      { kind: 'radio' },
+      { kind: 'enlace' },
+      expect.objectContaining({ kind: 'numero', color: A.color }),
+      expect.objectContaining({ kind: 'numero', color: B.color }),
+    ]);
+  });
+
+  it('encuadra una vez, de frente y al norte, sin acercarse más que nivel calle', () => {
+    const { map } = choose();
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(fitOf(map)).toMatchObject({
+      maxZoom: COINCIDENCE_MAX_ZOOM,
+      pitch: 0,
+      bearing: 0,
+      duration: COINCIDENCE_FLY_MS,
+    });
+    // No persigue a nadie: no queda el corrimiento de la persecución.
+    expect(map.setPadding).toHaveBeenLastCalledWith({ top: 0, bottom: 0, left: 0, right: 0 });
+  });
+
+  it('con «Reducir movimiento» encuadra sin vuelo', () => {
+    const { map } = choose({ reduced: true });
+    expect(fitOf(map)).toMatchObject({ duration: 0 });
+  });
+
+  it('cambiar un color repinta sin volver a volar; otro radio sí reencuadra', () => {
+    const { map, show } = choose();
+    show(focusOf(500, '#8f9e45'));
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(drawn(map)).toContainEqual(
+      expect.objectContaining({ kind: 'numero', color: '#8f9e45' }),
+    );
+    show(focusOf(1000, '#8f9e45'));
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+  });
+
+  it('en un mapa chico la ficha va fija en la esquina, dentro del mapa', () => {
+    const { container } = choose();
+    const region = card();
+    expect(region?.textContent).toContain(CASE_TEXTS.coincidenceLogItem(1));
+    expect(container.querySelector('.coinc-ficha-abajo')?.contains(region ?? null)).toBe(true);
+  });
+
+  it('con espacio, la ficha flota junto al círculo y el encuadre le deja su lugar a la derecha', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+    try {
+      const { map, container } = choose({ reduced: true });
+      const region = card();
+      expect(region).toBeTruthy();
+      // En el Popup (fuera del mapa de React), no en la esquina.
+      expect(container.querySelector('.coinc-ficha-abajo')?.contains(region)).toBe(false);
+      const fit = fitOf(map);
+      expect(fit?.padding.right).toBeGreaterThan(fit?.padding.left ?? Infinity);
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
+  it('mide el mapa al elegirla y MapLibre toma su tamaño nuevo antes de encuadrar', () => {
+    // La tira de coincidencias se plegó en el mismo clic: el mapa ya mide
+    // 1200 × 700, pero MapLibre sigue con el tamaño de antes (321 × 99).
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+    try {
+      const { map } = choose();
+      expect(map.resize).toHaveBeenCalledTimes(1);
+      const [resized] = map.resize.mock.invocationCallOrder;
+      const [fitted] = map.fitBounds.mock.invocationCallOrder;
+      expect(resized).toBeLessThan(fitted ?? 0);
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
+  it('fija en un mapa bajo, no baja más que lo que lo tapa abajo', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    try {
+      const { container } = choose();
+      const dock = container.querySelector<HTMLElement>('.coinc-ficha-abajo');
+      expect(dock?.contains(card())).toBe(true);
+      // Sin HUD abajo, puede llegar hasta la orilla del mapa (300 px).
+      expect(dock?.style.getPropertyValue('--coinc-libre')).toBe('300px');
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
+  it('la ficha dice el lugar cuando el mapa llega y lo conserva', () => {
+    const { map } = choose();
+    const place = () => card()?.querySelector('.punto-ficha-lugar')?.textContent;
+    // Sin teselas a la vista: las coordenadas del punto medio.
+    expect(place()).toBe('19.43350, -99.13320');
+    map.layers.add('municipalities-fill');
+    map.placeFeatures = [
+      { layer: { id: 'municipalities-fill' }, properties: { name: 'Cuauhtémoc' } },
+    ];
+    const idle = map.once.mock.calls.filter(([type]) => type === 'idle').at(-1)?.[1] as
+      (() => void) | undefined;
+    act(() => {
+      idle?.();
+    });
+    expect(place()).toContain('Cuauhtémoc');
+    // Un lugar ya encontrado no se borra si después las teselas no están.
+    map.placeFeatures = [];
+    act(() => {
+      idle?.();
+    });
+    expect(place()).toContain('Cuauhtémoc');
+  });
+
+  it('elegida desde lejos (el globo recién abierto), cerrarla encuadra las rutas, no el globo', () => {
+    // Zoom 2: el globo entero, como al abrir «Vista en globo» con ella elegida.
+    const { map, onClose } = choose({ zoom: 2 });
+    map.fitBounds.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: CASE_TEXTS.coincidenceCardClose }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(map.easeTo).not.toHaveBeenCalled();
+    // La vista general: las antenas de los dos números, sin acercarse de más.
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(map.fitBounds.mock.calls[0]?.[1]).toMatchObject({ duration: POINT_CARD_RETURN_MS });
+  });
+
+  it('la ✕ la cierra y regresa, suave, a la vista de antes', () => {
+    const { map, onClose } = choose();
+    fireEvent.click(screen.getByRole('button', { name: CASE_TEXTS.coincidenceCardClose }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(map.easeTo).toHaveBeenCalledTimes(1);
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({
+      center: [-99.2, 19.4],
+      zoom: 11,
+      bearing: 0,
+      pitch: 0,
+      duration: POINT_CARD_RETURN_MS,
+    });
+  });
+
+  it('Esc la cierra y regresa, sin cerrar la «Vista en globo»', () => {
+    const { map, onClose } = choose();
+    const globe = vi.fn();
+    const onBubble = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented) globe();
+    };
+    document.addEventListener('keydown', onBubble);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    document.removeEventListener('keydown', onBubble);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(globe).not.toHaveBeenCalled();
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({ center: [-99.2, 19.4], zoom: 11 });
+  });
+
+  it('Esc en un campo (el radio) es del campo: no cierra la ficha', () => {
+    const { onClose } = choose();
+    const field = document.createElement('input');
+    document.body.append(field);
+    try {
+      fireEvent.keyDown(field, { key: 'Escape' });
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      field.remove();
+    }
+  });
+
+  it('tocar el mapa la cierra sin mover la cámara', () => {
+    const { map, onClose } = choose();
+    act(() => {
+      map.emit('click', { point: { x: 0, y: 0 }, lngLat: { lng: 0, lat: 0 } });
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(map.easeTo).not.toHaveBeenCalled();
+    expect(map.jumpTo).not.toHaveBeenCalled();
+  });
+
+  it('al quitarla, el mapa la borra y la ficha se va', () => {
+    const { map, show } = choose();
+    show(null);
+    expect(drawn(map)).toEqual([]);
+    expect(card()).toBeNull();
   });
 });

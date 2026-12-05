@@ -95,6 +95,26 @@ export function pickAnchor(
   return path[Math.floor(path.length / 2)] ?? null;
 }
 
+const MS_PER_MINUTE = 60_000;
+const MINUTES_PER_HOUR = 60;
+
+/**
+ * Un tiempo para leerlo en la ficha («Tiempo ahí», «Tiempo» de un tramo):
+ * horas y minutos, redondeado al minuto. Antes vivía en `ui/trajectoryHeat.ts`
+ * (`formatDwell`), cuando el calor medía tiempo; desde el 04/12/2026 el
+ * calor cuenta geos y el tiempo solo sale aquí.
+ *
+ * @example formatDuration(8_100_000) // '2 h 15 min'
+ * @example formatDuration(2_700_000) // '45 min'
+ */
+export function formatDuration(ms: number): string {
+  const total = Number.isFinite(ms) ? Math.max(0, Math.round(ms / MS_PER_MINUTE)) : 0;
+  const hours = Math.floor(total / MINUTES_PER_HOUR);
+  const minutes = total % MINUTES_PER_HOUR;
+  if (hours === 0) return `${String(minutes)} min`;
+  return minutes === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(minutes)} min`;
+}
+
 /**
  * Lo mínimo que debe medir el mapa para que la ficha flote sobre él (unos
  * 290 × 300 px de ficha, más aire). En un panel chico de la «Vista

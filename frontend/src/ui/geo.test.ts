@@ -23,6 +23,11 @@ describe('distancias y rumbos', () => {
     expect(formatDistance(152_400)).toBe('152 km');
   });
 
+  it('en el borde del redondeo cambia de unidad (no «1000 m» ni «100.0 km»)', () => {
+    expect(formatDistance(999.6)).toBe('1 km');
+    expect(formatDistance(99_960)).toBe('100 km');
+  });
+
   it('la frase completa, o «aquí mismo» si está encima', () => {
     expect(distanceText(CDMX, GUADALAJARA)).toMatch(/^a 4\d\d km, al oeste$/);
     expect(distanceText(CDMX, { lat: 19.4327, lng: -99.1332 })).toBe('aquí mismo');

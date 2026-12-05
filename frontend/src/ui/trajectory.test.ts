@@ -11,17 +11,21 @@ import {
   CHASE_MAX_ZOOM,
   CHASE_MIN_ZOOM,
   chaseZoom,
+  DEFAULT_SPEED,
   DWELL_MS,
   easeInOutCubic,
   formatHudClock,
+  formatStartAt,
   formatSpeed,
   frameAt,
   legAt,
   nextStopTime,
   previousStopTime,
   shortestTurn,
+  SPEEDS,
   STEP_MS,
   stopShare,
+  timeForClock,
 } from './trajectory';
 
 // Puntos ficticios alrededor del Zócalo (no son datos de nadie).
@@ -40,7 +44,6 @@ function point(minutes: number, at: [number, number] | null, lookupId = minutes)
     lat: at ? at[1] : null,
     radiusM: 900,
     cellId: '2001',
-    inCase: true,
     automatic: false,
   };
 }
@@ -181,12 +184,21 @@ describe('pasos y textos', () => {
     expect(formatHudClock(Date.parse('2026-12-01T20:34:10Z'))).toEqual({
       date: '01/12/2026',
       time: '14:34:10',
+      weekday: 'Mar',
     });
+    // Pasada la medianoche en UTC sigue siendo el día anterior en la Ciudad de México.
+    expect(formatHudClock(Date.parse('2026-12-07T05:00:00Z')).weekday).toBe('Dom');
+  });
+
+  it('cuándo empieza un número que espera, corto y en la Ciudad de México', () => {
+    expect(formatStartAt(Date.parse('2026-12-02T15:00:00Z'))).toBe('02/12 09:00');
   });
 
   it('la velocidad para leerla', () => {
     expect(formatSpeed(4.24)).toBe('4.2 km/h');
     expect(formatSpeed(152.4)).toBe('152 km/h');
+    // Lo que redondea a 100 se escribe como de 100 en adelante, no «100.0 km/h».
+    expect(formatSpeed(99.96)).toBe('100 km/h');
     expect(formatSpeed(null)).toBe('—');
   });
 
@@ -216,5 +228,33 @@ describe('pasos y textos', () => {
     expect(easeInOutCubic(0.5)).toBe(0.5);
     expect(easeInOutCubic(1)).toBe(1);
     expect(easeInOutCubic(0.1)).toBeLessThan(0.1);
+  });
+});
+
+describe('la misma hora en otra línea de tiempo', () => {
+  it('timeForClock es lo inverso de la hora de frameAt', () => {
+    const timeline = buildTimeline([point(0, ZOCALO), point(10, BELLAS_ARTES), point(30, ZOCALO)]);
+    for (const t of [0, 2000, 4500, 6000, 7400]) {
+      const clock = frameAt(timeline, t).clock;
+      expect(frameAt(timeline, timeForClock(timeline, clock)).clock).toBeCloseTo(clock, -2);
+    }
+  });
+
+  it('lleva la hora de una línea a otra con otras consultas (ocultar un número)', () => {
+    const both = buildTimeline([point(0, ZOCALO), point(5, null), point(10, BELLAS_ARTES)]);
+    const one = buildTimeline([point(0, ZOCALO), point(10, BELLAS_ARTES)]);
+    const clock = frameAt(both, 4000).clock;
+    expect(frameAt(one, timeForClock(one, clock)).clock).toBeCloseTo(clock, -2);
+    // Antes de todas sus consultas, al inicio; en la última, en su turno.
+    expect(timeForClock(one, 0)).toBe(0);
+    const last = one.stops.at(-1);
+    expect(timeForClock(one, last?.at ?? 0)).toBeLessThan(one.durationMs);
+  });
+});
+
+describe('la velocidad de la reproducción', () => {
+  it('arranca en 2×, una de las velocidades del selector', () => {
+    expect(DEFAULT_SPEED).toBe(2);
+    expect(SPEEDS).toContain(DEFAULT_SPEED);
   });
 });

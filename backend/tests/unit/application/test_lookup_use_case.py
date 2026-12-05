@@ -165,7 +165,7 @@ async def test_automatico_deja_de_esperar_a_la_otra_y_la_registra_cancelada() ->
 async def test_automatico_sin_datos_en_ninguna_es_no_encontrado_sin_compania() -> None:
     run, _, log = _auto({LookupSource.A: None, LookupSource.B: None})
 
-    outcome = await run.run(ANA, LookupRequest(None, "5550009999"))
+    outcome = await run.run(ANA, LookupRequest(None, "5550000077"))
 
     assert outcome.status is LookupStatus.NOT_FOUND
     assert outcome.source is None
@@ -202,7 +202,7 @@ async def test_automatico_una_falla_y_la_otra_no_lo_tiene_avisa_el_error() -> No
     run, _, _ = _auto({LookupSource.A: None, LookupSource.B: error})
 
     with pytest.raises(SourceUnavailableError) as caught:
-        await run.run(ANA, LookupRequest(None, "5550009999"))
+        await run.run(ANA, LookupRequest(None, "5550000077"))
 
     assert caught.value.source is LookupSource.B
 

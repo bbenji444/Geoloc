@@ -24,9 +24,10 @@ import {
 /** Primera parte de las llaves de esta sección en la caché. */
 export const AUTOMATIC_KEY = 'automatic-lookups';
 
-// La próxima corrida y la última cambian solas con el reloj del servidor: la
-// lista se vuelve a pedir cada minuto mientras está a la vista (el reloj
-// revisa cada minuto, ADR-0002).
+// La próxima corrida y la última cambian solas con el reloj del servidor: cada
+// corrida manda un aviso en vivo que vuelve a pedir la lista (ADR-0007,
+// `liveUpdates.ts`). Por si los avisos no llegan, también se pide cada minuto
+// mientras está a la vista (el reloj revisa cada minuto, ADR-0002).
 const REFRESH_MS = 60_000;
 
 export function useAutomaticLookups() {

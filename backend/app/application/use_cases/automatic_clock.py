@@ -10,7 +10,14 @@ Cada minuto (``tick``), como el sistema:
    propia tarea, **a nombre de quien la creó** (``RunLookup``: su freno, su
    bitácora, con ``automatic_lookup_id``);
 4. al terminar se anota cómo salió y, si la búsqueda avisa por correo y la
-   persona tiene correo, se deja el aviso en la bandeja (sin ubicación).
+   persona tiene correo, se deja el aviso en la bandeja (sin ubicación);
+5. si la corrida consultó y la búsqueda tiene correos para el reporte, se
+   les manda el reporte PDF (``SendAutomaticReports``). Una falla ahí no
+   toca la corrida, que ya quedó anotada.
+
+Al reservar, omitir y terminar cada corrida deja un aviso de cambio con el id
+de la búsqueda (ADR-0007): «Automáticas» y «Casos» cambian su última y su
+próxima corrida sin recargar. La consulta deja además el suyo (``RunLookup``).
 
 Al arrancar (``recover``), las corridas que quedaron a la mitad pasan a
 ``cancelled``.
@@ -29,10 +36,14 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 
 from app.application.ports.automatic_lookups import AutomaticRunsPort, DbScopePort
+from app.application.ports.changes import ChangePublisherPort
 from app.application.use_cases.automatic_notices import SendAutomaticNotices
+from app.application.use_cases.automatic_reports import FinishedRun, SendAutomaticReports
+from app.application.use_cases.changes import NO_CHANGES
 from app.application.use_cases.lookup import LookupRequest, RunLookup
 from app.domain.automatic_lookups import RunStatus, ScheduledLookup
 from app.domain.automatic_notices import notice_content
+from app.domain.changes import Change, ChangeKind
 from app.domain.errors import DomainError
 from app.domain.lookup import SourceError
 
@@ -59,6 +70,9 @@ class RunAutomaticLookups:
         send_notices: Si se dejan avisos en la bandeja (``MAIL_ENABLED``): con
             el correo apagado no se juntan avisos viejos que saldrían de golpe
             al prenderlo.
+        reports: Quien manda el reporte PDF a los correos de cada búsqueda,
+            o ``None`` con el correo apagado.
+        changes: Dónde se deja el aviso de cada corrida (ADR-0007).
     """
 
     def __init__(  # noqa: PLR0913 — cada dependencia es un puerto o un ajuste distinto.
@@ -70,6 +84,8 @@ class RunAutomaticLookups:
         link: str | None = None,
         *,
         send_notices: bool = True,
+        reports: SendAutomaticReports | None = None,
+        changes: ChangePublisherPort = NO_CHANGES,
     ) -> None:
         self._runs = runs
         self._lookup = lookup
@@ -77,6 +93,13 @@ class RunAutomaticLookups:
         self._now = now
         self._link = link
         self._send_notices = send_notices
+        self._reports = reports
+        self._changes = changes
+
+    async def _changed(self, scheduled: ScheduledLookup) -> None:
+        await self._changes.publish(
+            Change(ChangeKind.AUTOMATIC, scheduled.lookup_id, scheduled.user_id)
+        )
 
     async def recover(self) -> int:
         """Pasa a ``cancelled`` las corridas que quedaron a la mitad.
@@ -105,11 +128,14 @@ class RunAutomaticLookups:
                             "Corrida automática omitida",
                             extra={"automatic_lookup_id": scheduled.lookup_id, "run_id": run_id},
                         )
+                        await self._changed(scheduled)
                 due = scheduled.due_slot(now)
                 if due is None:
                     continue
                 run_id = await self._runs.claim(scheduled, due, RunStatus.RUNNING)
                 if run_id is not None:
+                    # «En curso» en la tarjeta mientras consulta.
+                    await self._changed(scheduled)
                     tasks.append(asyncio.create_task(self._run(scheduled, due, run_id)))
         return tasks
 
@@ -119,6 +145,7 @@ class RunAutomaticLookups:
         if owner is None:
             with self._scope.system():
                 await self._runs.finish(run_id, RunStatus.FAILED, None, _GONE)
+            await self._changed(scheduled)
             return
         user, email = owner
         lookup_id: int | None = None
@@ -141,6 +168,7 @@ class RunAutomaticLookups:
         except asyncio.CancelledError:
             with self._scope.system():
                 await self._runs.finish(run_id, RunStatus.CANCELLED, None, None)
+            await self._changed(scheduled)
             raise
         except Exception:
             logger.exception(
@@ -159,12 +187,33 @@ class RunAutomaticLookups:
                     link=self._link,
                 )
                 await self._runs.enqueue_notice(run_id, scheduled.user_id, email, content)
+        await self._changed(scheduled)
         logger.info(
             "Corrida automática terminada",
             extra={
                 "automatic_lookup_id": scheduled.lookup_id,
                 "run_id": run_id,
                 "status": status.value,
+            },
+        )
+        if self._reports is not None and lookup_id is not None and scheduled.report_emails:
+            run = FinishedRun(scheduled, user, run_id, slot, status, lookup_id)
+            await _send_report(self._reports, run)
+
+
+async def _send_report(reports: SendAutomaticReports, run: FinishedRun) -> None:
+    # La corrida ya quedó anotada: pase lo que pase con el PDF o el correo,
+    # no se toca ni se vuelve a correr. Solo el tipo del error: su texto
+    # podría traer una dirección.
+    try:
+        await reports.send(run)
+    except Exception as error:
+        logger.warning(
+            "Falló el reporte por correo de una corrida automática",
+            extra={
+                "automatic_lookup_id": run.scheduled.lookup_id,
+                "run_id": run.run_id,
+                "error": type(error).__name__,
             },
         )
 

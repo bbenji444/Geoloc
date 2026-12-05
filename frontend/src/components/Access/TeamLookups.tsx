@@ -21,15 +21,21 @@
  * Abrir esta vista con filtros nuevos y exportar quedan en la bitácora de
  * auditoría del servidor.
  *
+ * Con los avisos en vivo (ADR-0007), cuando alguien del equipo termina una
+ * búsqueda aparece «Hay N búsquedas nuevas del equipo» con «Mostrar»: la
+ * lista no se vuelve a pedir sola porque cada vez queda una revisión en la
+ * bitácora; así cada revisión la pide la persona.
+ *
  * No hace: no guarda nada en el navegador ni consulta a las compañías.
  */
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 
 import { userPicked } from '../../hooks/arrivals';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useTeamLookups } from '../../hooks/useTeamLookups';
-import { hasCoordinates, sourceName } from '../../services/lookups';
+import { hasCoordinates } from '../../services/lookups';
 import { fetchAllTeamLookups, type TeamLookupEntry } from '../../services/teamLookups';
+import { useLiveStore } from '../../store/live';
 import { useSessionStore } from '../../store/session';
 import { todayInMexico } from '../../ui/calendar';
 import { formatMexicoCity } from '../../ui/dates';
@@ -48,6 +54,7 @@ import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon } from '../ui/Icon';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { TeamFilters } from './TeamFilters';
 import { TeamSummary } from './TeamSummary';
 
@@ -90,7 +97,9 @@ function TeamRow({ entry, index }: { entry: TeamLookupEntry; index: number }) {
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="font-mono text-sm text-slate-100">{formatPhone(entry.query)}</span>
           <span className="text-sm text-slate-200">{entry.displayName}</span>
-          <span className="text-xs text-slate-400">{sourceName(entry.source)}</span>
+          <span className="self-center text-xs text-slate-400">
+            <CarrierLogo source={entry.source} />
+          </span>
           <span
             className={`text-[11px] tracking-wider uppercase ${ok ? 'text-emerald-300' : 'text-rose-300'}`}
           >
@@ -155,6 +164,12 @@ export function TeamLookups({
   const impossible = digits.length > PHONE_DIGITS;
   const filters = toFilters(values, digits);
   const lookups = useTeamLookups(filters, !impossible);
+  const news = useLiveStore((s) => s.teamNews);
+  const teamSeen = useLiveStore((s) => s.teamSeen);
+  // Al abrir la pestaña se pide lo más nuevo: lo de antes ya no es nuevo.
+  useEffect(() => {
+    teamSeen();
+  }, [teamSeen]);
   const pages = lookups.data?.pages ?? [];
   const entries = impossible ? [] : pages.flatMap((page) => page.items);
   const summary = impossible ? [] : (pages[0]?.summary ?? []);
@@ -162,6 +177,13 @@ export function TeamLookups({
   const change = (next: TeamFilterValues) => {
     setExported({ kind: 'idle' });
     setValues(next);
+    // Con filtros nuevos se pide la lista de nuevo: ya incluye lo nuevo.
+    teamSeen();
+  };
+
+  const showNews = () => {
+    teamSeen();
+    void lookups.refetch();
   };
 
   const exportCsv = () => {
@@ -235,6 +257,17 @@ export function TeamLookups({
           lookups.isPlaceholderData ? 'opacity-50' : ''
         }`}
       >
+        {news > 0 && !impossible && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-300/15 py-2 text-sm text-sky-200"
+          >
+            <span>{TEXTS.teamNews(news)}</span>
+            <HudButton size="sm" variant="ghost" onClick={showNews}>
+              {TEXTS.teamShowNews}
+            </HudButton>
+          </div>
+        )}
         {lookups.isPending && !impossible && (
           <p className="py-3 text-sm text-slate-400">{TEXTS.teamLoading}</p>
         )}

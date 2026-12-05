@@ -73,13 +73,23 @@ export const INTERACTIVE_LAYERS = [
   'countries-fill',
 ];
 
+// Países, estados y municipios en un dorado muy tenue (Benji, 02/12/2026: a
+// su jefe no le gustó el morado de los municipios; «un color tipo dorado muy
+// pero muy tenue para que resalte poquito»). Antes: gris, azul y violeta. El
+// mismo día, más tenue todavía, sobre todo el área: rellenos a la mitad.
+const REGION_GOLD = '#e3c779';
+
 const COLORS = {
-  country: '#94a3b8',
-  state: '#38bdf8',
-  municipality: '#a78bfa',
-  locality: '#fbbf24',
-  outline: '#0f172a',
+  country: REGION_GOLD,
+  state: REGION_GOLD,
+  municipality: REGION_GOLD,
 };
+
+// Las localidades no se pintan (Benji, 03/12/2026: los puntitos amarillos se
+// confundían con los puntos de las consultas). Queda un círculo invisible solo
+// para que el cursor encuentre la localidad y diga su nombre; el radio en
+// píxeles es el área de tacto, el mismo que tenía el punto visible.
+const LOCALITY_HIT_RADIUS_PX = { far: 4, near: 7 };
 
 /** Expresión: verdadero si la figura está bajo el cursor o seleccionada. */
 function stateOn(name: 'hover' | 'selected'): ExpressionSpecification {
@@ -97,7 +107,7 @@ function regionLayers(): LayerSpecification[] {
       type: 'fill',
       source: 'countries',
       'source-layer': 'countries',
-      paint: { 'fill-color': COLORS.country, 'fill-opacity': fillOpacity(0.12, 0.2) },
+      paint: { 'fill-color': COLORS.country, 'fill-opacity': fillOpacity(0.03, 0.05) },
     },
     {
       id: 'countries-line',
@@ -108,7 +118,7 @@ function regionLayers(): LayerSpecification[] {
         'line-color': COLORS.country,
         // Tenues sobre la textura de la NASA en la vista de globo; más marcadas al
         // acercarse, cuando ya se ve el mapa de calles.
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.22, 5, 0.55],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.12, 5, 0.28],
         'line-width': ['interpolate', ['linear'], ['zoom'], 0, 0.4, 6, 1.2],
       },
     },
@@ -118,7 +128,7 @@ function regionLayers(): LayerSpecification[] {
       source: 'states',
       'source-layer': 'states',
       minzoom: 2,
-      paint: { 'fill-color': COLORS.state, 'fill-opacity': fillOpacity(0.14, 0.22) },
+      paint: { 'fill-color': COLORS.state, 'fill-opacity': fillOpacity(0.035, 0.06) },
     },
     {
       id: 'states-line',
@@ -128,7 +138,7 @@ function regionLayers(): LayerSpecification[] {
       minzoom: 2,
       paint: {
         'line-color': COLORS.state,
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 8, 0.85],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 2, 0.22, 8, 0.4],
         // El zoom debe ir en el nivel superior de la expresión (regla de
         // MapLibre); la selección se decide dentro de cada parada.
         'line-width': [
@@ -148,7 +158,7 @@ function regionLayers(): LayerSpecification[] {
       source: 'municipalities',
       'source-layer': 'municipalities',
       minzoom: 5,
-      paint: { 'fill-color': COLORS.municipality, 'fill-opacity': fillOpacity(0.18, 0.26) },
+      paint: { 'fill-color': COLORS.municipality, 'fill-opacity': fillOpacity(0.04, 0.07) },
     },
     {
       id: 'municipalities-line',
@@ -158,7 +168,7 @@ function regionLayers(): LayerSpecification[] {
       minzoom: 5,
       paint: {
         'line-color': COLORS.municipality,
-        'line-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.25, 9, 0.7],
+        'line-opacity': ['interpolate', ['linear'], ['zoom'], 5, 0.12, 9, 0.3],
         'line-width': [
           'interpolate',
           ['linear'],
@@ -177,19 +187,17 @@ function regionLayers(): LayerSpecification[] {
       'source-layer': 'localities',
       minzoom: 10,
       paint: {
-        'circle-color': COLORS.locality,
         'circle-radius': [
           'interpolate',
           ['linear'],
           ['zoom'],
           10,
-          ['case', stateOn('selected'), 6, stateOn('hover'), 5, 2],
+          LOCALITY_HIT_RADIUS_PX.far,
           14,
-          ['case', stateOn('selected'), 8, stateOn('hover'), 7, 4.5],
+          LOCALITY_HIT_RADIUS_PX.near,
         ],
-        'circle-stroke-color': COLORS.outline,
-        'circle-stroke-width': 1,
-        'circle-opacity': 0.9,
+        'circle-opacity': 0,
+        'circle-stroke-width': 0,
       },
     },
   ];

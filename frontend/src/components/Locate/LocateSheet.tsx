@@ -15,7 +15,7 @@
  *   radar mientras busca;
  * - al llegar un resultado o un aviso, sube a la mitad para mostrarlo (si la
  *   persona la tenía hasta arriba, se queda);
- * - al tocar una consulta del historial o «Ver todos en el mapa», queda a la
+ * - al tocar una consulta del historial o «Seleccionar todos», queda a la
  *   mitad para ver el globo arriba.
  *
  * Aquí corre el seguimiento de las consultas (`useLookupPolling`), como en

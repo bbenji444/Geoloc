@@ -4,7 +4,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** ninguna. El 02/12/2026 se cerraron F4, F6 y F7 con el tag `v0.7.0` en `main` (ver `CHANGELOG.md`). Sigue pendiente la F5 (VM e integración con Oráculo). F0 y F1 terminadas el 26/11/2026.
+**Fase activa:** F5 (VM 111 «geolocalizacion» e integración con Oráculo), desde el 05/12/2026. El rediseño de «Casos», el reporte HTML igual que la pantalla y las vistas por persona salieron con el tag `v0.8.0` en `main` (ver `CHANGELOG.md`). F0 y F1 terminadas el 26/11/2026.
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 ---
@@ -230,6 +230,22 @@ async def locate(self, query: LookupQuery) -> Location | None:
 - El frontend usa `vitest` para la lógica, más una prueba de humo del flujo principal (consultar → tarjeta → vuelo → marcador).
 - Las piezas copiadas del monitor se copian **con sus pruebas**, y esas pruebas tienen que seguir pasando.
 
+### 7.1 Revisión de punta a punta (regla de Benji, 04/12/2026)
+
+Todo cambio, por chico que sea, se revisa **en todas las capas** antes de decir que quedó:
+
+1. **Frontend:** la validación, los textos y lo que se ve.
+2. **Backend:** el dominio, los casos de uso, los esquemas de la API (pydantic) y sus mensajes.
+3. **Base de datos:** restricciones (`CHECK`), tipos, índices y políticas. Si un límite cambia, se busca también en las migraciones y se agrega una migración nueva.
+4. **Los demás módulos y pantallas que usan lo mismo:** reportes PDF y HTML, casos, historial, automáticas, avisos en vivo, el monitor si se tocó algo compartido.
+
+Antes de avisar:
+- Se busca el valor o la regla en **todo** el repositorio (`grep` en `frontend/`, `backend/app`, `backend/alembic` y `backend/tests`).
+- Se corren las pruebas completas de backend (con integración) y de frontend.
+- Se prueba **contra la API real de desarrollo** con un número simulado (crear, leer y borrar lo de prueba).
+
+Origen: el mínimo de «Cada X minutos» se bajó en la pantalla y el servidor, pero la regla de la base seguía en 10 minutos y guardar falló frente a Benji.
+
 ---
 
 ## 8. Seguridad
@@ -264,4 +280,5 @@ make geo-copiar      # copia del monitor el mapa base, texturas y estrellas (sol
 make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-monitor.md)
 make db-shell        # consola SQL (psql) en la base de desarrollo
 make db-dump         # respaldo de la base en backups/
+make demo-final      # crea o rehace la carpeta «Demo final» (3 números de prueba con 8 consultas cada uno, 01/12/2026) en la base de desarrollo; no consulta a nadie
 ```

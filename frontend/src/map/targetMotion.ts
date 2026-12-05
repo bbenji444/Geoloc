@@ -3,7 +3,7 @@
  * «mucho cuidado en la animación… más puntual para cada cosa»):
  *
  * - **Se levantan al aterrizar:** cuando la cámara llega a una antena nueva,
- *   el muro sube del piso con un pequeño rebote y la columna sale disparada
+ *   el muro sube del piso con un pequeño rebote y la torre sale disparada
  *   un instante después (`riseHeights`). Antes de eso la zona está plana.
  * - **El radio se estira suave:** al mover la barrita, la zona pasa del radio
  *   anterior al nuevo en `RADIUS_TWEEN_MS` (`tweenRadius`), en vez de saltar.
@@ -18,7 +18,7 @@
 export const RISE_MS = 1100;
 /** Lo que tarda el radio en pasar al nuevo valor. */
 export const RADIUS_TWEEN_MS = 380;
-// La columna sale cuando el muro ya va a un cuarto: se lee como «primero el
+// La torre sale cuando el muro ya va a un cuarto: se lee como «primero el
 // área, luego la antena».
 const BEACON_DELAY = 0.25;
 // Cuánto se pasa el muro antes de asentarse (rebote de easeOutBack).
@@ -41,13 +41,13 @@ export function easeOutBack(t: number): number {
   return 1 + c3 * (t - 1) ** 3 + BACK_OVERSHOOT * (t - 1) ** 2;
 }
 
-/** Arranca disparado y frena al final (para la columna). */
+/** Arranca disparado y frena al final (para la torre, `radar/antenna.ts`). */
 export function easeOutExpo(t: number): number {
   return t >= 1 ? 1 : 1 - 2 ** (-10 * t);
 }
 
 /**
- * Qué tanto de su altura llevan el muro y la columna, según cuánto avanzó la
+ * Qué tanto de su altura llevan el muro y la torre, según cuánto avanzó la
  * subida (`rise`, de 0 a 1).
  */
 export function riseHeights(rise: number): { wall: number; beacon: number } {

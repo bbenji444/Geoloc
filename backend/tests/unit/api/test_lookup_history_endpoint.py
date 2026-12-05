@@ -15,7 +15,7 @@ from app.api.v1.lookups import get_lookup_history
 from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.core.config import Settings
 from app.domain.lookup import Location, LookupSource, LookupStatus
-from app.domain.lookup_history import LookupRecord
+from app.domain.lookup_history import HistoryOutcome, LookupRecord
 from app.main import create_app
 from tests.unit.fake_lookup import FakeHistory
 
@@ -152,3 +152,29 @@ async def test_mas_de_diez_digitos_es_un_error_claro(client: httpx2.AsyncClient)
 async def test_ya_no_se_puede_pedir_por_get(client: httpx2.AsyncClient) -> None:
     # Por GET los dígitos irían en la URL (especificación, sección 8).
     assert (await client.get(HISTORY)).status_code == 405
+
+
+async def test_pasa_los_filtros_de_compania_y_resultado(
+    client: httpx2.AsyncClient, store: FakeHistory
+) -> None:
+    response = await client.post(HISTORY, json={"source": "fuente_a", "outcome": "success"})
+
+    assert response.status_code == 200
+    query, _ = store.asked[0]
+    assert (query.source, query.outcome) == (LookupSource.A, HistoryOutcome.SUCCESS)
+
+
+async def test_rechaza_una_compania_o_un_resultado_que_no_existe(
+    client: httpx2.AsyncClient,
+) -> None:
+    assert (await client.post(HISTORY, json={"source": "otra"})).status_code == 422
+    assert (await client.post(HISTORY, json={"outcome": "quiza"})).status_code == 422
+
+
+async def test_con_ubicacion_y_sin_exito_a_la_vez_es_un_error_claro(
+    client: httpx2.AsyncClient,
+) -> None:
+    response = await client.post(HISTORY, json={"located": True, "outcome": "failure"})
+
+    assert response.status_code == 422
+    assert "no pueden ir juntos" in response.text

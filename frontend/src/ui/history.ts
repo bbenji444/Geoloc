@@ -14,6 +14,7 @@
 import {
   hasCoordinates,
   type HistoryEntry,
+  type HistoryFilters,
   type HistoryStatus,
   type LookupResult,
 } from '../services/lookups';
@@ -47,9 +48,12 @@ export const SAME_POINT_M = 15;
 export interface Movement {
   /** Metros entre los dos puntos (0 si es el mismo). */
   meters: number;
-  /** El número de orden de la consulta anterior y el de la más nueva. */
-  fromSeq: number;
-  toSeq: number;
+  /**
+   * El número de orden de la consulta anterior y el de la más nueva;
+   * `null` si no se ve (solo las que se ven llevan número).
+   */
+  fromSeq: number | null;
+  toSeq: number | null;
 }
 
 /**
@@ -72,8 +76,8 @@ export function movementSincePrevious(
   const meters = distanceM(previous, result);
   return {
     meters: meters < SAME_POINT_M ? 0 : meters,
-    fromSeq: previous.seq ?? 0,
-    toSeq: result.seq ?? 0,
+    fromSeq: previous.seq ?? null,
+    toSeq: result.seq ?? null,
   };
 }
 
@@ -82,9 +86,10 @@ export function movementSincePrevious(
  *
  * @example movementText({ meters: 340, fromSeq: 1, toSeq: 3 }) // 'Se movió 340 m desde la N.º 1'
  * @example movementText({ meters: 0, fromSeq: 1, toSeq: 3 }) // 'Mismo punto que la N.º 1'
+ * @example movementText({ meters: 0, fromSeq: null, toSeq: 2 }) // 'Mismo punto que la consulta anterior'
  */
 export function movementText(movement: Movement): string {
-  const from = `N.º ${String(movement.fromSeq)}`;
+  const from = movement.fromSeq === null ? 'consulta anterior' : `N.º ${String(movement.fromSeq)}`;
   return movement.meters === 0
     ? `Mismo punto que la ${from}`
     : `Se movió ${formatDistance(movement.meters)} desde la ${from}`;
@@ -189,6 +194,11 @@ export function historyStatusText(status: HistoryStatus): string {
     case 'cancelled':
       return TEXTS.cancelled;
   }
+}
+
+/** Cuántos filtros del menú «Filtrar» están puestos (para el globito del botón). */
+export function activeFilterCount(filters: HistoryFilters): number {
+  return Number(filters.source !== null) + Number(filters.outcome !== null);
 }
 
 /** Si la consulta guardada salió bien (verde) o no (rojo). */

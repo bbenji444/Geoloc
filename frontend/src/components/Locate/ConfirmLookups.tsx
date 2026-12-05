@@ -6,16 +6,18 @@
  *
  * Usa la ventana del monitor (`Deliveries/Modal`) con sus botones. Se cierra
  * con «Cancelar», Esc, «×» o un clic en el fondo; «Confirmar» queda
- * enfocado, para confirmar con Enter.
+ * enfocado, para confirmar con Enter; Enter también confirma con el foco en
+ * otra parte de la ventana (`Modal` con `onEnter`), y una sola vez.
  *
  * No hace: no lanza la consulta (lo hace quien la abre, en `onConfirm`).
  */
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
-import { type LookupSource, sourceName } from '../../services/lookups';
+import { type LookupSource } from '../../services/lookups';
 import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
+import { CarrierLogo } from '../ui/CarrierLogo';
 import { HudButton } from '../ui/HudButton';
 
 // Cuántos números de una lista se muestran; del resto solo se dice cuántos.
@@ -32,9 +34,29 @@ interface ConfirmLookupsProps {
 
 export function ConfirmLookups({ queries, source, onConfirm, onCancel }: ConfirmLookupsProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef(onCancel);
   const [first] = queries;
   const shown = queries.slice(0, MAX_SHOWN);
   const more = queries.length - shown.length;
+
+  // La ventana del monitor vuelve a enfocar su panel cada vez que cambia su
+  // `onClose`, y quien la abre pasa uno nuevo en cada render: con una consulta
+  // en curso se vuelve a dibujar cada segundo, «Confirmar» perdía el foco y
+  // Enter ya no confirmaba (QA, 03/12/2026). Se le pasa siempre el mismo, que
+  // llama al `onCancel` más reciente.
+  useEffect(() => {
+    cancelRef.current = onCancel;
+  });
+  const close = useCallback(() => {
+    cancelRef.current();
+  }, []);
+  // Una sola vez: un Enter repetido no lanza la búsqueda dos veces.
+  const sent = useRef(false);
+  const confirm = () => {
+    if (sent.current) return;
+    sent.current = true;
+    onConfirm();
+  };
 
   // La ventana enfoca su panel al abrirse (después de este efecto): en el
   // cuadro siguiente se pasa a «Confirmar».
@@ -48,7 +70,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
   }, []);
 
   return (
-    <Modal title={TEXTS.confirmTitle} onClose={onCancel}>
+    <Modal title={TEXTS.confirmTitle} onClose={close} onEnter={confirm}>
       <p className="text-sm text-slate-200">
         {queries.length === 1 && first !== undefined ? (
           <>
@@ -71,8 +93,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
         </ul>
       )}
       <p className="text-xs text-slate-400">
-        {TEXTS.sourceLabel}: <span className="text-slate-200">{sourceName(source)}</span>.{' '}
-        {TEXTS.confirmHint}
+        {TEXTS.sourceLabel}: <CarrierLogo source={source} />. {TEXTS.confirmHint}
       </p>
       <div className="flex flex-wrap justify-end gap-2">
         <HudButton size="sm" variant="ghost" className="buscador-boton" onClick={onCancel}>
@@ -81,7 +102,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
         <button
           ref={confirmRef}
           type="button"
-          onClick={onConfirm}
+          onClick={confirm}
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton"
         >
           {TEXTS.confirm}

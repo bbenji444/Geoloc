@@ -10,6 +10,9 @@
  * - El globo se ve de cerca (mide más que lo libre de pantalla, `globeZoomFor`) y
  *   gira más rápido que en el monitor (Benji, 29/11/2026).
  * - Aureola azul y el brillo del Sol asomándose por el borde.
+ * - En la pantalla inicial (sin búsqueda en curso ni resultados), unos
+ *   satélites oscuros dan vueltas a la Tierra (`map/idleSatellites.ts`); al
+ *   buscar se desvanecen y queda la animación de la búsqueda.
  * - Con el panel abierto, el centro del globo se corre a la parte libre; al
  *   ocultarlo, se centra y crece un poco.
  * - El giro se detiene al tocar el globo. Si no hay una zona a la vista,
@@ -21,6 +24,8 @@
  *   haz del radar y las ondas de «gota de agua» (`map/ripples.ts`), en cada
  *   zona que se ve a la vez. Con dos o más, una línea con su distancia las
  *   une (`map/zoneLinks.ts`). La de la ficha o la consulta bajo el ratón late.
+ *   En el centro de cada zona se levanta una antena de telefonía con sus
+ *   ondas de señal (`map/radar/antenna.ts`).
  * - Los números que en pantalla se encimarían van juntos en un grupo («×3»,
  *   `map/markerClusters.ts`), que se rehace al mover la cámara. Al tocarlo se
  *   abre en abanico, con una pata de cada número al punto real; tocar su
@@ -31,9 +36,11 @@
  * - Al mover la barrita del radio, la zona se estira suave y la cámara se
  *   aleja o se acerca para que siga cabiendo.
  * - Mientras hay consultas en curso, la cámara se aleja, el globo gira
- *   rápido dentro de la esfera de radar del monitor (`map/radar/shell.ts`) y
- *   por todo el mundo se encienden destellos (`map/scanSparkles.ts`). Cada
- *   resultado con punto suelta un destello grande en su lugar al llegar.
+ *   rápido dentro de la esfera de radar del monitor (`map/radar/shell.ts`),
+ *   unos satélites lanzan señales a antenas del mundo
+ *   (`map/radar/satellites.ts`) y por todo el mundo se encienden destellos
+ *   (`map/scanSparkles.ts`). Cada resultado con punto suelta un destello
+ *   grande en su lugar al llegar.
  * - La cámara vuela a la antena elegida (`target` del store) o encuadra
  *   varias juntas (`frameRequest`).
  * - En el celular, la hoja de abajo tapa parte de la pantalla
@@ -82,6 +89,8 @@ import {
   SPIN_RAMP_MS,
 } from '../../map/motion';
 import { BEAM_SPEED_RAD_S } from '../../map/radar/dome';
+import { addAntennaLayer, type AntennaRadar } from '../../map/radar/antenna';
+import { addSatellites } from '../../map/radar/satellites';
 import { addWorldShell, type WorldShell } from '../../map/radar/shell';
 import { RIPPLE_SOURCE, rippleFeatures, rippleLayers } from '../../map/ripples';
 import {
@@ -94,8 +103,14 @@ import {
   sparkleLayers,
   spawnSparkle,
 } from '../../map/scanSparkles';
-import { capSpinStep, globeZoomFor, spinSpeed } from '../../map/globeView';
+import {
+  addIdleSatellites,
+  type IdleSatellites,
+  idleSatellitesWanted,
+} from '../../map/idleSatellites';
+import { capSpinStep, globeZoomFor, spinSpeed, zoneReframeZoom } from '../../map/globeView';
 import { setupMapLibre } from '../../map/setup';
+import { trackVisibleSize, visibleSizeOf } from '../../map/visibleSize';
 import {
   GLOBE_BEARING,
   MAX_SPIN_ZOOM,
@@ -114,6 +129,7 @@ import {
   SOURCE_BY_LEVEL,
 } from '../../map/style';
 import {
+  antennaSites,
   boundsOf,
   extraPadding,
   type GlobeMarker,
@@ -254,7 +270,7 @@ const FRAME_MARGIN_PX = 80;
 // Al encuadrar puntos muy juntos, no acercarse más que esto (se ven las zonas).
 const FRAME_MAX_ZOOM = 13;
 // Al llegar a una antena, la cámara se inclina más que en una nota del
-// monitor (45°) para que se lean la columna y el muro (Benji, 27/11/2026).
+// monitor (45°) para que se lean la torre y el muro (Benji, 27/11/2026).
 const RESULT_PITCH = 55;
 // El haz del radar se redibuja a unos 30 cuadros por segundo: más no se nota.
 const SWEEP_FRAME_MS = 33;
@@ -320,9 +336,13 @@ function placeAura(map: MapLibreMap, aura: HTMLElement | null, sun: HTMLElement 
   });
 }
 
+/**
+ * El tamaño del mapa en pixeles. Con «Localizar» oculta su contenedor mide
+ * 0 × 0: se usa el último con que se vio (`visibleSizeOf`), que es el que
+ * conserva el mapa.
+ */
 function screenOf(map: MapLibreMap): ScreenSize {
-  const box = map.getContainer();
-  return { width: box.clientWidth, height: box.clientHeight };
+  return visibleSizeOf(map.getContainer());
 }
 
 function cameraOf(map: MapLibreMap) {
@@ -333,6 +353,10 @@ function cameraOf(map: MapLibreMap) {
 // Lo mínimo que se deja libre entre el encabezado y la hoja del celular (con
 // la hoja hasta arriba casi no queda globo; el centro no se sale de la pantalla).
 const MIN_FREE_HEIGHT_PX = 120;
+// Lo que se corre el centro del globo a la derecha con paneles abiertos: el
+// doble de padding de la cámara mueve el centro la mitad, unos 40 px; «muy
+// ligeramente más a la derecha» (Benji, 02/12/2026).
+const GLOBE_NUDGE_RIGHT_PX = 80;
 
 /**
  * El alto del encabezado de Oráculo (`header.encabezado` de App.tsx): flota
@@ -350,7 +374,10 @@ function headerInset(): number {
 function paddingFor(insetLeft: number, insetBottom: number, insetRight = 0) {
   const top = headerInset();
   const room = Math.max(0, window.innerHeight - top - MIN_FREE_HEIGHT_PX);
-  return { left: insetLeft, right: insetRight, top, bottom: Math.min(insetBottom, room) };
+  // Con el panel o el historial abiertos, el centro se corre un poco más a
+  // la derecha que la mitad del hueco libre (Benji, 02/12/2026).
+  const left = insetLeft > 0 ? insetLeft + GLOBE_NUDGE_RIGHT_PX : 0;
+  return { left, right: insetRight, top, bottom: Math.min(insetBottom, room) };
 }
 
 // Lo que tarda el globo en recentrarse cuando la hoja de abajo cambia de altura.
@@ -597,6 +624,8 @@ interface TargetsState {
   openId: number | null;
   /** Los que se agrupan: los que se ven (no el que se asoma bajo el ratón). */
   grouped: Set<number>;
+  /** La capa de las antenas del centro de cada zona (`map/radar/antenna.ts`). */
+  antenna: AntennaRadar | null;
 }
 
 /** Un grupo abierto en abanico: cuál, y desde cuándo se abre o se cierra. */
@@ -622,6 +651,7 @@ function newTargetsState(): TargetsState {
     spider: null,
     openId: null,
     grouped: new Set(),
+    antenna: null,
   };
 }
 
@@ -792,6 +822,8 @@ function paintTargets(
     .getSource<GeoJSONSource>(STRUCTURE_SOURCE)
     ?.setData(structureFeatures(state.live, state.activeIds));
   void map.getSource<GeoJSONSource>(PULSE_SOURCE)?.setData(pulseFeatures(state.pulses, now));
+  // Solo rearma su malla si cambió algo (altura al levantarse, la elegida…).
+  state.antenna?.setSites(antennaSites(state.live, state.activeIds));
   return moving;
 }
 
@@ -843,6 +875,7 @@ export function LocateGlobe({
   const openId = useSessionStore((s) => s.openId);
   const scanning = useSessionStore((s) => runningCount(s) > 0);
   const batch = useSessionStore((s) => s.batch);
+  const idleWanted = idleSatellitesWanted({ active, scanning, results: history.length });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const auraRef = useRef<HTMLDivElement>(null);
@@ -873,6 +906,9 @@ export function LocateGlobe({
   const flyRef = useRef<ReturnType<typeof smoothFlights> | null>(null);
   const finishIntroRef = useRef<() => void>(() => undefined);
   const shellRef = useRef<WorldShell | null>(null);
+  // Los satélites de la pantalla inicial se vuelven a poner sin fundido
+  // (cambió día/noche o el movimiento, no la pantalla).
+  const idleSwapRef = useRef(false);
   const targetsRef = useRef<TargetsState>(newTargetsState());
   const sparklesRef = useRef<SparklesState>(newSparklesState());
   const sweepFrameRef = useRef(0);
@@ -917,7 +953,11 @@ export function LocateGlobe({
       attributionControl: { compact: true },
       fadeDuration: LABEL_FADE_MS,
       maxTileCacheSize: TILE_CACHE_SIZE,
+      // Lo mide `trackVisibleSize`, que no lo mide en 0 × 0 cuando la
+      // pestaña está oculta: con esa medida, un vuelo tiraba el globo.
+      trackResize: false,
     });
+    const stopResize = trackVisibleSize(map, container);
     mapRef.current = map;
     const targets = targetsRef.current;
     const sparkles = sparklesRef.current;
@@ -1234,6 +1274,12 @@ export function LocateGlobe({
       for (const layer of rippleLayers()) map.addLayer(layer, 'target-halo');
       map.addSource(LINK_SOURCE, { type: 'geojson', data: linkFeatures([], 0) });
       for (const layer of linkLayers()) map.addLayer(layer, 'target-halo');
+      // La antena del centro de cada zona: encima del muro y de las ondas del
+      // piso, debajo del número.
+      targets.antenna = addAntennaLayer(map, {
+        animate: () => motionRef.current !== 'off',
+        beforeId: 'target-halo',
+      });
       map.addSource(PULSE_SOURCE, { type: 'geojson', data: pulseFeatures([], 0) });
       map.addLayer(pulseLayer());
       // El abanico de un grupo, encima de los puntos: sus números se tocan.
@@ -1312,6 +1358,9 @@ export function LocateGlobe({
     let markersFrame = 0;
     map.on('move', onMove);
     map.on('resize', onMove);
+    // Si el cambio de día/noche recarga el estilo completo (no solo sus
+    // diferencias), la capa propia de las antenas se pierde: se vuelve a poner.
+    map.on('styledata', () => targets.antenna?.ensure());
 
     // Al aterrizar (no en cada paso del giro), se levantan las zonas nuevas
     // que quedaron a la vista. Se mira en el cuadro siguiente: si un vuelo
@@ -1336,6 +1385,7 @@ export function LocateGlobe({
       cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
       stopAttribution();
+      stopResize();
       mapRef.current = null;
       map.remove();
     };
@@ -1347,8 +1397,9 @@ export function LocateGlobe({
     activeRef.current = active;
     const map = mapRef.current;
     if (!returning || !ready || !map) return;
-    // Mientras estuvo oculto el contenedor midió 0: se vuelve a medir y, si
-    // estaba girando, sigue.
+    // Mientras estuvo oculto el mapa conservó su última medida
+    // (`trackVisibleSize`); la ventana pudo cambiar de tamaño entretanto: se
+    // vuelve a medir y, si estaba girando, sigue.
     map.resize();
     if (!map.isMoving()) spinStepRef.current();
   }, [active, ready]);
@@ -1424,11 +1475,16 @@ export function LocateGlobe({
       framingRef.current = true;
       map.easeTo({
         padding: paddingFor(insetLeft, insetBottomRef.current, insetRight),
+        // Con una zona a la vista, nunca más lejos que ahora: al tocar su
+        // número se acerca y la ficha que se abre no la regresa.
         zoom: zone
-          ? zoomForArea(
-              zone.lat,
-              zone.radiusM,
-              freeSide(map, insetLeft, insetBottomRef.current, insetRight),
+          ? zoneReframeZoom(
+              map.getZoom(),
+              zoomForArea(
+                zone.lat,
+                zone.radiusM,
+                freeSide(map, insetLeft, insetBottomRef.current, insetRight),
+              ),
             )
           : framed.zoom,
         center: zone ? [zone.lng, zone.lat] : [center.lng - turn, center.lat],
@@ -1510,15 +1566,66 @@ export function LocateGlobe({
     });
     shellRef.current = shell;
     shell.setBlips(useSessionStore.getState().batch.length);
+    // Satélites que mandan señales a antenas del mundo mientras se busca
+    // (Benji, 02/12/2026), encima de la esfera.
+    const satellites = addSatellites(map, {
+      animate: motionRef.current !== 'off',
+      daylight: earth === 'day',
+    });
     return () => {
       shellRef.current = null;
       // Terminó la búsqueda: destella y se disuelve. Si solo cambió día/noche
       // (sigue buscando), se quita en el acto y se vuelve a poner con el
       // estilo nuevo, que no sabe de ella.
-      if (runningCount(useSessionStore.getState()) > 0) shell.remove();
-      else shell.dissolve();
+      if (runningCount(useSessionStore.getState()) > 0) {
+        shell.remove();
+        satellites.remove();
+      } else {
+        shell.dissolve();
+        satellites.dissolve();
+      }
     };
   }, [scanning, ready, earth]);
+
+  // --- Satélites de la pantalla inicial --------------------------------------
+  // Unos satélites oscuros dan vueltas a la Tierra solo en la pantalla inicial
+  // (Benji, 03/12/2026): al empezar una búsqueda se desvanecen y queda la
+  // animación del radar; no regresan mientras haya resultados en la sesión.
+  // Al cambiar día/noche (el estilo nuevo no sabe de ellos) o el movimiento,
+  // se cambian en el acto, sin fundido.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !idleWanted) return undefined;
+    const animate = motion !== 'off';
+    let idle: IdleSatellites | null = null;
+    // Recién cambiado día/noche el estilo puede seguir cargando y MapLibre no
+    // deja agregar capas («Style is not done loading»): se reintenta con el
+    // siguiente aviso del estilo. (`isStyleLoaded` no sirve: también espera a
+    // las teselas, que con el globo girando casi nunca terminan.)
+    const put = () => {
+      if (idle) return;
+      try {
+        idle = addIdleSatellites(map, { animate, fadeIn: !idleSwapRef.current });
+      } catch {
+        return;
+      }
+      idleSwapRef.current = false;
+      map.off('styledata', put);
+    };
+    map.on('styledata', put);
+    put();
+    return () => {
+      map.off('styledata', put);
+      if (!idle) return;
+      const globe = useGlobeStore.getState();
+      if (globe.earth !== earth || globe.motion !== motion) {
+        idleSwapRef.current = true;
+        idle.remove();
+      } else {
+        idle.hide();
+      }
+    };
+  }, [idleWanted, ready, earth, motion]);
 
   // Al empezar a buscar, la cámara se aleja y el globo gira rápido.
   useEffect(() => {
@@ -1872,7 +1979,11 @@ export function LocateGlobe({
       );
       map.easeTo({
         center: [zone.lng, zone.lat],
-        zoom: zoomForArea(zone.lat, zone.radiusM, free),
+        // Se recentra, pero nunca más lejos que ahora: el mapa también se
+        // remide sin que cambie la ventana (Chrome lo hace al abrirse la
+        // ficha) y, tras acercarse al tocar el número, la cámara se regresaba
+        // (Benji, 02/12/2026; medido en el navegador: de 17 a 13.8).
+        zoom: zoneReframeZoom(map.getZoom(), zoomForArea(zone.lat, zone.radiusM, free)),
         padding: paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current),
         duration: motionRef.current === 'off' ? 0 : RADIUS_FOLLOW_MS,
         easing: easeInOutCubic,

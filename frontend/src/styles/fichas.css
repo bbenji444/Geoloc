@@ -23,9 +23,8 @@
   border-color: rgb(0 210 255 / 0.32);
 }
 /* A la derecha, sobre el globo, es de vidrio como los paneles
-   (`panel-vidrio`, styles/vidrio.css; Benji, 02/12/2026). Firme cuando va
-   encima de otra cosa: encima de los paneles (~900 px) o encima de la hoja
-   del celular; de vidrio se leían las dos a la vez. */
+   (`panel-vidrio`, styles/vidrio.css; Benji, 02/12/2026). Firme encima de
+   los paneles (~900 px): de vidrio se leían las dos a la vez. */
 .ventana-ficha--firme {
   background-color: rgb(3 11 20);
   box-shadow:
@@ -51,6 +50,12 @@
   max-height: 62dvh;
   border-radius: 12px 12px 0 0;
   padding-bottom: env(safe-area-inset-bottom);
+}
+/* En el celular también es de vidrio, para darle protagonismo al globo
+   (Benji, 02/12/2026), pero desenfoca más que los paneles: debajo puede
+   estar la hoja de la consulta y sus letras no deben leerse a través. */
+.ventana-ficha--hoja.panel-vidrio {
+  --vidrio-desenfoque: 20px;
 }
 
 /* La barra: de dónde se agarra, en qué número va y sus botones. */

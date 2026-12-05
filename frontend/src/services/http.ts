@@ -157,14 +157,29 @@ export interface ApiFile {
  *
  * @param url URL relativa de la API (ver `apiUrl`).
  * @param method `GET` o `POST` (el reporte se genera con POST, §13).
+ * @param body Lo que se manda como JSON (reportes de casos, ADR-0005: el id va
+ *   en el cuerpo, nunca en la URL).
  * @returns El contenido y el nombre sugerido.
  * @throws {ApiError} `network_error` si no hay conexión, o el error de la API
- *   (por ejemplo `search_not_finished` si la búsqueda todavía corre).
+ *   (por ejemplo `case_not_found` si la carpeta ya no existe).
  */
-export async function requestFile(url: string, method: 'GET' | 'POST' = 'GET'): Promise<ApiFile> {
+export async function requestFile(
+  url: string,
+  method: 'GET' | 'POST' = 'GET',
+  body?: unknown,
+): Promise<ApiFile> {
   let response: Response;
   try {
-    response = await fetch(url, { method });
+    response = await fetch(
+      url,
+      body === undefined
+        ? { method }
+        : {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          },
+    );
   } catch {
     throw new ApiError('No se pudo contactar a la API.', 'network_error');
   }

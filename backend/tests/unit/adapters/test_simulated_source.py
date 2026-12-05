@@ -5,6 +5,7 @@ créditos reales». Un número de prueba contesta con su respuesta grabada tras
 la espera y no llega a la compañía; cualquier otro sí.
 """
 
+import json
 from pathlib import Path
 
 import httpx2
@@ -115,8 +116,25 @@ async def test_en_modo_http_vienen_de_fabrica_los_numeros_grabados_con_punto() -
     for source, query in (
         (LookupSource.A, "5550000001"),
         (LookupSource.A, "5550000004"),
+        (LookupSource.A, "5550006666"),
+        (LookupSource.A, "5550007777"),
+        (LookupSource.A, "5550008888"),
+        (LookupSource.B, "5550009999"),
         (LookupSource.B, "5560000001"),
     ):
         record = await built.fetch(source, query)
         assert record is not None
         assert record.lat not in (None, "", "0")
+
+
+def test_todo_numero_grabado_que_se_mueve_es_de_prueba_de_fabrica() -> None:
+    # Un número demo que «se mueve» (lista de respuestas) y no está en los de
+    # fábrica sería, con SOURCE_MODE=http, una consulta real y pagada
+    # (Benji, 03/12/2026: 5550007777, 5550008888 y 5550009999 de la «Demo final»).
+    defaults = parse_test_numbers(Settings.model_fields["source_test_numbers"].default)
+    for source in LookupSource:
+        recorded = json.loads((FIXTURES / f"{source.value}.json").read_text(encoding="utf-8"))
+        moving = {number for number, answer in recorded.items() if isinstance(answer, list)}
+        assert moving <= defaults, source
+
+    assert {"5550006666", "5550007777", "5550008888", "5550009999"} <= defaults

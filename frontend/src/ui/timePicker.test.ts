@@ -36,7 +36,8 @@ describe('columnas', () => {
   });
 
   it('los minutos van de 5 en 5 y conservan uno fuera del paso', () => {
-    expect(minuteOptions()).toEqual([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55]);
+    // Todos los minutos, de uno en uno (Benji, 02/12/2026).
+    expect(minuteOptions()).toEqual(Array.from({ length: 60 }, (_, minute) => minute));
     expect(minuteOptions(15, 7)).toEqual([0, 7, 15, 30, 45]);
     expect(minuteOptions(15, 30)).toEqual([0, 15, 30, 45]);
   });

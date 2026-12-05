@@ -1,13 +1,22 @@
 /**
  * La línea de tiempo del trayecto (F7): la barra que se arrastra, una marca
- * por consulta y los controles (anterior, Play/Pausa, siguiente, velocidad).
+ * por consulta y los controles (al inicio, anterior, Play/Pausa, siguiente,
+ * al final, velocidad).
  *
  * - La barra es un `input type="range"`: se arrastra con el ratón o el dedo
  *   y con el teclado (flechas, Inicio, Fin), y el lector de pantalla dice en
  *   qué hora va. Al arrastrar se pausa y, al soltar, sigue si iba andando.
- * - Debajo, una marca por consulta: rombo del color de la compañía si trae
- *   coordenadas, aro gris si no. Las ya recorridas brillan. Al tocar una,
- *   la reproducción salta a esa parada.
+ * - Debajo, una marca por consulta: rombo del color mate de la compañía si
+ *   trae coordenadas, aro gris si no. Las ya recorridas se ven plenas; las
+ *   que faltan, tenues. Al tocar una, la reproducción salta a esa parada.
+ * - **Una pista por número** (`lanes`, con dos o más; Benji, 02/12/2026:
+ *   «la línea del tiempo debe distinguirse en 2 líneas… que la barrita
+ *   corra a la par, pero que sepamos qué línea es de quién»): apiladas, cada
+ *   una de su color, con su nombre a la izquierda (la etiqueta o el número
+ *   tapado, tras su cuenta de color mate, `styles/colores3d.css`) y sus
+ *   propias marcas. Comparten el reloj y un solo cursor, una
+ *   raya que cruza todas; la barra que se arrastra sigue siendo una sola,
+ *   encima de las pistas, con el mismo nombre para el lector de pantalla.
  *
  * Acomodo (`styles/casos.css`, según el ancho del reproductor): angosto, en
  * renglones (botones al centro, barra, fechas y velocidad a todo lo ancho,
@@ -32,12 +41,17 @@ const SPEED_OPTIONS = SPEEDS.map((speed) => ({
 
 interface TicksProps {
   timeline: Timeline;
-  /** La última parada a la que llegó la reproducción. */
+  /** La última parada (de la línea común) a la que llegó la reproducción. */
   reached: number;
+  /** Salta a una parada de la línea común. */
   onSeekStop: (index: number) => void;
 }
 
-/** Las marcas de las consultas: solo se vuelven a dibujar al cambiar de parada. */
+/**
+ * Las marcas de las consultas: solo se vuelven a dibujar al cambiar de
+ * parada. En la pista de un número, cada parada sabe su turno en la línea
+ * común (`slot`): ahí se dibuja y ahí salta.
+ */
 const Ticks = memo(function Ticks({ timeline, reached, onSeekStop }: TicksProps) {
   return (
     <div className="trayecto-marcas" aria-hidden="true">
@@ -47,17 +61,17 @@ const Ticks = memo(function Ticks({ timeline, reached, onSeekStop }: TicksProps)
           type="button"
           tabIndex={-1}
           title={CASE_TEXTS.stopTick(
-            stop.index + 1,
+            stop.slot + 1,
             formatWhen(stop.point.at),
             stop.position !== null,
           )}
           onClick={() => {
-            onSeekStop(stop.index);
+            onSeekStop(stop.slot);
           }}
           className="trayecto-marca"
           data-source={stop.point.source}
           data-located={stop.position !== null}
-          data-reached={stop.index <= reached}
+          data-reached={stop.slot <= reached}
           style={{ left: `${String(stopShare(timeline, stop.index) * 100)}%` }}
         />
       ))}
@@ -65,13 +79,74 @@ const Ticks = memo(function Ticks({ timeline, reached, onSeekStop }: TicksProps)
   );
 });
 
+/** La pista de un número en la línea de tiempo. */
+export interface TimelineLane {
+  query: string;
+  /** Su nombre corto: la etiqueta o el número tapado. */
+  name: string;
+  color: string;
+  /** Su línea de tiempo, en los turnos de la línea común. */
+  timeline: Timeline;
+}
+
+interface LaneTracksProps {
+  lanes: readonly TimelineLane[];
+  reached: number;
+  onSeekStop: (index: number) => void;
+}
+
+/** Los nombres y las pistas de los números (sin la barra que se arrastra). */
+// Memorizadas: solo se repintan al cambiar de parada, no en cada cuadro.
+const LaneTracks = memo(function LaneTracks({ lanes, reached, onSeekStop }: LaneTracksProps) {
+  return (
+    <>
+      <div className="trayecto-pistas-nombres" aria-hidden="true">
+        {lanes.map((lane) => (
+          <span
+            key={lane.query}
+            className="trayecto-pista-nombre"
+            title={lane.name}
+            style={{ '--carril-color': lane.color } as CSSProperties}
+          >
+            <span className="color-3d" style={{ '--color-3d': lane.color } as CSSProperties} />
+            <span className="trayecto-pista-nombre-texto">{lane.name}</span>
+          </span>
+        ))}
+      </div>
+      <div className="trayecto-pistas" aria-hidden="true">
+        {lanes.map((lane) => (
+          <div
+            key={lane.query}
+            className="trayecto-pista-numero"
+            data-testid="pista-del-numero"
+            style={{ '--carril-color': lane.color } as CSSProperties}
+          >
+            <div className="trayecto-pista">
+              <div className="trayecto-relleno" />
+            </div>
+            <Ticks timeline={lane.timeline} reached={reached} onSeekStop={onSeekStop} />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+});
+
 interface TrajectoryTimelineProps {
+  /** La línea común (lleva el reloj y la duración). */
   timeline: Timeline;
   playback: Playback;
   /** La última parada a la que llegó la reproducción. */
   reached: number;
   /** La hora que marca el reloj, para el lector de pantalla. */
   clockText: string;
+  /** Con dos o más, una pista por número; con uno o ninguno, la barra de siempre. */
+  lanes?: readonly TimelineLane[];
+  /**
+   * La carpeta tiene varios números: la pista lleva el nombre y el color del
+   * número aunque se vea uno solo.
+   */
+  byNumber?: boolean;
 }
 
 export function TrajectoryTimeline({
@@ -79,7 +154,10 @@ export function TrajectoryTimeline({
   playback,
   reached,
   clockText,
+  lanes = [],
+  byNumber = false,
 }: TrajectoryTimelineProps) {
+  const multi = lanes.length > 1 || (byNumber && lanes.length > 0);
   const resumeRef = useRef(false);
   const share = timeline.durationMs === 0 ? 0 : playback.t / timeline.durationMs;
   const first = timeline.stops[0];
@@ -97,21 +175,33 @@ export function TrajectoryTimeline({
 
   return (
     <div className="trayecto-linea">
+      {/* Al inicio, una parada atrás, Play, una adelante y al final (Benji,
+          05/12/2026). Los extremos llevan la barra (⏮ ⏭); el paso, solo la
+          flecha. El globo de ayuda dice su tecla. */}
       <div className="trayecto-mandos">
         <button
           type="button"
           className="hud-icon-btn trayecto-control"
-          aria-label={CASE_TEXTS.previous}
-          title={CASE_TEXTS.previous}
-          onClick={playback.previous}
+          aria-label={CASE_TEXTS.toStart}
+          title={CASE_TEXTS.toStartHint}
+          onClick={playback.toStart}
         >
           <CaseIcon name="skip_previous" />
         </button>
         <button
           type="button"
+          className="hud-icon-btn trayecto-control"
+          aria-label={CASE_TEXTS.previous}
+          title={CASE_TEXTS.previousHint}
+          onClick={playback.previous}
+        >
+          <CaseIcon name="chevron_left" />
+        </button>
+        <button
+          type="button"
           className="trayecto-play"
           aria-label={playLabel}
-          title={playLabel}
+          title={CASE_TEXTS.playHint(playLabel)}
           data-playing={playback.playing}
           onClick={playback.toggle}
         >
@@ -124,17 +214,33 @@ export function TrajectoryTimeline({
           type="button"
           className="hud-icon-btn trayecto-control"
           aria-label={CASE_TEXTS.next}
-          title={CASE_TEXTS.next}
+          title={CASE_TEXTS.nextHint}
           onClick={playback.next}
+        >
+          <CaseIcon name="chevron_right" />
+        </button>
+        <button
+          type="button"
+          className="hud-icon-btn trayecto-control"
+          aria-label={CASE_TEXTS.toEnd}
+          title={CASE_TEXTS.toEndHint}
+          onClick={playback.toEnd}
         >
           <CaseIcon name="skip_next" />
         </button>
       </div>
 
-      <div className="trayecto-barra" style={{ '--avance': share } as CSSProperties}>
-        <div className="trayecto-pista" aria-hidden="true">
-          <div className="trayecto-relleno" />
-        </div>
+      <div
+        className={multi ? 'trayecto-barra trayecto-barra--pistas' : 'trayecto-barra'}
+        style={{ '--avance': share, '--pistas': lanes.length } as CSSProperties}
+      >
+        {multi ? (
+          <LaneTracks lanes={lanes} reached={reached} onSeekStop={playback.seekStop} />
+        ) : (
+          <div className="trayecto-pista" aria-hidden="true">
+            <div className="trayecto-relleno" />
+          </div>
+        )}
         <input
           type="range"
           min={0}
@@ -154,7 +260,12 @@ export function TrajectoryTimeline({
             playback.seek(Number(event.target.value));
           }}
         />
-        <Ticks timeline={timeline} reached={reached} onSeekStop={playback.seekStop} />
+        {multi ? (
+          // El cursor común: una raya que cruza todas las pistas.
+          <div className="trayecto-cursor" aria-hidden="true" />
+        ) : (
+          <Ticks timeline={timeline} reached={reached} onSeekStop={playback.seekStop} />
+        )}
       </div>
       {first && last && (
         <div className="trayecto-fechas">

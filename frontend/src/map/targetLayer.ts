@@ -22,8 +22,9 @@
  *   el de la ventana abierta lleva un anillo blanco;
  * - al llegar un resultado, un **destello**: dos ondas que se abren desde la
  *   antena (`pulseFeatures`);
- * - en **3D** (`structureFeatures`): un muro de luz en el borde de la zona,
- *   una columna que sale de la antena y anillos de distancia; sobre la zona
+ * - en **3D** (`structureFeatures`): un muro de luz en el borde de la zona y
+ *   anillos de distancia; en el centro, una antena de telefonía con sus
+ *   ondas (`antennaSites`, que dibuja `map/radar/antenna.ts`); sobre la zona
  *   elegida gira el haz de un radar (`sweepFeatures`). Un resultado nuevo
  *   llega plano y se levanta cuando la cámara aterriza en él (`rise`, ver
  *   `map/targetMotion.ts`).
@@ -44,6 +45,7 @@ import type {
 
 import type { LookupSource } from '../services/lookups';
 import type { MarkerCluster } from './markerClusters';
+import { type AntennaSite, hexToRgb } from './radar/antenna';
 import { riseHeights } from './targetMotion';
 
 export const TARGET_SOURCE = 'target';
@@ -496,11 +498,13 @@ export function targetLayers(): (
 // (`fill-extrusion`, que también se dibuja sobre el globo), sin dependencias:
 // - un **muro** bajo de luz en el borde de la zona, para que se lea como un
 //   área y no como un dibujo en el piso;
-// - una **columna** de luz que sale de la antena, con un resplandor más
-//   ancho y tenue alrededor;
 // - **anillos** de distancia adentro (a un tercio y dos tercios del radio);
 // - en la zona elegida, el **haz** del radar que la recorre girando, a la
 //   misma velocidad que el de la cúpula de búsqueda (`map/radar/dome.ts`).
+// En el centro va la **antena** de telefonía (`antennaSites`), que dibuja
+// `map/radar/antenna.ts` con su propia capa (Benji, 02/12/2026: cambiar
+// «el cilindro feo» del centro por una antena). Antes era una columna de luz
+// (`fill-extrusion`).
 // Las medidas son proporción del radio: se ven igual con 300 m o con 3 km.
 
 export const STRUCTURE_SOURCE = 'target-3d';
@@ -509,14 +513,19 @@ export const SWEEP_SOURCE = 'target-sweep';
 // radio da un muro de 90 m, que con la cámara inclinada se ve sin tapar.
 const WALL_WIDTH_SHARE = 0.015;
 const WALL_HEIGHT_SHARE = 0.09;
-// Columna: 2 % del radio de grueso y 70 % de alto; el resplandor, 3 veces
-// más ancho. Las zonas no elegidas, más bajas, para que la elegida destaque.
-const BEACON_RADIUS_SHARE = 0.02;
-const BEACON_HEIGHT_SHARE = 0.7;
-const BEACON_GLOW_FACTOR = 3;
+// Opacidad del muro (la que tenía desde el 27/11/2026).
+const WALL_OPACITY = 0.32;
+// Multiplicadores para sacar de la longitud y la latitud una semilla de 0 a 1
+// que no se repite entre antenas vecinas (los del ruido clásico de GLSL).
+const SEED_LNG = 12.9898;
+const SEED_LAT = 78.233;
+/**
+ * Altura de la antena como parte del radio (la que tenía la columna: 1 km de
+ * radio da una torre de 700 m, que se lee con la cámara inclinada a 55°).
+ */
+export const TOWER_HEIGHT_SHARE = 0.7;
+// Las zonas no elegidas, más bajas, para que la elegida destaque.
 const IDLE_HEIGHT_FACTOR = 0.55;
-// Vértices de la columna: es delgada, con 24 ya se ve redonda.
-const BEACON_STEPS = 24;
 // Los anillos de distancia, como parte del radio.
 const GRID_SHARES = [1 / 3, 2 / 3] as const;
 // El haz: abarca 50° y se dibuja en rebanadas que se apagan hacia atrás.
@@ -525,7 +534,7 @@ const SWEEP_SLICES = 10;
 // Vértices del arco de cada rebanada.
 const SWEEP_ARC_STEPS = 4;
 
-type StructurePart = 'wall' | 'beacon' | 'glow' | 'grid';
+type StructurePart = 'wall' | 'grid';
 
 interface StructureFeature {
   type: 'Feature';
@@ -535,22 +544,45 @@ interface StructureFeature {
   properties: MarkerProperties & { part: StructurePart; height: number };
 }
 
-/** El muro, la columna y los anillos de cada zona, como GeoJSON. */
+/** El muro y los anillos de cada zona, como GeoJSON. */
 export interface StructureFeatureCollection {
   type: 'FeatureCollection';
   features: StructureFeature[];
 }
 
-/** Un círculo de `steps` vértices (para la columna, que es delgada). */
-function smallRing(lng: number, lat: number, radiusM: number, steps: number): Position[] {
-  const full = coverageRing(lng, lat, radiusM);
-  const stride = RING_STEPS / steps;
-  return full.filter((_, index) => index % stride === 0);
+/** Lo que comparten la estructura y la antena de una zona. */
+interface ZoneShape {
+  first: GlobeMarker;
+  /** Cuánto lleva de su subida, de 0 a 1 (0: todavía no se dibuja). */
+  rise: number;
+  radius: number;
+  active: boolean;
+  /** Las no elegidas, más bajas. */
+  scale: number;
+}
+
+/** Cada antena con resultados, como se levanta en 3D. */
+function zoneShapes(
+  markers: readonly GlobeMarker[],
+  activeIds: readonly (number | null)[],
+): ZoneShape[] {
+  const zones: ZoneShape[] = [];
+  for (const group of groupByAntenna(markers)) {
+    const [first] = group;
+    if (!first) continue;
+    // Si otro número de la misma antena ya se levantó, la estructura está arriba.
+    const rise = Math.max(...group.map((marker) => marker.rise ?? 1));
+    if (rise <= 0) continue;
+    const radius = group.reduce((a, b) => (b.radiusM > a.radiusM ? b : a)).radiusM;
+    const active = group.some((marker) => activeIds.includes(marker.id));
+    zones.push({ first, rise, radius, active, scale: active ? 1 : IDLE_HEIGHT_FACTOR });
+  }
+  return zones;
 }
 
 /**
- * La estructura 3D de cada antena: muro en el borde de la zona, columna con
- * su resplandor y anillos de distancia.
+ * La estructura 3D de cada antena: muro en el borde de la zona y anillos de
+ * distancia (la torre la dibuja `map/radar/antenna.ts`, ver `antennaSites`).
  *
  * @param markers Los resultados con coordenadas.
  * @param activeIds Los `lookupId` que se ven más fuertes.
@@ -560,17 +592,9 @@ export function structureFeatures(
   activeIds: readonly (number | null)[] = [],
 ): StructureFeatureCollection {
   const features: StructureFeature[] = [];
-  for (const group of groupByAntenna(markers)) {
-    const [first] = group;
-    if (!first) continue;
-    // Si otro número de la misma antena ya se levantó, la estructura está arriba.
-    const rise = Math.max(...group.map((marker) => marker.rise ?? 1));
-    if (rise <= 0) continue;
+  for (const { first, rise, radius, active, scale } of zoneShapes(markers, activeIds)) {
     const heights = riseHeights(rise);
-    const radius = group.reduce((a, b) => (b.radiusM > a.radiusM ? b : a)).radiusM;
-    const active = group.some((marker) => activeIds.includes(marker.id));
     const base: MarkerProperties = { source: first.source ?? 'none', active };
-    const scale = active ? 1 : IDLE_HEIGHT_FACTOR;
     const { lng, lat } = first;
     // El muro es un anillo: el círculo de afuera y, como hueco, el de adentro.
     const inner = coverageRing(lng, lat, radius * (1 - WALL_WIDTH_SHARE)).reverse();
@@ -582,21 +606,6 @@ export function structureFeatures(
         part: 'wall',
         height: radius * WALL_HEIGHT_SHARE * scale * heights.wall,
       },
-    });
-    const beaconHeight = radius * BEACON_HEIGHT_SHARE * scale * heights.beacon;
-    const beaconRadius = radius * BEACON_RADIUS_SHARE;
-    features.push({
-      type: 'Feature',
-      geometry: {
-        type: 'Polygon',
-        coordinates: [smallRing(lng, lat, beaconRadius * BEACON_GLOW_FACTOR, BEACON_STEPS)],
-      },
-      properties: { ...base, part: 'glow', height: beaconHeight },
-    });
-    features.push({
-      type: 'Feature',
-      geometry: { type: 'Polygon', coordinates: [smallRing(lng, lat, beaconRadius, BEACON_STEPS)] },
-      properties: { ...base, part: 'beacon', height: beaconHeight },
     });
     for (const share of GRID_SHARES) {
       features.push({
@@ -614,30 +623,41 @@ function isPart(part: StructurePart): FilterSpecification {
   return ['==', ['get', 'part'], part];
 }
 
-/** Las capas 3D: anillos en el piso, muro, columna y su resplandor. */
-export function structureLayers(): (LineLayerSpecification | FillExtrusionLayerSpecification)[] {
-  const extrusion = (
-    id: string,
-    part: StructurePart,
-    opacity: number,
-    gradient: boolean,
-  ): FillExtrusionLayerSpecification => ({
-    id,
-    type: 'fill-extrusion',
-    source: STRUCTURE_SOURCE,
-    filter: isPart(part),
-    paint: {
-      'fill-extrusion-color': SOURCE_COLOR,
-      'fill-extrusion-height': ['get', 'height'],
-      'fill-extrusion-base': 0,
-      // La opacidad de una extrusión no puede cambiar por elemento: la
-      // elegida destaca por su altura (ver IDLE_HEIGHT_FACTOR).
-      'fill-extrusion-opacity': opacity,
-      // Con degradado la base se oscurece: bien para el muro, pero la columna
-      // se perdía contra el mapa de noche.
-      'fill-extrusion-vertical-gradient': gradient,
-    },
+/**
+ * La antena del centro de cada zona, como la dibuja `map/radar/antenna.ts`:
+ * sube con la subida de la zona (`riseHeights`, la parte que era de la
+ * columna), es más baja si no está elegida y lleva el color de su compañía.
+ *
+ * @param markers Los resultados con coordenadas (con su `rise`).
+ * @param activeIds Los `lookupId` que se ven más fuertes.
+ * @returns Una antena por punto (los números de la misma antena van juntos).
+ */
+export function antennaSites(
+  markers: readonly GlobeMarker[],
+  activeIds: readonly (number | null)[] = [],
+): AntennaSite[] {
+  return zoneShapes(markers, activeIds).flatMap(({ first, rise, radius, active, scale }) => {
+    const heightM = radius * TOWER_HEIGHT_SHARE * scale * riseHeights(rise).beacon;
+    if (heightM <= 0) return [];
+    const color = first.source ? SOURCE_COLORS[first.source] : DEFAULT_COLOR;
+    return [
+      {
+        lng: first.lng,
+        lat: first.lat,
+        heightM,
+        radiusM: radius,
+        active,
+        ready: rise >= 1,
+        color: hexToRgb(color),
+        // Fija por lugar: la antena no cambia de ritmo al redibujarse.
+        seed: Math.abs(Math.sin(first.lng * SEED_LNG + first.lat * SEED_LAT)),
+      },
+    ];
   });
+}
+
+/** Las capas 3D: anillos en el piso y muro. */
+export function structureLayers(): (LineLayerSpecification | FillExtrusionLayerSpecification)[] {
   return [
     {
       id: 'target-grid',
@@ -651,11 +671,22 @@ export function structureLayers(): (LineLayerSpecification | FillExtrusionLayerS
         'line-dasharray': ['literal', [1, 3]],
       },
     },
-    extrusion('target-wall', 'wall', 0.32, true),
-    // La columna antes que su resplandor: el resplandor la envuelve y, si se
-    // dibujara primero, su profundidad la taparía.
-    extrusion('target-beacon', 'beacon', 0.8, false),
-    extrusion('target-beacon-glow', 'glow', 0.12, false),
+    {
+      id: 'target-wall',
+      type: 'fill-extrusion',
+      source: STRUCTURE_SOURCE,
+      filter: isPart('wall'),
+      paint: {
+        'fill-extrusion-color': SOURCE_COLOR,
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': 0,
+        // La opacidad de una extrusión no puede cambiar por elemento: la
+        // elegida destaca por su altura (ver IDLE_HEIGHT_FACTOR).
+        'fill-extrusion-opacity': WALL_OPACITY,
+        // Con degradado la base se oscurece: el muro se lee como luz que sube.
+        'fill-extrusion-vertical-gradient': true,
+      },
+    },
   ];
 }
 

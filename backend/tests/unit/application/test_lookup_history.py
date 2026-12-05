@@ -6,7 +6,12 @@ import pytest
 
 from app.application.use_cases.lookup_history import ReadLookupHistory
 from app.domain.lookup import LookupSource, LookupStatus
-from app.domain.lookup_history import MAX_PAGE_SIZE, HistoryQuery, LookupRecord
+from app.domain.lookup_history import (
+    MAX_PAGE_SIZE,
+    HistoryOutcome,
+    HistoryQuery,
+    LookupRecord,
+)
 from tests.unit.fake_lookup import FakeHistory
 
 pytestmark = pytest.mark.anyio
@@ -60,3 +65,25 @@ async def test_el_tamano_de_pagina_tiene_tope() -> None:
     await ReadLookupHistory(store).page(HistoryQuery(limit=10_000))
 
     assert store.asked[0][1] == MAX_PAGE_SIZE + 1
+
+
+async def test_los_filtros_de_compania_y_resultado_llegan_al_almacen() -> None:
+    altan = LookupRecord(
+        lookup_id=4,
+        created_at=WHEN,
+        source=LookupSource.B,
+        query="5550000004",
+        status=LookupStatus.NOT_FOUND,
+        result=None,
+        duration_ms=1000,
+    )
+    store = FakeHistory([altan, _record(3), _record(2, LookupStatus.SOURCE_ERROR), _record(1)])
+
+    failures_a = await ReadLookupHistory(store).page(
+        HistoryQuery(source=LookupSource.A, outcome=HistoryOutcome.FAILURE)
+    )
+    successes = await ReadLookupHistory(store).page(HistoryQuery(outcome=HistoryOutcome.SUCCESS))
+
+    assert [item.lookup_id for item in failures_a.items] == [2]
+    assert [item.lookup_id for item in successes.items] == [3, 1]
+    assert store.asked[0][0].source is LookupSource.A

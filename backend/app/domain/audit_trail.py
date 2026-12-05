@@ -35,11 +35,14 @@ class AuditGroup(StrEnum):
 
 # Lo de antes del punto en ``audit_log.action``, por grupo. Sale de las
 # constantes de acciones de los casos de uso (access, login, cases,
-# entities, relationships) y de ``app.application.audit``.
+# entities, relationships) y de ``app.application.audit``. En el localizador
+# también las búsquedas automáticas (``automatic_lookup``) y la revisión de
+# las búsquedas del equipo (``team_lookups``): sin ellas, «Búsquedas» salía
+# siempre vacío (QA, 03/12/2026).
 GROUP_PREFIXES: Mapping[AuditGroup, tuple[str, ...]] = {
     AuditGroup.ALL: (),
     AuditGroup.ACCESS: ("auth", "user", "access_key"),
-    AuditGroup.SEARCHES: ("search", "provider", "schedule"),
+    AuditGroup.SEARCHES: ("search", "provider", "schedule", "automatic_lookup", "team_lookups"),
     AuditGroup.REPORTS: ("report",),
     AuditGroup.CASES: ("case", "entity", "entities", "relationship"),
     AuditGroup.CONCEPTS: ("concept", "category"),

@@ -68,17 +68,36 @@ _DEFAULT_SOURCE_MAX_CONCURRENCY = 10
 _DEFAULT_SOURCE_FIXTURE_DIR = _REPO_ROOT / "backend" / "tests" / "fixtures" / "sources"
 # Números de prueba con la fuente real (Benji, 29/11/2026: ver la animación
 # «sin tener que gastar créditos reales»): los de las respuestas grabadas que
-# traen punto. Telcel en el Zócalo, Telcel con radio de 850 m y Altán en
+# traen punto. Telcel en el Zócalo, Telcel con radio de 850 m, el número demo
+# de la presentación (Benji, 02/12/2026: «termina en 6666», recorre 8 puntos
+# del Centro a la Escandón), los otros dos de la carpeta «Demo final» (Benji,
+# 03/12/2026: 7777 y 8888 de Telcel y 9999 de Altán, cada uno con su
+# recorrido de 8 puntos) y Altán en
 # Guadalajara; todos inventados (backend/tests/fixtures/sources/README.md).
-_DEFAULT_SOURCE_TEST_NUMBERS = "5550000001,5550000004,5560000001"
-# Lo que tarda en contestar un número de prueba: lo justo para ver el globo
-# girar buscando; una consulta real tarda de 30 s a 4 min.
-_DEFAULT_SOURCE_TEST_DELAY_SECONDS = 8.0
+# Cualquier número fuera de esta lista es una consulta real, pagada.
+_DEFAULT_SOURCE_TEST_NUMBERS = (
+    "5550000001,5550000004,5550006666,5550007777,5550008888,5550009999,5560000001"
+)
+# Lo que tarda en contestar un número de prueba; una consulta real tarda de
+# 30 s a 4 min. Eran 8 s; Benji, 02/12/2026, para la presentación: «unos 30
+# segundos, para que mi jefe pueda ver bien la animación del globo con las
+# antenas y los satélites».
+_DEFAULT_SOURCE_TEST_DELAY_SECONDS = 30.0
 # Tope de esa espera: es una prueba, no tiene caso esperar más.
 _MAX_SOURCE_TEST_DELAY_SECONDS = 120.0
 # Tope de consultas por persona y minuto (F4). Un analista que revisa a mano
 # no llega a 30 por minuto; más que eso es un script o un error en bucle.
 _DEFAULT_LOOKUP_MAX_PER_MINUTE = 30
+
+# Avisos en vivo a la pantalla (ADR-0007). Un «ping» cada 15 s mantiene viva
+# la conexión aunque no pase nada (nginx y los proxies cortan una conexión
+# callada; el de la API espera 60 s). Cada conexión dura a lo más 4 min y
+# la pantalla se reconecta sola: queda por debajo del corte de 300 s del
+# gateway de Oráculo y vuelve a revisar la llave seguido (una llave revocada
+# deja de recibir avisos).
+_DEFAULT_EVENTS_HEARTBEAT_SECONDS = 15.0
+_DEFAULT_EVENTS_STREAM_MAX_SECONDS = 240.0
+_MAX_EVENTS_STREAM_SECONDS = 290.0
 
 # Búsquedas automáticas y su correo (F6, ADR-0002). El reloj vive en la API y
 # arranca apagado: prenderlo hace consultas reales a las horas programadas.
@@ -93,6 +112,21 @@ _DEFAULT_DEVICE_TAC_LIST_URL = (
     "https://raw.githubusercontent.com/MoazEb/tac-database/main/tac_full.csv"
 )
 _DEFAULT_DEVICE_TAC_LIST_PAGE = "https://github.com/MoazEb/tac-database"
+
+# Calles de los reportes (ADR-0005, punto 7; Benji, 03/12/2026: «mixto: la
+# opción con Internet y sin Internet»). Las del PDF y las que van dentro del
+# HTML salen del mapa base propio (la carpeta que sirve nginx en /tiles/): no
+# se baja nada de internet. Ya no se usan las teselas de OpenStreetMap, cuya
+# política no permite guardarlas para verlas sin conexión.
+_DEFAULT_REPORT_BASEMAP_DIR = _REPO_ROOT / "geodata" / "output"
+# La capa en vivo del HTML cuando hay red: OpenFreeMap (TileJSON del planeta,
+# esquema OpenMapTiles). Sin llave ni registro, sin límite de vistas y con
+# uso comercial permitido; acepta peticiones desde file:// (CORS «*», sin
+# revisar el Referer). Pide el crédito de OpenFreeMap, OpenMapTiles y
+# OpenStreetMap (openfreemap.org/quick_start, leído el 03/12/2026). Vacío =
+# el HTML va solo con lo embebido.
+_DEFAULT_REPORT_LIVE_TILES_URL = "https://tiles.openfreemap.org/planet"
+_HTTPS = "https://"
 _DEFAULT_DEVICE_WIKIDATA_API_URL = "https://www.wikidata.org/w/api.php"
 _DEFAULT_DEVICE_WIKIPEDIA_API_URL = "https://en.wikipedia.org/w/api.php"
 _DEFAULT_DEVICE_COMMONS_API_URL = "https://commons.wikimedia.org/w/api.php"
@@ -199,6 +233,12 @@ class Settings(BaseSettings):
     # --- Consultas ---
     lookup_max_per_minute: int = Field(default=_DEFAULT_LOOKUP_MAX_PER_MINUTE, ge=1)
 
+    # --- Avisos en vivo a la pantalla (ADR-0007) ---
+    events_heartbeat_seconds: float = Field(default=_DEFAULT_EVENTS_HEARTBEAT_SECONDS, gt=0)
+    events_stream_max_seconds: float = Field(
+        default=_DEFAULT_EVENTS_STREAM_MAX_SECONDS, gt=0, le=_MAX_EVENTS_STREAM_SECONDS
+    )
+
     # --- Búsquedas automáticas (F6) ---
     automatic_lookups_enabled: bool = False
     mail_enabled: bool = False
@@ -216,6 +256,7 @@ class Settings(BaseSettings):
     device_wikipedia_api_url: str = _DEFAULT_DEVICE_WIKIPEDIA_API_URL
     device_commons_api_url: str = _DEFAULT_DEVICE_COMMONS_API_URL
     device_catalog_user_agent: str = Field(default=_DEFAULT_DEVICE_USER_AGENT, min_length=1)
+
     device_catalog_timeout_seconds: float = Field(
         default=_DEFAULT_DEVICE_TIMEOUT_SECONDS, gt=0, le=_MAX_DEVICE_TIMEOUT_SECONDS
     )
@@ -225,6 +266,22 @@ class Settings(BaseSettings):
     device_tac_refresh_days: int = Field(default=_DEFAULT_DEVICE_TAC_REFRESH_DAYS, ge=1)
     device_cache_days: int = Field(default=_DEFAULT_DEVICE_CACHE_DAYS, ge=1)
     device_partial_cache_days: int = Field(default=_DEFAULT_DEVICE_PARTIAL_CACHE_DAYS, ge=1)
+
+    # --- Calles de los reportes, PDF y HTML (ADR-0005, punto 7) ---
+    # La carpeta del mapa base propio (basemap_mexico.pmtiles y basemap-assets/).
+    # Si no está, los mapas salen sin calles (el plano táctico o el fondo oscuro).
+    report_basemap_dir: Path = _DEFAULT_REPORT_BASEMAP_DIR
+    # La capa en vivo del HTML (TileJSON por https). Vacío: sin capa en vivo.
+    report_live_tiles_url: str = _DEFAULT_REPORT_LIVE_TILES_URL
+
+    @model_validator(mode="after")
+    def _live_tiles_https(self) -> Self:
+        """La capa en vivo solo por ``https://``: la CSP del HTML abre ese origen y nada más."""
+        url = self.report_live_tiles_url
+        if url and not url.startswith(_HTTPS):
+            msg = "REPORT_LIVE_TILES_URL debe empezar con https:// (o quedar vacío)."
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _http_sources_complete(self) -> Self:

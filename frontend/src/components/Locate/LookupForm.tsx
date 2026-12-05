@@ -3,8 +3,8 @@
  *
  * Con la forma de la búsqueda rápida del monitor (`QuickSearchBar`): campo
  * `hud-input` y botón `hud-btn`. Arriba se elige la compañía, Telcel o Altán
- * (`HudSegmented` del monitor): una sola por consulta, para no mandar cada
- * número a las dos (Benji, 27/11/2026: «de 3 peticiones realmente se están
+ * con sus logos (`CarrierPicker`, el `HudSegmented` del monitor): una sola
+ * por consulta, para no mandar cada número a las dos (Benji, 27/11/2026: «de 3 peticiones realmente se están
  * haciendo 6»). Se recuerda la última que se usó.
  *
  * Se puede escribir un número o pegar una lista (uno por renglón, o
@@ -33,12 +33,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { startLookups } from '../../hooks/useLookups';
-import { LOOKUP_SOURCES, type LookupSource } from '../../services/lookups';
+import { type LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
 import { isRunning, useSessionStore } from '../../store/session';
 import { parsePhoneList } from '../../ui/phone';
 import { submitLabel, TEXTS } from '../../ui/texts';
-import { HudSegmented } from '../ui/HudSegmented';
+import { CarrierPicker } from '../ui/CarrierPicker';
 import { Icon } from '../ui/Icon';
 import { ConfirmLookups } from './ConfirmLookups';
 
@@ -138,18 +138,15 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
         submit();
       }}
     >
-      <HudSegmented
-        label={TEXTS.sourceLabel}
-        options={LOOKUP_SOURCES}
-        value={source}
-        onChange={setSource}
-      />
+      <CarrierPicker value={source} onChange={setSource} />
       <label htmlFor={`${id}-q`} className="sr-only">
         {TEXTS.queryLabel}
       </label>
       <div className="flex items-start gap-2">
         {/* «Pegar» va dentro del campo, a la derecha: a 360 px de ancho, como
-            botón aparte no dejaba leer «Introduce el número» completo. */}
+            botón aparte no dejaba leer «Introduce el número» completo. Con
+            ratón (desde 768 px) mide 32 px de ancho: con 40 se leía
+            «Introduce el númer» (QA, 03/12/2026; ver .buscador-campo). */}
         <div
           data-ready={ready || undefined}
           data-shaking={shaking || undefined}
@@ -180,7 +177,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
                 submit();
               }
             }}
-            className={`hud-input buscador-campo block w-full resize-none ${showPaste ? 'pr-12 md:pr-10' : ''} ${ready ? 'pr-9' : ''}`}
+            className={`hud-input buscador-campo block w-full resize-none ${showPaste ? 'pr-12 md:pr-8' : ''} ${ready ? 'pr-9' : ''}`}
           />
           {ready && (
             <Icon
@@ -194,29 +191,31 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
               onClick={paste}
               aria-label={TEXTS.paste}
               title={TEXTS.paste}
-              className="absolute top-0 right-0 grid size-12 place-items-center text-slate-400 hover:text-cyan-200 md:size-10"
+              className="absolute top-0 right-0 grid size-12 place-items-center text-slate-400 hover:text-cyan-200 md:h-10 md:w-8"
             >
               <Icon name="content_paste" className="text-lg" />
             </button>
           )}
         </div>
-        {/* En el celular «Buscar 3 números» apretaría el campo: se lee
-            «Buscar» con el 3 en un círculo; el nombre completo queda para el
-            lector de pantalla. */}
+        {/* «Buscar 3 números» apretaría el campo: se lee «Buscar» con el 3 en
+            un círculo; el nombre completo queda para el lector de pantalla y
+            al pasar el ratón. Igual en la computadora: el panel mide lo mismo
+            y el campo se quedaba en 62 px, con cada número partido en tres
+            renglones (QA, 03/12/2026). */}
         <button
           type="submit"
           disabled={fresh.length === 0}
           aria-label={submitLabel(fresh.length)}
+          title={submitLabel(fresh.length)}
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton shrink-0 whitespace-nowrap"
         >
           <Icon name="search" className="text-lg" />
           {/* Con menos de 400 px de pantalla, solo la lupa: con la palabra, a
               375 y 390 px «Introduce el número» se cortaba (le faltaban ~20 px,
               medido el 02/12/2026); a 414 px ya caben las dos. */}
-          <span className="max-[399px]:hidden md:hidden">{TEXTS.submit}</span>
-          <span className="hidden md:inline">{submitLabel(fresh.length)}</span>
+          <span className="max-[399px]:hidden">{TEXTS.submit}</span>
           {fresh.length > 1 && (
-            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-cyan-300 px-1 font-mono text-[11px] text-[#03141c] md:hidden">
+            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-cyan-300 px-1 font-mono text-[11px] text-[#03141c]">
               {fresh.length}
             </span>
           )}

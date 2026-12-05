@@ -23,8 +23,9 @@ import { CALLOUT_MARGIN } from '../map/callout';
 
 /**
  * Ancho de la ventana: el de la ficha del monitor (330 px) no alcanzaba para
- * «Cómo llegar» y «Compartir» lado a lado con su ícono; 360 px sí, y cabe en
- * el lugar del panel de la consulta (24rem = 384 px).
+ * «Cómo llegar» y «Compartir» lado a lado con su ícono (el primero se quitó
+ * el 02/12/2026); 360 px sí, y cabe en el lugar del panel de la consulta
+ * (24rem = 384 px).
  */
 export const POPUP_WIDTH_PX = 360;
 /**

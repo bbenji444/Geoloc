@@ -1,37 +1,14 @@
 /**
- * Las cuentas de las búsquedas automáticas en pantalla (F6): cuántas
- * consultas se gastan hasta la fecha de fin, «Próxima: hoy 15:00» y cómo
- * salió cada corrida. Todo en hora de la Ciudad de México.
+ * Las cuentas de las búsquedas automáticas en pantalla (F6): el gasto,
+ * «Próxima: hoy 15:00» y cómo salió cada corrida. Todo en hora de la Ciudad
+ * de México. Cuántas consultas se gastan se prueba en `automaticPlan.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
 
-import { isoWeekday, plannedRuns, runStatusView, spendText, whenText } from './automatic';
+import { datesText, isoWeekday, runStatusView, spendText, whenText } from './automatic';
 
-// 01/12/2026 (martes) a las 06:00 y a las 12:00 en la Ciudad de México.
-const EARLY = new Date('2026-12-01T12:00:00Z');
+// 01/12/2026 (martes) a las 12:00 en la Ciudad de México.
 const NOON = new Date('2026-12-01T18:00:00Z');
-const THREE = ['07:00', '15:00', '23:00'];
-
-describe('plannedRuns', () => {
-  it('cuenta 21 consultas: 3 al día del 01/12 al 07/12', () => {
-    expect(plannedRuns(THREE, [], '2026-12-07', EARLY)).toBe(21);
-  });
-
-  it('hoy solo cuentan las horas que no han pasado', () => {
-    expect(plannedRuns(THREE, [], '2026-12-07', NOON)).toBe(20);
-    expect(plannedRuns(THREE, [], '2026-12-01', NOON)).toBe(2);
-  });
-
-  it('solo los días marcados', () => {
-    // Del martes 01/12 al lunes 07/12 hay un solo lunes.
-    expect(plannedRuns(THREE, [1], '2026-12-07', NOON)).toBe(3);
-  });
-
-  it('sin horas o con la fecha de fin ya pasada, nada', () => {
-    expect(plannedRuns([], [], '2026-12-07', NOON)).toBe(0);
-    expect(plannedRuns(THREE, [], '2026-11-30', NOON)).toBe(0);
-  });
-});
 
 describe('fechas', () => {
   it('días ISO: lunes 1, domingo 7', () => {
@@ -63,18 +40,35 @@ describe('corridas', () => {
 });
 
 describe('spendText', () => {
-  it('dice el gasto con el número tapado', () => {
+  it('dice el gasto con el número completo, para no confundir uno con otro', () => {
     expect(
       spendText({
         query: '5550000001',
         company: 'Telcel',
         runsPerDay: 3,
+        startsOn: null,
         endsOn: '2026-12-07',
         total: 21,
       }),
     ).toBe(
-      'Se consultará 55 •••• 0001 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total.',
+      'Se consultará 55 5000 0001 a Telcel 3 veces al día hasta el 07/12/2026: 21 consultas en total.',
     );
+  });
+
+  it('dos números que solo cambian en medio no se ven iguales', () => {
+    const summary = {
+      company: 'Telcel',
+      runsPerDay: 1,
+      startsOn: null,
+      endsOn: '2026-12-07',
+      total: 7,
+    };
+    const first = spendText({ ...summary, query: '5550000001' });
+    const second = spendText({ ...summary, query: '5560000001' });
+
+    expect(first).toContain('55 5000 0001 a Telcel');
+    expect(second).toContain('55 6000 0001 a Telcel');
+    expect(first).not.toBe(second);
   });
 
   it('en singular con una', () => {
@@ -83,11 +77,28 @@ describe('spendText', () => {
         query: '5550000001',
         company: 'Altán',
         runsPerDay: 1,
+        startsOn: null,
         endsOn: '2026-12-01',
         total: 1,
       }),
     ).toBe(
-      'Se consultará 55 •••• 0001 a Altán 1 vez al día hasta el 01/12/2026: 1 consulta en total.',
+      'Se consultará 55 5000 0001 a Altán 1 vez al día hasta el 01/12/2026: 1 consulta en total.',
     );
+  });
+
+  it('con rango de fechas dice desde cuándo (ADR-0006)', () => {
+    expect(
+      spendText({
+        query: '5550000004',
+        company: 'Telcel',
+        runsPerDay: 13,
+        startsOn: '2026-12-04',
+        endsOn: '2026-12-08',
+        total: 65,
+      }),
+    ).toBe(
+      'Se consultará 55 5000 0004 a Telcel 13 veces al día del 04/12/2026 al 08/12/2026: 65 consultas en total.',
+    );
+    expect(datesText({ startsOn: null, endsOn: '2026-12-31' })).toBe('hasta el 31/12/2026');
   });
 });

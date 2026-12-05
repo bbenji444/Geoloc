@@ -30,6 +30,8 @@
 @import './hud.css' layer(components);
 /* El diseño «Centro de mando» (?mando), con las mismas piezas. */
 @import './mando.css' layer(components);
+/* El destello en reposo de los botones principales (todas las pestañas). */
+@import './destello.css' layer(components);
 
 @custom-variant dark (&:where(.dark, .dark *));
 

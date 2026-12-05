@@ -4,7 +4,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** ninguna. El 02/12/2026 se cerraron F4, F6 y F7 con el tag `v0.7.0` en `main` (ver `CHANGELOG.md`). Sigue pendiente la F5 (VM e integración con Oráculo). F0 y F1 terminadas el 26/11/2026.
+**Fase activa:** F5 (VM 111 «geolocalizacion» e integración con Oráculo), desde el 05/12/2026. El rediseño de «Casos», el reporte HTML igual que la pantalla y las vistas por persona salieron con el tag `v0.8.0` en `main` (ver `CHANGELOG.md`). F0 y F1 terminadas el 26/11/2026.
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 ---

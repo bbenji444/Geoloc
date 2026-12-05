@@ -6,6 +6,8 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-12-05
+
 ### Agregado
 
 - **«Casos» recuerda los números prendidos (F7, ADR-0008):** los números que dejas prendidos con el ojo en «Números del caso», y cuál es el principal, siguen prendidos al volver a la carpeta o al recargar la página. Se guardan en el servidor para cada persona y cada carpeta (nunca en el navegador): el superusuario que abre la carpeta de otra persona guarda su propia vista sin cambiarle la suya. Sin nada guardado, como antes: solo el principal. Necesita la migración `0011`.
@@ -102,4 +104,5 @@ Migraciones 0001 a 0007; se aplican con `make migrate`.
 - 0006, carpetas de casos: con RLS forzada.
 - 0007, ficha del equipo.
 
+[0.8.0]: https://github.com/bbenji444/Geoloc/releases/tag/v0.8.0
 [0.7.0]: https://github.com/bbenji444/Geoloc/releases/tag/v0.7.0

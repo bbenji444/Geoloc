@@ -2380,18 +2380,23 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
 .trayecto-mandos-camara .trayecto-camara--salir:hover {
   background: rgb(0 210 255 / 0.3);
 }
-.trayecto-camara--tamano {
+/* «Todo el trazado» y el botón de tamaño, a la derecha de los mandos y
+   juntos: si no caben, bajan de renglón juntos (el botón solo quedaba
+   suelto abajo a la izquierda, a 1280 px con un número). */
+.trayecto-mandos-fin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
 }
-/* «Todo el trazado» (Benji, 04/12/2026): el interruptor con su nombre, a la
-   derecha de los mandos (el botón de tamaño se le pega); el renglón entero
-   se toca. Mismo alto y letra que los botones de cámara, sin brillo. */
+/* «Todo el trazado» (Benji, 04/12/2026): el interruptor con su nombre; el
+   renglón entero se toca. Mismo alto y letra que los botones de cámara,
+   sin brillo. */
 .trayecto-trazado {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 30px;
-  margin-left: auto;
   padding: 0 4px 0 8px;
   border-radius: 4px;
   color: rgb(203 213 225 / 0.9);
@@ -2404,9 +2409,6 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
 }
 .trayecto-trazado:hover {
   color: #e6fbff;
-}
-.trayecto-trazado + .trayecto-camara--tamano {
-  margin-left: 0;
 }
 @media (max-width: 767px), (pointer: coarse) {
   .trayecto-trazado {

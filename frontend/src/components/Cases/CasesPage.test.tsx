@@ -1486,6 +1486,21 @@ describe('«Todo el trazado»', () => {
     expect(mapFullRoute()).toBe('true');
   });
 
+  it('va al final de los mandos, pegado al botón de tamaño: si no caben, bajan juntos', async () => {
+    await openCase();
+    // El acomodo no se mide en jsdom: basta con que vayan en un mismo grupo,
+    // el último de la barra (a 1280 px el botón bajaba solo, suelto).
+    const group = fullRoute().closest('.trayecto-mandos-fin');
+    if (!(group instanceof HTMLElement)) throw new Error('sin grupo al final');
+    expect(group.parentElement?.lastElementChild).toBe(group);
+    expect(within(group).getByRole('button', { name: 'Mandos con etiquetas' })).toBeTruthy();
+    // En el mapa de calor queda el botón, solo, en el mismo lugar.
+    fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));
+    const alone = screen.getByRole('button', { name: 'Mandos con etiquetas' }).parentElement;
+    expect(alone?.className).toBe('trayecto-mandos-fin');
+    expect(alone?.parentElement?.lastElementChild).toBe(alone);
+  });
+
   it('es del recorrido: en el mapa de calor no sale; en la «Vista en globo» sí', async () => {
     await openCase();
     fireEvent.click(screen.getByRole('button', { name: 'Mapa de calor' }));

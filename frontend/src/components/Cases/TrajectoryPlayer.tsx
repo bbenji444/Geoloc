@@ -383,6 +383,7 @@ const CameraControls = memo(function CameraControls({
   onMode,
   onToggleCompact,
 }: CameraControlsProps) {
+  const fullRouteShown = located && mode === 'route';
   return (
     <div className="trayecto-mandos-camara" data-compact={compact && !globe}>
       {period}
@@ -444,28 +445,35 @@ const CameraControls = memo(function CameraControls({
         pressed={globe}
         onClick={onToggleGlobe}
       />
-      {/* «Todo el trazado», a la derecha: es del recorrido (en calor no hay
-          ruta) y con su nombre siempre a la vista; tocar el nombre también
-          lo cambia (`label`). */}
-      {located && mode === 'route' && (
-        <label className="trayecto-trazado" title={CASE_TEXTS.fullRouteHint}>
-          <span className="trayecto-trazado-texto">{CASE_TEXTS.fullRoute}</span>
-          <HudSwitch checked={fullRoute} onChange={onFullRoute} label={CASE_TEXTS.fullRoute} />
-        </label>
-      )}
-      {/* En el globo los mandos siempre llevan etiqueta (arriba): el botón
-          no cambiaría nada y quedaba solo en un renglón del celular. */}
-      {!globe && (
-        <button
-          type="button"
-          className="trayecto-camara trayecto-camara--tamano"
-          aria-pressed={!compact}
-          aria-label={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
-          title={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
-          onClick={onToggleCompact}
-        >
-          <CaseIcon name={compact ? 'unfold_more' : 'unfold_less'} />
-        </button>
+      {/* A la derecha y juntos: si no caben en el renglón, bajan juntos (el
+          botón de tamaño solo quedaba suelto abajo a la izquierda, a 1280 px
+          con un número). */}
+      {(fullRouteShown || !globe) && (
+        <span className="trayecto-mandos-fin">
+          {/* «Todo el trazado» es del recorrido (en calor no hay ruta) y con
+              su nombre siempre a la vista; tocar el nombre también lo cambia
+              (`label`). */}
+          {fullRouteShown && (
+            <label className="trayecto-trazado" title={CASE_TEXTS.fullRouteHint}>
+              <span className="trayecto-trazado-texto">{CASE_TEXTS.fullRoute}</span>
+              <HudSwitch checked={fullRoute} onChange={onFullRoute} label={CASE_TEXTS.fullRoute} />
+            </label>
+          )}
+          {/* En el globo los mandos siempre llevan etiqueta (arriba): el
+              botón no cambiaría nada y quedaba solo en un renglón del celular. */}
+          {!globe && (
+            <button
+              type="button"
+              className="trayecto-camara trayecto-camara--tamano"
+              aria-pressed={!compact}
+              aria-label={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
+              title={compact ? CASE_TEXTS.controlsBigger : CASE_TEXTS.controlsSmaller}
+              onClick={onToggleCompact}
+            >
+              <CaseIcon name={compact ? 'unfold_more' : 'unfold_less'} />
+            </button>
+          )}
+        </span>
       )}
     </div>
   );

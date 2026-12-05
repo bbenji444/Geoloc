@@ -29,7 +29,6 @@ const POINT: TrackPoint = {
   lat: 19.4326,
   radiusM: 900,
   cellId: '2001',
-  inCase: true,
   automatic: false,
 };
 const timeline = buildTimeline([POINT]);

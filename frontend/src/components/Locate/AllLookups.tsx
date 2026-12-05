@@ -218,12 +218,11 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
         <div className={`${layout} opacity-80`}>{content}</div>
       )}
       <span className={`flex shrink-0 items-center gap-0.5 ${touch ? '' : ROW_ACTIONS_FLOATING}`}>
-        {/* «Agregar a caso» (F7): solo con la sección «casos». Con esta consulta
-            ligada, su punto cuenta en el trayecto del caso. */}
+        {/* «Agregar a caso» (F7): solo con la sección «casos». Agrega el
+            número; la carpeta muestra todas sus geolocalizaciones. */}
         <AddToCaseButton
           variant="icon"
           query={entry.query}
-          lookupId={lookupId}
           className={touch ? 'size-11' : 'size-7'}
         />
         {/* «Generar reporte» de esta consulta (F7, ADR-0005). */}

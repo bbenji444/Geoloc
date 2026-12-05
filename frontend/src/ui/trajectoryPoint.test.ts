@@ -35,7 +35,6 @@ function point(minutes: number, at: Position | null, lookupId: number): TrackPoi
     lat: at?.[1] ?? null,
     radiusM: 900,
     cellId: '2001',
-    inCase: true,
     automatic: false,
   };
 }

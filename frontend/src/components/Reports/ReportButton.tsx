@@ -7,9 +7,10 @@
  *   ficha de un resultado); `variant="icon"`: el botoncito redondo de un
  *   renglón del historial.
  * - La ventana ofrece los dos formatos, cada uno con lo que trae. El de una
- *   carpeta trae solo las consultas agregadas al caso: Benji quitó el 03/12/2026
- *   la opción «Todo el historial de cada número» («solo vamos a trabajar con lo
- *   que agregamos al caso»), igual que en el trayecto.
+ *   carpeta trae las consultas del periodo elegido arriba del mapa (Benji,
+ *   04/12/2026), y la ventana dice cuál; con «Todo», todo el historial de
+ *   cada número. Si quien lo pone sabe el radio de las coincidencias
+ *   (`coincidenceM`), viaja también; sin él, el servidor usa el suyo.
  * - Mientras se genera, el botón elegido dice «Generando…»; al terminar, el
  *   navegador descarga el archivo y la ventana dice «Listo».
  *
@@ -22,15 +23,21 @@
 import { useState } from 'react';
 
 import { type ReportTarget, useReportDownload } from '../../hooks/useDownloads';
+import type { TrackPeriod } from '../../services/cases';
 import type { ReportFormat } from '../../services/reports';
+import { periodText } from '../../ui/casePeriod';
 import { REPORT_TEXTS, TEXTS } from '../../ui/texts';
 import { CaseIcon, type CaseIconName } from '../Cases/CaseIcon';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
 
-/** De qué es el reporte: una carpeta (con su nombre) o una consulta. */
+/**
+ * De qué es el reporte: una carpeta (con su nombre y el periodo de arriba del
+ * mapa) o una consulta.
+ */
 export type ReportSubject =
-  { kind: 'case'; caseId: number; name: string } | { kind: 'lookup'; lookupId: number };
+  | { kind: 'case'; caseId: number; name: string; period: TrackPeriod }
+  | { kind: 'lookup'; lookupId: number };
 
 interface FormatOption {
   format: ReportFormat;
@@ -44,25 +51,29 @@ const FORMATS: readonly FormatOption[] = [
   { format: 'html', icon: 'map', label: REPORT_TEXTS.html, hint: REPORT_TEXTS.htmlHint },
 ];
 
-function targetOf(subject: ReportSubject): ReportTarget {
-  return subject.kind === 'case'
-    ? { kind: 'case', caseId: subject.caseId, includeAll: false }
-    : { kind: 'lookup', lookupId: subject.lookupId };
+function targetOf(subject: ReportSubject, coincidenceM: number | undefined): ReportTarget {
+  if (subject.kind === 'lookup') return { kind: 'lookup', lookupId: subject.lookupId };
+  const { fromDate, toDate } = subject.period;
+  const radius = coincidenceM === undefined ? {} : { coincidenceM };
+  return { kind: 'case', caseId: subject.caseId, options: { fromDate, toDate, ...radius } };
 }
 
 interface ReportDialogProps {
   subject: ReportSubject;
+  coincidenceM: number | undefined;
   onClose: () => void;
 }
 
-function ReportDialog({ subject, onClose }: ReportDialogProps) {
+function ReportDialog({ subject, coincidenceM, onClose }: ReportDialogProps) {
   const download = useReportDownload();
   const isCase = subject.kind === 'case';
 
   return (
     <Modal title={isCase ? REPORT_TEXTS.caseTitle : REPORT_TEXTS.lookupTitle} onClose={onClose}>
       <p className="text-sm text-slate-300">
-        {isCase ? REPORT_TEXTS.caseIntro(subject.name) : REPORT_TEXTS.lookupIntro}
+        {isCase
+          ? REPORT_TEXTS.caseIntro(subject.name, periodText(subject.period))
+          : REPORT_TEXTS.lookupIntro}
       </p>
       <div className="reporte-formatos" role="group" aria-label={REPORT_TEXTS.generate}>
         {FORMATS.map((option) => {
@@ -75,7 +86,7 @@ function ReportDialog({ subject, onClose }: ReportDialogProps) {
               disabled={download.running !== null}
               aria-busy={running}
               onClick={() => {
-                download.start(targetOf(subject), option.format);
+                download.start(targetOf(subject, coincidenceM), option.format);
               }}
             >
               <CaseIcon name={option.icon} className="reporte-formato-icono" />
@@ -111,13 +122,23 @@ function ReportDialog({ subject, onClose }: ReportDialogProps) {
 
 interface ReportButtonProps {
   subject: ReportSubject;
+  /**
+   * Radio de las coincidencias (metros) para el reporte de una carpeta; sin
+   * él, el del servidor. Lo pone quien conoce el radio elegido en pantalla.
+   */
+  coincidenceM?: number;
   /** `icon`: botoncito redondo de renglón; `button`: botón con texto. */
   variant?: 'icon' | 'button';
   /** Clases del botón redondo (tamaño y visibilidad del renglón que lo lleva). */
   className?: string;
 }
 
-export function ReportButton({ subject, variant = 'button', className = '' }: ReportButtonProps) {
+export function ReportButton({
+  subject,
+  coincidenceM,
+  variant = 'button',
+  className = '',
+}: ReportButtonProps) {
   const [open, setOpen] = useState(false);
   const show = () => {
     setOpen(true);
@@ -143,6 +164,7 @@ export function ReportButton({ subject, variant = 'button', className = '' }: Re
       {open && (
         <ReportDialog
           subject={subject}
+          coincidenceM={coincidenceM}
           onClose={() => {
             setOpen(false);
           }}

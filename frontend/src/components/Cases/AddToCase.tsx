@@ -7,10 +7,11 @@
  *   renglón (el historial lo pone junto a «Volver a consultar»); con
  *   `variant="button"` es un `HudButton` con texto, para la ficha.
  * - La ventana lista las carpetas **propias y abiertas**; las que ya tienen
- *   el número dicen «Ya está» (elegirla otra vez solo liga esta consulta al
- *   caso). Si no hay ninguna, se crea una ahí mismo con su nombre.
- * - Con `lookupId`, esa consulta queda ligada al caso: su punto cuenta para
- *   el trayecto aunque sea de antes de agregar el número.
+ *   el número dicen «Ya está» (elegirla otra vez no cambia nada). Si no hay
+ *   ninguna, se crea una ahí mismo con su nombre.
+ * - Solo agrega el número (Benji, 04/12/2026): la carpeta muestra todas sus
+ *   geolocalizaciones, de antes y de después, filtradas por su periodo; ya
+ *   no se liga la consulta de donde sale.
  * - Al terminar dice «Agregado a …» con «Abrir carpeta» (`goToCase`).
  *
  * Solo se muestra con la sección «casos» en `/auth/me` (`useHasSection`).
@@ -19,7 +20,7 @@
  * está rediseñando; se deja listo para ponerlo junto a «Automatizar»):
  *
  * ```tsx
- * <AddToCaseButton query={result.query} lookupId={result.lookupId} variant="button" />
+ * <AddToCaseButton query={result.query} variant="button" />
  * ```
  *
  * No hace: no consulta el número ni cambia el historial.
@@ -42,11 +43,10 @@ const MAX_NAME_CHARS = 120;
 
 interface AddToCaseDialogProps {
   query: string;
-  lookupId: number | null;
   onClose: () => void;
 }
 
-function AddToCaseDialog({ query, lookupId, onClose }: AddToCaseDialogProps) {
+function AddToCaseDialog({ query, onClose }: AddToCaseDialogProps) {
   const id = useId();
   const cases = useCases();
   const add = useAddCaseNumber();
@@ -60,7 +60,7 @@ function AddToCaseDialog({ query, lookupId, onClose }: AddToCaseDialogProps) {
 
   const addTo = (caseId: number, caseName: string) => {
     add.mutate(
-      { id: caseId, input: { query, lookupId } },
+      { id: caseId, input: { query } },
       {
         onSuccess: () => {
           setDone({ id: caseId, name: caseName });
@@ -186,8 +186,6 @@ function AddToCaseDialog({ query, lookupId, onClose }: AddToCaseDialogProps) {
 interface AddToCaseButtonProps {
   /** El número (10 dígitos). */
   query: string;
-  /** La consulta de donde sale: queda ligada al caso. */
-  lookupId?: number | null;
   /** `icon`: botoncito redondo de renglón; `button`: botón con texto. */
   variant?: 'icon' | 'button';
   /** Clases del botón redondo (tamaño y visibilidad del renglón que lo lleva). */
@@ -196,7 +194,6 @@ interface AddToCaseButtonProps {
 
 export function AddToCaseButton({
   query,
-  lookupId = null,
   variant = 'button',
   className = '',
 }: AddToCaseButtonProps) {
@@ -227,7 +224,6 @@ export function AddToCaseButton({
         <AddToCaseDialog
           // Como lo guarda la carpeta (10 dígitos), para saber si ya está.
           query={normalizePhone(query) ?? query}
-          lookupId={lookupId}
           onClose={() => {
             setOpen(false);
           }}

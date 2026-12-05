@@ -37,7 +37,6 @@ function point(minutes: number, at: [number, number] | null): TrackPoint {
     lat: at ? at[1] : null,
     radiusM: 900,
     cellId: null,
-    inCase: true,
     automatic: false,
   };
 }

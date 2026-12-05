@@ -270,6 +270,25 @@ interface Layout {
 }
 
 /** La clave de una línea: cuántos vértices tiene y dónde acaba (cambia si se movió). */
+/**
+ * Lo último que se mandó a cada fuente que cambia con el cuadro. `null`:
+ * nada desde que llegaron otros trayectos, así que se manda aunque lo nuevo
+ * venga vacío (con `''`, que también es «vacío», se quedaba pintado el
+ * destello de antes al pasar a un periodo sin consultas).
+ */
+interface SentKeys {
+  trail: string | null;
+  lanesTrail: string | null;
+  relations: string | null;
+  flash: string | null;
+}
+const NOTHING_SENT: Readonly<SentKeys> = {
+  trail: null,
+  lanesTrail: null,
+  relations: null,
+  flash: null,
+};
+
 function lineKey(points: readonly Position[]): string {
   const last = points.at(-1);
   return last ? `${String(points.length)}@${String(last[0])},${String(last[1])}` : '';
@@ -749,7 +768,7 @@ export function TrajectoryMap({
   const reachedSent = useRef('');
   // Lo último que se mandó a cada fuente que cambia con el cuadro: si es lo
   // mismo, no se vuelve a mandar (cada `setData` rehace la fuente en el worker).
-  const sent = useRef({ trail: '', lanesTrail: '', relations: '', flash: '' });
+  const sent = useRef<SentKeys>({ ...NOTHING_SENT });
   const lastPlace = useRef({ at: 0, key: '' });
   const layoutRef = useRef<Layout>({ width: 0, height: 0, top: 0, bottom: 0 });
   // La cámara sigue en la vista general (nadie la movió ni la puso a
@@ -1107,7 +1126,7 @@ export function TrajectoryMap({
       }
     }
     lastStops.current = '';
-    sent.current = { trail: '', lanesTrail: '', relations: '', flash: '' };
+    sent.current = { ...NOTHING_SENT };
     camera.current.primed = false;
     // La cámara solo se mueve sola según su modo: la entrada (una vez), el
     // botón «Vista general» o, en la vista general, otro trayecto. Siguiendo

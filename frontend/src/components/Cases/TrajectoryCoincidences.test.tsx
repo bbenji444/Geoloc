@@ -32,7 +32,6 @@ function point(minutes: number, at: [number, number], lookupId: number, source: 
     lat: at[1],
     radiusM: 900,
     cellId: `20${String(lookupId)}`,
-    inCase: true,
     automatic: false,
   } as TrackPoint;
 }

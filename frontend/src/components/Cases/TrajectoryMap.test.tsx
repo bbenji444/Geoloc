@@ -14,6 +14,8 @@
  *   nace siguiendo baja directo detrás del marcador.
  * - «Todo el trazado» apagado: la ruta, las paradas y los tramos que se
  *   tocan salen conforme los alcanza el reloj (Benji, 04/12/2026).
+ * - Otro periodo sin consultas no deja pintado nada del trayecto de antes
+ *   (ni el destello a medio latir).
  * - Tocar una parada numerada o la línea de un número acerca el mapa y abre
  *   su ficha técnica; Esc y tocar fuera la cierran (Benji, 04/12/2026).
  *   Se acerca a nivel barrio, no calle, y al cerrarla con la ✕ o con Esc la
@@ -25,7 +27,15 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LEGS_SOURCE, ROUTE_SOURCE, STOPS_SOURCE } from '../../map/trajectoryLayer';
+import {
+  FLASH_MS,
+  FLASH_SOURCE,
+  LANES_TRAIL_SOURCE,
+  LEGS_SOURCE,
+  ROUTE_SOURCE,
+  STOPS_SOURCE,
+  TRAIL_SOURCE,
+} from '../../map/trajectoryLayer';
 import type { TrackPoint } from '../../services/cases';
 import { buildTimeline, type Frame, frameAt, type Position } from '../../ui/trajectory';
 import { HEAT_SITE_FLY_MS, HEAT_SITE_ZOOM, siteKey } from '../../ui/trajectoryHeat';
@@ -221,7 +231,6 @@ function point(minutes: number, at: Position, lookupId: number): TrackPoint {
     lat: at[1],
     radiusM: 900,
     cellId: '2001',
-    inCase: true,
     automatic: false,
   };
 }
@@ -454,6 +463,43 @@ describe('«Todo el trazado»', () => {
     expect(stopNumbers(map)).toEqual(['1']);
     expect(sent(map, ROUTE_SOURCE).features).toEqual([]);
     expect(sent(map, LEGS_SOURCE).features).toEqual([]);
+  });
+});
+
+describe('otro periodo borra lo de antes', () => {
+  interface Sent {
+    features: unknown[];
+  }
+  const count = (map: InstanceType<typeof FakeMap>, source: string) =>
+    (map.data.get(source) as Sent | undefined)?.features.length ?? 0;
+  const base = { follow: false, overviewKey: 0, heat: false, reduced: true };
+  // A media onda de la primera antena: el destello se está dibujando.
+  const FLASHING: readonly Frame[] = [frameAt(timeline, FLASH_MS / 2)];
+  const EMPTY: readonly MapLane[] = [{ ...LANE, timeline: buildTimeline([]) }];
+
+  it('un periodo sin consultas no deja el destello, la estela ni las antenas de antes', () => {
+    const { map, rerender } = mount({ ...base, frames: FLASHING });
+    expect(count(map, FLASH_SOURCE)).toBeGreaterThan(0);
+    expect(count(map, STOPS_SOURCE)).toBeGreaterThan(0);
+
+    rerender(panel({ ...base, lanes: EMPTY }));
+    expect(count(map, FLASH_SOURCE)).toBe(0);
+    expect(count(map, STOPS_SOURCE)).toBe(0);
+    expect(count(map, ROUTE_SOURCE)).toBe(0);
+    expect(count(map, LEGS_SOURCE)).toBe(0);
+    expect(count(map, TRAIL_SOURCE)).toBe(0);
+    expect(count(map, LANES_TRAIL_SOURCE)).toBe(0);
+  });
+
+  it('con color elegido (varios números), igual', () => {
+    const tinted = { ...LANE, tinted: true };
+    const { map, rerender } = mount({ ...base, lanes: [tinted], frames: FLASHING });
+    expect(count(map, FLASH_SOURCE)).toBeGreaterThan(0);
+
+    rerender(panel({ ...base, lanes: [{ ...tinted, timeline: buildTimeline([]) }] }));
+    expect(count(map, FLASH_SOURCE)).toBe(0);
+    expect(count(map, LANES_TRAIL_SOURCE)).toBe(0);
+    expect(count(map, STOPS_SOURCE)).toBe(0);
   });
 });
 

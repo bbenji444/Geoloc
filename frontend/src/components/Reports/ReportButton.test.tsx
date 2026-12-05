@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * «Generar reporte» (F7, ADR-0005) contra una API falsa: elegir PDF o HTML,
- * con o sin todo el historial, la descarga con el nombre de la API y el
- * error en español. Nunca consulta a las compañías: `fetch` está simulado.
+ * el de una carpeta con su periodo (y el radio de las coincidencias, si se
+ * conoce), la descarga con el nombre de la API y el error en español. Nunca
+ * consulta a las compañías: `fetch` está simulado.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -10,7 +11,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { REPORT_TEXTS } from '../../ui/texts';
-import { ReportButton } from './ReportButton';
+import { ReportButton, type ReportSubject } from './ReportButton';
+
+const ALL = { fromDate: null, toDate: null };
+const WEEK = { fromDate: '2026-11-28', toDate: '2026-12-04' };
+const CASE: ReportSubject = { kind: 'case', caseId: 3, name: 'Robo en Centro', period: ALL };
 
 let fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>;
 let saved: string[];
@@ -55,15 +60,13 @@ function body(call = 0): unknown {
 }
 
 describe('ReportButton', () => {
-  it('baja el PDF de una carpeta, solo con lo agregado al caso', async () => {
-    render(<ReportButton subject={{ kind: 'case', caseId: 3, name: 'Robo en Centro' }} />, {
-      wrapper,
-    });
+  it('baja el PDF de una carpeta con «Todo»: todo el historial de cada número', async () => {
+    render(<ReportButton subject={CASE} />, { wrapper });
 
     fireEvent.click(screen.getByRole('button', { name: REPORT_TEXTS.generate }));
     expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(screen.getByText(/Robo en Centro/)).toBeTruthy();
-    // Benji, 03/12/2026: ya no hay opción de todo el historial.
+    expect(screen.getByText(/Robo en Centro/).textContent).toContain('de todo su historial');
+    // El periodo se elige arriba del mapa, no aquí.
     expect(screen.queryByRole('switch')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(REPORT_TEXTS.pdf) }));
 
@@ -71,8 +74,30 @@ describe('ReportButton', () => {
       expect(saved).toEqual(['reporte-caso-3-20261202-1530.pdf']);
     });
     expect(fetchSpy.mock.calls[0]?.[0] as string).toMatch(/reports\/case$/);
-    expect(body()).toEqual({ caseId: 3, format: 'pdf', includeAll: false });
+    expect(body()).toEqual({ caseId: 3, format: 'pdf', fromDate: null, toDate: null });
     expect(await screen.findByText(REPORT_TEXTS.done)).toBeTruthy();
+  });
+
+  it('el de una carpeta lleva el periodo elegido y lo dice en la ventana', async () => {
+    render(<ReportButton subject={{ ...CASE, period: WEEK }} coincidenceM={250} />, { wrapper });
+
+    fireEvent.click(screen.getByRole('button', { name: REPORT_TEXTS.generate }));
+    expect(screen.getByText(/Robo en Centro/).textContent).toContain(
+      'del 28/11/2026 al 04/12/2026',
+    );
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(REPORT_TEXTS.pdf) }));
+
+    await waitFor(() => {
+      expect(saved).toHaveLength(1);
+    });
+    // El radio de las coincidencias viaja solo si quien pone el botón lo sabe.
+    expect(body()).toEqual({
+      caseId: 3,
+      format: 'pdf',
+      fromDate: '2026-11-28',
+      toDate: '2026-12-04',
+      coincidenceM: 250,
+    });
   });
 
   it('baja el HTML de una consulta, sin la opción del historial', async () => {
@@ -104,7 +129,9 @@ describe('ReportButton', () => {
         ),
       ),
     );
-    render(<ReportButton subject={{ kind: 'case', caseId: 99, name: 'Otra' }} />, { wrapper });
+    render(<ReportButton subject={{ kind: 'case', caseId: 99, name: 'Otra', period: ALL }} />, {
+      wrapper,
+    });
 
     fireEvent.click(screen.getByRole('button', { name: REPORT_TEXTS.generate }));
     fireEvent.click(screen.getByRole('button', { name: new RegExp(REPORT_TEXTS.pdf) }));

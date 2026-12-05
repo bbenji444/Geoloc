@@ -675,7 +675,7 @@ main[data-seccion='casos'] {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-/* Abajo: «N consultas en el caso · última … · seguimiento». */
+/* Abajo: «N geos (en el periodo) · última …» y el seguimiento. */
 .caso-numero-datos {
   display: flex;
   flex-wrap: wrap;
@@ -773,15 +773,7 @@ main[data-seccion='casos'] {
   font-variant-numeric: tabular-nums;
   letter-spacing: 1px;
 }
-/* «Agregar número»: el filtro de las consultas y los campos. */
-.caso-agregar-cabeza {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-/* Número, etiqueta y botón: uno debajo del otro en la columna angosta; en un
+/* «Agregar número»: número, etiqueta y botón: uno debajo del otro en la columna angosta; en un
    renglón cuando la columna de números es ancha (tableta). */
 .caso-agregar-campos {
   display: grid;
@@ -1108,6 +1100,13 @@ main[data-seccion='casos'] {
   line-height: 1.5;
   text-align: center;
   transform: translate(-50%, -50%);
+}
+/* «Elige otras fechas o «Todo».», debajo del aviso de un periodo vacío. */
+.trayecto-aviso-pista {
+  display: block;
+  margin-top: 4px;
+  color: #94a3b8;
+  font-size: 12px;
 }
 
 /* El HUD de abajo (rediseño del 03/12/2026; Benji: «no me gusta su
@@ -1698,89 +1697,6 @@ main[data-seccion='casos'] {
   color: #94a3b8;
   font-size: 12px;
 }
-/* Las consultas del número, con su casilla. */
-.caso-historial {
-  margin-top: 12px;
-}
-.caso-historial-titulo {
-  margin-bottom: 4px;
-  color: #a5f3fc;
-  font-size: 11px;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-}
-.caso-historial-nota {
-  margin-bottom: 8px;
-  color: #94a3b8;
-  font-size: 12px;
-}
-.caso-historial-todas {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  color: #e2e8f0;
-  font-size: 12px;
-  cursor: pointer;
-}
-/* Unas 6 consultas a la vista; las demás, desplazando la lista. */
-.caso-historial-lista {
-  max-height: 16rem;
-  overflow-y: auto;
-  border-top: 1px solid rgb(0 210 255 / 0.15);
-  border-bottom: 1px solid rgb(0 210 255 / 0.15);
-}
-.caso-historial-renglon {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-height: 36px;
-  padding: 4px 4px;
-  border-bottom: 1px solid rgb(148 163 184 / 0.1);
-  cursor: pointer;
-}
-.caso-historial-renglon:hover {
-  background: rgb(0 210 255 / 0.06);
-}
-.caso-historial-renglon[data-linked='true'] {
-  cursor: default;
-  opacity: 0.7;
-}
-.caso-historial-cuando {
-  color: #e2e8f0;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.caso-historial-pie {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  color: #cbd5e1;
-  font-size: 12px;
-}
-@media (pointer: coarse) {
-  .caso-historial-todas,
-  .caso-historial-renglon {
-    min-height: 44px;
-  }
-}
-/* «Con ubicación · Sin ubicación · Todas»: el segmentado del HUD, del ancho
-   de su texto (en la ventana, a todo lo ancho para el dedo). */
-.caso-historial-filtro {
-  display: flex;
-  max-width: 100%;
-}
-.caso-formulario > .caso-historial-filtro {
-  margin-bottom: 4px;
-}
-.caso-formulario > .caso-historial-filtro > .hud-seg {
-  flex: 1;
-}
-
 /* ── Varios números en el trayecto ────────────────────────────────────── */
 /* Un chip por número con su color (--carril-color): el número (la cámara lo
    sigue), el ojo (lo muestra u oculta) y el círculo de su color. El color va
@@ -2490,6 +2406,114 @@ main[data-seccion='casos'] {
 @media (max-width: 767px), (pointer: coarse) {
   .trayecto-trazado {
     min-height: 44px;
+  }
+}
+/* El periodo (Benji, 04/12/2026): su propio renglón arriba de los mandos
+   (CasePeriodFilter): «Periodo», «Hoy · 7 días · 30 días · Todo · Fechas»
+   y, con «Fechas», «Del [fecha] al [fecha]» (en la misma línea si cabe); a
+   la derecha, si el servidor cortó algún trayecto, el aviso. Mismo alto
+   (30 px) y letra que los mandos, sin brillo. */
+.trayecto-periodo {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.trayecto-periodo-titulo,
+.trayecto-periodo-rotulo {
+  color: rgb(148 163 184 / 0.9);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.trayecto-periodo > .hud-seg > button {
+  padding: 0.45rem 0.6rem;
+  white-space: nowrap;
+}
+/* La franja del destello (destello.css) sale de la caja al barrer: con
+   `clip` en vez de `hidden` la caja recorta igual pero no se puede
+   desplazar (un scrollIntoView la corría y escondía «Hoy»). */
+.trayecto-mandos-camara .hud-seg {
+  overflow: clip;
+}
+.trayecto-periodo-fechas {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.trayecto-periodo .hud-date {
+  min-height: 30px;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+/* Discreto: ámbar tenue, sin brillo; el detalle (qué números) en el title.
+   Corto o largo según el ancho del reproductor (abajo). */
+.trayecto-periodo-aviso {
+  margin-left: auto;
+  padding: 3px 8px;
+  border: 1px solid rgb(251 191 36 / 0.3);
+  border-radius: 4px;
+  background: rgb(251 191 36 / 0.06);
+  color: rgb(253 230 138 / 0.9);
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: help;
+}
+.trayecto-periodo-aviso-corto {
+  display: none;
+}
+/* El aviso largo cabe junto a los atajos desde 720 px de reproductor. Más
+   angosto, «Últimas 500»; el largo se queda para el lector de pantalla (como
+   `sr-only`). En el celular (480 px o menos) el aviso va en su propio
+   renglón y el largo sí cabe. */
+@container trayecto (min-width: 481px) and (max-width: 719px) {
+  .trayecto-periodo-aviso-largo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .trayecto-periodo-aviso-corto {
+    display: inline;
+  }
+}
+/* La columna del reproductor en la tableta (900 px de ventana: 504 px): sin
+   el rótulo «Periodo», los atajos y «Últimas 500» caben en un renglón y el
+   mapa no pierde alto. Los atajos se explican solos; el grupo se sigue
+   llamando «Periodo» y su explicación queda en el `title` del renglón. */
+@container trayecto (min-width: 481px) and (max-width: 599px) {
+  .trayecto-periodo-titulo {
+    display: none;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .trayecto-periodo > .hud-seg > button,
+  .trayecto-periodo .hud-date {
+    min-height: 44px;
+  }
+}
+/* Reproductor angosto (celular): los cinco botones a todo lo ancho, con
+   menos aire, para que quepan sin desbordar; el grupo ya se llama
+   «Periodo» para el lector de pantalla. */
+@container trayecto (max-width: 480px) {
+  .trayecto-periodo-titulo {
+    display: none;
+  }
+  .trayecto-periodo > .hud-seg {
+    flex: 1 1 100%;
+  }
+  .trayecto-periodo > .hud-seg > button {
+    padding-right: 0.25rem;
+    padding-left: 0.25rem;
+    letter-spacing: 0.08em;
   }
 }
 .trayecto-mandos-camara .trayecto-camara-quien {

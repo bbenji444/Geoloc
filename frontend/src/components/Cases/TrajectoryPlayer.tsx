@@ -6,8 +6,12 @@
  * el reloj (`useTrajectoryPlayback`) y pinta el globo (`TrajectoryMap`), el
  * HUD (`TrajectoryHud`) y la barra (`TrajectoryTimeline`).
  *
- * - Solo usa las consultas ligadas al caso (Benji quitó «Todo su historial»
- *   el 03/12/2026: se trabaja con las geos que se eligieron).
+ * - **El periodo** (Benji, 04/12/2026): en el renglón de arriba de los
+ *   mandos, «Hoy · 7 días · 30 días · Todo» o «Del … al …»
+ *   (`CasePeriodFilter`, por carpeta en `store/cases.ts`). Cada número trae
+ *   todas sus consultas de esos días (ya no se eligen cuáles ligar al caso).
+ *   Sin ninguna en el periodo, un aviso claro sobre el mapa; si el servidor
+ *   cortó alguno (más de 500), un aviso discreto junto al periodo.
  * - **Varios números a la vez** (Benji, 02/12/2026: «que tú puedas ver un
  *   número, otro o ambos al mismo tiempo»): si la carpeta tiene más de uno,
  *   cada número de «Números del caso» (`CaseNumbers`) lleva su ojo y su
@@ -83,6 +87,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   memo,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -95,7 +100,8 @@ import { useTracks } from '../../hooks/useCases';
 import { useShownLanes } from '../../hooks/useShownLanes';
 import { useTrajectoryPlayback } from '../../hooks/useTrajectoryPlayback';
 import type { CaseNumber, Track } from '../../services/cases';
-import { useCasesStore } from '../../store/cases';
+import { useCasePeriod, useCasesStore } from '../../store/cases';
+import { isAllTime, isTrackFor, periodRange } from '../../ui/casePeriod';
 import { formatDistance } from '../../ui/geo';
 import { prefersReducedMotion } from '../../ui/motion';
 import { formatPhone } from '../../ui/phone';
@@ -127,6 +133,7 @@ import { HudSegmented } from '../ui/HudSegmented';
 import { HudSelect } from '../ui/HudSelect';
 import { HudSwitch } from '../ui/HudSwitch';
 import { CaseIcon, type CaseIconName } from './CaseIcon';
+import { CasePeriodFilter } from './CasePeriodFilter';
 import { LaneColorPicker } from './LaneColorPicker';
 import { TrajectoryCoincidences } from './TrajectoryCoincidences';
 import { TrajectoryHud, TrajectoryStopChips } from './TrajectoryHud';
@@ -283,6 +290,11 @@ const LaneChips = memo(function LaneChips({
 });
 
 interface CameraControlsProps {
+  /**
+   * El periodo de la carpeta (`CasePeriodFilter`), en su propio renglón
+   * arriba de los mandos. Llega ya armado y memorizado: no cambia con el reloj.
+   */
+  period: ReactNode;
   /** Con varios números: a quién sigue la cámara (para cambiarlo). */
   lead?: { query: string; color: string };
   options: readonly { value: string; label: string }[];
@@ -341,13 +353,14 @@ function CameraButton({
 
 /**
  * La barra de mandos, **fuera del mapa** (Benji, 02/12/2026: encima del
- * globo tapaban mucho): recorrido o calor, el modo de la cámara y a quién
- * sigue, y la «Vista en globo». Compacta (solo íconos con su nombre al
+ * globo tapaban mucho): arriba, en su renglón, el periodo; debajo, recorrido
+ * o calor, el modo de la cámara y a quién sigue, y la «Vista en globo». Compacta (solo íconos con su nombre al
  * pasar el ratón) o con etiquetas cortas, a gusto; el modo de la cámara
  * siempre lleva su nombre: es una elección que se tiene que ver. Memorizada:
  * no cambia con el reloj.
  */
 const CameraControls = memo(function CameraControls({
+  period,
   lead,
   options,
   camera,
@@ -366,6 +379,7 @@ const CameraControls = memo(function CameraControls({
 }: CameraControlsProps) {
   return (
     <div className="trayecto-mandos-camara" data-compact={compact}>
+      {period}
       <HudSegmented
         label={CASE_TEXTS.viewModeLabel}
         options={VIEW_MODES}
@@ -471,7 +485,13 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   // La misma lista mientras no cambien los números: cambiar de principal
   // entre los que ya se ven no rearma (ni reinicia) la reproducción.
   const visible = useSameItems(visibleNow);
-  const tracks = useTracks(caseId, visible);
+  // El periodo de la carpeta (de entrada, «Todo»): cada número trae sus
+  // consultas de esos días.
+  const period = useCasePeriod(caseId);
+  const range = periodRange(period);
+  const { fromDate, toDate } = range;
+  const allTime = isAllTime(period);
+  const tracks = useTracks(caseId, visible, range);
   const data = useSameItems<Track | undefined>(tracks.data);
   const laneSet = useMemo(() => buildLanesFor(entries, visible, data), [entries, visible, data]);
   const { master } = laneSet;
@@ -634,6 +654,23 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     () => lanes.map((lane) => ({ value: lane.query, label: laneName(lane) })),
     [lanes],
   );
+  // Los números a la vista cuyo trayecto cortó el servidor en este periodo
+  // (más de MAX_TRACK_POINTS consultas): el aviso junto al periodo los nombra.
+  const truncated = useMemo(
+    () =>
+      entries
+        .filter((item) => {
+          const track = data[visible.indexOf(item.query)];
+          return isTrackFor(track, item.query, { fromDate, toDate }) && track.truncated;
+        })
+        .map(laneShortName),
+    [entries, data, visible, fromDate, toDate],
+  );
+  // Armado aquí y memorizado: los mandos no se repintan con el reloj.
+  const periodFilter = useMemo(
+    () => <CasePeriodFilter caseId={caseId} truncated={truncated} />,
+    [caseId, truncated],
+  );
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (OWN_KEYS_TAGS.includes((event.target as HTMLElement).tagName)) return;
     if (event.key === ' ') {
@@ -668,8 +705,9 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
   }, [globe]);
 
   const clock = formatHudClock(frame.clock);
-  // Mientras llega el trayecto de algún número (la caché aún trae otro).
-  const waiting = visible.some((query, i) => data[i]?.query !== query);
+  // Mientras llega el trayecto de algún número o de otro periodo (la caché
+  // aún trae el de antes).
+  const waiting = visible.some((query, i) => !isTrackFor(data[i], query, range));
   const empty = !waiting && master.stops.length === 0;
 
   const player = (
@@ -718,6 +756,7 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
 
       {/* Los mandos van fuera del mapa: encima del globo tapaban mucho. */}
       <CameraControls
+        period={periodFilter}
         lead={cameraLead}
         options={cameraOptions}
         camera={camera}
@@ -796,7 +835,14 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
             {tracks.error.message}
           </p>
         )}
-        {empty && <p className="trayecto-aviso">{CASE_TEXTS.trackEmpty}</p>}
+        {empty && allTime && <p className="trayecto-aviso">{CASE_TEXTS.trackEmpty}</p>}
+        {/* Con fechas: que se vea que es el periodo, no el número. */}
+        {empty && !allTime && (
+          <p role="status" className="trayecto-aviso">
+            {CASE_TEXTS.trackEmptyPeriod}
+            <span className="trayecto-aviso-pista">{CASE_TEXTS.trackEmptyPeriodHint}</span>
+          </p>
+        )}
         {!empty && !waiting && !located && (
           <p className="trayecto-aviso">{CASE_TEXTS.trackNoCoordinates}</p>
         )}

@@ -116,10 +116,13 @@
   // CSS; en el celular son dos) y los chips (arriba) al encuadrar.
   var HUD_COVER_PX = 70;
   var TOP_COVER_PX = 56;
-  // Al ir a un punto o a un lugar del calor (tabla, lista, pin o mapa):
-  // nivel de calle, como el trayecto de «Casos» al elegir una parada
-  // (Benji, 03/12/2026). En zoom 16 se leen los nombres de las calles.
-  var STREET_ZOOM = 16;
+  // Al ir a un punto o a un lugar del calor (tabla, lista, pin o mapa): igual
+  // que «Casos» (Benji, 04/12/2026: «ni tan alejado ni tan cerca»), 14.5 para
+  // una parada y 15 para una zona de calor; al cerrar su ficha con la ✕ la
+  // cámara regresa a la vista de antes de la primera.
+  var STOP_ZOOM = 14.5;
+  var HEAT_ZOOM = 15;
+  var RETURN_MS = 800;
   var FLY_MS = 1200;
   var EARTH_RADIUS_M = 6371008.8;
   var METERS_PER_KM = 1000;
@@ -1501,7 +1504,7 @@
       var go = function () {
         if (!map) return;
         setFollow(false);
-        flyToZone(place.lng, place.lat);
+        flyToZone(place.lng, place.lat, HEAT_ZOOM);
         if (state.mode === "heat") openPlacePopup(place);
         document.getElementById("scene").scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
       };
@@ -2319,7 +2322,7 @@
         event.stopPropagation();
         hideTip();
         setFollow(false);
-        flyToZone(place.lng, place.lat);
+        flyToZone(place.lng, place.lat, HEAT_ZOOM);
         openPlacePopup(place);
       });
       var marker = new lib.Marker({ element: wrapMarker(button) }).setLngLat([place.lng, place.lat]);
@@ -2329,15 +2332,37 @@
   }
 
   /**
-   * Lleva el mapa a una zona a nivel de calle (STREET_ZOOM), con vuelo suave;
+   * Lleva el mapa a una zona (STOP_ZOOM o HEAT_ZOOM), con vuelo suave;
    * con «Reducir movimiento», de golpe (jumpTo). Si ya está más cerca, no
    * aleja. Lo usan la tabla, la gráfica, los pines y los lugares del calor.
    */
-  function flyToZone(lng, lat) {
+  function flyToZone(lng, lat, zoom) {
     if (!map) return;
-    var target = { center: [lng, lat], zoom: Math.max(map.getZoom(), STREET_ZOOM), pitch: 0 };
+    // La vista de antes de la primera ficha: a ella se regresa con la ✕.
+    if (!savedView) {
+      savedView = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+    }
+    var target = { center: [lng, lat], zoom: Math.max(map.getZoom(), zoom || STOP_ZOOM), pitch: 0 };
     if (reduceMotion) map.jumpTo(target);
     else map.flyTo(Object.assign({ duration: FLY_MS }, target));
+  }
+
+  /** La vista de antes de ir a una parada o a una zona, o null. */
+  var savedView = null;
+
+  /** La ✕ de una ficha: la cámara regresa, suave, a la vista guardada. */
+  function returnToSavedView() {
+    if (!map || !savedView) return;
+    var view = savedView;
+    savedView = null;
+    if (reduceMotion) map.jumpTo(view);
+    else map.easeTo(Object.assign({ duration: RETURN_MS, essential: true }, view));
+  }
+
+  /** Engancha el regreso a la ✕ de una ficha (cerrarla de otro modo no regresa). */
+  function returnOnClose(card) {
+    var button = card.getElement() && card.getElement().querySelector(".maplibregl-popup-close-button");
+    if (button) button.addEventListener("click", returnToSavedView);
   }
 
   /** El lugar del calor más cercano a un punto de la pantalla, si está a la mano. */
@@ -2383,6 +2408,7 @@
       .setLngLat([place.lng, place.lat])
       .setDOMContent(placeContent(place))
       .addTo(map);
+    returnOnClose(popup);
     popup.on("close", function () {
       hotPlace(null);
     });
@@ -2645,12 +2671,14 @@
         var place = placeAt(event.point);
         if (place) {
           setFollow(false);
-          flyToZone(place.lng, place.lat);
+          flyToZone(place.lng, place.lat, HEAT_ZOOM);
           openPlacePopup(place);
           return;
         }
       }
+      // Tocar fuera cierra la ficha sin regresar: la vista se queda donde está.
       if (popup) popup.remove();
+      savedView = null;
     });
     map.on("mousemove", function (event) {
       // En el calor, la mano dice que esa zona se puede tocar.
@@ -2933,6 +2961,7 @@
         .setLngLat([stop.lng, stop.lat])
         .setDOMContent(popupContent(stop))
         .addTo(map);
+      returnOnClose(popup);
     }
     if (options.fly && !state.follow) {
       if (state.mode !== "route") setMode("route");

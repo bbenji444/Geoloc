@@ -499,15 +499,22 @@ async def test_elegir_un_lugar_o_una_consulta_lleva_el_mapa_a_nivel_de_calle(
     # «Reducir movimiento» salta sin animar.
     page = renderer.html(await _case_data())
 
-    assert "var STREET_ZOOM = 16;" in page
-    helper = _css_block(page, "function flyToZone(lng, lat) {")
-    assert "STREET_ZOOM" in helper
+    # Benji, 04/12/2026: ni tan cerca ni tan lejos (14.5 una parada, 15 una
+    # zona de calor) y, al cerrar la ficha con la ✕, regresa a la vista de antes.
+    assert "var STOP_ZOOM = 14.5;" in page
+    assert "var HEAT_ZOOM = 15;" in page
+    helper = _css_block(page, "function flyToZone(lng, lat, zoom) {")
+    assert "zoom || STOP_ZOOM" in helper
+    assert "savedView = {" in helper
     assert "if (reduceMotion) map.jumpTo(target);" in helper
     assert "map.flyTo(" in helper
     # La lista de lugares, el pin del calor, el clic en el mapa de calor y
     # la consulta elegida (fila, barra o pin) pasan por ahí.
-    assert page.count("flyToZone(place.lng, place.lat);") == 3
+    assert page.count("flyToZone(place.lng, place.lat, HEAT_ZOOM);") == 3
     assert "flyToZone(stop.lng, stop.lat);" in page
+    # Las dos fichas regresan con su ✕; tocar fuera solo cierra.
+    assert page.count("returnOnClose(popup);") == 2
+    assert "function returnToSavedView() {" in page
     # Ninguna otra ruta se queda en el zoom de antes.
     assert "FOCUS_ZOOM" not in page
 

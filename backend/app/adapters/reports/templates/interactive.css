@@ -1,88 +1,24 @@
 /*
- * Estilo del reporte HTML interactivo (ADR-0005).
+ * Estilo del reporte HTML interactivo (ADR-0005). Copia la apariencia de la
+ * app (styles/hud.css, index.css, casos.css, coincidencias.css y
+ * colores3d.css): Benji, 02/12/2026 a 05/12/2026, «que fuera más como la
+ * parte de los casos», «no tan neón… más mate… formal», y «los colores y
+ * los cambios de diseño también aplican para el html».
  *
- * Benji (02/12/2026): «ponle colores más acordes a los del proyecto… no
- * andes metiendo colores inventados… el dorado no me gusta» y «que fuera más
- * como la parte de los casos del localizador». Por eso:
- *
- * - Los colores son tokens del frontend, tal cual: fondo #050505 y la escena
- *   #02070b del trayecto, el cian de Oráculo (#00d2ff y sus tonos --a1
- *   #005f7f y --a2 #0090b8), texto #e0f7fa, gris #809699 y los de estado de
- *   Oráculo core (verde #00ff9d, ámbar #ffb020, rojo #ff3333, violeta
- *   #9b8cff) de styles/hud.css e index.css. Los de cada número los pone el
- *   script (view.PALETTE = LANE_COLORS de ui/trajectoryLanes.ts) y los de las
- *   compañías son SOURCE_COLORS (map/targetLayer.ts). Sin dorado.
- * - Las letras son las de la app (styles/index.css): Orbitron en títulos,
- *   rótulos, botones y cifras, y Roboto en el texto. Van en data: al generar
- *   el archivo (interactive.py, embed_fonts).
- * - El trayecto copia la escena de styles/casos.css: esquinas de mira,
- *   viñeta con líneas de monitor, HUD de cuatro medidores con esquinas
- *   cortadas, marcador con núcleo, anillo, rumbo y onda, y la línea de
- *   tiempo con Play redondo y su arco de luz.
+ * - Colores: tokens del frontend tal cual (fondo #050505, escena #02070b,
+ *   cian de Oráculo #00d2ff, texto #e0f7fa, gris #809699 y los de estado de
+ *   Oráculo core). Los de cada número los pone el script desde el JSON y van
+ *   en una cuenta mate (.color-3d), sin halos; un número sin color, en el
+ *   azul acero --numero. Sin dorado ni brillos: las sombras son negras y
+ *   cortas.
+ * - Letras de la app (van en data: al generar el archivo, embed_fonts):
+ *   Orbitron en cifras, rótulos y botones; Roboto en el texto.
+ * - El trayecto es el de «Casos»: los mandos de la cámara fuera del mapa,
+ *   el panel de datos vertical arriba a la izquierda (.trayecto-hud), el
+ *   marcador .trayecto-marcador, los chips por número, el registro y la
+ *   ficha de coincidencias, y la leyenda y la ficha del calor.
  * - Todo lo que se mueve va dentro de @media (prefers-reduced-motion:
- *   no-preference): con «Reducir movimiento» la página queda quieta.
- *
- * Segunda vuelta (Benji, 02/12/2026: «no letras tipo Word… no tan
- * colorido, homologa mucho los diseños, los botones»):
- *
- * - Ninguna letra del sistema: las dos familias caen solo en `sans-serif`
- *   si faltaran, y MapLibre (que trae «Helvetica Neue» en su hoja) hereda
- *   Roboto en créditos, escala, ventanas y controles.
- * - Botones como .hud-btn de styles/hud.css (tinte cian sin borde, 4 px,
- *   Orbitron en mayúsculas); los segmentados como .hud-seg; los de ícono
- *   como .hud-icon-btn. Sin píldoras con borde ni halos.
- * - Cifras y paneles como .hud-panel / .hud-kpi-value: borde cian tenue,
- *   corchetes de esquina y nada de degradados de color.
- * - El color queda para lo que significa algo: el de cada número (su
- *   trayecto) y la rampa del calor en el mapa. Las barras de la lista de
- *   lugares van en cian, como .hud-meter, y la leyenda del calor sin ámbar.
- *
- * Tercera vuelta (Benji, 03/12/2026: «que no se vea tan neón ni cosas tan
- * estrepitosas… darle más formalidad, como al resto del sistema»). Manda
- * sobre lo de arriba donde choque:
- *
- * - Sin brillos: ningún text-shadow ni drop-shadow de neón; las sombras son
- *   de profundidad (negras) y el cian queda en rótulos y bordes tenues.
- * - Orbitron solo en cifras y rótulos cortos; el título del reporte, los
- *   títulos de las tarjetas y el texto van en Roboto.
- * - La escena ya no tiene líneas de monitor ni brillo que recorre; los
- *   corchetes quedan en dos esquinas. Lo que flotaba en chips sobre el mapa
- *   es una sola tira («la parada») y el HUD es una tira delgada abajo, como
- *   .trayecto-hud.
- * - Play redondo sobrio, sin arco de luz. Nada entra escalonado, ni cuenta
- *   hacia arriba, ni late solo: se mueve el marcador y el lugar señalado.
- * - Filtros de la tabla con el selector del sistema (lista con teclado y
- *   ARIA, el <select> nativo queda oculto como fuente de verdad), fechas
- *   por día y tabla con alto fijo y encabezado pegado.
- * - Al imprimir: papel blanco, sin controles ni HUD, y la tabla completa.
- *
- * Cuarta vuelta (Benji, 03/12/2026): las cifras de arriba son una banda
- * delgada en vez de seis tarjetas; la foto del equipo se abre en grande
- * (visor); y vuelve algo de movimiento, sobrio: entradas escalonadas de
- * las secciones, raya que barre los bordes y respuesta al clic. Todo
- * dentro de prefers-reduced-motion y nada de eso sale impreso.
- *
- * Quinta vuelta (Benji, 04/12/2026, por su jefe: «que no sean tan IA o tan
- * brillosos… un poquito más mate»). Manda sobre lo de arriba donde choque:
- *
- * - Los colores de los números y de las compañías son mate (view.PALETTE y
- *   SOURCE_COLORS del script); un número sin color propio va en el azul
- *   acero --numero, ya no en el cian. El cian queda en rótulos, bordes y
- *   controles, como en el resto del sistema.
- * - El marcador y los pines tienen un relieve discreto (una luz suave
- *   arriba y una sombra negra corta), en lugar del halo de su color.
- * - El calor dice geos, no tiempo: «¿Dónde se registraron más geos?».
- *
- * Sexta vuelta (Benji, 05/12/2026, igual que en «Casos»: «de manera
- * vertical pegada al lado izquierdo del mapa… sin ocupar tanto espacio…
- * lo más primordial»). Manda sobre lo de arriba donde choque:
- *
- * - La tira de la parada (arriba) y la del HUD (abajo, con la velocidad) se
- *   juntan en un solo panel de datos vertical y angosto, arriba a la
- *   izquierda: copia de .trayecto-hud y .color-3d del sistema (casos.css y
- *   colores3d.css). Se pliega, en el calor se esconde y no se imprime.
- * - Abajo ya no se reserva nada: la escala, el zoom y los avisos van en su
- *   orilla. La cámara encuadra en lo que el panel no tapa (interactive.js).
+ *   no-preference). Al imprimir: papel blanco, sin controles ni panel.
  *
  * No hace: no trae el estilo del PDF (report.css y case-report.css).
  */
@@ -3641,9 +3577,13 @@ body.con-visor {
 
 /* ------------------------------------------------------------ Coincidencias */
 
-/* «Coincidencias» (03/12/2026): un renglón por coincidencia, como .lugar
-   (tinte y raya cian al pasar el mouse); los dos números lado a lado y la
-   distancia y la diferencia a la derecha. Tocarlo va a ese momento. */
+/* «Coincidencias», como el registro del trayecto de «Casos»
+   (coincidencias.css, Benji, 04/12/2026: «que se vea clara la división de
+   qué es qué cosa»; mate y formal, sin neón): una tarjeta por coincidencia
+   con su marco, «Coincidencia N» y las fichas de distancia y minutos
+   arriba, y los dos números a cada lado de «↔», cada uno con una orilla de
+   su color. Las que aún no ocurren a la hora del reloj van tenues; la que
+   se ve en el mapa, levantada con un marco claro. */
 .coincidencias-regla {
   margin: 0 0 10px;
   color: var(--gris);
@@ -3652,137 +3592,438 @@ body.con-visor {
 }
 
 .coincidencias {
+  /* Qué tan tenues van las que aún no ocurren. */
+  --coinc-futura: 0.42;
+  /* Separación entre tarjetas y entre sus piezas. */
+  --coinc-hueco: 8px;
+  /* Ancho de la orilla de color de cada número. */
+  --coinc-orilla: 3px;
+  --coinc-marco: rgb(148 163 184 / 0.24);
+  --coinc-marco-suave: rgb(148 163 184 / 0.14);
+  --coinc-acento: #b8c9d6;
+  --coinc-sombra: 0 1px 2px rgb(0 0 0 / 0.35);
+  --coinc-sombra-alta: 0 4px 10px rgb(0 0 0 / 0.45);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: var(--coinc-hueco);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container: coinc / inline-size;
+}
+
+.coincidencias > li {
   display: flex;
+  transition: opacity 0.3s ease;
+}
+
+.coincidencias > li[data-futura="true"] {
+  opacity: var(--coinc-futura);
+}
+
+.trayecto-coinc-tarjeta {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--coinc-hueco);
+  padding: 8px 10px;
+  border: 1px solid var(--coinc-marco);
+  border-radius: 4px;
+  background: rgb(148 163 184 / 0.04);
+  box-shadow: var(--coinc-sombra);
+  color: inherit;
+  font: 400 11px/1.4 var(--head);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+/* La rayita clara a la izquierda de la que se toca y de la elegida. */
+.trayecto-coinc-tarjeta::before {
+  content: "";
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  left: -1px;
+  width: 2px;
+  background: var(--coinc-acento);
+  transform: scaleY(0);
+  transition: transform 0.25s ease;
+}
+
+.trayecto-coinc-tarjeta:hover,
+.trayecto-coinc-tarjeta:focus-visible {
+  border-color: rgb(184 201 214 / 0.45);
+  background: rgb(148 163 184 / 0.09);
+}
+
+.trayecto-coinc-tarjeta:hover::before,
+.trayecto-coinc-tarjeta:focus-visible::before,
+li[data-elegida="true"] > .trayecto-coinc-tarjeta::before {
+  transform: scaleY(1);
+}
+
+li[data-elegida="true"] > .trayecto-coinc-tarjeta {
+  border-color: rgb(226 232 240 / 0.6);
+  background: rgb(74 144 184 / 0.14);
+  box-shadow: var(--coinc-sombra-alta);
+}
+
+.trayecto-coinc-tarjeta:focus-visible {
+  outline: 2px solid #e6fbff;
+  outline-offset: 1px;
+}
+
+.trayecto-coinc-tarjeta-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--coinc-hueco);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--coinc-marco-suave);
+}
+
+.trayecto-coinc-numero {
+  color: #d5e3ea;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.trayecto-coinc-fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* La distancia y los minutos: fichas grises sobrias. */
+.trayecto-coinc-ficha {
+  padding: 1px 6px;
+  border: 1px solid rgb(148 163 184 / 0.3);
+  border-radius: 2px;
+  background: rgb(148 163 184 / 0.1);
+  color: var(--tinta);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Los dos números, uno a cada lado de «↔». */
+.trayecto-coinc-lados {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--coinc-hueco);
+}
+
+.trayecto-coinc-enlace {
+  align-self: center;
+  color: var(--coinc-acento);
+  font-size: 14px;
+}
+
+.trayecto-coinc-lado {
+  display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
+  padding-left: 7px;
+  border-left: var(--coinc-orilla) solid var(--carril-color, var(--coinc-acento));
+}
+
+.trayecto-coinc-quien {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.trayecto-coinc-punto {
+  --color-3d-lado: 9px;
+  margin-top: 2px;
+}
+
+/* El nombre completo: si no cabe, baja de renglón en vez de recortarse. */
+.trayecto-coinc-nombre {
+  min-width: 0;
+  color: var(--tinta);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.trayecto-coinc-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.trayecto-coinc-cifra {
+  color: var(--pizarra);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.trayecto-coinc-cuando {
+  color: var(--tinta);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trayecto-coinc-donde {
+  color: var(--pizarra);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+/* Tarjeta muy angosta (celular chico): los dos números uno debajo del
+   otro, con «↔» entre ellos. */
+@container coinc (max-width: 340px) {
+  .trayecto-coinc-lados {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .trayecto-coinc-enlace {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+
+/* La ficha de la coincidencia (y de una zona del calor) en el mapa: la
+   .calor-ficha de «Casos» en su ventana (.trayecto-calor-popup), sin el
+   blanco de fábrica: «Coincidencia N» y la equis; el lugar; los dos
+   números separados por una línea punteada; abajo, distancia, diferencia
+   y radio en tres columnas. */
+.trayecto-calor-popup .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 10px;
+}
+
+.trayecto-calor-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: rgb(2 12 20 / 0.96);
+}
+
+.trayecto-calor-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: rgb(2 12 20 / 0.96);
+}
+
+.calor-ficha {
+  display: grid;
+  width: min(288px, calc(100vw - 48px));
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--tinta);
+  font: 400 11px/1.4 var(--head);
+}
+
+.calor-ficha p {
+  margin: 0;
+}
+
+.calor-ficha-cabeza {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.calor-ficha-icono {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--cian);
+}
+
+.calor-ficha-cerrar {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  margin: -4px -6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pizarra);
+  cursor: pointer;
+}
+
+.calor-ficha-cerrar svg {
+  width: 16px;
+  height: 16px;
+}
+
+.calor-ficha-cerrar:hover {
+  background: rgb(0 210 255 / 0.1);
+  color: var(--tinta);
+}
+
+.calor-ficha-cerrar:focus-visible {
+  outline: 2px solid var(--cian);
+  outline-offset: 1px;
+}
+
+.calor-ficha-antena {
+  color: var(--pizarra);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.calor-ficha-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--cian-linea);
+}
+
+.calor-ficha-datos dt {
+  color: var(--pizarra);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.calor-ficha-datos dd {
+  margin: 0;
+  color: var(--tinta);
+  font-variant-numeric: tabular-nums;
+}
+
+.punto-ficha-lugar {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--tinta);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.coinc-ficha-titulo {
+  flex: 1;
+  min-width: 0;
+  color: var(--tinta);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.coinc-ficha-numeros {
+  display: grid;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.coincidencia {
-  position: relative;
+.coinc-ficha-numero {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 14px;
-  padding: 10px 10px 10px 12px;
-  border-radius: var(--radio-panel);
-  cursor: pointer;
-  transition: background-color 0.2s;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
 }
 
-.coincidencia + .coincidencia {
-  border-top: 1px solid rgb(0 210 255 / 0.07);
+.coinc-ficha-numero + .coinc-ficha-numero {
+  padding-top: 8px;
+  border-top: 1px dashed rgb(148 163 184 / 0.22);
 }
 
-.coincidencia::before {
-  content: "";
-  position: absolute;
-  top: 18%;
-  bottom: 18%;
-  left: 0;
-  width: 2px;
-  background: var(--cian);
-  transform: scaleY(0);
-  transition: transform 0.25s var(--curva);
+.coinc-ficha-cuenta {
+  --color-3d-lado: 12px;
+  margin-top: 2px;
 }
 
-.coincidencia:hover,
-.coincidencia:focus-visible {
-  background: rgb(0 210 255 / 0.06);
-}
-
-.coincidencia:hover::before,
-.coincidencia:focus-visible::before {
-  transform: scaleY(1);
-}
-
-.coincidencia-rango {
+.coinc-ficha-quien {
   display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border: 1px solid rgb(0 210 255 / 0.35);
-  border-radius: var(--radio);
-  color: var(--tinta);
-  font: 700 11px/1 var(--head);
-}
-
-.coincidencia-lado {
-  --c: var(--numero);
-  display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
-.coincidencia-numero {
+.coinc-ficha-nombre-linea {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: 6px;
-  color: var(--tinta);
-  font: 700 12px/1.2 var(--head);
 }
 
-.coincidencia-punto {
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--c);
-}
-
-.coincidencia-etiqueta {
+.coinc-ficha-nombre {
+  min-width: 0;
   overflow: hidden;
-  color: var(--gris);
-  font: 400 11px/1.2 var(--head);
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.coincidencia-cuando {
+.coinc-ficha-detalle {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--tinta);
-  font: 400 11.5px/1.2 var(--head);
+  gap: 0 8px;
+  color: var(--pizarra);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 
-.coincidencia-donde {
-  overflow: hidden;
-  color: var(--gris);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.coincidencia-cifras {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+.coinc-ficha-cuando {
   color: var(--tinta);
-  font: 400 12px/1 var(--head);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-@media (max-width: 720px) {
-  .coincidencia {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
+/* Distancia, diferencia y radio en tres columnas; es lo último de la
+   ficha: sin la raya de abajo. */
+.coinc-ficha-datos {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 
-  .coincidencia-lado + .coincidencia-lado {
-    grid-column: 2;
-  }
+/* En un mapa chico la ficha va fija arriba a la izquierda, del ancho de
+   una ficha y no más, y se desliza si no cabe a lo alto. */
+.punto-ficha-abajo {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 5;
+  width: min(320px, calc(100% - 12px));
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  border: 1px solid var(--cian-linea);
+  border-radius: 10px;
+  background: rgb(2 12 20 / 0.96);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
 
-  .coincidencia-cifras {
-    grid-column: 3;
-    grid-row: 1;
+.punto-ficha-abajo[hidden] {
+  display: none;
+}
+
+.punto-ficha-abajo .calor-ficha {
+  width: auto;
+}
+
+/* Con la ficha fija encima, el panel de datos y el aviso en vivo se
+   esconden (la ficha dice lo mismo); siguen contando al encuadrar. */
+.escena:has(> .coinc-ficha-abajo:not([hidden])) > .trayecto-hud,
+.escena:has(> .coinc-ficha-abajo:not([hidden])) > .arriba {
+  visibility: hidden;
+}
+
+/* Con dedo, la equis mide 44 px sin agrandar la ficha. */
+@media (pointer: coarse) {
+  .calor-ficha-cerrar {
+    width: 44px;
+    height: 44px;
+    margin: -12px -12px -10px 0;
   }
 }
 

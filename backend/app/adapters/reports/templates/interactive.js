@@ -169,6 +169,24 @@
   // Dos números coinciden con menos de estos minutos entre sus consultas
   // (app/domain/coincidences.py, COINCIDENCE_MS de ui/trajectoryLanes.ts).
   var COINCIDENCE_MINUTES = 30;
+  // Las coordenadas con 6 decimales, como las copia el analista
+  // (_COORD_DECIMALS de app/adapters/reports/labels.py).
+  var COORD_DECIMALS = 6;
+  // El encuadre de una coincidencia elegida (TrajectoryMap.tsx): zoom tope,
+  // lo que tarda el vuelo, el lugar de su ficha a la derecha (288 px de
+  // ficha y su separación), el de los controles del mapa cuando la ficha va
+  // fija, y el aire alrededor de lo que tapa.
+  var COINCIDENCE_MAX_ZOOM = 16;
+  var COINCIDENCE_FLY_MS = 900;
+  var COINCIDENCE_CARD_ROOM_PX = 320;
+  var COINCIDENCE_CONTROLS_ROOM_PX = 52;
+  var COINCIDENCE_FIT_GAP_PX = 24;
+  // La ficha se separa 14 px del círculo (offset del Popup en TrajectoryMap.tsx).
+  var COINCIDENCE_CARD_OFFSET_PX = 14;
+  // Con un mapa de menos de 420 × 380 px la ficha no flota junto al punto:
+  // va fija arriba a la izquierda (pointCardDock de TrajectoryMap.tsx).
+  var CARD_FLOAT_MIN_WIDTH_PX = 420;
+  var CARD_FLOAT_MIN_HEIGHT_PX = 380;
   var MINUTES_PER_HOUR = 60;
   var HOURS_PER_DAY = 24;
   // Velocidad con un decimal abajo de 100 km/h (formatSpeed del frontend):
@@ -2091,22 +2109,53 @@
     );
   }
 
+  /** Las coordenadas como las copia el analista («19.432600, -99.133200», coords_text de labels.py). */
+  function coordsText(lat, lng) {
+    return lat.toFixed(COORD_DECIMALS) + ", " + lng.toFixed(COORD_DECIMALS);
+  }
+
+  /** «Antena X» (coincidenceLogCell de CASE_TEXTS), o null sin Cell ID. */
+  function cellText(stop) {
+    return stop && stop.cellId ? "Antena " + stop.cellId : null;
+  }
+
+  /**
+   * Un lado de la tarjeta (Side de TrajectoryCoincidences.tsx): el número
+   * con la cuenta de su color y su nombre; su número si tiene etiqueta y su
+   * compañía; la fecha y hora de su consulta, y dónde (coordenadas y antena).
+   */
   function coincidenceSide(side) {
     var number = data.numbers[side.number];
-    var box = el("span", "coincidencia-lado");
-    box.style.setProperty("--c", number ? number.color : LANE_BLUE);
-    var who = el("span", "coincidencia-numero");
-    who.append(el("span", "coincidencia-punto"), el("strong", null, number ? numberName(number) : "—"));
-    if (number && number.label) who.append(el("span", "coincidencia-etiqueta", number.label));
-    var when = el("span", "coincidencia-cuando");
-    var tag = el("span", "etiqueta", side.tag);
-    tag.style.setProperty("--c", number ? number.color : LANE_BLUE);
-    when.append(tag, el("span", "fecha", side.atText), carrierLogo(side.source, side.sourceName));
-    var where = el("span", "coincidencia-donde", side.coords + (side.antenna ? " · " + side.antenna : ""));
-    box.append(who, when, where);
+    var stop = coincidenceStop(side);
+    var color = number ? number.color : LANE_BLUE;
+    var box = el("span", "trayecto-coinc-lado");
+    box.style.setProperty("--carril-color", safeColor(color));
+    var who = el("span", "trayecto-coinc-quien");
+    who.append(colorBead(color, "trayecto-coinc-punto"), el("span", "trayecto-coinc-nombre", number ? laneName(number) : "—"));
+    var line = el("span", "trayecto-coinc-linea");
+    if (number && number.label) line.append(el("span", "trayecto-coinc-cifra", number.phone));
+    line.append(carrierLogo(side.source, side.sourceName));
+    var cell = cellText(stop);
+    box.append(
+      who,
+      line,
+      el("span", "trayecto-coinc-cuando", side.atText),
+      el("span", "trayecto-coinc-donde", side.coords + (cell ? " · " + cell : "")),
+    );
     return box;
   }
 
+  // Cada tarjeta con la consulta a cuya hora ocurre: las que aún no ocurren
+  // van tenues (data-futura), como el registro de «Casos».
+  var coincRows = [];
+
+  /*
+   * «Coincidencias», como el registro del trayecto de «Casos»
+   * (TrajectoryCoincidences.tsx): una tarjeta por coincidencia con
+   * «Coincidencia N», la distancia y los minutos de diferencia, y los dos
+   * números a cada lado de «↔». Tocarla la enfoca en el mapa
+   * (focusCoincidence). El radio no se edita: es el del reporte.
+   */
   function renderCoincidences() {
     if (data.kind !== "case" || !data.coincidences) return;
     var info = data.coincidences;
@@ -2117,35 +2166,270 @@
       "· " + items.length + (items.length === 1 ? " coincidencia" : " coincidencias");
     var list = document.getElementById("coincidences");
     list.replaceChildren();
+    coincRows = [];
     if (!items.length) {
       list.append(el("li", "vacio-aviso", "Sin coincidencias."));
       return;
     }
     items.forEach(function (item, i) {
-      var row = el("li", "coincidencia");
-      row.tabIndex = 0;
-      row.setAttribute("role", "button");
-      var cifras = el("span", "coincidencia-cifras");
-      cifras.append(el("b", null, item.distanceText), el("span", null, item.minutes + " min"));
-      row.append(el("span", "coincidencia-rango", i + 1), coincidenceSide(item.a), coincidenceSide(item.b), cifras);
-      var go = function () {
-        var stop = coincidenceStop(item.latest === "b" ? item.b : item.a);
-        if (stop) select(stop, { seek: true });
-        if (!map) return;
-        if (state.mode !== "route") setMode("route");
-        flyToZone(item.lng, item.lat);
-        scene.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
-      };
-      row.addEventListener("click", go);
-      row.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          go();
-        }
+      var a = data.numbers[item.a.number];
+      var b = data.numbers[item.b.number];
+      var latest = item.latest === "b" ? item.b : item.a;
+      var row = el("li");
+      var card = el("button", "trayecto-coinc-tarjeta");
+      card.type = "button";
+      card.setAttribute("aria-pressed", "false");
+      card.setAttribute(
+        "aria-label",
+        "Ir a la coincidencia de " + (a ? laneName(a) : "—") + " y " + (b ? laneName(b) : "—") + " (" + latest.atText + ")",
+      );
+      var head = el("span", "trayecto-coinc-tarjeta-cabeza");
+      var chips = el("span", "trayecto-coinc-fichas");
+      chips.append(
+        el("span", "trayecto-coinc-ficha", item.distanceText),
+        el("span", "trayecto-coinc-ficha", item.minutes + " min de diferencia"),
+      );
+      head.append(el("span", "trayecto-coinc-numero", "Coincidencia " + (i + 1)), chips);
+      var sides = el("span", "trayecto-coinc-lados");
+      sides.append(coincidenceSide(item.a), el("span", "trayecto-coinc-enlace", "↔"), coincidenceSide(item.b));
+      sides.children[1].setAttribute("aria-hidden", "true");
+      card.append(head, sides);
+      card.addEventListener("click", function () {
+        focusCoincidence(item, i);
       });
+      row.append(card);
       list.append(row);
+      coincRows.push({ row: row, card: card, stop: coincidenceStop(latest) });
+    });
+    markCoincidences(timeline.stops.length ? stopIndexAt(playback.t) : -1);
+  }
+
+  /** Tenues las que aún no ocurren a la hora del reloj; marcada la que se ve en el mapa. */
+  function markCoincidences(index) {
+    coincRows.forEach(function (entry, i) {
+      // Una consulta que los filtros o el ojo dejaron fuera no ocurre.
+      var shown = entry.stop && timeline.stops[entry.stop.slot] === entry.stop;
+      var future = !shown || entry.stop.slot > index;
+      entry.row.dataset.futura = String(future);
+      var chosen = !!coincFocus && coincFocus.index === i;
+      entry.row.dataset.elegida = String(chosen);
+      entry.card.setAttribute("aria-pressed", String(chosen));
     });
   }
+
+  /*
+   * La coincidencia elegida, en el mapa (focusCoincidence de
+   * TrajectoryPlayer.tsx y TrajectoryMap.tsx): se pausa, el reloj va a ese
+   * momento, la cámara queda libre y vuela una vez a encuadrar el radio
+   * alrededor de las dos antenas (de frente y al norte); se dibujan el
+   * círculo, la línea entre los dos y un aro del color de cada uno, y junto
+   * al círculo se abre su ficha (CoincidenceCard); en un mapa chico, fija
+   * arriba a la izquierda. La ✕ o Esc la cierran y regresan a la vista de
+   * antes; Play, el calor, «Vista general», «Seguir» o tocar el mapa la
+   * cierran sin regresar.
+   */
+  var coincFocus = null;
+  var coincDock = document.getElementById("coinc-dock");
+
+  /** Un círculo de radius metros alrededor de un punto, como anillo de coordenadas. */
+  function circleCoords(lng, lat, radius) {
+    var coords = [];
+    var latRad = (lat * Math.PI) / 180;
+    for (var i = 0; i <= RING_STEPS; i++) {
+      var angle = (i / RING_STEPS) * 2 * Math.PI;
+      var dLat = ((radius * Math.cos(angle)) / EARTH_RADIUS_M) * (180 / Math.PI);
+      var dLng = ((radius * Math.sin(angle)) / (EARTH_RADIUS_M * Math.cos(latRad))) * (180 / Math.PI);
+      coords.push([lng + dLng, lat + dLat]);
+    }
+    return coords;
+  }
+
+  /** Lo que se dibuja de la coincidencia: el radio, la línea y el aro de cada número. */
+  function coincidenceFeatures(item, radius, stopA, stopB) {
+    var features = [
+      {
+        type: "Feature",
+        properties: { kind: "area" },
+        geometry: { type: "Polygon", coordinates: [circleCoords(item.lng, item.lat, radius)] },
+      },
+    ];
+    if (stopA && stopA.located && stopB && stopB.located) {
+      features.push({
+        type: "Feature",
+        properties: { kind: "link" },
+        geometry: {
+          type: "LineString",
+          coordinates: [
+            [stopA.lng, stopA.lat],
+            [stopB.lng, stopB.lat],
+          ],
+        },
+      });
+    }
+    [
+      [stopA, "a"],
+      [stopB, "b"],
+    ].forEach(function (pair) {
+      var stop = pair[0];
+      if (!stop || !stop.located) return;
+      features.push({
+        type: "Feature",
+        properties: { kind: "end", side: pair[1], color: safeColor(stop.number.color) },
+        geometry: { type: "Point", coordinates: [stop.lng, stop.lat] },
+      });
+    });
+    return features;
+  }
+
+  /** Un número de la ficha (Side de CoincidenceCard.tsx). */
+  function coincidenceCardSide(side) {
+    var number = data.numbers[side.number];
+    var stop = coincidenceStop(side);
+    var item = el("li", "coinc-ficha-numero");
+    var who = el("span", "coinc-ficha-quien");
+    var nameLine = el("span", "coinc-ficha-nombre-linea");
+    var name = el("span", "coinc-ficha-nombre", number ? laneName(number) : "—");
+    name.setAttribute("data-tip", name.textContent);
+    nameLine.append(name, carrierLogo(side.source, side.sourceName));
+    var detail = el("span", "coinc-ficha-detalle");
+    if (number && number.label) detail.append(el("span", null, number.phone));
+    detail.append(el("span", "coinc-ficha-cuando", side.atText), el("span", null, cellText(stop) || "Antena sin dato"));
+    who.append(nameLine, detail);
+    item.append(colorBead(number ? number.color : LANE_BLUE, "coinc-ficha-cuenta"), who);
+    return item;
+  }
+
+  /** La ficha de la coincidencia (CoincidenceCard.tsx). */
+  function coincidenceCard(item, n, radius) {
+    var card = el("section", "calor-ficha coinc-ficha");
+    card.setAttribute("aria-label", "Detalle de la coincidencia " + n);
+    var head = el("header", "calor-ficha-cabeza");
+    var close = el("button", "calor-ficha-cerrar");
+    close.type = "button";
+    close.setAttribute("aria-label", "Cerrar la coincidencia");
+    close.setAttribute("data-tip", "Cerrar la coincidencia");
+    close.append(strokeIcon("calor-ficha-x", [{ d: "M6 6l12 12M18 6L6 18" }]));
+    close.addEventListener("click", function () {
+      closeCoincidence(true);
+    });
+    head.append(el("p", "coinc-ficha-titulo", "Coincidencia " + n), close);
+    var place = el("p", "punto-ficha-lugar");
+    place.setAttribute("data-tip", "Lugar");
+    place.append(
+      strokeIcon("calor-ficha-icono", [{ d: "M12 21s6-6.2 6-11a6 6 0 0 0-12 0c0 4.8 6 11 6 11z" }, { cx: 12, cy: 10, r: 2.2 }]),
+      el("span", null, coordsText(item.lat, item.lng)),
+    );
+    var sides = el("ul", "coinc-ficha-numeros");
+    sides.append(coincidenceCardSide(item.a), coincidenceCardSide(item.b));
+    var facts = el("dl", "calor-ficha-datos coinc-ficha-datos");
+    [
+      ["Distancia", item.distanceText],
+      ["Diferencia", item.minutes + " min"],
+      ["Radio", distanceText(radius)],
+    ].forEach(function (pair) {
+      var box = el("div");
+      box.append(el("dt", null, pair[0]), el("dd", null, pair[1]));
+      facts.append(box);
+    });
+    card.append(head, place, sides, facts);
+    return card;
+  }
+
+  function focusCoincidence(item, i) {
+    var radius = data.coincidences && data.coincidences.radiusM > 0 ? data.coincidences.radiusM : 0;
+    var stopA = coincidenceStop(item.a);
+    var stopB = coincidenceStop(item.b);
+    var latest = item.latest === "b" ? stopB : stopA;
+    closeCoincidence(false);
+    if (popup) popup.remove();
+    // Pausa y el reloj a ese momento (la consulta que llegó al último).
+    setPlaying(false);
+    if (state.mode !== "route") setMode("route");
+    if (latest) select(latest, { seek: true });
+    if (!map) return;
+    coincFocus = { index: i, popup: null };
+    markCoincidences(stopIndexAt(playback.t));
+    // La vista de antes, para regresar con la ✕ o Esc.
+    if (!savedView) {
+      savedView = {
+        center: map.getCenter(),
+        zoom: map.getZoom(),
+        bearing: map.getBearing(),
+        pitch: map.getPitch(),
+        padding: map.getPadding(),
+      };
+      savedOverview = overviewShown;
+    }
+    overviewShown = false;
+    markCamera("free");
+    setData("coinc", collection(coincidenceFeatures(item, radius, stopA, stopB)));
+    layout = measureLayout();
+    var card = coincidenceCard(item, i + 1, radius);
+    // En un mapa chico la ficha va fija arriba a la izquierda (pointCardDock).
+    var docked = layout.width < CARD_FLOAT_MIN_WIDTH_PX || layout.height < CARD_FLOAT_MIN_HEIGHT_PX;
+    var east = item.lng + ((radius / (EARTH_RADIUS_M * Math.cos((item.lat * Math.PI) / 180))) * 180) / Math.PI;
+    if (docked) {
+      coincDock.replaceChildren(card);
+      coincDock.hidden = false;
+    } else {
+      coincFocus.popup = new lib.Popup({
+        anchor: "left",
+        offset: COINCIDENCE_CARD_OFFSET_PX,
+        maxWidth: "none",
+        closeButton: false,
+        closeOnClick: false,
+        className: "trayecto-calor-popup",
+      })
+        .setLngLat([east, item.lat])
+        .setDOMContent(card)
+        .addTo(map);
+    }
+    // El encuadre (coincidenceFitPadding de TrajectoryMap.tsx): el radio y
+    // las dos antenas en lo que no tapan el panel ni la ficha; a la derecha,
+    // el lugar de la ficha (o de los controles del mapa si va fija).
+    var bounds = new lib.LngLatBounds();
+    circleCoords(item.lng, item.lat, radius).forEach(function (point) {
+      bounds.extend(point);
+    });
+    [stopA, stopB].forEach(function (stop) {
+      if (stop && stop.located) bounds.extend([stop.lng, stop.lat]);
+    });
+    var top = docked ? Math.max(layout.top, coincDock.offsetTop + coincDock.offsetHeight) : layout.top;
+    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    map.fitBounds(bounds, {
+      padding: fitPadding(layout.width, layout.height, {
+        top: top + COINCIDENCE_FIT_GAP_PX,
+        bottom: layout.bottom + COINCIDENCE_FIT_GAP_PX,
+        left: (docked ? 0 : layout.left) + COINCIDENCE_FIT_GAP_PX,
+        right: docked ? COINCIDENCE_CONTROLS_ROOM_PX : COINCIDENCE_CARD_ROOM_PX,
+      }),
+      maxZoom: COINCIDENCE_MAX_ZOOM,
+      pitch: 0,
+      bearing: 0,
+      duration: reduceMotion ? 0 : COINCIDENCE_FLY_MS,
+    });
+    scene.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+  }
+
+  /** Cierra la ficha de la coincidencia; con back, la cámara regresa a la vista de antes. */
+  function closeCoincidence(back) {
+    if (!coincFocus) return;
+    if (coincFocus.popup) coincFocus.popup.remove();
+    coincFocus = null;
+    coincDock.replaceChildren();
+    coincDock.hidden = true;
+    setData("coinc", collection([]));
+    markCoincidences(timeline.stops.length ? stopIndexAt(playback.t) : -1);
+    if (back) returnToSavedView();
+    else savedView = null;
+  }
+
+  // Esc cierra la ficha de la coincidencia (si el visor de fotos no está abierto).
+  document.addEventListener("keydown", function (event) {
+    if (!coincFocus || !viewer.hidden || event.key !== "Escape") return;
+    event.preventDefault();
+    closeCoincidence(true);
+  });
 
   /*
    * El aviso en vivo sobre el mapa (.trayecto-coinc-aviso de
@@ -2442,6 +2726,8 @@
       playback.timer = null;
     }
     if (!playing) return;
+    // Reproducir cierra la ficha de la coincidencia, sin regresar la cámara.
+    closeCoincidence(false);
     if (state.mode !== "route") setMode("route");
     if (playback.t >= timeline.duration) seek(0);
     // Play solo reproduce: la cámara se queda en su modo (Benji, 04/12/2026:
@@ -2629,7 +2915,7 @@
     var add = function (layer) {
       if (!map.getLayer(layer.id)) map.addLayer(layer);
     };
-    ["rings", "route", "heat"].forEach(function (name) {
+    ["rings", "route", "heat", "coinc"].forEach(function (name) {
       if (!map.getSource(name)) map.addSource(name, { type: "geojson", data: collection([]) });
     });
     add({
@@ -2687,6 +2973,79 @@
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-width": 4, "line-gradient": trailGradient(color, 0.1, 1) },
       });
+    });
+    // La coincidencia elegida (map/trajectoryLayer.ts de «Casos»): el radio
+    // claro y tenue con su orilla punteada sobre una sombra oscura, la línea
+    // entre las dos antenas y un aro del color de cada número, mate.
+    var isKind = function (kind) {
+      return ["==", ["get", "kind"], kind];
+    };
+    add({
+      id: "coinc-area",
+      type: "fill",
+      source: "coinc",
+      filter: isKind("area"),
+      paint: { "fill-color": "#e2e8f0", "fill-opacity": 0.08 },
+    });
+    add({
+      id: "coinc-sombra",
+      type: "line",
+      source: "coinc",
+      filter: isKind("area"),
+      paint: { "line-color": "#020617", "line-width": 3.5, "line-opacity": 0.45 },
+    });
+    add({
+      id: "coinc-orilla",
+      type: "line",
+      source: "coinc",
+      filter: isKind("area"),
+      paint: { "line-color": "#e2e8f0", "line-width": 1.5, "line-dasharray": ["literal", [3, 2]] },
+    });
+    add({
+      id: "coinc-enlace-sombra",
+      type: "line",
+      source: "coinc",
+      filter: isKind("link"),
+      layout: { "line-cap": "round" },
+      paint: { "line-color": "#020617", "line-width": 5, "line-opacity": 0.5 },
+    });
+    add({
+      id: "coinc-enlace",
+      type: "line",
+      source: "coinc",
+      filter: isKind("link"),
+      layout: { "line-cap": "round" },
+      paint: { "line-color": "#e2e8f0", "line-width": 2, "line-opacity": 0.95 },
+    });
+    // El de arriba (a) con aro de 13 px y el otro de 18: si las dos antenas
+    // son la misma, se ven los dos.
+    var ringRadius = ["match", ["get", "side"], "a", 13, 18];
+    add({
+      id: "coinc-aro-sombra",
+      type: "circle",
+      source: "coinc",
+      filter: isKind("end"),
+      paint: {
+        "circle-radius": ringRadius,
+        "circle-opacity": 0,
+        "circle-stroke-width": 5,
+        "circle-stroke-color": "#020617",
+        "circle-stroke-opacity": 0.55,
+        "circle-pitch-alignment": "map",
+      },
+    });
+    add({
+      id: "coinc-aro",
+      type: "circle",
+      source: "coinc",
+      filter: isKind("end"),
+      paint: {
+        "circle-radius": ringRadius,
+        "circle-opacity": 0,
+        "circle-stroke-width": 2.5,
+        "circle-stroke-color": ["get", "color"],
+        "circle-pitch-alignment": "map",
+      },
     });
     // La densidad en el centro de un sitio es su peso (geo_counts.HEAT_UNIT_INTENSITY),
     // así que cada paso de la rampa cae en sus geos: el sitio con más geos
@@ -3079,6 +3438,8 @@
    * seguir va detrás del principal desde este cuadro. Nada más la cambia.
    */
   function setCamera(mode) {
+    // Elegir un modo cierra la ficha de la coincidencia sin regresar.
+    closeCoincidence(false);
     markCamera(mode);
     if (mode === "overview") overview(OVERVIEW_MS);
     else renderFrame();
@@ -3474,6 +3835,7 @@
       }
       // Tocar fuera cierra la ficha sin regresar: la vista se queda donde está.
       if (popup) popup.remove();
+      closeCoincidence(false);
       savedView = null;
     });
     map.on("mousemove", function (event) {
@@ -3651,6 +4013,7 @@
       // cámara no persigue, pero su modo se queda para volver al recorrido.
       setPlaying(false);
       if (popup) popup.remove();
+      closeCoincidence(false);
     }
     // Primero se esconde el panel y se ve la leyenda: la vista general del
     // calor se mide ya sin él y con ella.
@@ -3739,6 +4102,7 @@
       barOf.forEach(function (node, stop) {
         node.classList.toggle("ahora", stop === timeline.stops[index]);
       });
+      markCoincidences(index);
     }
     // El aviso de los que coinciden en este momento va con los marcadores
     // (se mueven entre antenas): al ritmo de la estela, no en cada cuadro.

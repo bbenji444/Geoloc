@@ -2540,6 +2540,52 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
     display: none;
   }
 }
+/* En esa misma columna los mandos van en tres renglones en vez de cuatro
+   (cinco con «Fechas»): el globo y el tamaño a la derecha del periodo, «Todo
+   el trazado» a la derecha de Recorrido / Mapa de calor y la cámara abajo.
+   El mapa gana ese renglón (~36 px; revisión del 05/12/2026, Benji: «que no
+   se vea todo saturado»). El interruptor comparte el renglón de Recorrido /
+   Mapa de calor (uno a cada orilla; juntos miden ~460 de 504 px): si
+   ocupara sus propias columnas, ensancharía las del globo y el tamaño. En
+   calor no hay interruptor y ese lado queda vacío. */
+@container trayecto (min-width: 481px) and (max-width: 599px) {
+  .trayecto-mandos-camara {
+    display: grid;
+    grid-template-areas:
+      'periodo globo tamano'
+      'modo modo modo'
+      'camara camara camara';
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .trayecto-mandos-camara > .trayecto-periodo {
+    grid-area: periodo;
+  }
+  .trayecto-mandos-camara > .hud-seg {
+    grid-area: modo;
+    justify-self: start;
+  }
+  .trayecto-mandos-camara > .trayecto-camara-modo {
+    grid-area: camara;
+    justify-self: start;
+  }
+  /* Arriba, junto a los atajos (con «Fechas», las fechas bajan debajo de
+     ellos sin mover estos botones). */
+  .trayecto-mandos-camara > .trayecto-camara {
+    grid-area: globo;
+    align-self: start;
+  }
+  .trayecto-mandos-fin {
+    display: contents;
+  }
+  .trayecto-mandos-fin > .trayecto-trazado {
+    grid-area: modo;
+    justify-self: end;
+  }
+  .trayecto-mandos-fin > .trayecto-camara {
+    grid-area: tamano;
+    align-self: start;
+  }
+}
 @media (max-width: 767px), (pointer: coarse) {
   .trayecto-periodo > .hud-seg > button,
   .trayecto-periodo .hud-date {

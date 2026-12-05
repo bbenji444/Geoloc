@@ -35,7 +35,7 @@ from app.adapters.reports.render import (
     live_origin,
 )
 from app.adapters.reports.track_map import track_svg
-from app.adapters.reports.view import PALETTE, number_views, subtitle
+from app.adapters.reports.view import PALETTE, lane_color, number_views, subtitle
 from app.application.ports.reports import ReportData
 from app.domain.access import AuthUser, Role
 from app.domain.cases import TrackPeriod
@@ -53,8 +53,10 @@ from tests.unit.fake_reports import (
     DEMO_NUMBER,
     DEMO_TAC,
     LOOKUP_ID,
+    NEW_NUMBER,
     OTHER_NUMBER,
     OTHER_TAC,
+    add_newest,
     sample_world,
 )
 
@@ -279,7 +281,8 @@ async def test_los_colores_son_mate_y_sin_brillos(renderer: ReportRenderer) -> N
         "#4f9a7c",
         "#c57f3e",
     )
-    assert [number["color"] for number in content["numbers"]] == ["#4a90b8", "#b0607e"]
+    # Por su orden de alta: el de abajo («B») entró primero, en azul acero.
+    assert [number["color"] for number in content["numbers"]] == ["#b0607e", "#4a90b8"]
     # La ruta de un solo número va en azul acero.
     assert single["numbers"][0]["color"] == "#4a90b8"
     # Sin las capas de brillo de la ruta (el halo y el núcleo blanco de antes).
@@ -871,7 +874,46 @@ async def test_el_color_elegido_en_la_pantalla_va_en_el_pdf_y_en_el_html(
     colors = {view.number.query: view.color for view in number_views(data)}
     content = _payload(renderer.html(data))
 
-    assert colors == {DEMO_NUMBER: PALETTE[0], OTHER_NUMBER: "#c06a52"}
+    assert colors == {DEMO_NUMBER: PALETTE[1], OTHER_NUMBER: "#c06a52"}
     assert {n["query"]: n["color"] for n in content["numbers"]} == colors
     assert "#c06a52" in renderer.pdf_markup(data)
-    assert PALETTE[1] not in renderer.pdf_markup(data)
+    # El de fábrica del que se cambió (entró primero) ya no sale.
+    assert PALETTE[0] not in renderer.pdf_markup(data)
+
+
+async def test_agregar_un_numero_no_cambia_el_color_de_los_demas(
+    renderer: ReportRenderer,
+) -> None:
+    # Revisión del 05/12/2026 (Benji eligió el orden de alta): el color de
+    # fábrica sale del orden en que entró cada número, igual que en «Casos».
+    # Antes salía de su lugar en la lista (el más reciente arriba) y, al
+    # agregar uno, los demás cambiaban de color en la pantalla y el reporte.
+    world = await sample_world()
+    await world.reports().case(ANA, None, world.case_id, ReportFormat.HTML)
+    before = {view.number.query: view.color for view in number_views(world.documents.seen[-1])}
+
+    await add_newest(world, NEW_NUMBER, "Chofer")
+    await world.reports().case(ANA, None, world.case_id, ReportFormat.HTML)
+    data = world.documents.seen[-1]
+    views = number_views(data)
+
+    assert before == {DEMO_NUMBER: PALETTE[1], OTHER_NUMBER: PALETTE[0]}
+    # El nuevo va arriba, con la «A» y el color siguiente; los demás, igual.
+    assert [(view.letter, view.number.query) for view in views] == [
+        ("A", NEW_NUMBER),
+        ("B", DEMO_NUMBER),
+        ("C", OTHER_NUMBER),
+    ]
+    assert {view.number.query: view.color for view in views} == before | {NEW_NUMBER: PALETTE[2]}
+    # El HTML y el PDF, con los mismos colores.
+    content = _payload(renderer.html(data))
+    assert [n["color"] for n in content["numbers"]] == [PALETTE[2], PALETTE[1], PALETTE[0]]
+    markup = renderer.pdf_markup(data)
+    assert all(color in markup for color in PALETTE[:3])
+
+
+def test_los_colores_de_fabrica_se_repiten_al_acabarse() -> None:
+    count = len(PALETTE) + 1
+    # El primero que entró (abajo) y el último (arriba) comparten el primero.
+    assert lane_color(count - 1, count) == PALETTE[0]
+    assert lane_color(0, count) == PALETTE[0]

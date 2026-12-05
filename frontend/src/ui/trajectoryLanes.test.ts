@@ -62,7 +62,7 @@ function lanes(...points: TrackPoint[][]) {
     points.map((items, index) => ({
       query: `555000000${String(index + 1)}`,
       label: '',
-      color: laneColor(index),
+      color: laneColor(index, points.length),
       points: items,
     })),
   );
@@ -112,7 +112,8 @@ describe('buildLanes', () => {
 });
 
 describe('buildLanesFor', () => {
-  it('usa el color y la etiqueta de su lugar en la carpeta y descarta un trayecto ajeno', () => {
+  it('usa el color de su orden de alta y la etiqueta de la carpeta, y descarta un trayecto ajeno', () => {
+    // La lista pone arriba el más reciente: el de abajo entró primero.
     const entries = [
       { query: '5550000001', label: 'Sospechoso' },
       { query: '5550000002', label: '' },
@@ -126,15 +127,41 @@ describe('buildLanesFor', () => {
         { query: '5550000009', points: A },
       ],
     );
-    expect(set.lanes.map((lane) => lane.color)).toEqual([LANE_COLORS[1], LANE_COLORS[0]]);
+    expect(set.lanes.map((lane) => lane.color)).toEqual([LANE_COLORS[0], LANE_COLORS[1]]);
     expect(set.lanes[1]?.label).toBe('Sospechoso');
     expect(set.lanes[1]?.timeline.stops).toEqual([]);
     expect(laneName(set.lanes[0])).toBe('55 5000 0002');
     expect(laneName(set.lanes[1])).toBe('Sospechoso');
   });
+});
+
+describe('el color de fábrica sale del orden de alta (laneColor)', () => {
+  it('el de abajo de la lista entró primero y lleva el primer color', () => {
+    expect([0, 1, 2].map((index) => laneColor(index, 3))).toEqual([
+      LANE_COLORS[2],
+      LANE_COLORS[1],
+      LANE_COLORS[0],
+    ]);
+  });
+
+  it('al agregar un número, los que ya estaban conservan su color', () => {
+    // Revisión del 05/12/2026: el nuevo entra arriba de la lista y antes
+    // todos cambiaban de color (mapa, lista, «Cámara:» y reporte).
+    const colors = (list: readonly string[]) =>
+      Object.fromEntries(list.map((query, index) => [query, laneColor(index, list.length)]));
+    const before = ['5550000004', '5550000001'];
+
+    expect(colors(['5550006666', ...before])).toEqual({
+      ...colors(before),
+      '5550006666': LANE_COLORS[2],
+    });
+  });
 
   it('los colores se repiten al acabarse', () => {
-    expect(laneColor(LANE_COLORS.length)).toBe(LANE_COLORS[0]);
+    const count = LANE_COLORS.length + 1;
+    // El primero que entró (abajo) y el último (arriba) comparten el primero.
+    expect(laneColor(count - 1, count)).toBe(LANE_COLORS[0]);
+    expect(laneColor(0, count)).toBe(LANE_COLORS[0]);
   });
 });
 

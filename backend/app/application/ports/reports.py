@@ -40,7 +40,8 @@ class ReportNumber:
         truncated: Si en el periodo había más de ``MAX_TRACK_POINTS``
             consultas (van solo las más recientes).
         color: El color que le eligieron en «Casos» (``#rrggbb``), si se
-            cambió; sin él, el de fábrica por su lugar (``view.PALETTE``).
+            cambió; sin él, el de fábrica por su orden de alta
+            (``view.lane_color``).
     """
 
     query: str

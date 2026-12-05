@@ -24,6 +24,7 @@ import { useCoincidenceRadiusStore } from '../../store/coincidenceRadius';
 import { shortDate, todayInMexico } from '../../ui/calendar';
 import { periodRange } from '../../ui/casePeriod';
 import { laneHex, laneStart, laneSwatchRows } from '../../ui/laneColorPalette';
+import { LANE_COLORS } from '../../ui/trajectoryLanes';
 import { AddToCaseButton } from './AddToCase';
 import { CasesPage } from './CasesPage';
 
@@ -1211,6 +1212,40 @@ describe('varios números en el trayecto', () => {
       expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
     });
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
+  });
+
+  it('el color de fábrica sale del orden de alta: agregar un número no cambia el de los demás', async () => {
+    // Revisión del 05/12/2026 (Benji eligió el orden de alta): la lista pone
+    // arriba el más reciente. Antes el de arriba tomaba el primer color y, al
+    // agregar un número, todos cambiaban de color en el mapa y en la lista.
+    const rowColors = (group: HTMLElement) =>
+      [...group.querySelectorAll<HTMLElement>('.caso-numero')].map((row) =>
+        row.style.getPropertyValue('--carril-color'),
+      );
+    fakeApi(undefined, [OTHER_ENTRY, ENTRY]);
+    useCasesStore.getState().open(3);
+    const before = render(withClient(<CasesPage />));
+    const first = await numbersPanel();
+    // El de abajo entró primero: el primer color.
+    await waitFor(() => {
+      expect(rowColors(first)).toEqual([LANE_COLORS[1], LANE_COLORS[0]]);
+    });
+    before.unmount();
+
+    // Entra otro: va arriba con el siguiente color y los demás no cambian.
+    fakeApi(undefined, [THIRD_ENTRY, OTHER_ENTRY, ENTRY]);
+    render(withClient(<CasesPage />));
+    const group = await numbersPanel();
+    await waitFor(() => {
+      expect(rowColors(group)).toEqual([LANE_COLORS[2], LANE_COLORS[1], LANE_COLORS[0]]);
+    });
+    // En el mapa, cada uno con el color de su renglón.
+    fireEvent.click(within(group).getByRole('button', { name: /^55 5000 0001/ }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.colors).toBe(
+        `${LANE_COLORS[2]},${LANE_COLORS[0]}`,
+      );
+    });
   });
 
   it('el color de un número se elige en su renglón y se queda solo en la memoria', async () => {

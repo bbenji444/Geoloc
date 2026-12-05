@@ -275,8 +275,9 @@ def lane_colors(colors: Mapping[str, str]) -> dict[str, str]:
     """Los colores que el analista eligió en «Casos» para sus números, revisados.
 
     Benji, 05/12/2026: el mismo número, del mismo color en la pantalla y en
-    el reporte. El de fábrica sale de su lugar en la carpeta
-    (``adapters/reports/view.py``); este solo llega si se cambió.
+    el reporte. El de fábrica sale de su orden de alta en la carpeta
+    (``lane_color`` en ``adapters/reports/view.py``); este solo llega si se
+    cambió.
 
     Args:
         colors: El color de cada número que se cambió (``#rrggbb``), por sus

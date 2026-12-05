@@ -8,6 +8,8 @@
   coordenadas, una automática, un seguimiento y la ficha de un equipo con foto.
   Ningún dato es real. Cada número trae todas sus consultas (Benji,
   04/12/2026): ya no hay consultas «antes del caso».
+- ``add_newest``: le agrega a esa carpeta otro número de prueba, arriba,
+  como el más reciente.
 """
 
 import base64
@@ -37,6 +39,8 @@ NOW = datetime(2026, 12, 2, 21, 30, tzinfo=UTC)
 DEMO_NUMBER = "5550006666"
 # Otro número de prueba (``SOURCE_TEST_NUMBERS``): nunca uno real.
 OTHER_NUMBER = "5550007777"
+# Un tercero de prueba, para agregarlo a la carpeta (``add_newest``).
+NEW_NUMBER = "5550008888"
 # IMEI inventados: solo importa el TAC (los 8 primeros dígitos).
 DEMO_IMEI = "35000011123456"
 DEMO_TAC = "35000011"
@@ -213,3 +217,24 @@ async def sample_world() -> SampleWorld:
         automatic=False,
     )
     return SampleWorld(cases, store, cache, directory, CapturingDocuments(), case_id)
+
+
+async def add_newest(world: SampleWorld, query: str, label: str) -> None:
+    """Agrega un número a la carpeta de ejemplo después de los demás.
+
+    Queda arriba, como lo devuelve la base (``added_at`` más reciente
+    primero): ``FakeCaseStore`` guarda los números en el orden en que
+    llegan, así que aquí se acomodan del más nuevo al más viejo. Trae dos
+    consultas con coordenadas y sin IMEI.
+    """
+    await world.cases.add_number(world.case_id, query, label, _SETUP)
+    stored = world.cases.items[world.case_id]
+    newest = replace(stored.numbers[query], added_at=_START + timedelta(minutes=80))
+    stored.numbers = {query: newest} | {
+        other: number for other, number in stored.numbers.items() if other != query
+    }
+    stored.summary = replace(stored.summary, numbers=tuple(stored.numbers))
+    world.cases.points[query] = [
+        point(301, 20, 19.3600, -99.1550, imei=None),
+        point(302, 90, 19.3680, -99.1590, imei=None),
+    ]

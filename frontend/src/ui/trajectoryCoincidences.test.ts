@@ -60,7 +60,7 @@ function lanes(...points: TrackPoint[][]) {
     points.map((items, index) => ({
       query: NUMBERS[index] ?? '',
       label: '',
-      color: laneColor(index),
+      color: laneColor(index, points.length),
       points: items,
     })),
   ).lanes;

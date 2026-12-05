@@ -736,7 +736,7 @@ export const CASE_TEXTS = {
   // número, otro o ambos al mismo tiempo»).
   lanesLabel: 'Números en el trayecto',
   lanesHint:
-    'Toca un número para que la cámara lo siga. El ojo lo muestra u oculta en el mapa y el círculo cambia su color.',
+    'Toca un número para que la cámara lo siga. El ojo lo muestra u oculta en el mapa y el cuadrito cambia su color.',
   lanePrimary: 'Principal',
   // Benji, 02/12/2026: «el usuario tiene que poder elegir de qué número o
   // persona; o sea, alternar entre uno y otro».

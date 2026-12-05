@@ -2,8 +2,9 @@
  * El color de un número en el trayecto (Benji, 02/12/2026: «que el usuario
  * pueda personalizar los colores… según el número»).
  *
- * Un cuadrito del color actual dentro del chip del número; al tocarlo se
- * abre, debajo, un panel con dos maneras de elegir (Benji, 03/12/2026: «muy
+ * Un cuadrito del color actual en el renglón del número («Números del
+ * caso») o en su chip («Vista en globo»); al tocarlo se abre, debajo, un
+ * panel con dos maneras de elegir (Benji, 03/12/2026: «muy
  * básicos, necesito muchos más… quizá un degradado»):
  *
  * - la rejilla (`laneSwatchRows`): once familias con cinco tonos cada una,
@@ -16,7 +17,13 @@
  * acotada por tono (`ui/laneColorPalette.ts`). Se cierra al elegir, con Esc
  * o con un clic afuera.
  *
- * Lo usa `TrajectoryPlayer`. No hace: no guarda el color (avisa con `onPick`).
+ * El panel va en un portal al `body`, fijo en la pantalla junto al
+ * cuadrito: la columna de números tiene su propia barra (`overflow`) y lo
+ * recortaba. Abre debajo y hacia la izquierda; si no cabe, hacia la derecha
+ * o arriba (se mide ya montado, antes de pintar). En el celular sube como
+ * hoja al pie de la pantalla (`casos.css`).
+ *
+ * Lo usan `CaseNumbers` y `TrajectoryPlayer`. No hace: no guarda el color (avisa con `onPick`).
  */
 import {
   type CSSProperties,
@@ -27,6 +34,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import {
   HUE_TURN,
@@ -121,8 +129,35 @@ function FreePicker({ color, onUse }: FreePickerProps) {
   );
 }
 
-/** Aire mínimo, en px, entre la paleta y la orilla de la carpeta o la pantalla. */
+/** Aire mínimo, en px, entre la paleta y la orilla de la pantalla. */
 const PALETTE_EDGE_GAP_PX = 8;
+/** Separación, en px, entre el cuadrito y la paleta (la de antes, en el chip). */
+const PALETTE_ANCHOR_GAP_PX = 6;
+
+/**
+ * Pone la paleta junto al cuadrito, dentro de la pantalla.
+ *
+ * Args:
+ *   palette: El panel ya montado (se mide).
+ *   anchor: El cuadrito que lo abrió.
+ */
+function placePalette(palette: HTMLElement, anchor: HTMLElement) {
+  const spot = anchor.getBoundingClientRect();
+  const size = palette.getBoundingClientRect();
+  const rightmost = window.innerWidth - size.width - PALETTE_EDGE_GAP_PX;
+  // Debajo, con su orilla derecha en la del cuadrito; si a la izquierda no
+  // cabe, empieza en el cuadrito y abre hacia la derecha.
+  let left = spot.right - size.width;
+  if (left < PALETTE_EDGE_GAP_PX)
+    left = Math.max(PALETTE_EDGE_GAP_PX, Math.min(spot.left, rightmost));
+  let top = spot.bottom + PALETTE_ANCHOR_GAP_PX;
+  // Si abajo no cabe, arriba del cuadrito (sin salirse por arriba).
+  if (top + size.height > window.innerHeight - PALETTE_EDGE_GAP_PX) {
+    top = Math.max(PALETTE_EDGE_GAP_PX, spot.top - PALETTE_ANCHOR_GAP_PX - size.height);
+  }
+  palette.style.setProperty('--paleta-x', `${String(left)}px`);
+  palette.style.setProperty('--paleta-y', `${String(top)}px`);
+}
 
 interface LaneColorPickerProps {
   /** El nombre corto del número (para el lector de pantalla). */
@@ -137,10 +172,6 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
   const rootRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const paletteRef = useRef<HTMLSpanElement>(null);
-  // La paleta abre hacia la izquierda del cuadrito; en el primer chip se
-  // salía por la orilla y quedaba bajo la barra lateral (Benji, 03/12/2026).
-  // Si no cabe, abre hacia la derecha: se mide ya montada y se corrige la
-  // clase antes de pintar (sin un render más).
   const rows = useMemo(() => laneSwatchRows(), []);
   const pick = (option: string) => {
     onPick(option);
@@ -150,8 +181,12 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
 
   useEffect(() => {
     if (!open) return undefined;
+    // La paleta está en el portal, fuera del cuadrito: tocarla no es «afuera».
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !paletteRef.current?.contains(target)) {
+        setOpen(false);
+      }
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => {
@@ -159,15 +194,22 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
     };
   }, [open]);
 
+  // Se coloca antes de pintar (sin un render más) y se recoloca si la
+  // ventana cambia o la lista se desplaza.
   useLayoutEffect(() => {
     const palette = paletteRef.current;
-    if (!open || !palette) return;
-    const folder = rootRef.current?.closest('.caso-cuerpo');
-    const edge = folder ? folder.getBoundingClientRect().left : 0;
-    palette.classList.toggle(
-      'trayecto-paleta--derecha',
-      palette.getBoundingClientRect().left < edge + PALETTE_EDGE_GAP_PX,
-    );
+    const anchor = buttonRef.current;
+    if (!open || !palette || !anchor) return undefined;
+    const place = () => {
+      placePalette(palette, anchor);
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
   }, [open]);
 
   return (
@@ -196,38 +238,40 @@ export function LaneColorPicker({ name, color, onPick }: LaneColorPickerProps) {
           setOpen((current) => !current);
         }}
       />
-      {open && (
-        <span
-          id={paletteId}
-          role="group"
-          aria-label={CASE_TEXTS.laneColorButton(name)}
-          ref={paletteRef}
-          className="trayecto-paleta"
-        >
-          <span className="trayecto-paleta-subtitulo">{CASE_TEXTS.laneColorGrid}</span>
-          <span className="trayecto-paleta-rejilla">
-            {rows.map((row) => (
-              <span key={row.family} className="trayecto-paleta-fila" title={row.family}>
-                {row.swatches.map((swatch) => (
-                  <button
-                    key={swatch.color}
-                    type="button"
-                    className="trayecto-paleta-color"
-                    aria-label={CASE_TEXTS.laneColorOption(swatch.name)}
-                    title={swatch.name}
-                    aria-pressed={swatch.color === color}
-                    style={{ '--carril-color': swatch.color } as CSSProperties}
-                    onClick={() => {
-                      pick(swatch.color);
-                    }}
-                  />
-                ))}
-              </span>
-            ))}
-          </span>
-          <FreePicker color={color} onUse={pick} />
-        </span>
-      )}
+      {open &&
+        createPortal(
+          <span
+            id={paletteId}
+            role="group"
+            aria-label={CASE_TEXTS.laneColorButton(name)}
+            ref={paletteRef}
+            className="trayecto-paleta"
+          >
+            <span className="trayecto-paleta-subtitulo">{CASE_TEXTS.laneColorGrid}</span>
+            <span className="trayecto-paleta-rejilla">
+              {rows.map((row) => (
+                <span key={row.family} className="trayecto-paleta-fila" title={row.family}>
+                  {row.swatches.map((swatch) => (
+                    <button
+                      key={swatch.color}
+                      type="button"
+                      className="trayecto-paleta-color"
+                      aria-label={CASE_TEXTS.laneColorOption(swatch.name)}
+                      title={swatch.name}
+                      aria-pressed={swatch.color === color}
+                      style={{ '--carril-color': swatch.color } as CSSProperties}
+                      onClick={() => {
+                        pick(swatch.color);
+                      }}
+                    />
+                  ))}
+                </span>
+              ))}
+            </span>
+            <FreePicker color={color} onUse={pick} />
+          </span>,
+          document.body,
+        )}
     </span>
   );
 }

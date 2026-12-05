@@ -473,14 +473,21 @@ main[data-seccion='casos'] {
 .caso-numeros-lista > li + li {
   border-top: 1px solid rgb(0 210 255 / 0.08);
 }
+/* Tres columnas: el ojo y el color (con varios números), el número con sus
+   datos y las acciones. Las piezas se ubican contando desde la derecha
+   (líneas negativas): sin la columna del ojo, el número queda pegado a la
+   izquierda sin hueco de más. */
 .caso-numero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px 8px;
   padding: 8px 8px 8px 14px;
   transition: background-color 0.15s ease;
+}
+.caso-numero:not(:has(> .caso-numero-mapa)) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .caso-numero:hover {
   background: rgb(0 210 255 / 0.04);
@@ -507,10 +514,12 @@ main[data-seccion='casos'] {
    renglón es tocarlo. Las acciones van encima y siguen siendo suyas. */
 .caso-numero-cabeza {
   display: flex;
-  grid-area: 1 / 1;
+  grid-row: 1;
+  grid-column: -3 / -2;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -532,8 +541,46 @@ main[data-seccion='casos'] {
   outline: 2px solid var(--hud-cyan);
   outline-offset: -2px;
 }
-.caso-numero-cabeza .trayecto-carril-punto {
-  align-self: center;
+/* El ojo (arriba) y el color (abajo) del número, en su columna a la
+   izquierda (Benji, 04/12/2026: antes eran chips encima del mapa). Van
+   encima del botón que se estira. */
+.caso-numero-mapa {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  justify-items: center;
+  gap: 2px;
+}
+.caso-numero-ojo {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 16px;
+  cursor: pointer;
+}
+.caso-numero-ojo:hover:not(:disabled),
+.caso-numero-ojo[aria-pressed='true'] {
+  color: #e2e8f0;
+}
+.caso-numero-ojo:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.caso-numero-ojo:focus-visible {
+  outline: 2px solid #e6fbff;
+  outline-offset: 1px;
+}
+/* Oculto en el mapa: su color se apaga, como su pista. */
+.caso-numero[data-on='false'] .trayecto-color-boton {
+  opacity: 0.4;
 }
 .caso-numero-cifra {
   color: var(--hud-ink);
@@ -542,7 +589,12 @@ main[data-seccion='casos'] {
   letter-spacing: 1px;
   white-space: nowrap;
 }
+/* La etiqueta junto al número si le quedan unas letras; si no (la columna
+   angosta de la tableta, con el ojo y el color al lado), baja debajo del
+   número en vez de quedar en una sola letra con «…». */
 .caso-numero-etiqueta {
+  --caso-etiqueta-min: 8ch;
+  flex: 1 1 var(--caso-etiqueta-min);
   min-width: 0;
   overflow: hidden;
   color: #a5f3fc;
@@ -550,20 +602,36 @@ main[data-seccion='casos'] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Las acciones, dos por dos: así el número, su ojo y su color caben en la
+   columna angosta (tableta, ~230 px). Con la columna ancha, en un renglón
+   (abajo). */
 .caso-numero-acciones {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex-wrap: wrap;
-  grid-area: 1 / 2 / span 2;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  grid-row: 1 / span 2;
+  grid-column: -2 / -1;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: end;
   gap: 2px;
+}
+/* Con la lista de 330 px o más (escritorio) y ratón, las cuatro en un
+   renglón: 4 × 28 px junto al número, su etiqueta y su ojo. */
+@media (pointer: fine) {
+  @container numeros (min-width: 330px) {
+    .caso-numero-acciones {
+      grid-template-columns: repeat(4, auto);
+    }
+  }
 }
 /* Preguntando «¿Quitar?»: la confirmación baja a su propio renglón, a lo
    ancho, para no apretar el número. */
 .caso-numero-acciones:has([role='group']) {
-  grid-area: 3 / 1 / auto / -1;
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: 3;
+  grid-column: 1 / -1;
   justify-content: flex-start;
 }
 /* Las tres acciones, cuadradas con borde cian tenue (nada redondo: Benji
@@ -611,7 +679,8 @@ main[data-seccion='casos'] {
 .caso-numero-datos {
   display: flex;
   flex-wrap: wrap;
-  grid-area: 2 / 1;
+  grid-row: 2;
+  grid-column: -3 / -2;
   align-items: center;
   gap: 3px 8px;
   min-width: 0;
@@ -626,6 +695,20 @@ main[data-seccion='casos'] {
   content: '·';
   margin-right: 8px;
   color: #475569;
+}
+/* «Principal»: el que sigue la cámara, con la mira de su color (lo que antes
+   decía su chip encima del mapa). */
+.caso-numero-principal {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--carril-color, var(--hud-cyan));
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.caso-numero-principal > .hud-icon {
+  font-size: 12px;
 }
 /* La compañía: su logo (o los dos), rectangular como el resto del panel. */
 .caso-numero-companias {
@@ -758,30 +841,32 @@ main[data-seccion='casos'] {
   container: trayecto / inline-size;
   /* Lo que va arriba y abajo del globo, para que su alto deje ver todo sin
      bajar (rediseño compacto, medido el 02/12/2026):
-     - apilado (celular, tableta): encabezado del trayecto en un renglón,
-       mandos y línea de tiempo. Al llegar al trayecto se ven juntos el
-       globo, Play y la barra;
-     - en columnas: encabezado de la carpeta (~86 con notas) + encabezado y
-       mandos del trayecto (~74) + línea de tiempo (~83 con dos números) +
-       márgenes, incluido el relleno de 32 px de abajo de la página. A
-       1920×960, 1600×900 y 1280×800 se ve todo sin bajar ni barra.
-     Lo que crece el encabezado cuando los números bajan a su propio renglón
-     va aparte (--trayecto-cabeza-extra, abajo). */
-  --trayecto-reserva: 300px;
+     - apilado (celular, tableta): mandos y línea de tiempo. Al llegar al
+       trayecto se ven juntos el globo, Play y la barra;
+     - en columnas: encabezado de la carpeta (~86 con notas) + mandos del
+       trayecto (~44) + línea de tiempo (~83 con dos números) + márgenes,
+       incluido el relleno de 32 px de abajo de la página. A 1920×960,
+       1600×900 y 1280×800 se ve todo sin bajar ni barra.
+     El 04/12/2026 se quitó el renglón «Trayecto» con los chips de los
+     números (~30 px): el ojo y el color van en la lista de la izquierda y
+     el globo se lleva ese alto. */
+  --trayecto-reserva: 270px;
   --trayecto-alto-min: 280px;
   --trayecto-alto-max: 560px;
 }
 @container carpeta (min-width: 1000px) {
   .trayecto {
-    --trayecto-reserva: 384px;
+    --trayecto-reserva: 354px;
     --trayecto-alto-min: 300px;
     --trayecto-alto-max: 820px;
   }
 }
-/* «Trayecto» en un renglón; los números (un chip por número, o el
-   número) en el siguiente. Cuando caben, todo en un
+/* Solo en la «Vista en globo» (en la carpeta, el ojo y el color van en la
+   lista de la izquierda): «Trayecto» en un renglón; los números (un chip
+   por número, o el número) en el siguiente. Cuando caben, todo en un
    renglón: con un solo número desde 720 px; con chips desde 1000 px (dos
-   chips con su etiqueta miden ~620 px). */
+   chips con su etiqueta miden ~620 px). En el globo, el mapa se lleva el
+   alto que sobra (flex), así que no hace falta restarle este renglón. */
 .trayecto-cabeza {
   display: grid;
   grid-template-areas:
@@ -802,24 +887,6 @@ main[data-seccion='casos'] {
   .trayecto-cabeza {
     grid-template-areas: 'titulo numeros';
     grid-template-columns: auto minmax(0, 1fr);
-  }
-}
-/* El renglón de más del encabezado se le quita al globo (medido: el número
-   solo o los chips, ~26 px; en el celular, cada chip mide 44 px y van
-   uno debajo del otro, ~94 px con dos). */
-@container trayecto (max-width: 719px) {
-  .trayecto-cabeza ~ .trayecto-escena {
-    --trayecto-cabeza-extra: 26px;
-  }
-}
-@container trayecto (max-width: 999px) {
-  .trayecto-cabeza:has(.trayecto-carriles) ~ .trayecto-escena {
-    --trayecto-cabeza-extra: 26px;
-  }
-}
-@container trayecto (max-width: 719px) {
-  .trayecto-cabeza:has(.trayecto-carriles) ~ .trayecto-escena {
-    --trayecto-cabeza-extra: 94px;
   }
 }
 .trayecto-cabeza-titulo {
@@ -883,9 +950,7 @@ main[data-seccion='casos'] {
      celular cuando se esconde) menos el encabezado y lo de alrededor. */
   height: clamp(
     var(--trayecto-alto-min),
-    calc(
-      100svh - var(--header-h, 64px) - var(--trayecto-reserva) - var(--trayecto-cabeza-extra, 0px)
-    ),
+    calc(100svh - var(--header-h, 64px) - var(--trayecto-reserva)),
     var(--trayecto-alto-max)
   );
   overflow: hidden;
@@ -1518,7 +1583,8 @@ main[data-seccion='casos'] {
   .caso-fila {
     min-height: 60px;
   }
-  .caso-numero-acciones .hud-icon-btn {
+  .caso-numero-acciones .hud-icon-btn,
+  .caso-numero-ojo {
     width: 44px;
     height: 44px;
   }
@@ -1872,14 +1938,17 @@ main[data-seccion='casos'] {
 }
 /* El panel del color (Benji, 03/12/2026: «necesito muchos más… quizá un
    degradado»): arriba la rejilla, una columna por familia y cinco tonos de
-   oscuro a claro; abajo el libre, con las barras de tono y luz. */
+   oscuro a claro; abajo el libre, con las barras de tono y luz. Va en un
+   portal al body, fijo junto al cuadrito (LaneColorPicker calcula
+   --paleta-x y --paleta-y): la lista de números tiene su propia barra y lo
+   recortaba. Encima de la «Vista en globo» (z-index 100). */
 .trayecto-paleta {
   /* Lado de cada cuadro de la rejilla; con dedo, más grande (abajo). */
   --paleta-cuadro: 20px;
-  position: absolute;
-  top: calc(100% + 6px);
-  right: -4px;
-  z-index: 20;
+  position: fixed;
+  top: var(--paleta-y, 0);
+  left: var(--paleta-x, 0);
+  z-index: 110;
   display: grid;
   gap: 8px;
   width: max-content;
@@ -2009,12 +2078,6 @@ main[data-seccion='casos'] {
     width: 12px;
     height: 36px;
   }
-}
-/* Cuando hacia la izquierda no cabe (el primer chip), abre hacia la derecha
-   (LaneColorPicker lo decide al abrir). Va antes del celular, que manda. */
-.trayecto-paleta--derecha {
-  right: auto;
-  left: -4px;
 }
 /* Celular: el panel no cabe colgado del chip; sube como hoja al pie de la
    pantalla, a lo ancho. */
@@ -2864,20 +2927,18 @@ main[data-seccion='casos'] {
     display: grid;
     min-height: 0;
     flex: 1 1 auto;
+    /* Sin renglón de encabezado (04/12/2026): los números a la vista se
+       eligen en la lista de la izquierda; los mandos van directo sobre el
+       mapa. */
     grid-template-areas:
-      'cabeza'
       'mandos'
       'escena'
       'linea'
       'coinc';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(var(--caso-mapa-min), 1fr) auto auto;
+    grid-template-rows: auto minmax(var(--caso-mapa-min), 1fr) auto auto;
   }
   /* Entre las piezas del reproductor, 6 px (antes 8): el alto va al mapa. */
-  .caso-columna-trayecto > .trayecto > .trayecto-cabeza {
-    grid-area: cabeza;
-    margin-bottom: 6px;
-  }
   .caso-columna-trayecto > .trayecto > .trayecto-mandos-camara {
     grid-area: mandos;
     margin-bottom: 6px;
@@ -2929,20 +2990,13 @@ main[data-seccion='casos'] {
   }
 }
 /* Reproductor angosto con la carpeta llenando el alto (la tableta, ~900 px,
-   con los números a la izquierda): los chips de los números van sin su
-   etiqueta ni «Principal» (la etiqueta está en la lista de la izquierda y
-   el principal ya lleva la mira), para que quepan dos por renglón en vez
-   de uno, y el mapa puede quedar un poco más bajo: así, en 900×800, caben
-   Play, la línea de tiempo con cuatro números y la cabeza de las
-   coincidencias sin bajar. */
+   con los números a la izquierda): el mapa puede quedar un poco más bajo:
+   así, en 900×800, caben Play, la línea de tiempo con cuatro números y la
+   cabeza de las coincidencias sin bajar. */
 @media (min-width: 640px) and (min-height: 600px) {
   @container columna-trayecto (max-width: 719px) {
     .caso-columna-trayecto > .trayecto {
       --caso-mapa-min: 190px;
-    }
-    .caso-columna-trayecto .trayecto-carril-etiqueta,
-    .caso-columna-trayecto .trayecto-carril-principal {
-      display: none;
     }
   }
 }
@@ -2953,8 +3007,9 @@ main[data-seccion='casos'] {
    Con la carpeta llenando el alto, el mapa se lleva lo que sobra: aquí se
    le quita aire a lo de alrededor (sin quitar nada) y se le sube el
    mínimo:
-   - con el reproductor ancho, «Trayecto» y los chips de los números en un
-     renglón;
+   - sin el renglón «Trayecto» con los chips de los números (Benji,
+     04/12/2026: «quitemos los números de arriba para que se recorra un
+     poquito el mapa»; el ojo y el color van en la lista de la izquierda);
    - las notas caben junto a las acciones con menos ancho;
    - la línea de tiempo más delgada: pistas de 16 px, menos relleno y las
      fechas pegadas (con pistas, las marcas van sobre su pista, no debajo);
@@ -2973,17 +3028,6 @@ main[data-seccion='casos'] {
   }
   .caso-arriba ~ .caso-cuerpo {
     margin-top: 8px;
-  }
-  .caso-columna-trayecto > .trayecto > .trayecto-cabeza {
-    margin-bottom: var(--caso-trayecto-hueco);
-  }
-  /* Con el reproductor ancho, los chips junto a «Trayecto» (en la tableta
-     no caben dos por renglón a su lado: se quedan debajo). */
-  @container columna-trayecto (min-width: 860px) {
-    .caso-columna-trayecto > .trayecto > .trayecto-cabeza {
-      grid-template-areas: 'titulo numeros';
-      grid-template-columns: auto minmax(0, 1fr);
-    }
   }
   .caso-columna-trayecto > .trayecto > .trayecto-mandos-camara {
     margin-bottom: var(--caso-trayecto-hueco);

@@ -5,11 +5,21 @@
  *
  * Rediseño compacto (Benji, 02/12/2026: «muy amontonado, son fichas muy
  * grandes»): un panel con un renglón por número. El renglón entero lo pone en
- * el trayecto (el elegido lleva una barra a la izquierda) y, con varios
- * números, un punto del color de su ruta en el mapa. Junto a sus datos, el
+ * el trayecto: pasa a ser el principal, el que sigue la cámara (lleva una
+ * barra a la izquierda y, con varios números, la mira y «Principal»). Junto
+ * a sus datos, el
  * logo de la compañía que respondió por él en el caso (`carriersOf`, de los
  * puntos de su trayecto; si hubo de las dos, los dos logos; sin consultas,
  * ninguno).
+ *
+ * **Qué se ve en el mapa** (Benji, 04/12/2026: «dejemos únicamente los
+ * números de la izquierda para estas funcionalidades de seleccionar qué
+ * activamos y qué no… pon la parte del ojito y del color»): con varios
+ * números, cada renglón lleva a su izquierda el ojo (lo muestra u oculta en
+ * el mapa; el último a la vista no se apaga) y, debajo, el cuadrito de su
+ * color, que abre la paleta (`LaneColorPicker`). Antes eran chips encima
+ * del mapa; se quitaron para darle ese alto. Cuáles se ven lo comparte con
+ * el reproductor (`useShownLanes`).
  *
  * Las acciones son siempre las mismas cuatro, cuadradas, con su nombre en el
  * `title` y el `aria-label` (Benji, 03/12/2026: un número tenía dos relojes
@@ -39,9 +49,10 @@
  *   vale para el desplegable, la lista y «Todas sus consultas»; también en
  *   «Consultas del historial».
  *
- * Cada renglón: arriba el número (nunca se parte), su etiqueta (recortada si
- * no cabe) y las acciones; abajo sus datos. Con dedo, las acciones miden
- * 44 px.
+ * Cada renglón: a la izquierda el ojo y el color; en medio, arriba el número
+ * (nunca se parte) y su etiqueta (recortada si no cabe), abajo sus datos; a
+ * la derecha las acciones (dos por dos si la columna es angosta). Con dedo,
+ * los botones miden 44 px.
  *
  * En una carpeta ajena (superusuario) o cerrada solo se ve y se reproduce.
  *
@@ -50,6 +61,7 @@
 import { type CSSProperties, useId, useState } from 'react';
 
 import { useAutomaticLookups } from '../../hooks/useAutomaticLookups';
+import { useShownLanes } from '../../hooks/useShownLanes';
 import {
   useAddCaseNumber,
   useFollowControls,
@@ -77,7 +89,7 @@ import { formatWhen } from '../../ui/history';
 import { maskPhone } from '../../ui/notify';
 import { formatPhone, normalizePhone } from '../../ui/phone';
 import { CASE_TEXTS, TEXTS } from '../../ui/texts';
-import { laneColor, laneColorKey } from '../../ui/trajectoryLanes';
+import { laneColor, laneColorKey, laneShortName } from '../../ui/trajectoryLanes';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { Modal } from '../Deliveries/Modal';
 import { CarrierLogo } from '../ui/CarrierLogo';
@@ -85,6 +97,7 @@ import { HudButton } from '../ui/HudButton';
 import { HudPanel } from '../ui/HudPanel';
 import { CaseIcon } from './CaseIcon';
 import { HistoryLookupList, HistoryNumberField, LookupFilterControl } from './HistoryPicker';
+import { LaneColorPicker } from './LaneColorPicker';
 
 // Las entradas escalonadas se cortan aquí, como en «Automáticas».
 const MAX_STAGGER = 12;
@@ -94,13 +107,25 @@ const MAX_LABEL_CHARS = 80;
 // Telcel, como una nueva de «Automáticas».
 const DEFAULT_SOURCE: LookupSource = 'fuente_a';
 
+/** Cómo se ve un número en el mapa (solo con varios en la carpeta). */
+interface RowLane {
+  /** Su color en el trayecto. */
+  color: string;
+  /** Si se ve en el mapa. */
+  on: boolean;
+  /** Es el único a la vista: no se puede ocultar. */
+  last: boolean;
+  onToggle: () => void;
+  onColor: (color: string) => void;
+}
+
 interface NumberRowProps {
   detail: CaseDetail;
   entry: CaseNumber;
   editable: boolean;
   watching: boolean;
-  /** Su color en el trayecto (con varios números en la carpeta). */
-  color?: string;
+  /** Su ojo y su color (con varios números en la carpeta). */
+  lane?: RowLane;
   /** Las compañías que respondieron por él en el caso. */
   carriers: readonly LookupSource[];
   onWatch: () => void;
@@ -112,11 +137,12 @@ function NumberRow({
   entry,
   editable,
   watching,
-  color,
+  lane,
   carriers,
   onWatch,
   onFollow,
 }: NumberRowProps) {
+  const short = laneShortName(entry);
   const remove = useRemoveCaseNumber();
   const [linking, setLinking] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -135,17 +161,35 @@ function NumberRow({
     <div
       className="caso-numero"
       data-watching={watching}
-      style={color ? ({ '--carril-color': color } as CSSProperties) : undefined}
+      data-on={lane?.on}
+      style={lane ? ({ '--carril-color': lane.color } as CSSProperties) : undefined}
     >
+      {/* El ojo y su color, el mismo de su ruta y su pista: así se sabe cuál
+          es cuál. Van encima del botón que se estira, como las acciones. */}
+      {lane && (
+        <div className="caso-numero-mapa">
+          <button
+            type="button"
+            className="caso-numero-ojo"
+            aria-pressed={lane.on}
+            aria-label={CASE_TEXTS.laneShow(short)}
+            // El último a la vista no se oculta: el mapa nunca queda vacío.
+            disabled={lane.on && lane.last}
+            title={CASE_TEXTS.laneShow(short)}
+            onClick={lane.onToggle}
+          >
+            <CaseIcon name={lane.on ? 'visibility' : 'visibility_off'} />
+          </button>
+          <LaneColorPicker name={short} color={lane.color} onPick={lane.onColor} />
+        </div>
+      )}
       <button
         type="button"
         className="caso-numero-cabeza"
         aria-pressed={watching}
-        title={CASE_TEXTS.watchCardHint}
+        title={lane ? CASE_TEXTS.laneFollowHint : CASE_TEXTS.watchCardHint}
         onClick={onWatch}
       >
-        {/* El mismo color que su ruta y su pista: así se sabe cuál es cuál. */}
-        {color && <span className="trayecto-carril-punto" aria-hidden="true" />}
         <span className="caso-numero-cifra">{formatPhone(entry.query)}</span>
         {entry.label && <span className="caso-numero-etiqueta">{entry.label}</span>}
       </button>
@@ -214,6 +258,13 @@ function NumberRow({
         </div>
       )}
       <p className="caso-numero-datos">
+        {/* El que sigue la cámara, con la mira de su color (antes, en su chip). */}
+        {lane && watching && (
+          <span className="caso-numero-principal">
+            <CaseIcon name="gps_fixed" />
+            {CASE_TEXTS.lanePrimary}
+          </span>
+        )}
         {carriers.length > 0 && (
           <span
             className="caso-numero-companias"
@@ -578,12 +629,16 @@ interface CaseNumbersProps {
   detail: CaseDetail;
   editable: boolean;
   watching: string | null;
-  onWatch: (query: string) => void;
   onFollow: (query: string, source: LookupSource) => void;
 }
 
-export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: CaseNumbersProps) {
+export function CaseNumbers({ detail, editable, watching, onFollow }: CaseNumbersProps) {
   const laneColors = useCasesStore((state) => state.laneColors);
+  const setLaneColor = useCasesStore((state) => state.setLaneColor);
+  // Los que se ven en el mapa: los mismos que en el reproductor.
+  const lead = watching ?? detail.entries[0]?.query ?? '';
+  // Tocar un número (o agregar uno) lo vuelve el principal y lo suma al mapa.
+  const { visible, toggle, follow } = useShownLanes(detail.entries, lead);
   const empty = detail.entries.length === 0;
   // Los trayectos de todos sus números, para saber la compañía de cada uno:
   // la misma llave que el reproductor, así se comparten en la caché.
@@ -597,10 +652,21 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
   const [adding, setAdding] = useState(false);
   const formOpen = adding || empty;
   const formId = useId();
-  // Con varios números, cada renglón lleva el color de su ruta en el mapa.
-  const colorOf = (query: string, index: number) =>
+  // Con varios números, cada renglón lleva su ojo y el color de su ruta en
+  // el mapa (con uno solo, siempre se ve y va del color de su compañía).
+  const laneOf = (query: string, index: number): RowLane | undefined =>
     detail.entries.length > 1
-      ? (laneColors[laneColorKey(detail.id, query)] ?? laneColor(index))
+      ? {
+          color: laneColors[laneColorKey(detail.id, query)] ?? laneColor(index),
+          on: visible.includes(query),
+          last: visible.length === 1,
+          onToggle: () => {
+            toggle(query);
+          },
+          onColor: (color) => {
+            setLaneColor(laneColorKey(detail.id, query), color);
+          },
+        }
       : undefined;
   return (
     <HudPanel
@@ -634,7 +700,7 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
             caseId={detail.id}
             onAdded={(query) => {
               setAdding(false);
-              onWatch(query);
+              follow(query);
             }}
           />
         </div>
@@ -651,10 +717,10 @@ export function CaseNumbers({ detail, editable, watching, onWatch, onFollow }: C
               entry={entry}
               editable={editable}
               watching={watching === entry.query}
-              color={colorOf(entry.query, index)}
+              lane={laneOf(entry.query, index)}
               carriers={carriersOf(tracks.data[index])}
               onWatch={() => {
-                onWatch(entry.query);
+                follow(entry.query);
               }}
               onFollow={(source) => {
                 onFollow(entry.query, source);

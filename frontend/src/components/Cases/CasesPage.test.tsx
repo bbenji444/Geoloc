@@ -136,6 +136,14 @@ const OTHER_ENTRY = { ...ENTRY, query: OTHER, label: 'Testigo', linked: 0, lastA
 const THIRD = '5550000002';
 const THIRD_ENTRY = { ...ENTRY, query: THIRD, label: 'Vecino', linked: 0, lastAt: null };
 
+/**
+ * «Números del caso», la lista de la izquierda: ahí van el ojo y el color de
+ * cada número (Benji, 04/12/2026: antes eran chips encima del mapa).
+ */
+function numbersPanel(): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: /^Números del caso/ });
+}
+
 /** Espera a que lleguen los trayectos de `count` números (una pista cada uno). */
 async function lanesReady(count: number) {
   await waitFor(() => {
@@ -375,7 +383,7 @@ describe('una carpeta abierta', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await waitFor(() => {
       expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
@@ -851,13 +859,13 @@ describe('agregar un número con su historial', () => {
 });
 
 describe('varios números en el trayecto', () => {
-  it('los chips suman otro número al mapa y piden su trayecto', async () => {
+  it('el ojo de cada número en la lista lo suma al mapa y pide su trayecto', async () => {
     const calls = fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
-    // El ojo de cada chip lo muestra u oculta en el mapa.
+    const group = await numbersPanel();
+    // El ojo de cada número lo muestra u oculta en el mapa.
     const lead = within(group).getByRole('button', { name: 'Ver en el mapa: Sospechoso' });
     const other = within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' });
     // El principal siempre se ve.
@@ -891,7 +899,7 @@ describe('varios números en el trayecto', () => {
     expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
     expect(screen.queryAllByTestId('pista-del-numero')).toHaveLength(1);
 
-    const group = screen.getByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await lanesReady(2);
     // La parada es la del seguido, con sus propias consultas.
@@ -911,7 +919,7 @@ describe('varios números en el trayecto', () => {
     render(withClient(<CasesPage />));
 
     expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
-    const group = screen.getByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await lanesReady(2);
 
@@ -931,16 +939,19 @@ describe('varios números en el trayecto', () => {
     expect(player().classList.contains('trayecto--pantalla')).toBe(false);
   });
 
-  it('tocar el chip de un número hace que la cámara y el HUD lo sigan sin reiniciar', async () => {
+  it('tocar un número de la lista hace que la cámara y el HUD lo sigan sin reiniciar', async () => {
     fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
-    const otherChip = within(group).getByRole('button', { name: /55 5000 0004/ });
-    const leadChip = within(group).getByRole('button', { name: /55 5000 0001/ });
+    const group = await numbersPanel();
+    const otherChip = within(group).getByRole('button', { name: /^55 5000 0004/ });
+    const leadChip = within(group).getByRole('button', { name: /^55 5000 0001/ });
+    // «Principal» (con la mira) va en el renglón del que sigue la cámara.
+    const rowOf = (button: HTMLElement) => button.closest('.caso-numero')?.textContent ?? '';
     expect(leadChip.getAttribute('aria-pressed')).toBe('true');
-    expect(leadChip.textContent).toContain('Principal');
+    expect(rowOf(leadChip)).toContain('Principal');
+    expect(rowOf(otherChip)).not.toContain('Principal');
     // Seguir a un número que no se veía lo suma.
     fireEvent.click(otherChip);
     await lanesReady(2);
@@ -949,7 +960,8 @@ describe('varios números en el trayecto', () => {
     expect(screen.getByText('Empieza el 01/12 10:10')).toBeTruthy();
     expect(screen.queryByText(/^Parada /)).toBeNull();
     expect(otherChip.getAttribute('aria-pressed')).toBe('true');
-    expect(otherChip.textContent).toContain('Principal');
+    expect(rowOf(otherChip)).toContain('Principal');
+    expect(rowOf(leadChip)).not.toContain('Principal');
     expect(leadChip.getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
     expect(screen.getByText('Siguiendo a Testigo')).toBeTruthy();
@@ -991,12 +1003,62 @@ describe('varios números en el trayecto', () => {
     expect((lastEye as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('encima del mapa no hay chips: el ojo y el color van en la lista; en el globo, sí', async () => {
+    // Benji, 04/12/2026: «quitemos los números de arriba para que se recorra
+    // un poquito el mapa… dejemos únicamente los números de la izquierda».
+    fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const list = await numbersPanel();
+    const player = () => screen.getByRole('region', { name: /55 5000 0001/ });
+    expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Números en el trayecto' })).toBeNull();
+    expect(player().querySelector('.trayecto-cabeza')).toBeNull();
+    expect(within(player()).queryByRole('button', { name: /^Ver en el mapa/ })).toBeNull();
+    expect(within(player()).queryByRole('button', { name: /^Color de/ })).toBeNull();
+    // Cada número de la lista lleva su ojo y su color.
+    expect(within(list).getAllByRole('button', { name: /^Ver en el mapa/ })).toHaveLength(2);
+    expect(within(list).getAllByRole('button', { name: /^Color de/ })).toHaveLength(2);
+
+    // En la «Vista en globo» la lista no se ve: ahí sí van los chips, y dicen
+    // lo mismo que la lista.
+    fireEvent.click(screen.getByRole('button', { name: 'Vista en globo' }));
+    const chips = within(player()).getByRole('group', { name: 'Números en el trayecto' });
+    fireEvent.click(within(chips).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await lanesReady(2);
+    expect(
+      within(list)
+        .getByRole('button', { name: 'Ver en el mapa: Testigo' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(within(player()).getByRole('button', { name: 'Salir del globo' }));
+
+    // Y al revés: ocultarlo en la lista lo apaga en el mapa.
+    fireEvent.click(within(list).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('1');
+    });
+  });
+
+  it('con un solo número en la carpeta no hay ojo ni color: siempre se ve', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    const list = await numbersPanel();
+    expect(await screen.findByTestId('globo-del-trayecto')).toBeTruthy();
+    expect(within(list).queryByRole('button', { name: /^Ver en el mapa/ })).toBeNull();
+    expect(within(list).queryByRole('button', { name: /^Color de/ })).toBeNull();
+    expect(within(list).queryByText('Principal')).toBeNull();
+  });
+
   it('tocar el marcador de un número en el globo también lo sigue', async () => {
     fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await lanesReady(2);
     fireEvent.click(screen.getByRole('button', { name: 'Parada siguiente' }));
@@ -1013,7 +1075,7 @@ describe('varios números en el trayecto', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    // El número de la tarjeta (no el chip del reproductor, que también lo dice).
+    // El número de la tarjeta (su renglón en la lista).
     const card = (await screen.findAllByRole('button', { name: /^55 5000 0004/ })).find((item) =>
       item.classList.contains('caso-numero-cabeza'),
     );
@@ -1030,13 +1092,13 @@ describe('varios números en el trayecto', () => {
     expect(screen.getByTestId('globo-del-trayecto').dataset.primary).toBe(OTHER);
   });
 
-  it('el color de un número se elige en su chip y se queda solo en la memoria', async () => {
+  it('el color de un número se elige en su renglón y se queda solo en la memoria', async () => {
     fakeApi(undefined, [ENTRY, OTHER_ENTRY]);
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
-    fireEvent.click(within(group).getByRole('button', { name: /55 5000 0004/ }));
+    const group = await numbersPanel();
+    fireEvent.click(within(group).getByRole('button', { name: /^55 5000 0004/ }));
     await waitFor(() => {
       expect(screen.getByTestId('globo-del-trayecto').dataset.lanes).toBe('2');
     });
@@ -1045,7 +1107,11 @@ describe('varios números en el trayecto', () => {
     const at = sliderValue();
 
     fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
-    const palette = within(group).getByRole('group', { name: 'Color de Testigo' });
+    // La paleta va en un portal al body: la lista tiene su propia barra y la
+    // recortaba.
+    const palette = screen.getByRole('group', { name: 'Color de Testigo' });
+    expect(group.contains(palette)).toBe(false);
+    expect(palette.parentElement).toBe(document.body);
     // La rejilla: once familias con cinco tonos (Benji, 03/12/2026: «necesito
     // muchos más»), más el libre con sus dos barras.
     const swatches = within(palette).getAllByRole('button', { name: /^Color / });
@@ -1057,7 +1123,7 @@ describe('varios números en el trayecto', () => {
 
     // Se cierra y el número se pinta de naranja en el globo y en su pista,
     // sin volver a empezar.
-    expect(within(group).queryByRole('group', { name: 'Color de Testigo' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Color de Testigo' })).toBeNull();
     expect(screen.getByTestId('globo-del-trayecto').dataset.colors?.split(',')[1]).toBe(
       orange?.color,
     );
@@ -1068,7 +1134,7 @@ describe('varios números en el trayecto', () => {
 
     // El libre: otro tono con la barra y «Usar este color».
     fireEvent.click(within(group).getByRole('button', { name: 'Color de Testigo' }));
-    const again = within(group).getByRole('group', { name: 'Color de Testigo' });
+    const again = screen.getByRole('group', { name: 'Color de Testigo' });
     fireEvent.change(within(again).getByRole('slider', { name: 'Tono' }), {
       target: { value: '240' },
     });
@@ -1102,7 +1168,7 @@ describe('la vista dividida', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await lanesReady(2);
 
@@ -1150,7 +1216,7 @@ describe('la vista dividida', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
     await lanesReady(3);
@@ -1181,7 +1247,7 @@ describe('la vista dividida', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Vecino' }));
     await lanesReady(3);
@@ -1223,7 +1289,7 @@ describe('la vista dividida', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await lanesReady(2);
     // En el mapa normal, antes de Play, la vista general (sin seguir).
@@ -1277,7 +1343,7 @@ describe('la vista dividida', () => {
       within(screen.getByRole('group', { name: 'Velocidad' }))
         .getAllByRole('button')
         .find((button) => button.getAttribute('aria-pressed') === 'true')?.textContent;
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     expect(speed()).toBe('2×');
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await lanesReady(2);
@@ -1292,7 +1358,7 @@ describe('la vista dividida', () => {
     useCasesStore.getState().open(3);
     render(withClient(<CasesPage />));
 
-    const group = await screen.findByRole('group', { name: 'Números en el trayecto' });
+    const group = await numbersPanel();
     fireEvent.click(within(group).getByRole('button', { name: 'Ver en el mapa: Testigo' }));
     await lanesReady(2);
     fireEvent.click(screen.getByRole('button', { name: 'Vista dividida' }));

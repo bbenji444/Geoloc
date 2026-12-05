@@ -646,6 +646,7 @@ async def test_el_panel_de_datos_es_vertical_y_dice_lo_primordial(
         "hud-stop-n",
         "hud-marks",
         "hud-time",
+        "hud-day",
         "hud-date",
         "hud-place",
         "hud-radius",

@@ -174,3 +174,80 @@ async def test_el_reporte_de_un_numero_sigue_armandose(renderer: ReportRenderer)
     # Los mismos mandos; «Cámara:» queda escondido (un solo número).
     assert re.search(r'id="cam-overview" aria-pressed="true"', page)
     assert re.search(r'id="camera-target-box" hidden', page)
+
+
+async def test_el_panel_dice_el_dia_y_la_fecha_claros(renderer: ReportRenderer) -> None:
+    # Benji (05/12/2026): la fecha chica y gris casi no se leía.
+    page = renderer.html(await _case_data())
+
+    fecha = re.search(r'<span class="trayecto-hud-fecha">(.*?)</span></span></dd>', page)
+    assert fecha is not None
+    assert '<span class="trayecto-hud-dia" id="hud-day"></span>' in fecha.group(1)
+    assert '<span id="hud-date">' in fecha.group(1)
+    # Ya no va como detalle gris.
+    assert 'class="trayecto-hud-detalle" id="hud-date"' not in page
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    hud = _function(script, "renderHud")
+    assert "setText(hud.day, weekdayText(date));" in hud
+    # El día, corto, con mayúscula y en la Ciudad de México (formatHudClock).
+    day = _function(script, "weekdayText")
+    assert 'replace(".", "")' in day
+    assert "toUpperCase()" in day
+    assert 'weekday: "short"' in script
+
+
+async def test_centrar_todos_los_puntos_pide_la_vista_general(renderer: ReportRenderer) -> None:
+    page = renderer.html(await _case_data())
+
+    # Dentro del mapa, escondido hasta que el mapa lo pone en su esquina.
+    scene = page[page.index('id="scene"') : page.index('id="timeline"')]
+    assert re.search(
+        r'id="cam-fit" aria-label="Centrar todos los puntos" '
+        r'data-tip="Centrar todos los puntos" hidden',
+        scene,
+    )
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    assert 'camFit.addEventListener("click", function () {\n    setCamera("overview");' in script
+    # Abajo a la derecha, como un control más de MapLibre (encima del zoom).
+    init = _function(script, "initMap")
+    assert init.index("NavigationControl") < init.index("box.appendChild(camFit);")
+    assert '"bottom-right",\n    );' in init
+    # Sin antenas no hay qué encuadrar; sin mapa, no sale.
+    assert "camFit.hidden = !map || !located(timeline.stops).length;" in script
+
+
+async def test_los_mandos_van_del_inicio_al_final(renderer: ReportRenderer) -> None:
+    # Benji (05/12/2026): al inicio, una parada atrás, Play, una adelante y
+    # al final, cada uno con su tecla en el globo de ayuda.
+    page = renderer.html(await _case_data())
+
+    controls = page[page.index('<div class="mandos">') : page.index('class="barra-marco"')]
+    found = re.findall(r'id="(\w+)" aria-label="([^"]+)" data-tip="([^"]+)"', controls)
+    assert found == [
+        ("first", "Ir al inicio", "Ir al inicio (Inicio)"),
+        ("prev", "Parada anterior", "Parada anterior (←)"),
+        ("play", "Reproducir", "Reproducir (Espacio)"),
+        ("next", "Parada siguiente", "Parada siguiente (→)"),
+        ("last", "Ir al final", "Ir al final (Fin)"),
+    ]
+    script = WEB_SCRIPT.read_text(encoding="utf-8")
+    # Los extremos pausan; ninguno toca la cámara.
+    for name in ("firstStop", "lastStop"):
+        body = _function(script, name)
+        assert "setPlaying(false);" in body
+        assert "setCamera(" not in body
+        assert "markCamera(" not in body
+    assert "seek(0);" in _function(script, "firstStop")
+    assert "seek(timeline.duration);" in _function(script, "lastStop")
+    assert 'getElementById("first").addEventListener("click", firstStop);' in script
+    assert 'getElementById("last").addEventListener("click", lastStop);' in script
+    # El teclado: ← → una parada, Inicio y Fin, espacio Play/Pausa.
+    keys = script[script.index("var PLAYER_KEYS = {") :]
+    keys = keys[: keys.index("\n  });\n") + 1]
+    for key in ('" ": function', "ArrowRight: function", "ArrowLeft: function"):
+        assert key in keys
+    assert "Home: firstStop," in keys
+    assert "End: lastStop," in keys
+    # Los campos y las listas se quedan con sus teclas.
+    assert "event.defaultPrevented" in keys
+    assert 'event.key !== " "' in keys

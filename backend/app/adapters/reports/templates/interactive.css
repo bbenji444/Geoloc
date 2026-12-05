@@ -1247,6 +1247,17 @@ h1 {
   margin-bottom: 0;
 }
 
+/* Más compactos que los de arriba (.hud-seg > button de la barra en
+   casos.css): así caben en un renglón junto al trayecto de 1800 px. */
+.trayecto-mandos-camara .modo {
+  padding: 4px 10px;
+  letter-spacing: 0.1em;
+}
+
+.trayecto-camara-modo .trayecto-camara:not(.solo-icono) {
+  padding: 4px 8px;
+}
+
 /* Un botón de la cámara (.trayecto-camara del sistema): tinte cian tenue y
    letra cian clara; al pasar el mouse sube el tinte; el marcado lleva
    anillo, sin brillo. */
@@ -4007,10 +4018,11 @@ li[data-elegida="true"] > .trayecto-coinc-tarjeta {
   width: auto;
 }
 
-/* Con la ficha fija encima, el panel de datos y el aviso en vivo se
-   esconden (la ficha dice lo mismo); siguen contando al encuadrar. */
+/* Con la ficha de una coincidencia abierta, el aviso en vivo se esconde
+   (la ficha dice lo mismo y se encimaba con ella); fija, también el panel.
+   Siguen contando al encuadrar. */
 .escena:has(> .coinc-ficha-abajo:not([hidden])) > .trayecto-hud,
-.escena:has(> .coinc-ficha-abajo:not([hidden])) > .arriba {
+.escena:has(.coinc-ficha) > .arriba {
   visibility: hidden;
 }
 

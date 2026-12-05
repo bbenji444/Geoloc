@@ -2355,7 +2355,7 @@
         pitch: map.getPitch(),
         padding: map.getPadding(),
       };
-      savedOverview = overviewShown;
+      savedOverview = overviewShown || state.camera === "overview";
     }
     overviewShown = false;
     markCamera("free");
@@ -3250,7 +3250,7 @@
         pitch: map.getPitch(),
         padding: map.getPadding(),
       };
-      savedOverview = overviewShown;
+      savedOverview = overviewShown || state.camera === "overview";
     }
     // Centrada en lo que no tapan el panel de datos ni los mandos (flyToSite
     // de TrajectoryMap.tsx); en un mapa chico lo que tapa se achica.
@@ -3625,6 +3625,9 @@
   }
 
   function intro() {
+    // Si antes de que cargara el mapa la persona ya eligió otra vista (una
+    // coincidencia, «Seguir»), no se la quita.
+    if (state.camera !== "overview") return;
     var bounds = routeBounds();
     if (!bounds || reduceMotion) {
       overview(0);
@@ -4029,9 +4032,12 @@
       // En el calor no hay nada que mover: la reproducción se detiene y la
       // cámara no persigue, pero su modo se queda para volver al recorrido.
       setPlaying(false);
-      if (popup) popup.remove();
       closeCoincidence(false);
     }
+    // La ficha de una parada o de una zona es de su modo: al cambiar, se
+    // cierra sin regresar la cámara.
+    if (popup) popup.remove();
+    savedView = null;
     // Primero se esconde el panel y se ve la leyenda: la vista general del
     // calor se mide ya sin él y con ella.
     applyMode();
@@ -4194,6 +4200,8 @@
       seek(stop.slot * STEP_MS + (stop.located ? DWELL_MS / 2 : 0));
     }
     if (!map || !stop.located) return;
+    // Primero al recorrido: cambiar de modo cierra la ficha que haya.
+    if (options.fly && state.mode !== "route") setMode("route");
     if (options.popup) {
       if (popup) popup.remove();
       popup = new lib.Popup({ offset: 18, maxWidth: "280px", closeButton: true })

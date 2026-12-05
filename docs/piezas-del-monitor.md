@@ -221,8 +221,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/ui/HudDock.tsx` | `97d6cb8ada2e` | `97d6cb8ada2e` | idéntico | F4: `children` para botones propios de la pantalla entre las secciones y «Salir» («Historial» de Localizar) |
 | `frontend/src/components/ui/HudPanel.tsx` | `1244f2a269b8` | `1244f2a269b8` | idéntico | |
 | `frontend/src/components/ui/HudSegmented.tsx` | `5bef95c6509a` | `5bef95c6509a` | idéntico | F7 (03/12/2026): `renderOption` opcional para dibujar otra cosa en cada botón (los logos de las compañías en `CarrierPicker`); sin él se ve igual que en el monitor |
-| `frontend/src/components/ui/HudSelect.test.tsx` | `3eaf99762674` | `3eaf99762674` | idéntico | |
-| `frontend/src/components/ui/HudSelect.tsx` | `107d6f27ed80` | `107d6f27ed80` | idéntico | |
+| `frontend/src/components/ui/HudSelect.test.tsx` | `3eaf99762674` | `3eaf99762674` | idéntico | F7 (04/12/2026): una prueba más, la de `renderOption` (abajo); las del monitor, sin cambios |
+| `frontend/src/components/ui/HudSelect.tsx` | `107d6f27ed80` | `107d6f27ed80` | idéntico | F7 (04/12/2026): `renderOption` opcional para dibujar otra cosa en el campo y en cada opción (la cuenta de color de cada número en «Cámara:» del trayecto); el nombre y la búsqueda al escribir siguen siendo `label`. Sin él se ve igual que en el monitor |
 | `frontend/src/components/ui/HudSwitch.tsx` | `d31399de09e5` | `d31399de09e5` | idéntico | |
 | `frontend/src/components/ui/HudTabs.tsx` | `7762b8306bcc` | `7762b8306bcc` | idéntico | |
 | `frontend/src/components/ui/Icon.test.tsx` | `2156368d4c9f` | `2156368d4c9f` | idéntico | |

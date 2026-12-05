@@ -647,6 +647,15 @@ export const CASE_TEXTS = {
   replay: 'Repetir',
   previous: 'Parada anterior',
   next: 'Parada siguiente',
+  // Benji, 05/12/2026: un paso (una parada) y hasta el extremo, cada uno con
+  // su botón; el globo de ayuda dice su tecla.
+  toStart: 'Ir al inicio',
+  toEnd: 'Ir al final',
+  previousHint: 'Parada anterior (←)',
+  nextHint: 'Parada siguiente (→)',
+  toStartHint: 'Ir al inicio (Inicio)',
+  toEndHint: 'Ir al final (Fin)',
+  playHint: (label: string) => `${label} (Espacio)`,
   speed: 'Velocidad',
   timeline: 'Línea de tiempo del trayecto',
   // El modo de la cámara lo elige la persona (Benji, 04/12/2026): «Vista

@@ -1,6 +1,6 @@
 /**
  * El reloj de la reproducción del trayecto (F7): Play/Pausa, velocidad,
- * saltos de parada en parada y arrastrar la barra.
+ * saltos de parada en parada, al inicio y al final, y arrastrar la barra.
  *
  * Con animaciones, avanza en cada repintado (`requestAnimationFrame`) según
  * la velocidad (1×, 2×, 4×, 8×; arranca en `DEFAULT_SPEED`). Con «Reducir
@@ -40,8 +40,14 @@ export interface Playback {
   pause: () => void;
   seek: (t: number) => void;
   seekStop: (index: number) => void;
+  /** Una parada adelante (no pausa). */
   next: () => void;
+  /** Una parada atrás (no pausa). */
   previous: () => void;
+  /** Al inicio, antes de recorrer nada, y en pausa. */
+  toStart: () => void;
+  /** A la última parada (el final) y en pausa. */
+  toEnd: () => void;
 }
 
 /**
@@ -142,6 +148,16 @@ export function useTrajectoryPlayback(timeline: Timeline, reduced: boolean): Pla
   const previous = useCallback(() => {
     seek(previousStopTime(tRef.current));
   }, [seek]);
+  // «Ir al inicio» e «Ir al final» (Benji, 05/12/2026): saltan al extremo y
+  // se detienen; Play desde el final vuelve a empezar (`play`).
+  const toStart = useCallback(() => {
+    setPlaying(false);
+    seek(0);
+  }, [seek]);
+  const toEnd = useCallback(() => {
+    setPlaying(false);
+    seek(duration);
+  }, [seek, duration]);
 
   return {
     t,
@@ -159,5 +175,7 @@ export function useTrajectoryPlayback(timeline: Timeline, reduced: boolean): Pla
     seekStop,
     next,
     previous,
+    toStart,
+    toEnd,
   };
 }

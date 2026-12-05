@@ -1,6 +1,7 @@
 /**
  * La línea de tiempo del trayecto (F7): la barra que se arrastra, una marca
- * por consulta y los controles (anterior, Play/Pausa, siguiente, velocidad).
+ * por consulta y los controles (al inicio, anterior, Play/Pausa, siguiente,
+ * al final, velocidad).
  *
  * - La barra es un `input type="range"`: se arrastra con el ratón o el dedo
  *   y con el teclado (flechas, Inicio, Fin), y el lector de pantalla dice en
@@ -174,21 +175,33 @@ export function TrajectoryTimeline({
 
   return (
     <div className="trayecto-linea">
+      {/* Al inicio, una parada atrás, Play, una adelante y al final (Benji,
+          05/12/2026). Los extremos llevan la barra (⏮ ⏭); el paso, solo la
+          flecha. El globo de ayuda dice su tecla. */}
       <div className="trayecto-mandos">
         <button
           type="button"
           className="hud-icon-btn trayecto-control"
-          aria-label={CASE_TEXTS.previous}
-          title={CASE_TEXTS.previous}
-          onClick={playback.previous}
+          aria-label={CASE_TEXTS.toStart}
+          title={CASE_TEXTS.toStartHint}
+          onClick={playback.toStart}
         >
           <CaseIcon name="skip_previous" />
         </button>
         <button
           type="button"
+          className="hud-icon-btn trayecto-control"
+          aria-label={CASE_TEXTS.previous}
+          title={CASE_TEXTS.previousHint}
+          onClick={playback.previous}
+        >
+          <CaseIcon name="chevron_left" />
+        </button>
+        <button
+          type="button"
           className="trayecto-play"
           aria-label={playLabel}
-          title={playLabel}
+          title={CASE_TEXTS.playHint(playLabel)}
           data-playing={playback.playing}
           onClick={playback.toggle}
         >
@@ -201,8 +214,17 @@ export function TrajectoryTimeline({
           type="button"
           className="hud-icon-btn trayecto-control"
           aria-label={CASE_TEXTS.next}
-          title={CASE_TEXTS.next}
+          title={CASE_TEXTS.nextHint}
           onClick={playback.next}
+        >
+          <CaseIcon name="chevron_right" />
+        </button>
+        <button
+          type="button"
+          className="hud-icon-btn trayecto-control"
+          aria-label={CASE_TEXTS.toEnd}
+          title={CASE_TEXTS.toEndHint}
+          onClick={playback.toEnd}
         >
           <CaseIcon name="skip_next" />
         </button>

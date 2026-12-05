@@ -157,6 +157,14 @@ interface TrajectoryPlayerProps {
 
 // Teclas que no se roban a un botón o a la barra (ya hacen lo suyo).
 const OWN_KEYS_TAGS = ['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT'];
+// Las teclas del reproductor y lo que hacen.
+const PLAYER_KEYS: Partial<Record<string, 'toggle' | 'next' | 'previous' | 'toStart' | 'toEnd'>> = {
+  ' ': 'toggle',
+  ArrowRight: 'next',
+  ArrowLeft: 'previous',
+  Home: 'toStart',
+  End: 'toEnd',
+};
 const MS_PER_MINUTE = 60_000;
 
 /**
@@ -777,19 +785,47 @@ export function TrajectoryPlayer({ caseId, entries, entry }: TrajectoryPlayerPro
     () => <CasePeriodFilter caseId={caseId} truncated={truncated} />,
     [caseId, truncated],
   );
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (OWN_KEYS_TAGS.includes((event.target as HTMLElement).tagName)) return;
-    if (event.key === ' ') {
-      event.preventDefault();
-      togglePlay();
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      playback.next();
-    } else if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      playback.previous();
-    }
+  // Los atajos (Benji, 05/12/2026): ← → una parada, Inicio y Fin a los
+  // extremos, espacio Play/Pausa. Ni los campos ni las listas pierden sus
+  // teclas; en un botón común (p. ej. el que se acaba de tocar) las flechas,
+  // Inicio y Fin sí mueven la reproducción, pero el espacio sigue siendo
+  // del botón.
+  const handleKey = (event: {
+    key: string;
+    target: EventTarget | null;
+    defaultPrevented: boolean;
+    preventDefault: () => void;
+  }) => {
+    if (event.defaultPrevented) return;
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName ?? '';
+    const plainButton =
+      tag === 'BUTTON' && !target?.getAttribute('role') && !target?.hasAttribute('aria-haspopup');
+    if (OWN_KEYS_TAGS.includes(tag) && !(plainButton && event.key !== ' ')) return;
+    const action = PLAYER_KEYS[event.key];
+    if (!action) return;
+    event.preventDefault();
+    if (action === 'toggle') togglePlay();
+    else playback[action]();
   };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    handleKey(event);
+  };
+  // Sin nada enfocado (el foco en la página), las teclas también son del
+  // reproductor: la persona no tiene que tocarlo antes.
+  const keyRef = useRef(handleKey);
+  useEffect(() => {
+    keyRef.current = handleKey;
+  });
+  useEffect(() => {
+    const onPageKey = (event: globalThis.KeyboardEvent) => {
+      if (event.target === document.body) keyRef.current(event);
+    };
+    document.addEventListener('keydown', onPageKey);
+    return () => {
+      document.removeEventListener('keydown', onPageKey);
+    };
+  }, []);
 
   // Pantalla completa: Esc sale; la página de atrás no se desplaza. Un Esc
   // que ya usó un control de adentro para cerrarse (la lista «Cámara:»

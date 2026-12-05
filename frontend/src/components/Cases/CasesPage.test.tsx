@@ -411,6 +411,63 @@ describe('una carpeta abierta', () => {
     expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
   });
 
+  it('los mandos van al inicio, una parada atrás, Play, una adelante y al final, también con el teclado', async () => {
+    fakeApi();
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+    expect(await screen.findByText('Parada 1 de 2')).toBeTruthy();
+    const slider = screen.getByRole<HTMLInputElement>('slider', {
+      name: 'Línea de tiempo del trayecto',
+    });
+    const max = slider.max;
+    const controls = slider.closest('.trayecto-linea')?.querySelector('.trayecto-mandos');
+    expect(
+      [...(controls?.querySelectorAll('button') ?? [])].map((button) => [
+        button.getAttribute('aria-label'),
+        button.getAttribute('title'),
+      ]),
+    ).toEqual([
+      ['Ir al inicio', 'Ir al inicio (Inicio)'],
+      ['Parada anterior', 'Parada anterior (←)'],
+      ['Reproducir', 'Reproducir (Espacio)'],
+      ['Parada siguiente', 'Parada siguiente (→)'],
+      ['Ir al final', 'Ir al final (Fin)'],
+    ]);
+
+    // Al final y al inicio, en pausa; la cámara no cambia.
+    fireEvent.click(screen.getByRole('button', { name: 'Reproducir' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al final' }));
+    expect(sliderValue()).toBe(max);
+    expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Repetir' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Vista general' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al inicio' }));
+    expect(sliderValue()).toBe('0');
+    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reproducir' })).toBeTruthy();
+
+    // Con el teclado: en la página (nada enfocado) y en el botón que se
+    // acaba de tocar; en la barra, las teclas son suyas.
+    fireEvent.keyDown(document.body, { key: 'End' });
+    expect(sliderValue()).toBe(max);
+    fireEvent.keyDown(document.body, { key: 'Home' });
+    expect(sliderValue()).toBe('0');
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByText('Parada 2 de 2')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Ir al inicio' }), {
+      key: 'ArrowLeft',
+    });
+    expect(screen.getByText('Parada 1 de 2')).toBeTruthy();
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(sliderValue()).toBe('0');
+    fireEvent.keyDown(document.body, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Reproducir' })).toBeTruthy();
+  });
+
   it('el título es solo el nombre y «Carpetas» es un botón visible en las migas que regresa', async () => {
     fakeApi();
     useCasesStore.getState().open(3);

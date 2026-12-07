@@ -31,7 +31,8 @@ COVERAGE_MIN := 85
 
 .PHONY: help bootstrap up down status logs migrate \
         test test-backend test-frontend lint lint-backend lint-frontend \
-        format frontend-build geo-copiar verificar-copia db-shell db-dump demo-final
+        format frontend-build geo-copiar verificar-copia db-shell db-dump demo-final \
+        presentacion-final
 
 help: ## Muestra esta ayuda
 	@echo "Uso (desde PowerShell, en la carpeta del proyecto): wsl make <comando>"
@@ -102,3 +103,11 @@ db-dump: ## Respalda la base de desarrollo en backups/
 
 demo-final: ## Crea o rehace la carpeta «Demo final» (4 números de prueba, 8 consultas cada uno) en la base de desarrollo
 	$(UV_RUN) python -m scripts.demo_final
+
+# Personas a las que se les arma la carpeta (sin valor, el script se niega).
+# En producción (la VM) hace falta además CONFIRMO_PRODUCCION=si.
+USUARIOS ?=
+CONFIRMO_PRODUCCION ?=
+
+presentacion-final: ## Crea o rehace la «Presentación final» (3 números de prueba, 100 geos c/u) de USUARIOS=benji,admin
+	$(UV_RUN) python -m scripts.presentacion_final --usuarios "$(USUARIOS)" $(if $(filter si,$(CONFIRMO_PRODUCCION)),--confirmo-produccion)

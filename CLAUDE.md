@@ -281,4 +281,5 @@ make verificar-copia # compara las piezas copiadas contra el inventario (docs/pi
 make db-shell        # consola SQL (psql) en la base de desarrollo
 make db-dump         # respaldo de la base en backups/ (todas las filas: entra como dueño del PostgreSQL propio por su socket, se salta RLS; correr en la máquina de la base); falla si pg_dump falla
 make demo-final      # crea o rehace la carpeta «Demo final» (3 números de prueba con 8 consultas cada uno, 01/12/2026) en la base de desarrollo; no consulta a nadie
+make presentacion-final USUARIOS=benji,admin  # crea o rehace la carpeta «Presentación final» de esas personas (5550006666/7777/8888, 100 geos cada uno del 30/11 al 07/12/2026, coincidencias, automática y fichas); no consulta a nadie; solo en desarrollo, en la VM con CONFIRMO_PRODUCCION=si
 ```

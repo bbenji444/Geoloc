@@ -155,9 +155,10 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
           </span>
           <span className="sr-only">{statusText}</span>
           {entry.automatic && (
-            // Ícono y no chip: con Orbitron el chip cortaba el número.
-            <span className="flex shrink-0 text-cyan-300" title={TEXTS.automaticChipHint}>
-              <Icon name="calendar_today" className="text-[13px]" />
+            // Ícono y no chip: con Orbitron el chip cortaba el número. Un
+            // reloj verde (Benji, 07/12/2026: «un tipo relojcito en color verde»).
+            <span className="flex shrink-0 text-emerald-400" title={TEXTS.automaticChipHint}>
+              <Icon name="schedule" className="text-[13px]" />
               <span className="sr-only">{TEXTS.automaticChip}</span>
             </span>
           )}

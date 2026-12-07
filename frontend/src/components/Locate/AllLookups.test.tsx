@@ -410,22 +410,19 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(urls.some((url) => /\d{4}/.test(url))).toBe(false);
   });
 
-  it('sin coincidencias lo dice, y con más de diez dígitos ni pregunta', async () => {
-    const { bodies } = fakeHistory();
+  it('sin coincidencias lo dice, y la caja no deja pasar de diez dígitos', async () => {
+    fakeHistory();
     render(withClient(<HistoryDrawer onClose={() => undefined} />));
     await screen.findByText('55 5000 0004');
-    const search = screen.getByRole('searchbox', { name: 'Filtrar por número' });
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Filtrar por número' });
 
     fireEvent.change(search, { target: { value: '999' } });
     expect(await screen.findByText('Ningún número coincide.')).toBeTruthy();
 
-    const asked = bodies.length;
+    // Benji, 06/12/2026: solo números y hasta 10; lo de más se queda fuera.
     fireEvent.change(search, { target: { value: '55500000041234' } });
-    await waitFor(() => {
-      expect(screen.getByText('Ningún número coincide.')).toBeTruthy();
-    });
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(bodies).toHaveLength(asked);
+    expect(search.value).toBe('5550000004');
+    expect(await screen.findByText('55 5000 0004')).toBeTruthy();
   });
 
   it('«Seleccionar todos» muestra y encuadra las de la lista (ya no hay «Ver todos en el mapa»)', async () => {

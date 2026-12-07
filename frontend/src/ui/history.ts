@@ -20,7 +20,7 @@ import {
 } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
 import { distanceM, formatDistance } from './geo';
-import { normalizePhone } from './phone';
+import { normalizePhone, PHONE_DIGITS } from './phone';
 import { TEXTS } from './texts';
 
 // «+52» delante de un número a medio escribir es la lada de país, no parte
@@ -36,6 +36,19 @@ const COUNTRY_PREFIX = /^\s*\+\s*52/;
  */
 export function searchDigits(text: string): string {
   return normalizePhone(text) ?? text.replace(COUNTRY_PREFIX, '').replace(/\D/g, '');
+}
+
+/**
+ * Lo que se deja escribir en un buscador por número: solo dígitos y hasta
+ * 10, lo que mide un número (Benji, 06/12/2026: «limita a solo caracteres
+ * numéricos y que sea a 10 dígitos únicamente»). Al pegar
+ * «+52 55 1234 5678» se queda con los 10 del número, sin la lada de país.
+ *
+ * @example typedDigits('55a1-2') // '5512'
+ * @example typedDigits('551234567890') // '5512345678'
+ */
+export function typedDigits(text: string): string {
+  return searchDigits(text).slice(0, PHONE_DIGITS);
 }
 
 /**

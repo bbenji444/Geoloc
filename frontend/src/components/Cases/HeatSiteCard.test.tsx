@@ -23,6 +23,7 @@ const SITE: HeatSite = {
   first: AT,
   last: AT + 2 * HOUR_MS,
   cellIds: ['10006665'],
+  geoList: [],
   lanes: [
     {
       query: '5550006666',

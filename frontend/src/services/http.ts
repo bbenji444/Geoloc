@@ -73,11 +73,19 @@ export class ApiError extends Error {
   override name = 'ApiError';
   readonly code: string;
   readonly details: Record<string, unknown>;
+  /** El código HTTP de la respuesta, o `null` si no hubo respuesta (sin red, formato). */
+  readonly status: number | null;
 
-  constructor(message: string, code: string, details: Record<string, unknown> = {}) {
+  constructor(
+    message: string,
+    code: string,
+    details: Record<string, unknown> = {},
+    status: number | null = null,
+  ) {
     super(message);
     this.code = code;
     this.details = details;
+    this.status = status;
   }
 }
 
@@ -142,6 +150,7 @@ function errorFrom(status: number, payload: unknown): ApiError {
       : `La API respondió con error (${String(status)}).`,
     typeof apiError?.code === 'string' ? apiError.code : 'http_error',
     details,
+    status,
   );
 }
 

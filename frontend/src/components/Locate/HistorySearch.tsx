@@ -4,12 +4,13 @@
  * solamente los números… con la similitud que uno escribe»).
  *
  * Siempre visible, arriba de la lista (`AllLookups`), que filtra en el
- * servidor. Solo cuentan los dígitos (`searchDigits`). Lo usan el
+ * servidor. Solo deja escribir dígitos, hasta 10 (`typedDigits`). Lo usan el
  * historial de la computadora (`HistoryDrawer`) y el del celular
  * (`SessionHistory`); `touch` lo hace de 44 px para el dedo.
  *
  * No hace: no filtra (lo hace la lista) ni guarda lo escrito.
  */
+import { typedDigits } from '../../ui/history';
 import { TEXTS } from '../../ui/texts';
 import { Icon } from '../ui/Icon';
 
@@ -31,7 +32,7 @@ export function HistorySearch({ value, onChange, touch = false }: HistorySearchP
         autoComplete="off"
         value={value}
         onChange={(event) => {
-          onChange(event.target.value);
+          onChange(typedDigits(event.target.value));
         }}
         onKeyDown={(event) => {
           // Esc borra lo escrito sin cerrar el historial.

@@ -178,6 +178,22 @@ const THIRD_ENTRY = {
  * «Números del caso», la lista de la izquierda: ahí van el ojo y el color de
  * cada número (Benji, 04/12/2026: antes eran chips encima del mapa).
  */
+/** Elige una hora en el selector de la consola que se llama `label`. */
+function pickClock(label: string, hour: string, minute: string) {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }));
+  const picker = screen.getByRole('dialog', { name: `Elegir hora: ${label}` });
+  fireEvent.click(
+    within(within(picker).getByRole('listbox', { name: 'Horas' })).getByRole('option', {
+      name: hour,
+    }),
+  );
+  fireEvent.click(
+    within(within(picker).getByRole('listbox', { name: 'Minutos' })).getByRole('option', {
+      name: minute,
+    }),
+  );
+}
+
 function numbersPanel(): Promise<HTMLElement> {
   return screen.findByRole('region', { name: /^Números del caso/ });
 }
@@ -301,7 +317,7 @@ function fakeApi(
     if (url.includes('automatic-lookups')) {
       if (method === 'DELETE') return json(null, 204);
       if (method === 'PUT') return json({ ...FOLLOW_AUTOMATIC, ...(body as object) });
-      return json({ items: [FOLLOW_AUTOMATIC], dailyRuns: 2, dailyLimit: 12 });
+      return json({ items: [FOLLOW_AUTOMATIC], dailyRuns: 2 });
     }
     // Los números prendidos de quien pide (ADR-0008): se leen y se guardan.
     if (url.endsWith('/view')) {
@@ -724,18 +740,12 @@ describe('el panel de números', () => {
       // Los tres pasos, como en «Automáticas».
       expect(within(dialog).getByRole('group', { name: 'Paso 2: ¿Cuándo?' })).toBeTruthy();
 
-      fireEvent.click(within(dialog).getByRole('button', { name: /^Agregar hora/ }));
-      const picker = screen.getByRole('dialog', { name: 'Elegir hora: Agregar hora' });
-      fireEvent.click(
-        within(within(picker).getByRole('listbox', { name: 'Horas' })).getByRole('option', {
-          name: '23',
-        }),
-      );
-      fireEvent.click(
-        within(within(picker).getByRole('listbox', { name: 'Minutos' })).getByRole('option', {
-          name: '00',
-        }),
-      );
+      // Hoy de 23:00 a 23:30, cada 15 minutos (ADR-0009).
+      pickClock('Hora de inicio', '23', '00');
+      pickClock('Hora de fin', '23', '30');
+      fireEvent.change(within(dialog).getByLabelText('Cada cuánto (número)'), {
+        target: { value: '15' },
+      });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
       const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
       expect(calls.filter((call) => call.url.endsWith('/follow'))).toHaveLength(0);
@@ -750,9 +760,10 @@ describe('el panel de números', () => {
         query: NUMBER,
         source: 'fuente_a',
         note: 'Caso: Robo en Centro',
-        mode: 'times',
-        times: ['23:00'],
+        mode: 'every',
+        times: [],
         interval: null,
+        every: { startsAt: '2026-12-01T23:00', endsAt: '2026-12-01T23:30', everyMinutes: 15 },
         days: [],
         startsOn: null,
         endsOn: '2026-12-01',
@@ -770,7 +781,7 @@ describe('el panel de números', () => {
     vi.setSystemTime(new Date('2026-12-01T18:00:00Z'));
     try {
       fakeApi();
-      // El servidor dice que pasa del tope diario (en las horas).
+      // El servidor rechaza «cada cuánto» (su mensaje sale junto al campo).
       const plain = vi.mocked(fetch);
       const answer = plain.getMockImplementation();
       plain.mockImplementation((input, init) =>
@@ -781,7 +792,9 @@ describe('el panel de números', () => {
                   error: {
                     code: 'invalid_schedule',
                     message: 'Revisa el horario.',
-                    details: { problemas: [{ campo: 'times', mensaje: 'Pasas del tope diario.' }] },
+                    details: {
+                      problemas: [{ campo: 'everyMinutes', mensaje: 'Revisa cada cuánto.' }],
+                    },
                   },
                 }),
                 { status: 422, headers: { 'Content-Type': 'application/json' } },
@@ -797,18 +810,12 @@ describe('el panel de números', () => {
         await within(panel).findByRole('button', { name: 'Seguir cada cierto tiempo' }),
       );
       const dialog = await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' });
-      fireEvent.click(within(dialog).getByRole('button', { name: /^Agregar hora/ }));
-      const picker = screen.getByRole('dialog', { name: 'Elegir hora: Agregar hora' });
-      fireEvent.click(
-        within(within(picker).getByRole('listbox', { name: 'Horas' })).getByRole('option', {
-          name: '23',
-        }),
-      );
-      fireEvent.click(
-        within(within(picker).getByRole('listbox', { name: 'Minutos' })).getByRole('option', {
-          name: '00',
-        }),
-      );
+      // Hoy de 23:00 a 23:30, cada 15 minutos (ADR-0009).
+      pickClock('Hora de inicio', '23', '00');
+      pickClock('Hora de fin', '23', '30');
+      fireEvent.change(within(dialog).getByLabelText('Cada cuánto (número)'), {
+        target: { value: '15' },
+      });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
       fireEvent.click(
         within(screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' })).getByRole(
@@ -820,7 +827,7 @@ describe('el panel de números', () => {
       // De vuelta al formulario, con el mensaje en el paso del horario.
       const back = await screen.findByRole('dialog', { name: 'Nueva búsqueda automática' });
       const when = within(back).getByRole('group', { name: 'Paso 2: ¿Cuándo?' });
-      expect(await within(when).findByText('Pasas del tope diario.')).toBeTruthy();
+      expect(await within(when).findByText('Revisa cada cuánto.')).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

@@ -140,7 +140,7 @@ export const TEXTS = {
   automaticSection: 'Automáticas',
   automaticTitle: 'Búsquedas automáticas',
   automaticDescription:
-    'Consulta un número a una compañía a horas fijas o cada X minutos, en las fechas que elijas. Cada corrida es una consulta real: queda en la bitácora, en el historial y en el globo.',
+    'Consulta un número a una compañía desde una fecha y hora hasta otra, cada cuánto tú quieras. Cada corrida es una consulta real: queda en la bitácora, en el historial y en el globo.',
   automaticNew: '+ Nueva búsqueda',
   automaticNewTitle: 'Nueva búsqueda automática',
   automaticEditTitle: 'Editar búsqueda automática',
@@ -284,6 +284,55 @@ export const TEXTS = {
   automaticVerbNew: 'programar',
   automaticVerbEdit: 'guardar',
   automaticStarts: (date: string) => `Empieza el ${date}`,
+  // «Desde, hasta y cada cuánto» (ADR-0009; Benji, 06/12/2026: «nada más va
+  // a haber una fecha inicial, una fecha final y cada cuánto tiempo […] no
+  // hay un mínimo, ni un máximo, ni nada»).
+  automaticWordStart: 'Inicio',
+  automaticWordEnd: 'Fin',
+  automaticWordEach: 'Cada',
+  automaticStartDate: 'Fecha de inicio',
+  automaticStartTime: 'Hora de inicio',
+  automaticEndDate: 'Fecha de fin',
+  automaticEndTime: 'Hora de fin',
+  automaticEachAmount: 'Cada cuánto (número)',
+  automaticEachUnit: 'Unidad',
+  automaticEachPlaceholder: 'Ej. 30',
+  automaticUnitMinutes: 'minutos',
+  automaticUnitHours: 'horas',
+  automaticUnitDays: 'días',
+  automaticEveryHint:
+    'La primera es al inicio y luego una cada vez que pase ese tiempo, hasta el fin. Sin mínimo ni máximo.',
+  automaticEveryMinutesWords: (minutes: number) =>
+    minutes === 1 ? 'cada minuto' : `cada ${String(minutes)} minutos`,
+  automaticEveryHoursWords: (hours: number) =>
+    hours === 1 ? 'cada hora' : `cada ${String(hours)} horas`,
+  automaticEveryDays: (days: number) => (days === 1 ? 'cada día' : `cada ${String(days)} días`),
+  // «Se consultará el 55 5000 6666 (Telcel) cada 4 minutos, del hoy 23:19 al hoy 23:23.»
+  automaticEveryPlan: (who: string, every: string, from: string, to: string) =>
+    from === to
+      ? `Se consultará ${who} una vez: ${from}.`
+      : `Se consultará ${who} ${every}, desde ${from} hasta ${to}.`,
+  automaticEveryCard: (every: string, from: string, to: string) =>
+    from === to
+      ? `Una vez: ${from}`
+      : `${every.charAt(0).toUpperCase()}${every.slice(1)} · de ${from} a ${to}`,
+  // Los mismos mensajes que el servidor (domain/automatic_plan.py, EveryRule).
+  automaticEveryAtLeast: 'Escribe cada cuánto: al menos cada minuto.',
+  automaticEveryBackwards: (end: string, start: string) =>
+    `El fin (${end}) es antes del inicio (${start}): elige las fechas en orden.`,
+  automaticEveryStartPassed: (first: string) => `El inicio ya pasó; la primera será ${first}.`,
+  automaticEveryMissing: {
+    start: 'Falta el inicio: elige la fecha y la hora.',
+    end: 'Falta el fin: elige la fecha y la hora.',
+    every: 'Falta cada cuánto: escribe un número.',
+    ended: 'El fin ya pasó: ya no queda ninguna consulta. Elige un fin más tarde.',
+  },
+  automaticEveryMissingAction: {
+    start: 'Elige el inicio',
+    end: 'Elige el fin',
+    every: 'Escribe cada cuánto',
+    ended: 'Elige un fin más tarde',
+  },
   // Los mismos mensajes que el servidor (domain/automatic_plan.py).
   automaticIntervalStartMissing: 'Elige la hora de inicio.',
   automaticIntervalEveryRange: (min: number, max: number) =>
@@ -702,6 +751,10 @@ export const CASE_TEXTS = {
   heatSiteAntenna: (ids: string) => `Antena ${ids}`,
   heatSiteSpan: (first: string, last: string) => (first === last ? first : `${first} – ${last}`),
   heatSiteNote: 'Cada geo es una consulta con ubicación registrada en esta zona.',
+  // El abanico de una zona (Benji, 07/12/2026: «las geos desglosadas»).
+  heatFanLabel: (geos: number) =>
+    geos === 1 ? '1 geo en esta zona' : `${geos.toLocaleString('es-MX')} geos en esta zona`,
+  heatFanGeo: (order: number, label: string) => `Geo ${String(order)}: ${label}`,
   heatLegendHint:
     'Cada zona calienta según cuántas geos (consultas con ubicación) se registraron ahí: la más cálida es la que tiene más. Con varios números se suman.',
   hudTime: 'Hora',
@@ -876,4 +929,80 @@ export const REPORT_TEXTS = {
   done: 'Listo: revisa tus descargas.',
   audit: 'Cada reporte queda en la bitácora: quién, de qué y en qué formato.',
   confidential: 'Es confidencial: no lo reenvíes fuera del área.',
+} as const;
+
+/**
+ * Créditos de consulta (Benji, 07/12/2026: «cada consulta se va a hacer que
+ * se gaste un crédito»): el saldo en la cápsula de la sesión, «Mis créditos»,
+ * el aviso de Localizar y «Accesos → Créditos».
+ */
+export const CREDIT_TEXTS = {
+  title: 'Mis créditos',
+  unlimited: 'Ilimitados',
+  unlimitedShort: '∞',
+  capsule: (balance: number | null) =>
+    balance === null
+      ? 'Créditos: ilimitados'
+      : `Créditos: ${balance.toLocaleString('es-MX')}. Ver o pedir más`,
+  balance: (balance: number) =>
+    balance === 1 ? '1 crédito' : `${balance.toLocaleString('es-MX')} créditos`,
+  howItWorks:
+    'Cada consulta que responde la compañía gasta 1 crédito, también las de tus búsquedas automáticas. Si la compañía falla, no se cobra.',
+  unlimitedHint: 'Eres superusuario: tus consultas no gastan créditos.',
+  demo: 'Demostración: el servidor todavía no guarda créditos. Lo que cambies aquí se borra al recargar.',
+  askTitle: 'Pedir más créditos',
+  askHint: 'Un superusuario revisa tu solicitud y te los suma. El pago se arregla por fuera.',
+  pack: (amount: number) => amount.toLocaleString('es-MX'),
+  packsLabel: 'Cuántos créditos',
+  other: 'Otra cantidad',
+  otherPlaceholder: 'Ej. 300',
+  note: 'Para qué (opcional)',
+  notePlaceholder: 'Por ejemplo: Caso 123',
+  ask: (amount: number | null) =>
+    amount === null ? 'Elige cuántos' : `Pedir ${amount.toLocaleString('es-MX')} créditos`,
+  asking: 'Enviando…',
+  asked: 'Listo: tu solicitud quedó pendiente.',
+  myRequests: 'Mis solicitudes',
+  noRequests: 'Todavía no has pedido créditos.',
+  status: {
+    pending: 'Pendiente',
+    approved: 'Aprobada',
+    rejected: 'Rechazada',
+  },
+  requestLine: (amount: number, when: string) =>
+    `${amount.toLocaleString('es-MX')} créditos · ${when}`,
+  // Localizar sin créditos (Benji: bloquear y avisar).
+  empty: 'Te quedaste sin créditos: no puedes buscar.',
+  notEnough: (balance: number, wanted: number) =>
+    `Solo te ${balance === 1 ? 'queda 1 crédito' : `quedan ${balance.toLocaleString('es-MX')} créditos`} y quieres buscar ${wanted.toLocaleString('es-MX')} números.`,
+  low: (balance: number) =>
+    balance === 1
+      ? 'Te queda 1 crédito.'
+      : `Te quedan ${balance.toLocaleString('es-MX')} créditos.`,
+  askMore: 'Pedir más créditos',
+  // Antes de confirmar una consulta o una automática: 1 consulta = 1 crédito.
+  cost: (count: number) =>
+    count === 1
+      ? 'Esto descontará 1 crédito de tu saldo.'
+      : `Esto descontará ${count.toLocaleString('es-MX')} créditos de tu saldo.`,
+  costLeft: (balance: number, left: number) =>
+    `Tienes ${balance.toLocaleString('es-MX')}; te quedarán ${left.toLocaleString('es-MX')}.`,
+  costShort: (balance: number) => `Solo tienes ${balance.toLocaleString('es-MX')}: no te alcanzan.`,
+  costShortAuto: (balance: number) =>
+    `Solo tienes ${balance.toLocaleString('es-MX')}: las corridas sin crédito se saltarán.`,
+  costUnlimited: (count: number) =>
+    `Son ${count === 1 ? '1 crédito' : `${count.toLocaleString('es-MX')} créditos`}, pero eres superusuario: no se te descuentan.`,
+  // «Accesos → Créditos» (solo superusuarios).
+  tab: 'Créditos',
+  pendingTitle: 'Solicitudes pendientes',
+  noPending: 'No hay solicitudes pendientes.',
+  approve: 'Aprobar',
+  reject: 'Rechazar',
+  peopleTitle: 'Créditos de cada persona',
+  peopleHint:
+    'Escribe con cuántos créditos se queda cada persona. Los superusuarios no gastan créditos.',
+  setLabel: (name: string) => `Créditos de ${name}`,
+  save: 'Guardar',
+  saved: 'Guardado',
+  historyTitle: 'Solicitudes ya resueltas',
 } as const;

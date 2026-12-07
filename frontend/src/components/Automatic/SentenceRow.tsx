@@ -10,8 +10,8 @@
  * dice su nombre completo al lector de pantalla («Último día», «Agregar
  * hora»), que se entiende mejor que «al» suelto.
  *
- * Lo usan `DaysField`, `FixedTimesField`, `IntervalFields` y
- * `DateRangeFields`. No hace: no sabe qué controles lleva.
+ * Lo usa `AutomaticForm` («Inicio», «Fin» y «Cada»; ADR-0009). No hace: no
+ * sabe qué controles lleva.
  */
 import type { ReactNode } from 'react';
 

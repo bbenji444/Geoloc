@@ -76,13 +76,15 @@
  * 04/12/2026; ADR-0005, punto 9; `ui/trajectoryHeat.ts`).
  * La capa se agrega una sola vez, al cargar el mapa (también el de
  * pantalla completa), y solo se prende o apaga.
- * Tocar una zona acerca el mapa a ella, a nivel calle (`heatSiteCamera`:
- * vuelo suave, o salto con «Reducir movimiento»), y abre su detalle
- * (`HeatSiteCard`, en un `Popup` de MapLibre con un portal de React): el
- * lugar, la antena, cuántas geos, de qué números y cuándo; un anillo marca
- * la zona elegida. Cada zona es un círculo invisible del
- * tamaño de la mancha (`heatSiteLayers`). Igual en la «Vista en globo»: es
- * este mismo mapa.
+ * Encima de cada mancha va una bolita con cuántas geos hay ahí; de lejos,
+ * las manchas cercanas se juntan en una sola con la suma (`heatCountLayers`;
+ * Benji, 07/12/2026: «si hay una parte muy caliente, quiero que venga el
+ * número 15»). Tocar una bolita centra el mapa en ella (un sitio solo,
+ * además, baja a nivel calle: `heatSiteCamera`) y la abre en abanico
+ * (`HeatZoneFan`, en un `Marker` con un portal de React): una bolita por
+ * geo unida al centro con una línea; tocar una abre su ficha técnica
+ * (`TrackPointCard`), como una parada del recorrido. Igual en la «Vista
+ * en globo»: es este mismo mapa.
  *
  * **Ficha técnica** (Benji, 04/12/2026): en el recorrido, tocar una parada
  * numerada o la línea de un número acerca el mapa a esa zona a nivel barrio
@@ -135,7 +137,13 @@ import {
   HEAT_PICKED_LAYER,
   HEAT_SITE_LAYER,
   HEAT_SITES_SOURCE,
+  HEAT_COUNT_LABEL_LAYER,
+  HEAT_COUNT_LAYER,
+  HEAT_COUNT_SOURCE,
   HEAT_SOURCE,
+  heatCountFeatures,
+  heatCountLayers,
+  heatCountSource,
   heatFeatures,
   heatLayer,
   heatSiteFeatures,
@@ -185,12 +193,15 @@ import {
   coincidenceFitPadding,
   coincidenceRing,
 } from '../../ui/trajectoryCoincidences';
+import { formatMexicoCity } from '../../ui/dates';
+import { formatPhone } from '../../ui/phone';
 import {
+  type HeatGeo,
   heatLaneInputs,
   heatPoints,
-  type HeatSite,
   heatSiteCamera,
   heatSites,
+  zoneGeos,
 } from '../../ui/trajectoryHeat';
 import { cameraTarget } from '../../ui/trajectoryLanes';
 import {
@@ -207,7 +218,7 @@ import {
   type TrackPick,
 } from '../../ui/trajectoryPoint';
 import { CoincidenceCard, type CoincidenceFocus } from './CoincidenceCard';
-import { HeatSiteCard } from './HeatSiteCard';
+import { type FanGeo, HeatZoneFan } from './HeatZoneFan';
 import { type PointCardDetail, type PointCardLane, TrackPointCard } from './TrackPointCard';
 
 // La entrada: el globo completo sobre México, antes de bajar al trayecto.
@@ -602,26 +613,55 @@ function pointCardOf(
   return { lane: { name: lane.name, query: lane.query, color }, detail };
 }
 
+/** Una zona de calor tocada: los sitios que junta su bolita y dónde está. */
+interface TouchedZone {
+  keys: string[];
+  position: Position;
+}
+
 /**
- * La zona de calor más cercana al toque (las de al lado se enciman cuando
- * el mapa está lejos), o `null` si se tocó fuera de todas. Se mide contra
- * las coordenadas del sitio, no las de la tesela (vienen redondeadas).
+ * La bolita de calor bajo el toque (con su número), o `null` si se tocó
+ * fuera de todas. Si es una que junta varios sitios (de lejos), pide a la
+ * fuente cuáles son (`getClusterLeaves`).
  */
-function touchedSite(
-  map: MapLibreMap,
-  event: MapMouseEvent,
-  sites: readonly HeatSite[],
-): HeatSite | null {
-  if (!map.getLayer(HEAT_SITE_LAYER)) return null;
-  let best: { site: HeatSite; distance: number } | null = null;
-  for (const feature of map.queryRenderedFeatures(event.point, { layers: [HEAT_SITE_LAYER] })) {
-    const key: unknown = feature.properties.key;
-    const site = sites.find((item) => item.key === key);
-    if (!site) continue;
-    const distance = map.project(site.position).dist(event.point);
-    if (!best || distance < best.distance) best = { site, distance };
+async function touchedZone(map: MapLibreMap, event: MapMouseEvent): Promise<TouchedZone | null> {
+  if (!map.getLayer(HEAT_COUNT_LAYER)) return null;
+  const [feature] = map.queryRenderedFeatures(event.point, { layers: [HEAT_COUNT_LAYER] });
+  if (!feature) return null;
+  const { properties } = feature;
+  const position = pointOf(feature.geometry as unknown);
+  if (!position) return null;
+  const key: unknown = properties.key;
+  if (typeof key === 'string') return { keys: [key], position };
+  const id: unknown = properties.cluster_id;
+  const source = map.getSource<GeoJSONSource>(HEAT_COUNT_SOURCE);
+  if (typeof id !== 'number' || !source) return null;
+  const leaves: unknown[] = await source.getClusterLeaves(id, Infinity, 0);
+  const keys = leaves.map(keyOf).filter((item): item is string => item !== null);
+  return keys.length > 0 ? { keys, position } : null;
+}
+
+/** Las coordenadas de una figura de punto, o `null` si no lo es. */
+function pointOf(geometry: unknown): Position | null {
+  if (typeof geometry !== 'object' || geometry === null || !('coordinates' in geometry)) {
+    return null;
   }
-  return best?.site ?? null;
+  const { coordinates } = geometry;
+  if (!Array.isArray(coordinates)) return null;
+  const lng: unknown = coordinates[0];
+  const lat: unknown = coordinates[1];
+  return typeof lng === 'number' && typeof lat === 'number' ? [lng, lat] : null;
+}
+
+/** La clave de sitio de una figura de la fuente del calor (`properties.key`). */
+function keyOf(feature: unknown): string | null {
+  if (typeof feature !== 'object' || feature === null || !('properties' in feature)) return null;
+  const { properties } = feature;
+  if (typeof properties !== 'object' || properties === null || !('key' in properties)) {
+    return null;
+  }
+  const { key } = properties;
+  return typeof key === 'string' ? key : null;
 }
 
 /** Un número de una propiedad de figura (MapLibre la devuelve como `unknown`). */
@@ -652,7 +692,7 @@ function touchedTrack(map: MapLibreMap, point: MapMouseEvent['point']): TrackPic
 
 /** Las capas que se pueden tocar en el modo de ahora (para la manita del ratón). */
 function touchableLayers(map: MapLibreMap, heat: boolean): string[] {
-  const layers = heat ? [HEAT_SITE_LAYER] : [STOP_LAYER, LEG_HIT_LAYER];
+  const layers = heat ? [HEAT_COUNT_LAYER] : [STOP_LAYER, LEG_HIT_LAYER];
   return layers.filter((id) => map.getLayer(id));
 }
 
@@ -798,6 +838,22 @@ function openCardPopup(
   };
 }
 
+/**
+ * El elemento del `Marker` del abanico, con el nodo donde React lo pinta.
+ * Tocar el abanico no llega al mapa (si no, el clic lo cerraría).
+ */
+function fanElement(node: HTMLElement): HTMLElement {
+  const element = document.createElement('div');
+  element.className = 'calor-abanico-ancla';
+  for (const type of ['mousedown', 'mouseup', 'click', 'dblclick', 'touchstart', 'touchend']) {
+    element.addEventListener(type, (event) => {
+      event.stopPropagation();
+    });
+  }
+  element.appendChild(node);
+  return element;
+}
+
 /** La clave de lo tocado: volver a tocar lo mismo no repite el vuelo. */
 function pickKey(pick: TrackPick): string {
   return `${pick.kind}:${String(pick.lane)}:${String(pick.index)}`;
@@ -933,8 +989,8 @@ export function TrajectoryMap({
   // al salir del calor o al cambiar los trayectos (las zonas ya son otras).
   const [picked, setPicked] = useState<{
     key: string;
+    keys: string[];
     position: Position;
-    place: string | null;
   } | null>(null);
   // Depende de las líneas de tiempo, no de los colores: cambiar un color no
   // vuelve a encuadrar ni cierra el detalle.
@@ -959,14 +1015,15 @@ export function TrajectoryMap({
   });
   // Lo que se dice de cada zona (también al cambiar un color: la ficha lo repinta).
   const sites = useMemo(() => heatSites(heatLaneInputs(lanes)), [lanes]);
-  const site = picked ? sites.find((item) => item.key === picked.key) : undefined;
-  const sitesRef = useRef(sites);
-  useEffect(() => {
-    sitesRef.current = sites;
-  });
-  // El `Popup` de MapLibre lleva dentro este nodo; React pinta la ficha en él.
+  // Las geos de la zona abierta en abanico, de la más vieja a la más nueva.
+  const zone: HeatGeo[] = useMemo(
+    () => (picked ? zoneGeos(sites, picked.keys) : []),
+    [sites, picked],
+  );
+  const site = zone.length > 0 ? picked : null;
+  // El `Marker` del abanico lleva dentro este nodo; React pinta el abanico en él.
   const [cardNode] = useState(() => document.createElement('div'));
-  const popupRef = useRef<Popup | null>(null);
+  const fanMarkerRef = useRef<Marker | null>(null);
   // La zona a la que ya se voló: volver a correr el efecto (p. ej. al cambiar
   // «Reducir movimiento») no repite el vuelo; cerrar la ficha lo olvida.
   const flownTo = useRef<Position | null>(null);
@@ -1172,9 +1229,16 @@ export function TrajectoryMap({
       ]) {
         if (!map.getSource(source)) map.addSource(source, { type: 'geojson', data: EMPTY });
       }
+      if (!map.getSource(HEAT_COUNT_SOURCE)) map.addSource(HEAT_COUNT_SOURCE, heatCountSource());
       // El calor (y sus zonas para tocar) va abajo del recorrido, y una sola
       // vez: idempotente.
-      for (const layer of [heatLayer(), ...heatSiteLayers(), ...trajectoryLayers()]) {
+      // El número de cada zona va encima de todo (en calor, el recorrido se esconde).
+      for (const layer of [
+        heatLayer(),
+        ...heatSiteLayers(),
+        ...trajectoryLayers(),
+        ...heatCountLayers(),
+      ]) {
         if (!map.getLayer(layer.id)) map.addLayer(layer);
       }
       setReady(true);
@@ -1189,19 +1253,30 @@ export function TrajectoryMap({
     // El lugar bajo un punto, de las teselas de INEGI a la vista.
     const placeAt = (position: Position) => placeUnder(map, position);
     // Mapa de calor: tocar una zona abre su detalle; tocar fuera, lo cierra.
+    // Tocar fuera cierra el abanico y la ficha de la geo.
+    let zoneTicket = 0;
     const pickSite = (event: MapMouseEvent) => {
-      const touched = touchedSite(map, event, sitesRef.current);
-      if (!touched) {
-        setPicked(null);
-        return;
-      }
-      // El mapa se acerca a la zona: la cámara ya no está en la vista general.
-      userMoveRef.current();
-      setPicked({
-        key: touched.key,
-        position: touched.position,
-        place: placeAt(touched.position),
-      });
+      closeTrackRef.current(false);
+      // Una bolita agrupada se resuelve después: solo cuenta el último toque,
+      // y nada si ya se salió del calor.
+      zoneTicket += 1;
+      const ticket = zoneTicket;
+      const current = () => ticket === zoneTicket && heatRef.current;
+      touchedZone(map, event)
+        .then((touched) => {
+          if (!current()) return;
+          if (!touched) {
+            setPicked(null);
+            return;
+          }
+          // El mapa se centra en la zona: la cámara ya no está en la vista general.
+          userMoveRef.current();
+          setPicked({ key: [...touched.keys].sort().join('|'), ...touched });
+        })
+        .catch(() => {
+          // La fuente no dio las geos de la bolita: no se abre nada.
+          if (current()) setPicked(null);
+        });
     };
     // Recorrido: tocar una parada o un tramo abre su ficha técnica; tocar
     // fuera, la cierra.
@@ -1242,8 +1317,8 @@ export function TrajectoryMap({
     });
     return () => {
       stopAttribution();
-      popupRef.current?.remove();
-      popupRef.current = null;
+      fanMarkerRef.current?.remove();
+      fanMarkerRef.current = null;
       pointPopupRef.current?.remove();
       pointPopupRef.current = null;
       coincidencePopupRef.current?.remove();
@@ -1422,6 +1497,7 @@ export function TrajectoryMap({
     const map = mapRef.current;
     if (!map || !ready) return;
     setData(map, HEAT_SITES_SOURCE, heatSiteFeatures(sites));
+    setData(map, HEAT_COUNT_SOURCE, heatCountFeatures(sites));
   }, [sites, ready]);
 
   // --- Recorrido o calor: solo se prenden o apagan capas -------------------
@@ -1431,7 +1507,13 @@ export function TrajectoryMap({
     for (const id of ROUTE_MODE_LAYERS) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', heat ? 'none' : 'visible');
     }
-    for (const id of [HEAT_LAYER, HEAT_SITE_LAYER, HEAT_PICKED_LAYER]) {
+    for (const id of [
+      HEAT_LAYER,
+      HEAT_SITE_LAYER,
+      HEAT_PICKED_LAYER,
+      HEAT_COUNT_LAYER,
+      HEAT_COUNT_LABEL_LAYER,
+    ]) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', heat ? 'visible' : 'none');
     }
     // Los marcadores son HTML: se esconden con una clase (casos.css).
@@ -1441,19 +1523,21 @@ export function TrajectoryMap({
     if (!heat) map.getCanvas().style.cursor = '';
   }, [heat, ready]);
 
-  // --- El detalle de la zona tocada: su ficha y su anillo -------------------
-  // Solo cambia al tocar otra zona (cambiar un color repinta la ficha, no la mueve).
+  // --- La zona tocada: el vuelo y su abanico --------------------------------
+  // Solo cambia al tocar otra zona (cambiar un color repinta el abanico).
   const openKey = site ? site.key : null;
-  const openAt = site ? picked?.position : undefined;
+  const openAt = site?.position;
+  const openMany = (site?.keys.length ?? 0) > 1;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return undefined;
-    if (map.getLayer(HEAT_PICKED_LAYER)) map.setFilter(HEAT_PICKED_LAYER, pickedFilter(openKey));
+    // El centro del abanico ya marca la zona: el anillo de antes no se usa.
+    if (map.getLayer(HEAT_PICKED_LAYER)) map.setFilter(HEAT_PICKED_LAYER, pickedFilter(null));
     if (!openAt) {
       flownTo.current = null;
       // Cerrada sin regresar (tocar fuera, cambiar de modo o de trayectos).
       heatSavedView.current = null;
-      popupRef.current?.remove();
+      fanMarkerRef.current?.remove();
       return undefined;
     }
     if (flownTo.current !== openAt) {
@@ -1471,13 +1555,18 @@ export function TrajectoryMap({
         heatSavedPadding.current = map.getPadding();
       }
       heatSavedView.current = rememberView(heatSavedView.current, view);
-      flyToSite(map, heatSiteCamera(openAt, map.getZoom(), reduced), layoutRef.current);
+      // Un sitio solo baja a nivel calle; una bolita que junta varios solo se
+      // centra (acercarse la partiría y el abanico ya los separa).
+      const camera = heatSiteCamera(openAt, map.getZoom(), reduced);
+      flyToSite(map, openMany ? { ...camera, zoom: map.getZoom() } : camera, layoutRef.current);
       // La cámara ya no está en la vista general: un cambio de tamaño no la
       // regresa a toda la ruta.
       overviewRef.current = false;
     }
-    return openCardPopup(map, popupRef, cardNode, openAt, layoutRef.current, reduced);
-  }, [openKey, openAt, ready, cardNode, reduced]);
+    fanMarkerRef.current ??= new Marker({ element: fanElement(cardNode), anchor: 'center' });
+    fanMarkerRef.current.setLngLat(openAt).addTo(map);
+    return undefined;
+  }, [openKey, openAt, openMany, ready, cardNode, reduced]);
 
   // --- La ficha técnica de la parada o el tramo tocado ----------------------
   // Solo cambia al tocar otra cosa (cambiar un color repinta la ficha).
@@ -1650,7 +1739,11 @@ export function TrajectoryMap({
   }, [coincidenceKey, coincidenceColors, ready, coincidenceNode, reduced, covers]);
 
   // --- Esc cierra la ficha abierta (no la «Vista en globo») -----------------
-  const cardOpen = site !== undefined || track !== null || coincidence !== null;
+  const cardOpen = site !== null || track !== null || coincidence !== null;
+  const trackOpenRef = useRef(track !== null);
+  useEffect(() => {
+    trackOpenRef.current = track !== null;
+  });
   useEffect(() => {
     if (!cardOpen) return undefined;
     const onEscape = (event: globalThis.KeyboardEvent) => {
@@ -1662,8 +1755,9 @@ export function TrajectoryMap({
       // ignora las teclas ya atendidas).
       event.preventDefault();
       event.stopPropagation();
-      closeHeatRef.current(true);
-      closeTrackRef.current(true);
+      // Con la ficha de una geo abierta, Esc la cierra y deja el abanico.
+      if (trackOpenRef.current) closeTrackRef.current(true);
+      else closeHeatRef.current(true);
       if (coincidenceRef.current) closeCoincidenceRef.current(true);
     };
     document.addEventListener('keydown', onEscape, true);
@@ -1850,6 +1944,27 @@ export function TrajectoryMap({
     />
   );
 
+  // Las bolitas del abanico: el color de su número (como en el mapa) y lo
+  // que dicen al pasar el ratón.
+  const multiLanes = lanes.length > 1;
+  const fanGeos: FanGeo[] = zone.flatMap((geo) => {
+    const lane = lanes[geo.lane];
+    const stop = lane?.timeline.stops[geo.index];
+    if (!lane || !stop) return [];
+    const who = lane.name || formatPhone(lane.query);
+    return [
+      {
+        key: `${String(geo.lane)}:${String(geo.index)}`,
+        color: tintOf(lane, multiLanes) ?? TRACK_SOURCE_COLORS[stop.point.source],
+        label: `${who} · ${formatMexicoCity(new Date(geo.at).toISOString())}`,
+      },
+    ];
+  });
+  const fanActive =
+    track?.pick.kind === 'stop'
+      ? zone.findIndex((geo) => geo.lane === track.pick.lane && geo.index === track.pick.index)
+      : -1;
+
   // MapLibre le pone `position: relative` a su contenedor: el que llena la
   // escena es el de afuera.
   return (
@@ -1859,11 +1974,20 @@ export function TrajectoryMap({
       {pointCard && pointDock === 'below' && <div className="punto-ficha-abajo">{pointCard}</div>}
       {site &&
         createPortal(
-          <HeatSiteCard
-            site={site}
-            place={picked?.place ?? null}
-            onClose={() => {
-              closeHeat(true);
+          <HeatZoneFan
+            geos={fanGeos}
+            active={fanActive >= 0 ? fanActive : null}
+            onPick={(index) => {
+              const geo = zone[index];
+              const map = mapRef.current;
+              if (!geo || !map) return;
+              const { width, height } = layoutRef.current;
+              setPointDock(pointCardDock(width, height));
+              setTrack({
+                pick: { kind: 'stop', lane: geo.lane, index: geo.index },
+                at: geo.position,
+                place: placeUnder(map, geo.position),
+              });
             }}
           />,
           cardNode,

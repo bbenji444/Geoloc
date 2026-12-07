@@ -28,16 +28,25 @@
  * En la computadora, la tecla «/» lleva al campo desde cualquier parte.
  *
  * No hace: no llama a la API por su cuenta (`useLookups`) ni mueve el globo.
+ *
+ * Créditos (Benji, 07/12/2026: «cada consulta se va a hacer que se gaste un
+ * crédito»): sin créditos, o con menos que números a buscar, «Buscar» se
+ * apaga y abajo se dice por qué, con «Pedir más créditos». Con pocos, solo
+ * avisa. Al lanzar las consultas se vuelve a pedir el saldo (el servidor lo
+ * descuenta). Los superusuarios no tienen tope.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { useMyBalance, useRefreshCredits } from '../../hooks/useCredits';
 import { startLookups } from '../../hooks/useLookups';
 import { type LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
 import { isRunning, useSessionStore } from '../../store/session';
-import { parsePhoneList } from '../../ui/phone';
-import { submitLabel, TEXTS } from '../../ui/texts';
+import { parsePhoneList, typedPhoneList } from '../../ui/phone';
+import { CREDIT_TEXTS, submitLabel, TEXTS } from '../../ui/texts';
+import { LOW_CREDITS } from '../../ui/credits';
+import { MyCreditsDialog } from '../Credits/MyCreditsDialog';
 import { CarrierPicker } from '../ui/CarrierPicker';
 import { Icon } from '../ui/Icon';
 import { ConfirmLookups } from './ConfirmLookups';
@@ -81,6 +90,17 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   const ready = valid.length > 0 && invalid.length === 0;
   // Lo que se va a buscar mientras se confirma (con la compañía de ese momento).
   const [asking, setAsking] = useState<{ queries: string[]; source: LookupSource } | null>(null);
+  // Créditos: `null` = ilimitados; `undefined` = aún no se sabe (no frena).
+  const { balance, me } = useMyBalance();
+  const refreshCredits = useRefreshCredits();
+  const [buying, setBuying] = useState(false);
+  const short = typeof balance === 'number' && (balance === 0 || fresh.length > balance);
+  let creditNotice: string | null = null;
+  if (typeof balance === 'number') {
+    if (balance === 0) creditNotice = CREDIT_TEXTS.empty;
+    else if (fresh.length > balance) creditNotice = CREDIT_TEXTS.notEnough(balance, fresh.length);
+    else if (balance <= LOW_CREDITS) creditNotice = CREDIT_TEXTS.low(balance);
+  }
 
   // La tecla «/» lleva al campo desde cualquier parte de la pantalla, como en
   // los buscadores conocidos, salvo que ya se esté escribiendo en otro campo.
@@ -99,6 +119,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   }, []);
 
   const submit = () => {
+    if (short) return;
     if (fresh.length === 0) {
       if (text.trim() !== '') setShaking(true);
       return;
@@ -113,13 +134,14 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
     onSubmitted?.();
     void startLookups(queries, chosen).then((failed) => {
       if (failed) setError(failed.message);
+      void refreshCredits();
     });
   };
 
   const paste = () => {
     navigator.clipboard.readText().then(
       (copied) => {
-        setText(copied.slice(0, MAX_INPUT_LENGTH));
+        setText(typedPhoneList(copied).slice(0, MAX_INPUT_LENGTH));
         setError(null);
       },
       () => {
@@ -158,7 +180,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
           <textarea
             id={`${id}-q`}
             ref={fieldRef}
-            inputMode="tel"
+            inputMode="numeric"
             rows={rows}
             value={text}
             maxLength={MAX_INPUT_LENGTH}
@@ -168,7 +190,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
             spellCheck={false}
             placeholder={TEXTS.queryPlaceholder}
             onChange={(event) => {
-              setText(event.target.value);
+              setText(typedPhoneList(event.target.value));
             }}
             onKeyDown={(event) => {
               // Enter busca; Shift+Enter agrega un renglón para otro número.
@@ -204,7 +226,7 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
             renglones (QA, 03/12/2026). */}
         <button
           type="submit"
-          disabled={fresh.length === 0}
+          disabled={fresh.length === 0 || short}
           aria-label={submitLabel(fresh.length)}
           title={submitLabel(fresh.length)}
           className="hud-btn hud-btn--sm hud-btn--solid buscador-boton shrink-0 whitespace-nowrap"
@@ -233,6 +255,33 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
           </span>
         )}
       </p>
+      {creditNotice && (
+        <p
+          role={short ? 'alert' : undefined}
+          data-bloquea={short || undefined}
+          className={`flex flex-wrap items-center gap-x-2 text-xs md:text-[11px] ${short ? 'text-rose-300' : 'text-amber-200'}`}
+        >
+          <Icon name="toll" className="text-sm" />
+          <span>{creditNotice}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setBuying(true);
+            }}
+            className="text-sky-300 underline-offset-2 hover:text-sky-100 hover:underline"
+          >
+            {CREDIT_TEXTS.askMore}
+          </button>
+        </p>
+      )}
+      {buying && me && (
+        <MyCreditsDialog
+          me={me}
+          onClose={() => {
+            setBuying(false);
+          }}
+        />
+      )}
       {error && (
         <p role="alert" className="text-xs text-rose-300 md:text-[11px]">
           {error}

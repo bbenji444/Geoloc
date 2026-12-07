@@ -46,6 +46,7 @@ import type {
   CircleLayerSpecification,
   ExpressionSpecification,
   FillLayerSpecification,
+  GeoJSONSourceSpecification,
   HeatmapLayerSpecification,
   LineLayerSpecification,
   SymbolLayerSpecification,
@@ -538,6 +539,92 @@ export function heatSiteLayers(): CircleLayerSpecification[] {
         'circle-stroke-color': PICKED_RING_COLOR,
         'circle-stroke-width': 2,
       },
+    },
+  ];
+}
+
+// --- El número de cada zona de calor (Benji, 07/12/2026) -------------------
+// «Si hay una parte muy caliente, quiero que venga el número 15»: encima de
+// cada mancha, una bolita con cuántas geos hay ahí. De lejos, MapLibre junta
+// los sitios que caen a menos de `HEAT_COUNT_CLUSTER_PX` en una sola bolita
+// y suma sus geos; al acercarse se separan solas.
+
+/** Un sitio por figura, con sus geos; la fuente los agrupa (`heatCountSource`). */
+export const HEAT_COUNT_SOURCE = 'trayecto-calor-cuenta';
+/** La bolita de cada zona (también es lo que se toca para abrirla). */
+export const HEAT_COUNT_LAYER = 'trayecto-calor-cuenta-bolita';
+/** El número dentro de la bolita. */
+export const HEAT_COUNT_LABEL_LAYER = 'trayecto-calor-cuenta-numero';
+// Más o menos el radio de la mancha a media distancia (HEAT_RADIUS_BY_ZOOM):
+// dos sitios que se ven como una sola mancha dicen un solo número.
+const HEAT_COUNT_CLUSTER_PX = 44;
+// Hasta este zoom se agrupan; más cerca, cada sitio con su número.
+const HEAT_COUNT_CLUSTER_MAX_ZOOM = 17;
+// Radio de la bolita según las geos que dice: 1 geo, 10 y 50 o más.
+const HEAT_COUNT_RADIUS: readonly number[] = [1, 9, 10, 12, 50, 16];
+const HEAT_COUNT_FILL = 'rgba(3, 20, 28, 0.82)';
+const HEAT_COUNT_STROKE = '#f8fafc';
+const HEAT_COUNT_TEXT = '#f8fafc';
+
+/** Las opciones de la fuente: agrupa los sitios cercanos y suma sus geos. */
+export function heatCountSource(): GeoJSONSourceSpecification {
+  return {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+    cluster: true,
+    clusterRadius: HEAT_COUNT_CLUSTER_PX,
+    clusterMaxZoom: HEAT_COUNT_CLUSTER_MAX_ZOOM,
+    clusterProperties: { geos: ['+', ['get', 'geos']] },
+  };
+}
+
+/** Un punto por sitio con su clave y sus geos (`ui/trajectoryHeat.ts`). */
+export function heatCountFeatures(
+  sites: readonly { key: string; position: Position; geos: number }[],
+): TrajectoryCollection {
+  return collection(
+    sites.map((site) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: site.position },
+      properties: { key: site.key, geos: site.geos },
+    })),
+  );
+}
+
+/** La bolita y su número; nacen escondidas, como la capa del calor. */
+export function heatCountLayers(): (CircleLayerSpecification | SymbolLayerSpecification)[] {
+  return [
+    {
+      id: HEAT_COUNT_LAYER,
+      type: 'circle',
+      source: HEAT_COUNT_SOURCE,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['get', 'geos'],
+          ...HEAT_COUNT_RADIUS,
+        ] as ExpressionSpecification,
+        'circle-color': HEAT_COUNT_FILL,
+        'circle-stroke-color': HEAT_COUNT_STROKE,
+        'circle-stroke-width': 1.5,
+        'circle-stroke-opacity': 0.85,
+      },
+    },
+    {
+      id: HEAT_COUNT_LABEL_LAYER,
+      type: 'symbol',
+      source: HEAT_COUNT_SOURCE,
+      layout: {
+        visibility: 'none',
+        'text-field': ['to-string', ['get', 'geos']],
+        'text-font': [LABEL_FONT],
+        'text-size': 11,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: { 'text-color': HEAT_COUNT_TEXT },
     },
   ];
 }

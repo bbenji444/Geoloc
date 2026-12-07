@@ -14,6 +14,7 @@ import {
   movementSincePrevious,
   movementText,
   searchDigits,
+  typedDigits,
 } from './history';
 
 function result(overrides: Partial<LookupResult>): LookupResult {
@@ -164,5 +165,20 @@ describe('todas las consultas, por día', () => {
     expect(historyStatusDetail('not_found')).toBe('Fuera de alcance');
     expect(historyStatusDetail('source_error')).toBe('Error en la consulta');
     expect(historyStatusDetail('cancelled')).toBeNull();
+  });
+});
+
+describe('lo que se deja escribir en un buscador por número', () => {
+  it('quita letras, espacios y símbolos', () => {
+    expect(typedDigits('55a1-2 x')).toBe('5512');
+    expect(typedDigits('abc')).toBe('');
+  });
+
+  it('no pasa de 10 dígitos', () => {
+    expect(typedDigits('551234567890')).toBe('5512345678');
+  });
+
+  it('al pegar un número con lada de país se queda con sus 10 dígitos', () => {
+    expect(typedDigits('+52 55 6000 0001')).toBe('5560000001');
   });
 });

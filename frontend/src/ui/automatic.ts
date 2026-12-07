@@ -146,9 +146,10 @@ export function spendText(summary: SpendSummary): string {
 
 /**
  * Una búsqueda nueva: con lo que se sabe (número, compañía, nota) o vacía.
- * Sin ninguna hora y con hoy como último día (Benji, 04/12/2026: «para que no
- * se queden automáticas olvidadas»): la hora se elige a propósito y alargarla
- * también. La usan «Automáticas» y «Seguir» en las carpetas.
+ * Es de «desde, hasta y cada cuánto» (ADR-0009) y empieza sin regla: el
+ * formulario propone hoy en las dos fechas y deja las horas y «cada» por
+ * elegir (Benji, 04/12/2026: nada de hora propuesta). La usan «Automáticas»
+ * y «Seguir» en las carpetas.
  */
 export function blankAutomaticInput(
   draft: Partial<Pick<AutomaticInput, 'query' | 'source' | 'note'>> = {},
@@ -157,9 +158,10 @@ export function blankAutomaticInput(
     query: draft.query ?? '',
     source: draft.source ?? 'fuente_a',
     note: draft.note ?? '',
-    mode: 'times',
+    mode: 'every',
     times: [],
     interval: null,
+    every: null,
     days: [],
     startsOn: null,
     endsOn: todayInMexico(),

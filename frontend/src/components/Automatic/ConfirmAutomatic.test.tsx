@@ -8,6 +8,7 @@
  */
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WithQuery } from '../../test/withQuery';
 
 import type { AutomaticInput } from '../../services/automaticLookups';
 import { ConfirmAutomatic } from './ConfirmAutomatic';
@@ -22,6 +23,7 @@ const INPUT: AutomaticInput = {
   mode: 'times',
   times: ['09:00'],
   interval: null,
+  every: null,
   // Martes, miércoles y domingo del sáb 5 al dom 6: solo cae el domingo.
   days: [2, 3, 7],
   startsOn: '2026-12-05',
@@ -51,6 +53,7 @@ describe('confirmar una búsqueda automática', () => {
         onConfirm={vi.fn()}
         onCancel={vi.fn()}
       />,
+      { wrapper: WithQuery },
     );
 
     expect(screen.getByText(notice)).toBeTruthy();
@@ -60,5 +63,35 @@ describe('confirmar una búsqueda automática', () => {
       }),
     ).toBeTruthy();
     expect(screen.queryByText(/martes, miércoles/)).toBeNull();
+  });
+
+  it('desde, hasta y cada cuánto (ADR-0009): la regla y cuántas son', () => {
+    render(
+      <ConfirmAutomatic
+        input={{
+          ...INPUT,
+          mode: 'every',
+          times: [],
+          days: [],
+          startsOn: null,
+          every: { startsAt: '2026-12-04T23:19', endsAt: '2026-12-04T23:23', everyMinutes: 4 },
+          endsOn: '2026-12-04',
+        }}
+        pending={false}
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+      { wrapper: WithQuery },
+    );
+
+    expect(
+      screen.getByText(
+        'Se consultará el 55 5000 6666 (Telcel) cada 4 minutos, desde hoy 23:19 hasta hoy 23:23.',
+        { selector: '.sr-only' },
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('2 consultas en total · primera: hoy 23:19 · última: hoy 23:23'),
+    ).toBeTruthy();
   });
 });

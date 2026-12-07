@@ -19,7 +19,7 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { useAutomaticLookups, useSaveAutomatic } from '../../hooks/useAutomaticLookups';
 import { type AutomaticInput, inputOf } from '../../services/automaticLookups';
 import { useAutomaticDraftStore } from '../../store/automaticDraft';
-import { blankAutomaticInput, otherRules } from '../../ui/automatic';
+import { blankAutomaticInput } from '../../ui/automatic';
 import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -114,8 +114,6 @@ export function AutomaticPage() {
           key={editing.id ?? 'nueva'}
           title={editing.id === null ? TEXTS.automaticNewTitle : TEXTS.automaticEditTitle}
           initial={editing.input}
-          others={otherRules(items, editing.id)}
-          dailyLimit={list.data?.dailyLimit ?? null}
           submitLabel={editing.id === null ? TEXTS.automaticSave : TEXTS.automaticSaveChanges}
           submitVerb={editing.id === null ? TEXTS.automaticVerbNew : TEXTS.automaticVerbEdit}
           pending={save.isPending}

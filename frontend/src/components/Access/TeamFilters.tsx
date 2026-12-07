@@ -14,6 +14,7 @@ import type { LookupSource } from '../../services/lookups';
 import { LOOKUP_SOURCES } from '../../services/lookups';
 import type { LookupOrigin } from '../../services/teamLookups';
 import { todayInMexico } from '../../ui/calendar';
+import { typedDigits } from '../../ui/history';
 import { EMPTY_FILTERS, STATUS_CHOICES, type TeamFilterValues } from '../../ui/teamLookups';
 import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
@@ -144,7 +145,7 @@ export function TeamFilters({ values, people, onChange }: TeamFiltersProps) {
           value={values.number}
           placeholder={TEXTS.teamNumberPlaceholder}
           onChange={(event) => {
-            set('number', event.target.value);
+            set('number', typedDigits(event.target.value));
           }}
           className="hud-input"
         />

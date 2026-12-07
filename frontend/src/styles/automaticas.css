@@ -1551,3 +1551,26 @@ svg.automatica-resumen-icono {
 .automatica-corrida + .automatica-corrida {
   border-top: 1px solid rgb(148 163 184 / 0.12);
 }
+
+/* «Inicio», «Fin» y «Cada» (ADR-0009): la fecha y la hora (o el número y la
+   unidad) lado a lado; si no caben, la segunda baja. */
+.automatica-momento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: 100%;
+}
+
+.automatica-momento > .automatica-fecha {
+  flex: 1 1 11rem;
+  max-width: 14rem;
+}
+
+.automatica-cada-numero {
+  width: 7rem;
+}
+
+.automatica-cada-unidad {
+  width: 9.5rem;
+}

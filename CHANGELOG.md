@@ -6,6 +6,18 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Créditos de consulta (ADR-0010), solo la pantalla:** moneda con el saldo en la cápsula de la sesión (∞ para superusuarios), «Mis créditos» para pedir más (un superusuario aprueba; el pago es por fuera), Localizar no deja buscar sin créditos, y «Accesos → Créditos» para aprobar, rechazar y asignar saldos. Mientras el servidor no tenga las rutas corre en modo demostración, en memoria. Antes de confirmar una búsqueda (también volver a buscar y reintentar) o una automática se dice «Esto descontará N créditos de tu saldo» (1 consulta = 1 crédito), cuántos quedarán, o que al superusuario no se le descuentan.
+- **Mapa de calor con números y en abanico:** cada zona caliente lleva una bolita con cuántas geos hay ahí (de lejos, las cercanas se suman en una). Al tocarla se abre en abanico: una bolita por geo, unida al centro con una línea y numerada por orden en el tiempo; tocar una abre su ficha técnica. Con más de 40, salen las primeras y el centro dice «+N». Reemplaza la ficha de la zona.
+- En desarrollo, `AUTH_MODE=dev` respeta el rol que la persona tiene en la base: con `DEV_USER=prueba` se ve la pantalla de una persona normal.
+
+### Cambiado
+
+- Búsquedas automáticas: el horario ahora es solo **inicio** (fecha y hora), **fin** (fecha y hora) y **cada cuánto** (minutos, horas o días), sin topes de ningún tipo (ADR-0009, migración 0012). Se quitan los días de la semana, las horas fijas, «cada X minutos», el tope de consultas al día y el de 30 días. Las ya guardadas siguen corriendo igual.
+- Todos los campos de número (Localizar, el historial, «Accesos → Búsquedas», automáticas y «Agregar número» de Casos) solo aceptan dígitos y hasta 10; en Localizar, hasta 10 por renglón. Si se pega con +52, se le quita.
+- En el historial, las consultas que hizo una búsqueda automática llevan un reloj verde (antes, un calendario cian).
+
 ## [0.8.0] - 2026-12-05
 
 ### Agregado

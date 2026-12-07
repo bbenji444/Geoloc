@@ -10,8 +10,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetArrivalsForTests } from '../../hooks/arrivals';
+import { ME_KEY } from '../../hooks/useAuth';
 import { CANCEL_SAVED_MS, POLL_INTERVAL_MS } from '../../hooks/useLookups';
+import type { Me } from '../../services/auth';
 import type { LookupResult, LookupSource } from '../../services/lookups';
+import { CREDIT_TEXTS } from '../../ui/texts';
 import { useGlobeStore } from '../../store/globe';
 import { selectedLookup, useSessionStore } from '../../store/session';
 import { HistoryDrawer } from './HistoryDrawer';
@@ -383,7 +386,8 @@ describe('panel de «Localizar»', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(field().value).toBe('55 5000 0001');
+    // Lo escrito queda, ya solo con los dígitos.
+    expect(field().value).toBe('5550000001');
     expect(api.posts()).toEqual([]);
 
     // Una lista: dice cuántos y cuáles; al confirmar se buscan y el campo se vacía.
@@ -862,7 +866,8 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pegar' }));
 
     await waitFor(() => {
-      expect(field().value).toBe('55 5000 0001\n55 5000 0002');
+      // Solo dígitos, hasta 10 por renglón (Benji, 07/12/2026).
+      expect(field().value).toBe('5550000001\n5550000002');
     });
     expect(screen.getByRole('button', { name: 'Buscar 2 números' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pegar' })).toBeNull();
@@ -1297,5 +1302,90 @@ describe('«Localizar» en el celular: la hoja de abajo', () => {
     expect(useGlobeStore.getState().target).toMatchObject({ lat: 20.6767, lng: -103.3475 });
     const card = screen.getByRole('article', { name: 'Resultado' });
     expect(within(card).getByRole('heading', { name: '55 6000 0001' })).toBeTruthy();
+  });
+});
+
+describe('créditos al buscar (Benji, 07/12/2026: bloquear y avisar)', () => {
+  const ANA: Me = {
+    username: 'ana',
+    display_name: 'Ana',
+    role: 'user',
+    sections: ['localizar'],
+    auth_mode: 'keys',
+  };
+
+  /** La API falsa, con `/credits/me` respondiendo ese saldo. */
+  function withBalance(balance: number) {
+    const api = fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    const inner = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        url.endsWith('/credits/me')
+          ? Promise.resolve(
+              new Response(JSON.stringify({ balance, unlimited: false, requests: [] }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            )
+          : inner(url, init),
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(ME_KEY, ANA);
+    render(
+      <QueryClientProvider client={client}>
+        <LocatePanel onHide={() => undefined} />
+      </QueryClientProvider>,
+    );
+    return api;
+  }
+
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    resetArrivalsForTests();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('sin créditos no deja buscar y ofrece pedir más', async () => {
+    const api = withBalance(0);
+    expect(await screen.findByText(CREDIT_TEXTS.empty)).toBeTruthy();
+    fireEvent.change(field(), { target: { value: '5550000001' } });
+    const search = screen.getByRole<HTMLButtonElement>('button', { name: /^Buscar/ });
+    expect(search.disabled).toBe(true);
+    fireEvent.submit(screen.getByRole('search'));
+    expect(screen.queryByRole('dialog', { name: 'Confirmar búsqueda' })).toBeNull();
+    expect(api.posts()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: CREDIT_TEXTS.askMore }));
+    expect(await screen.findByRole('dialog', { name: CREDIT_TEXTS.title })).toBeTruthy();
+  });
+
+  it('con menos créditos que números, dice cuántos le quedan y no deja buscar', async () => {
+    withBalance(1);
+    expect(await screen.findByText(CREDIT_TEXTS.low(1))).toBeTruthy();
+    fireEvent.change(field(), { target: { value: '5550000001\n5560000001' } });
+    expect(await screen.findByText(CREDIT_TEXTS.notEnough(1, 2))).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Buscar/ }).disabled).toBe(true);
+  });
+
+  it('con créditos suficientes busca normal', async () => {
+    const api = withBalance(50);
+    // Que llegue el saldo antes de buscar (con 50 no hay aviso).
+    await waitFor(() => {
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some(([url]) => typeof url === 'string' && url.endsWith('/credits/me')),
+      ).toBe(true);
+    });
+    ask('5550000001');
+    await waitFor(() => {
+      expect(api.posts()).toHaveLength(1);
+    });
   });
 });

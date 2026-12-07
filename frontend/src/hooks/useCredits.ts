@@ -25,7 +25,9 @@ import {
 import type { AccessUser } from '../services/access';
 import { ME_KEY } from './useAuth';
 
-const KEY = ['credits'] as const;
+/** La llave de todo lo de créditos (los avisos en vivo también la usan). */
+export const CREDITS_KEY = 'credits';
+const KEY = [CREDITS_KEY] as const;
 
 /**
  * Mis créditos. `me` le dice al modo demostración quién soy; sin `me` (aún

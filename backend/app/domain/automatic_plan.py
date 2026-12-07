@@ -20,7 +20,7 @@ En las dos valen los días de la semana (vacío = todos) y las fechas: «desde»
 
 ``RunPlan`` junta todo y dice qué corridas tocan: la siguiente, las que
 faltan, la más reciente que ya llegó y cuántas caen en una fecha. Lo usan la
-tarjeta (próximas y cuántas faltan), el tope diario y el reloj.
+tarjeta (próximas y cuántas faltan), las consultas al día de la lista y el reloj.
 
 Reglas del calendario:
 
@@ -86,6 +86,8 @@ class ScheduleMode(StrEnum):
 
     TIMES = "times"
     INTERVAL = "interval"
+    # Desde, hasta y cada cuánto (ADR-0009): lo único que ofrece la pantalla.
+    EVERY = "every"
 
 
 def _invalid(field: str, message: str) -> ScheduleValidationError:
@@ -431,3 +433,164 @@ class RunPlan:
                 return True
             day += _ONE_DAY
         return False
+
+
+# --- Desde, hasta y cada cuánto (ADR-0009) -----------------------------------
+#
+# Benji, 06/12/2026: «nada más va a haber una fecha inicial, una fecha final y
+# cada cuánto tiempo quieres que se haga la automatización y ya […] no hay un
+# mínimo, ni un máximo, ni nada». Las corridas son el inicio y, desde ahí,
+# una cada X minutos mientras no pasen del fin. El único piso es 1 minuto:
+# el reloj revisa una vez por minuto (no hay corridas más juntas que eso).
+
+# Lo más seguido que puede correr: lo que revisa el reloj (automatic_clock.py).
+MIN_EVERY_MINUTES = 1
+_ONE_MINUTE = timedelta(minutes=1)
+
+
+@dataclass(frozen=True, slots=True)
+class EveryRule:
+    """Desde, hasta y cada cuánto, en hora de pared de la Ciudad de México.
+
+    Attributes:
+        start: La primera corrida (fecha y hora, sin zona).
+        end: Después de esta ya no corre ninguna (fecha y hora, sin zona).
+        every: Minutos entre una corrida y la siguiente.
+    """
+
+    start: datetime
+    end: datetime
+    every: int
+
+    @classmethod
+    def validated(cls, start: datetime, end: datetime, every: int) -> "EveryRule":
+        """Revisa lo que pidió la persona y explica qué falla.
+
+        Solo hay dos reglas: que el fin no sea antes del inicio y que entre
+        una y otra pase al menos un minuto. Inicio y fin iguales es una sola
+        consulta.
+
+        Raises:
+            ScheduleValidationError: Si el fin es antes del inicio o el
+                intervalo es de menos de un minuto.
+
+        Example:
+            >>> rule = EveryRule.validated(
+            ...     datetime(2026, 12, 6, 23, 19), datetime(2026, 12, 6, 23, 23), 4)
+            >>> rule.total()
+            2
+        """
+        start = start.replace(second=0, microsecond=0, tzinfo=None)
+        end = end.replace(second=0, microsecond=0, tzinfo=None)
+        if every < MIN_EVERY_MINUTES:
+            raise _invalid("everyMinutes", "Escribe cada cuánto: al menos cada minuto.")
+        if end < start:
+            raise _invalid(
+                "endsAt",
+                f"El fin ({end:%d/%m/%Y %H:%M}) es antes del inicio "
+                f"({start:%d/%m/%Y %H:%M}): elige las fechas en orden.",
+            )
+        return cls(start, end, every)
+
+    def step(self) -> timedelta:
+        """El tiempo entre una corrida y la siguiente."""
+        return timedelta(minutes=self.every)
+
+    def last_index(self) -> int:
+        """El número de la última corrida (la primera es la 0)."""
+        return (self.end - self.start) // self.step()
+
+    def total(self) -> int:
+        """Cuántas corridas tiene en total."""
+        return self.last_index() + 1
+
+    def slot(self, index: int) -> datetime:
+        """La corrida número ``index`` (0 = el inicio), sin zona."""
+        return self.start + self.step() * index
+
+
+@dataclass(frozen=True, slots=True)
+class EveryPlan:
+    """Las corridas de ``EveryRule``, con lo mismo que ofrece ``RunPlan``.
+
+    Recibe y regresa momentos con la zona de quien pregunta (la Ciudad de
+    México); por dentro cuenta en hora de pared.
+
+    Attributes:
+        rule: Desde, hasta y cada cuánto.
+    """
+
+    rule: EveryRule
+
+    @property
+    def starts_on(self) -> date:
+        """El día de la primera corrida."""
+        return self.rule.start.date()
+
+    @property
+    def ends_on(self) -> date:
+        """El día del fin."""
+        return self.rule.end.date()
+
+    @staticmethod
+    def _wall(moment: datetime) -> datetime:
+        return moment.replace(tzinfo=None)
+
+    def _first_after(self, moment: datetime) -> int:
+        # El número de la primera corrida después de ``moment``.
+        wall = self._wall(moment)
+        if wall < self.rule.start:
+            return 0
+        # Pasado el fin ya no hay más: el número no sigue creciendo.
+        return min((wall - self.rule.start) // self.rule.step() + 1, self.rule.total())
+
+    def _slots(self, first: int, zone: tzinfo | None) -> Iterator[datetime]:
+        for index in range(first, self.rule.last_index() + 1):
+            yield self.rule.slot(index).replace(tzinfo=zone)
+
+    def next_after(self, moment: datetime) -> datetime | None:
+        """La siguiente corrida después de ``moment``, o ``None`` si ya no hay.
+
+        Example:
+            >>> plan = EveryPlan(EveryRule(datetime(2026, 12, 6, 23, 19),
+            ...                            datetime(2026, 12, 6, 23, 23), 4))
+            >>> plan.next_after(datetime(2026, 12, 6, 23, 20))
+            datetime.datetime(2026, 12, 6, 23, 23)
+        """
+        return next(self._slots(self._first_after(moment), moment.tzinfo), None)
+
+    def upcoming(self, moment: datetime, count: int) -> list[datetime]:
+        """Las siguientes ``count`` corridas después de ``moment`` (o las que queden)."""
+        return list(islice(self._slots(self._first_after(moment), moment.tzinfo), count))
+
+    def remaining(self, moment: datetime) -> int:
+        """Cuántas corridas faltan después de ``moment``."""
+        return max(0, self.rule.last_index() + 1 - self._first_after(moment))
+
+    def slot_at_or_before(self, moment: datetime) -> datetime | None:
+        """La corrida más reciente que ya llegó (``moment`` incluido)."""
+        wall = self._wall(moment)
+        if wall < self.rule.start:
+            return None
+        index = min((wall - self.rule.start) // self.rule.step(), self.rule.last_index())
+        return self.rule.slot(index).replace(tzinfo=moment.tzinfo)
+
+    def runs_on(self, day: date) -> int:
+        """Cuántas corridas caen en esa fecha."""
+        midnight = datetime.combine(day, time())
+        first = self._first_after(midnight - _ONE_MINUTE)
+        after_day = self._first_after(midnight + timedelta(days=1) - _ONE_MINUTE)
+        return max(0, after_day - first)
+
+    def runs_per_series(self) -> int:
+        """Corridas en su día con más (para la tarjeta: «N al día»)."""
+        day, best = self.starts_on, 0
+        # Con dos días basta: desde el segundo, todos los días completos
+        # tienen las mismas (o una más o menos); el último puede ser menor.
+        for offset in range(min(2, (self.ends_on - day).days + 1)):
+            best = max(best, self.runs_on(day + timedelta(days=offset)))
+        return best
+
+    def has_runs(self) -> bool:
+        """Siempre tiene al menos una: el inicio (el fin no es antes)."""
+        return True

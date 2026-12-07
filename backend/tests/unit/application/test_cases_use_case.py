@@ -359,7 +359,7 @@ async def test_el_seguimiento_acepta_todo_lo_de_automaticas(
     assert draft.notify_email is True
 
 
-async def test_el_seguimiento_respeta_el_tope_y_el_numero(
+async def test_el_seguimiento_respeta_el_numero_y_ya_no_tiene_tope(
     cases: ManageCases, automatic: FakeAutomaticStore
 ) -> None:
     case_id = await _new(cases)
@@ -367,19 +367,19 @@ async def test_el_seguimiento_respeta_el_tope_y_el_numero(
     with pytest.raises(CaseNotFoundError):
         await cases.follow(ANA, IP, case_id, _follow())
     await cases.add_number(ANA, IP, case_id, NUMBER)
-    # Una persona normal tiene 12 al día: 8 + 8 no caben (en dos números,
-    # porque el mismo no se puede seguir dos veces).
+    # Ya no hay tope al día ni de fecha de fin (ADR-0009): 8 + 8 en dos
+    # números (el mismo no se puede seguir dos veces) y fin en marzo de 2027.
     await cases.add_number(ANA, IP, case_id, OTHER)
     await cases.follow(ANA, IP, case_id, _follow(times=EIGHT_TIMES))
-    with pytest.raises(ScheduleValidationError):
-        await cases.follow(ANA, IP, case_id, _follow(query=OTHER, times=EIGHT_TIMES))
-    # Horas encimadas (cada 15 minutos) y fin a más de 30 días: las reglas de F6.
+    # Las horas fijas encimadas siguen sin poderse (ese modo ya no lo ofrece
+    # la pantalla; para eso está «desde, hasta y cada cuánto»).
     with pytest.raises(ScheduleValidationError):
         await cases.follow(ANA, IP, case_id, _follow(query=OTHER, times=(540, 555)))
-    with pytest.raises(ScheduleValidationError):
-        await cases.follow(ANA, IP, case_id, _follow(query=OTHER, ends_on=date(2027, 3, 1)))
+    await cases.follow(
+        ANA, IP, case_id, _follow(query=OTHER, times=EIGHT_TIMES, ends_on=date(2027, 3, 1))
+    )
 
-    assert len(automatic.items) == 1
+    assert len(automatic.items) == 2
 
 
 async def test_el_seguimiento_solo_en_carpeta_propia_y_abierta(

@@ -55,7 +55,7 @@ def _client(application: FastAPI) -> httpx2.AsyncClient:
 
 @pytest.fixture
 async def client(jobs: LookupJobs) -> AsyncIterator[httpx2.AsyncClient]:
-    application = create_app(Settings(auth_mode="dev"))
+    application = create_app(Settings(auth_mode="dev", dev_user="benji"))
     application.dependency_overrides[get_lookup_jobs] = lambda: jobs
     async with _client(application) as http:
         yield http
@@ -178,7 +178,7 @@ async def test_fuente_caida_queda_en_el_turno_y_en_la_bitacora(
 async def test_cancelar_detiene_la_consulta(log: FakeLog) -> None:
     source = ScriptedSource({LookupSource.A: "wait", LookupSource.B: "wait"})
     waiting = LookupJobs(RunLookup(source, log, FakeLimiter(), FakeClock()), clock=FakeClock())
-    application = create_app(Settings(auth_mode="dev"))
+    application = create_app(Settings(auth_mode="dev", dev_user="benji"))
     application.dependency_overrides[get_lookup_jobs] = lambda: waiting
     async with _client(application) as client:
         started = (await client.post(LOOKUPS, json={"query": "5550000001"})).json()

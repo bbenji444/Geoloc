@@ -1,6 +1,6 @@
 # ADR-0010: Créditos de consulta
 
-- **Estado:** aceptado (07/12/2026), por pedido de Benji. Pantalla y servidor listos.
+- **Estado:** aceptado (07/12/2026), por pedido de Benji. Pantalla y servidor listos. El «1 crédito por consulta» y el cobro del modo de las dos compañías los reemplaza el [ADR-0011](0011-precio-por-compania.md) (precio por compañía, una sola compañía por consulta).
 - **Fase:** F5.
 
 ## Contexto

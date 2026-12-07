@@ -1,4 +1,7 @@
-"""Saldos y solicitudes de créditos en PostgreSQL (migración 0013, ADR-0010).
+"""Saldos, solicitudes y precios de créditos en PostgreSQL (ADR-0010).
+
+Las tablas son de las migraciones 0013 (saldos y solicitudes) y 0014
+(precios por compañía).
 
 Implementa ``CreditsPort``:
 
@@ -9,9 +12,11 @@ Implementa ``CreditsPort``:
   no se pisan;
 - **las solicitudes propias** se leen y se crean con el contexto de la
   petición: la base solo deja ver las suyas y crear pendientes a su nombre;
-- **decidir, ver todo y asignar saldos** corre con el contexto del
-  superusuario (``app_privileged()``). Si alguien más llegara aquí
-  saltándose el caso de uso, la base no lo dejaría.
+- **decidir, ver todo, asignar o recargar saldos y poner precios** corre
+  con el contexto del superusuario (``app_privileged()``). Si alguien más
+  llegara aquí saltándose el caso de uso, la base no lo dejaría;
+- **los precios** se leen dentro de ``as_system`` (los lee cualquiera, y la
+  revisión de una búsqueda automática no corre a nombre de nadie).
 
 Cada cambio deja su registro en ``audit_log`` en la misma transacción.
 
@@ -21,12 +26,18 @@ No hace: no decide quién puede qué (``ManageCredits``).
 import json
 
 from sqlalchemy import RowMapping, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.adapters.persistence.access_scope import as_system
 from app.application.audit import AuditEntry
 from app.application.ports.credits import PersonCredits
 from app.domain.credits import (
+    CONNECTED_CODES,
+    DUPLICATE_COMPANY,
+    MAX_CREDIT_BALANCE,
+    CompanyPrice,
+    CreditPriceConflictError,
     CreditRequest,
     CreditRequestClosedError,
     CreditRequestStatus,
@@ -36,6 +47,7 @@ from app.domain.errors import NotFoundError
 
 ENTITY_REQUEST = "credit_requests"
 ENTITY_BALANCE = "user_credits"
+ENTITY_PRICE = "credit_prices"
 
 _AUDIT = text(
     "INSERT INTO audit_log (user_id, action, entity_type, entity_id, payload, ip) "
@@ -138,6 +150,34 @@ _PEOPLE = text(
 
 _PERSON = text("SELECT role FROM users WHERE id = :user_id AND deleted_at IS NULL")
 
+# Por nombre; las conectadas se ponen primero al leer (``prices``).
+_PRICES = text("SELECT code, name, cost FROM credit_prices ORDER BY lower(name)")
+
+_PRICE = text("SELECT code, name, cost FROM credit_prices WHERE code = :code")
+
+_ADD_PRICE = text("INSERT INTO credit_prices (code, name, cost) VALUES (:code, :name, :cost)")
+
+# RETURNING: si la base no deja cambiarla (no es superusuario), no regresa
+# nada y se trata como que no existe.
+_SET_PRICE = text(
+    """
+    UPDATE credit_prices SET cost = :cost, updated_at = now()
+    WHERE code = :code
+    RETURNING code
+    """
+)
+
+_REMOVE_PRICE = text("DELETE FROM credit_prices WHERE code = :code RETURNING name")
+
+
+def _price_of(row: RowMapping) -> CompanyPrice:
+    return CompanyPrice(
+        code=row["code"],
+        name=row["name"],
+        cost=row["cost"],
+        connected=row["code"] in CONNECTED_CODES,
+    )
+
 
 def _request_of(row: RowMapping) -> CreditRequest:
     return CreditRequest(
@@ -153,7 +193,7 @@ def _request_of(row: RowMapping) -> CreditRequest:
 
 
 async def _audit(
-    conn: AsyncConnection, audit: AuditEntry, entity_type: str, entity_id: int
+    conn: AsyncConnection, audit: AuditEntry, entity_type: str, entity_id: int | str
 ) -> None:
     await conn.execute(
         _AUDIT,
@@ -257,17 +297,90 @@ class PostgresCredits:
     async def set_balance(self, user_id: int, balance: int, audit: AuditEntry) -> PersonCredits:
         """Deja a una persona con ese saldo, con su auditoría (antes y después)."""
         async with self._engine.begin() as conn:
-            role = await conn.scalar(_PERSON, {"user_id": user_id})
-            if role is None:
-                raise NotFoundError("Esa persona no existe o ya se dio de baja.")
-            if role == "superuser":
-                raise InvalidCreditBalanceError(
-                    "Los superusuarios tienen créditos ilimitados; no llevan saldo."
-                )
-            before = await conn.scalar(_BALANCE, {"user_id": user_id})
+            before = await _balance_to_change(conn, user_id)
             await conn.execute(_SET, {"user_id": user_id, "balance": balance})
-            payload = {**audit.payload, "before": int(before or 0), "after": balance}
+            payload = {**audit.payload, "before": before, "after": balance}
             await _audit(
                 conn, AuditEntry(audit.actor, audit.action, payload), ENTITY_BALANCE, user_id
             )
         return PersonCredits(user_id=user_id, balance=balance)
+
+    async def top_up(self, user_id: int, amount: int, audit: AuditEntry) -> PersonCredits:
+        """Le suma créditos a una persona, con su auditoría (antes y después)."""
+        async with self._engine.begin() as conn:
+            before = await _balance_to_change(conn, user_id)
+            after = before + amount
+            if after > MAX_CREDIT_BALANCE:
+                raise InvalidCreditBalanceError(
+                    f"Con esa recarga pasaría del tope de {MAX_CREDIT_BALANCE:,} créditos."
+                )
+            await conn.execute(_SET, {"user_id": user_id, "balance": after})
+            payload = {**audit.payload, "before": before, "after": after}
+            await _audit(
+                conn, AuditEntry(audit.actor, audit.action, payload), ENTITY_BALANCE, user_id
+            )
+        return PersonCredits(user_id=user_id, balance=after)
+
+    async def prices(self) -> list[CompanyPrice]:
+        """El precio de cada compañía: las conectadas primero, luego por nombre."""
+        with as_system():
+            async with self._engine.begin() as conn:
+                rows = (await conn.execute(_PRICES)).mappings()
+                found = [_price_of(row) for row in rows]
+        # Estable: dentro de cada grupo sigue el orden por nombre.
+        return sorted(found, key=lambda price: not price.connected)
+
+    async def add_price(self, price: CompanyPrice, audit: AuditEntry) -> CompanyPrice:
+        """Da de alta una compañía con su precio y su auditoría."""
+        try:
+            async with self._engine.begin() as conn:
+                await conn.execute(
+                    _ADD_PRICE, {"code": price.code, "name": price.name, "cost": price.cost}
+                )
+                await _audit(conn, audit, ENTITY_PRICE, price.code)
+        except IntegrityError as error:
+            # La clave o el nombre (sin importar mayúsculas) ya existen.
+            raise CreditPriceConflictError(DUPLICATE_COMPANY) from error
+        return price
+
+    async def set_price(self, code: str, cost: int, audit: AuditEntry) -> CompanyPrice:
+        """Cambia el precio de una compañía, con su auditoría (antes y después)."""
+        async with self._engine.begin() as conn:
+            before = (await conn.execute(_PRICE, {"code": code})).mappings().one_or_none()
+            changed = await conn.scalar(_SET_PRICE, {"code": code, "cost": cost})
+            if before is None or changed is None:
+                raise NotFoundError("Esa compañía no existe.")
+            payload = {
+                **audit.payload,
+                "name": before["name"],
+                "before": before["cost"],
+                "after": cost,
+            }
+            await _audit(conn, AuditEntry(audit.actor, audit.action, payload), ENTITY_PRICE, code)
+            return CompanyPrice(code, before["name"], cost, connected=code in CONNECTED_CODES)
+
+    async def remove_price(self, code: str, audit: AuditEntry) -> None:
+        """Quita una compañía, con su auditoría."""
+        async with self._engine.begin() as conn:
+            name = await conn.scalar(_REMOVE_PRICE, {"code": code})
+            if name is None:
+                raise NotFoundError("Esa compañía no existe.")
+            payload = {**audit.payload, "name": name}
+            await _audit(conn, AuditEntry(audit.actor, audit.action, payload), ENTITY_PRICE, code)
+
+
+async def _balance_to_change(conn: AsyncConnection, user_id: int) -> int:
+    """El saldo de una persona a la que se le va a cambiar (no superusuario).
+
+    Raises:
+        NotFoundError: Si no existe o está dada de baja.
+        InvalidCreditBalanceError: Si es superusuario (no lleva saldo).
+    """
+    role = await conn.scalar(_PERSON, {"user_id": user_id})
+    if role is None:
+        raise NotFoundError("Esa persona no existe o ya se dio de baja.")
+    if role == "superuser":
+        raise InvalidCreditBalanceError(
+            "Los superusuarios tienen créditos ilimitados; no llevan saldo."
+        )
+    return int(await conn.scalar(_BALANCE, {"user_id": user_id}) or 0)

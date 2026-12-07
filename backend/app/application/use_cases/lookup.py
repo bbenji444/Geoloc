@@ -13,9 +13,9 @@ Es el flujo de «Localizar» (especificación, historias H1 a H4):
 5. guarda en la bitácora **cada pregunta a cada compañía**, también si falló
    o se canceló (``cancelled``), y deja un aviso de cambio con su id para que
    las pantallas abiertas se actualicen solas (ADR-0007);
-6. si la compañía respondió (con o sin ubicación, o «no está»), cobra **1
-   crédito** a la persona, también en modo automático (una sola vez por
-   número). Un error de la compañía o una cancelación no cobran.
+6. si la compañía respondió (con o sin ubicación, o «no está»), cobra a la
+   persona **lo que cueste esa compañía** (ADR-0011; los superusuarios ponen
+   los precios). Un error de la compañía o una cancelación no cobran.
 
 Los pasos 1 y 2 (``prepare``) van aparte del resto (``execute``) para que
 una consulta en segundo plano (``lookup_jobs.py``) avise de inmediato si el
@@ -29,7 +29,7 @@ No hace: no conoce HTTP, ni la base, ni el formato crudo de la fuente.
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from app.application.ports.changes import ChangePublisherPort
@@ -131,14 +131,20 @@ class RunLookup:
         self._changes = changes
         self._credits = credit_gate
 
-    async def prepare(self, user: AuthUser, request: LookupRequest, running: int = 0) -> str:
+    async def prepare(
+        self,
+        user: AuthUser,
+        request: LookupRequest,
+        running: Sequence[LookupSource | None] = (),
+    ) -> str:
         """Limpia el número y revisa créditos y freno, sin consultar a nadie.
 
         Args:
             user: Quién consulta.
             request: Lo que pide.
-            running: Sus consultas que siguen en curso (aún sin cobrar): los
-                créditos tienen que alcanzar para ellas y para esta.
+            running: Las compañías de sus consultas que siguen en curso (aún
+                sin cobrar): los créditos tienen que alcanzar para ellas y
+                para esta.
 
         Returns:
             El número limpio.
@@ -151,7 +157,7 @@ class RunLookup:
         """
         query = normalized_query(request.query)
         # Antes del freno: sin créditos no gasta un lugar del minuto.
-        await self._credits.check(user, running + 1)
+        await self._credits.check(user, request.source, running)
         if not await self._limiter.allow(user.username):
             raise TooManyLookupsError(_TOO_MANY)
         return query
@@ -162,8 +168,8 @@ class RunLookup:
         Si la tarea se cancela, las preguntas en curso quedan en la bitácora
         como ``cancelled`` y la cancelación sigue su camino.
 
-        Si la compañía respondió, cobra 1 crédito (una sola vez, también en
-        modo automático).
+        Si la compañía respondió, cobra lo que cueste (una sola vez, también
+        en el modo de las dos a la vez).
 
         Raises:
             SourceError: Si la compañía elegida falló o, en modo automático,
@@ -173,12 +179,14 @@ class RunLookup:
             outcome = await self._ask(user, request, query, request.source)
         else:
             outcome = await self._ask_both(user, request, query)
-        await self._charge(user, outcome)
+        await self._charge(user, request.source, outcome)
         return outcome
 
-    async def _charge(self, user: AuthUser, outcome: LookupOutcome) -> None:
+    async def _charge(
+        self, user: AuthUser, source: LookupSource | None, outcome: LookupOutcome
+    ) -> None:
         try:
-            await self._credits.charge(user)
+            await self._credits.charge(user, source)
         except Exception as error:
             # La consulta ya se hizo y quedó en la bitácora: no se pierde su
             # resultado porque falló el cobro. Solo ids, nunca el número.

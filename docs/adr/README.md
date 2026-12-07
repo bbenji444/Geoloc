@@ -24,4 +24,5 @@ Sirven para que alguien nuevo entienda _por qué_ el proyecto es como es, no sol
 | [0007](0007-avisos-en-vivo.md) | Avisos en vivo para que la pantalla se actualice sola | Propuesto |
 | [0008](0008-numeros-prendidos-por-persona.md) | Los números prendidos de cada carpeta se guardan en el servidor, por persona | Propuesto |
 | [0009](0009-automaticas-desde-hasta-y-cada-cuanto.md) | Búsquedas automáticas «desde, hasta y cada cuánto», sin topes | Propuesto |
-| [0010](0010-creditos-de-consulta.md) | Créditos de consulta (pantalla lista, servidor pendiente) | Propuesto |
+| [0010](0010-creditos-de-consulta.md) | Créditos de consulta | Aceptado (precios: ADR-0011) |
+| [0011](0011-precio-por-compania.md) | Precio por compañía y una sola compañía por consulta | Aceptado |

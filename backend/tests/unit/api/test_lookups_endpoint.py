@@ -66,7 +66,7 @@ async def _settle() -> None:
         await asyncio.sleep(0)
 
 
-async def _ask(client: httpx2.AsyncClient, source: str | None, query: str) -> dict[str, Any]:
+async def _ask(client: httpx2.AsyncClient, source: str, query: str) -> dict[str, Any]:
     """Pide la consulta, deja que termine y devuelve su turno."""
     started = await client.post(LOOKUPS, json={"source": source, "query": query})
     assert started.status_code == 202
@@ -113,24 +113,17 @@ async def test_al_terminar_trae_el_formato_normalizado(
     assert log.entries[0].user.username == "benji"
 
 
-async def test_automatico_encuentra_la_compania_sola(
-    client: httpx2.AsyncClient, log: FakeLog
+@pytest.mark.parametrize("body", [{"source": None}, {}])
+async def test_sin_compania_no_se_consulta(
+    client: httpx2.AsyncClient, log: FakeLog, body: dict[str, Any]
 ) -> None:
-    job = await _ask(client, None, "5560000001")
+    # Benji, 07/12/2026: «no se pueden consultar las 2 al mismo tiempo»; la
+    # compañía se elige antes y cada consulta cobra su precio.
+    response = await client.post(LOOKUPS, json={**body, "query": "5560000001"})
 
-    assert job["source"] is None
-    assert job["result"]["source"] == "fuente_b"
-    assert job["result"]["mnc"] == "140"
-    # Se preguntó a las dos.
-    assert {entry.source for entry in log.entries} == {LookupSource.A, LookupSource.B}
-
-
-async def test_automatico_sin_datos_en_ninguna_es_not_found(client: httpx2.AsyncClient) -> None:
-    job = await _ask(client, None, "5550000077")
-
-    assert job["state"] == "done"
-    assert job["result"]["status"] == "not_found"
-    assert job["result"]["source"] is None
+    assert response.status_code == 422
+    await _settle()
+    assert log.entries == []
 
 
 @pytest.mark.parametrize(
@@ -181,7 +174,9 @@ async def test_cancelar_detiene_la_consulta(log: FakeLog) -> None:
     application = create_app(Settings(auth_mode="dev", dev_user="benji"))
     application.dependency_overrides[get_lookup_jobs] = lambda: waiting
     async with _client(application) as client:
-        started = (await client.post(LOOKUPS, json={"query": "5550000001"})).json()
+        started = (
+            await client.post(LOOKUPS, json={"source": "fuente_a", "query": "5550000001"})
+        ).json()
         await _settle()
 
         response = await client.delete(f"{LOOKUPS}/{started['jobId']}")
@@ -189,8 +184,8 @@ async def test_cancelar_detiene_la_consulta(log: FakeLog) -> None:
 
     assert response.status_code == 200
     assert response.json()["state"] == "cancelled"
-    assert sorted(source.cancelled) == [LookupSource.A, LookupSource.B]
-    assert [entry.status for entry in log.entries] == [LookupStatus.CANCELLED] * 2
+    assert source.cancelled == [LookupSource.A]
+    assert [entry.status for entry in log.entries] == [LookupStatus.CANCELLED]
 
 
 async def test_cancelar_un_turno_que_no_existe_responde_404(client: httpx2.AsyncClient) -> None:
@@ -249,7 +244,7 @@ async def test_el_numero_no_queda_en_los_logs(
 ) -> None:
     caplog.set_level(logging.DEBUG)
 
-    await _ask(client, None, "5550001234")
+    await _ask(client, "fuente_b", "5550001234")
     await _ask(client, "fuente_a", "5550000099")
 
     assert caplog.records

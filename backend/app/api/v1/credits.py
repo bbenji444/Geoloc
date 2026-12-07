@@ -3,10 +3,16 @@
 - ``GET  /credits/me``: mi saldo (``unlimited`` si soy superusuario) y mis
   solicitudes;
 - ``POST /credits/requests``: pedir más créditos;
+- ``GET  /credits/prices``: lo que cuesta una consulta en cada compañía
+  (cualquier persona: la pantalla lo dice antes de confirmar);
 - solo superusuarios: ``GET /credits/requests`` (todas, pendientes primero),
   ``POST /credits/requests/{id}/approve`` y ``/reject``,
-  ``GET /credits/users`` (el saldo de cada persona) y
-  ``PUT /credits/users/{id}`` (asignar un saldo).
+  ``GET /credits/users`` (el saldo de cada persona),
+  ``PUT /credits/users/{id}`` (ajustar un saldo),
+  ``POST /credits/users/{id}/top-up`` (recargar: sumar créditos),
+  ``POST /credits/prices`` (agregar una compañía con su precio),
+  ``PUT /credits/prices/{code}`` (cambiar un precio) y
+  ``DELETE /credits/prices/{code}`` (quitar una compañía sin conectar).
 
 Los nombres van en camelCase, como espera ``frontend/src/services/credits.ts``.
 Las cantidades se revisan en el dominio para que el error lleve su código
@@ -26,7 +32,12 @@ from app.api.auth import CurrentUser, SuperUser, client_ip
 from app.api.errors import error_responses
 from app.application.ports.credits import PersonCredits
 from app.application.use_cases.credits import ManageCredits
-from app.domain.credits import CreditRequest, CreditRequestStatus
+from app.domain.credits import (
+    COMPANY_CODE_MAX_CHARS,
+    CompanyPrice,
+    CreditRequest,
+    CreditRequestStatus,
+)
 
 
 def _no_store(response: Response) -> None:
@@ -47,8 +58,12 @@ _MAX_NOTE_INPUT = 500
 # que no cabe en la base antes de llegar allá.
 _MAX_INPUT = 2**31 - 1
 
+# Lo que llega como nombre antes de limpiarlo (el dominio lo corta a 40).
+_MAX_NAME_INPUT = 200
+
 RequestId = Annotated[int, Path(ge=1)]
 UserId = Annotated[int, Path(ge=1)]
+PriceCode = Annotated[str, Path(pattern=r"^[a-z0-9_]+$", max_length=COMPANY_CODE_MAX_CHARS)]
 
 
 class _CamelModel(BaseModel):
@@ -127,6 +142,45 @@ class BalanceIn(_CamelModel):
     balance: int = Field(ge=-_MAX_INPUT, le=_MAX_INPUT, description="Entero de 0 o más.")
 
 
+class TopUpIn(_CamelModel):
+    """Cuántos créditos se le suman a una persona."""
+
+    amount: int = Field(ge=-_MAX_INPUT, le=_MAX_INPUT, description="De 1 a 100 000.")
+
+
+class PriceOut(_CamelModel):
+    """Lo que cuesta una consulta en una compañía."""
+
+    code: str = Field(description="Clave: fuente_a (Telcel), fuente_b (Altán) o la de una nueva.")
+    name: str
+    cost: int = Field(description="Créditos por consulta respondida.")
+    connected: bool = Field(description="Si el servicio interno ya la consulta.")
+
+    @classmethod
+    def of(cls, price: CompanyPrice) -> "PriceOut":
+        """Desde el dominio."""
+        return cls(code=price.code, name=price.name, cost=price.cost, connected=price.connected)
+
+
+class PricesOut(_CamelModel):
+    """El precio de cada compañía (las conectadas primero)."""
+
+    items: list[PriceOut]
+
+
+class NewPriceIn(_CamelModel):
+    """Una compañía nueva con su precio."""
+
+    name: str = Field(max_length=_MAX_NAME_INPUT, description="Hasta 40 caracteres («AT&T»).")
+    cost: int = Field(ge=-_MAX_INPUT, le=_MAX_INPUT, description="De 0 a 1 000 créditos.")
+
+
+class PriceIn(_CamelModel):
+    """El precio nuevo de una compañía."""
+
+    cost: int = Field(ge=-_MAX_INPUT, le=_MAX_INPUT, description="De 0 a 1 000 créditos.")
+
+
 def get_credits(request: Request) -> ManageCredits:
     """El caso de uso armado al arrancar (las pruebas lo reemplazan)."""
     manage: ManageCredits = request.app.state.credits
@@ -134,6 +188,61 @@ def get_credits(request: Request) -> ManageCredits:
 
 
 Manage = Annotated[ManageCredits, Depends(get_credits)]
+
+
+@router.get("/prices", response_model=PricesOut, summary="Lo que cuesta cada compañía")
+async def credit_prices(user: CurrentUser, manage: Manage) -> PricesOut:
+    """Las conectadas (Telcel, Altán) primero y luego las demás por nombre."""
+    return PricesOut(items=[PriceOut.of(price) for price in await manage.prices()])
+
+
+@router.post(
+    "/prices",
+    response_model=PriceOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Agregar una compañía (superusuarios)",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_409_CONFLICT, status.HTTP_422_UNPROCESSABLE_CONTENT
+    ),
+)
+async def add_credit_price(
+    body: NewPriceIn, request: Request, user: SuperUser, manage: Manage
+) -> PriceOut:
+    """Queda «sin conectar» hasta que el servicio interno la consulte."""
+    price = await manage.add_price(user, body.name, body.cost, client_ip(request))
+    return PriceOut.of(price)
+
+
+@router.put(
+    "/prices/{code}",
+    response_model=PriceOut,
+    summary="Cambiar el precio de una compañía (superusuarios)",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_422_UNPROCESSABLE_CONTENT
+    ),
+)
+async def set_credit_price(
+    code: PriceCode, body: PriceIn, request: Request, user: SuperUser, manage: Manage
+) -> PriceOut:
+    """Vale para las consultas que se cobren desde ahora (queda en la bitácora)."""
+    price = await manage.set_price(user, code, body.cost, client_ip(request))
+    return PriceOut.of(price)
+
+
+@router.delete(
+    "/prices/{code}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Quitar una compañía sin conectar (superusuarios)",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def remove_credit_price(
+    code: PriceCode, request: Request, user: SuperUser, manage: Manage
+) -> Response:
+    """Telcel y Altán no se quitan: se consultan todos los días."""
+    await manage.remove_price(user, code, client_ip(request))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me", response_model=MyCreditsOut, summary="Mis créditos")
@@ -229,4 +338,22 @@ async def set_user_credits(
 ) -> UserCreditsOut:
     """La deja con exactamente ese saldo (queda en la bitácora: antes y después)."""
     person = await manage.set_balance(user, user_id, body.balance, client_ip(request))
+    return UserCreditsOut.of(person)
+
+
+@router.post(
+    "/users/{user_id}/top-up",
+    response_model=UserCreditsOut,
+    summary="Recargar créditos a una persona (superusuarios)",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND,
+        status.HTTP_422_UNPROCESSABLE_CONTENT,
+    ),
+)
+async def top_up_user_credits(
+    user_id: UserId, body: TopUpIn, request: Request, user: SuperUser, manage: Manage
+) -> UserCreditsOut:
+    """Le suma esos créditos a su saldo (queda en la bitácora: antes y después)."""
+    person = await manage.top_up(user, user_id, body.amount, client_ip(request))
     return UserCreditsOut.of(person)

@@ -279,6 +279,6 @@ make frontend-build  # compila el frontend que sirve nginx
 make geo-copiar      # copia del monitor el mapa base, texturas y estrellas (solo lee del monitor)
 make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-monitor.md)
 make db-shell        # consola SQL (psql) en la base de desarrollo
-make db-dump         # respaldo de la base en backups/
+make db-dump         # respaldo de la base en backups/ (todas las filas: entra como dueño del PostgreSQL propio por su socket, se salta RLS; correr en la máquina de la base); falla si pg_dump falla
 make demo-final      # crea o rehace la carpeta «Demo final» (3 números de prueba con 8 consultas cada uno, 01/12/2026) en la base de desarrollo; no consulta a nadie
 ```

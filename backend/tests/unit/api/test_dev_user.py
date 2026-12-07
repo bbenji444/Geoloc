@@ -17,11 +17,12 @@ from app.domain.changes import Change, ChangeKind
 
 pytestmark = pytest.mark.anyio
 
-DB_USER = AuthUser(1, "benji", "Benjamín", Role.USER)
+DB_USER = AuthUser(1, "benji", "Benjamín", Role.SUPERUSER)
+PRUEBA = AuthUser(3, "prueba", "Usuario de prueba", Role.USER)
 
 
 async def _found(username: str) -> AuthUser | None:
-    return DB_USER if username == DB_USER.username else None
+    return {user.username: user for user in (DB_USER, PRUEBA)}.get(username)
 
 
 async def _missing(username: str) -> AuthUser | None:
@@ -32,10 +33,13 @@ async def _broken(username: str) -> AuthUser | None:
     raise ConnectionError("sin base")
 
 
-async def test_toma_el_id_de_la_base_y_sigue_siendo_superusuario() -> None:
-    user = await resolve_dev_user("benji", _found)
+async def test_toma_el_id_de_la_base() -> None:
+    assert await resolve_dev_user("benji", _found) == DB_USER
 
-    assert user == AuthUser(1, "benji", "Benjamín", Role.SUPERUSER)
+
+async def test_toma_el_rol_de_la_base_para_ver_como_una_persona_normal() -> None:
+    # Benji, 07/12/2026: «quiero verlo como el usuario prueba».
+    assert await resolve_dev_user("prueba", _found) == PRUEBA
 
 
 async def test_un_aviso_del_reloj_le_sale_como_suyo() -> None:

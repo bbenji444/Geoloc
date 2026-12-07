@@ -622,6 +622,12 @@ body {
   color: var(--color-rose-300);
   text-shadow: none;
 }
+/* «Sin resultado»: la compañía sí la procesó (se cobra) pero sin ubicación
+   (Benji, 07/12/2026), en ámbar como su aviso en «Consultas en curso». */
+.numero-estado--sin-resultado {
+  color: var(--color-amber-300);
+  text-shadow: none;
+}
 
 /* «Automáticas» es la etiqueta más larga del menú y con 0.5 px entre letras
    (hud.css) se salía 1 px de cada lado de la cápsula; con 0.3 px cabe. */

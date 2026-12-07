@@ -16,7 +16,7 @@ import type { AutomaticInput, AutomaticLookup, RunStatus } from '../services/aut
 import type { PlanRule } from './automaticPlan';
 import type { HistoryStatus } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
-import { historyStatusText, historySucceeded } from './history';
+import { type HistoryOutcome, historyOutcome, historyStatusText } from './history';
 import { formatPhone } from './phone';
 import { TEXTS } from './texts';
 
@@ -98,6 +98,14 @@ export function whenText(iso: string, now: Date = new Date()): string {
   return `${shortDate(day).slice(0, DAY_MONTH_CHARS)} ${clock}`;
 }
 
+// Los mismos colores que el historial: «Sin resultado» se cobra, en ámbar.
+const RUN_TONES: Record<HistoryOutcome, ChipTone> = {
+  success: 'green',
+  no_result: 'amber',
+  error: 'rose',
+  cancelled: 'slate',
+};
+
 /** Cómo salió una corrida, en una palabra y con su color. */
 export function runStatusView(status: RunStatus): { text: string; tone: ChipTone } {
   switch (status) {
@@ -112,7 +120,7 @@ export function runStatusView(status: RunStatus): { text: string; tone: ChipTone
       const lookup: HistoryStatus = status;
       return {
         text: historyStatusText(lookup),
-        tone: historySucceeded(lookup) ? 'green' : 'rose',
+        tone: RUN_TONES[historyOutcome(lookup)],
       };
     }
   }

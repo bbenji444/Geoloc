@@ -66,9 +66,10 @@ import {
   dayLabel,
   formatClock,
   groupByDay,
+  type HistoryOutcome,
+  historyOutcome,
   historyStatusDetail,
   historyStatusText,
-  historySucceeded,
   searchDigits,
 } from '../../ui/history';
 import { formatPhone, PHONE_DIGITS } from '../../ui/phone';
@@ -92,8 +93,13 @@ const MIN_CHOSEN = 2;
 // Solo verde y rojo (Benji, 29/11/2026): el color del número dice si salió
 // bien (desde el 04/12/2026, en lugar del led junto a la compañía). Tonos
 // sobrios, sin neón: están en localizador.css (.numero-estado--*).
-const SUCCESS_TONE = 'numero-estado--exito';
-const FAILURE_TONE = 'numero-estado--fallo';
+// El color del número según cómo terminó (y si se cobró, Benji 07/12/2026).
+const TONES: Record<HistoryOutcome, string> = {
+  success: 'numero-estado--exito',
+  no_result: 'numero-estado--sin-resultado',
+  error: 'numero-estado--fallo',
+  cancelled: 'numero-estado--fallo',
+};
 
 /** La trae a la sesión (sin volver a consultar), con su número de orden. */
 function recallResult(result: LookupResult): LookupResult {
@@ -132,7 +138,7 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
     [lookupId],
   );
   const phone = formatPhone(entry.query);
-  const tone = historySucceeded(entry.status) ? SUCCESS_TONE : FAILURE_TONE;
+  const tone = TONES[historyOutcome(entry.status)];
   const statusText = historyStatusText(entry.status);
   const clock = formatClock(entry.receivedAt);
   const content = (
@@ -144,7 +150,7 @@ function Row({ entry, touch, onPick, onRerun }: RowProps) {
       {/* Sin overflow-hidden: el número y la compañía se recortan solos. */}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          {/* El número en verde o rojo según cómo terminó (04/12/2026). El
+          {/* El número en verde, ámbar o rojo según cómo terminó (04 y 07/12/2026). El
               color no basta: el lector de pantalla oye la palabra y, al
               pasar el ratón, se lee también el porqué. */}
           <span

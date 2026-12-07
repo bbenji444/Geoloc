@@ -39,6 +39,8 @@ import {
   type LookupSource,
   startLookup,
 } from '../services/lookups';
+import { ApiError } from '../services/http';
+import { useConnectionStore } from '../store/connection';
 import { useGlobeStore } from '../store/globe';
 import { isRunning, runningCount, useSessionStore } from '../store/session';
 import { announceResult, askNotifyPermission, tabTitle } from '../ui/notify';
@@ -76,6 +78,11 @@ function settleBatch(): void {
     return;
   }
   settleArrivals(results);
+}
+
+/** El navegador no llegó al servidor (sin internet, o el servidor no responde). */
+function isNetworkError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'network_error';
 }
 
 /** Qué decir cuando nadie tuvo la ubicación. */
@@ -179,6 +186,8 @@ export async function startLookups(
   const failed = answers.find((answer) => answer.status === 'rejected');
   if (!failed) return null;
   const reason: unknown = failed.reason;
+  // Sin internet no llegó al servidor: no se consultó ni se cobró.
+  if (isNetworkError(reason)) return new Error(TEXTS.offlineStart);
   return reason instanceof Error ? reason : new Error(TEXTS.lookupFailed);
 }
 
@@ -241,7 +250,7 @@ export function useLookupPolling(): void {
       state.pending.filter((item) => item.outcome === null).map((item) => item.jobId),
     ),
   );
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ['lookup-jobs', ids],
     queryFn: async () => ({ asked: ids, jobs: await fetchJobs(ids) }),
     enabled: ids.length > 0,
@@ -257,6 +266,14 @@ export function useLookupPolling(): void {
   useEffect(() => {
     if (data) applyJobs(data.asked, data.jobs);
   }, [data]);
+
+  // Sin llegar al servidor no se sabe cómo van: se dice «Sin conexión» en
+  // vez de dejar «Consultando…» como si nada. En cuanto responde, se quita.
+  const setApiUnreachable = useConnectionStore((s) => s.setApiUnreachable);
+  useEffect(() => {
+    if (isNetworkError(error)) setApiUnreachable(true);
+    else if (data) setApiUnreachable(false);
+  }, [data, error, setApiUnreachable]);
 
   // «(2) Localizador»: se ve aunque la persona esté en otra pestaña.
   useEffect(() => {

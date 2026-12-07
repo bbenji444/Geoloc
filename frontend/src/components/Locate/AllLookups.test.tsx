@@ -178,14 +178,15 @@ describe('historial: todas mis consultas en una sola lista', () => {
     expect(ok.title).toBe('Exitoso');
     expect(ok.nextElementSibling?.className).toBe('sr-only');
     expect(ok.nextElementSibling?.textContent).toBe('Exitoso');
+    // «Fuera de alcance» se procesó: «Sin resultado», en ámbar, y se cobra.
     const failed = screen.getByText('55 5000 0004');
-    expect(failed.classList.contains('numero-estado--fallo')).toBe(true);
+    expect(failed.classList.contains('numero-estado--sin-resultado')).toBe(true);
     expect(failed.classList.contains('numero-estado--exito')).toBe(false);
-    expect(failed.title).toBe('Fuera de alcance');
+    expect(failed.title).toBe('Fuera de alcance · se cobra');
     expect(failed.nextElementSibling?.className).toBe('sr-only');
-    expect(failed.nextElementSibling?.textContent).toBe('Error');
+    expect(failed.nextElementSibling?.textContent).toBe('Sin resultado');
     // La palabra no se ve: solo está en los textos para el lector de pantalla.
-    const words = screen.getAllByText(/^(Exitoso|Error)$/);
+    const words = screen.getAllByText(/^(Exitoso|Sin resultado|Error)$/);
     expect(words).toHaveLength(2);
     for (const word of words) expect(word.className).toBe('sr-only');
     expect(urls).toHaveLength(1);

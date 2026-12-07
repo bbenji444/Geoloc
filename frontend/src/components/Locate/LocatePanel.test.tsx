@@ -16,6 +16,7 @@ import type { Me } from '../../services/auth';
 import type { LookupResult, LookupSource } from '../../services/lookups';
 import { CREDIT_TEXTS } from '../../ui/texts';
 import { useGlobeStore } from '../../store/globe';
+import { useConnectionStore } from '../../store/connection';
 import { selectedLookup, useSessionStore } from '../../store/session';
 import { HistoryDrawer } from './HistoryDrawer';
 import { LocatePanel } from './LocatePanel';
@@ -78,7 +79,13 @@ interface FakeJob {
  */
 function fakeApi(
   answers: Record<string, Answer>,
-  options: { postError?: number; gate?: Promise<void>; cancelSavedAfterMs?: number } = {},
+  options: {
+    postError?: number;
+    gate?: Promise<void>;
+    cancelSavedAfterMs?: number;
+    /** Sin internet: el navegador no llega al servidor (`fetch` falla). */
+    network?: { postDown?: boolean; pollDown?: boolean };
+  } = {},
 ) {
   const jobs: FakeJob[] = [];
   const calls: { url: string; method: string; body: unknown }[] = [];
@@ -135,6 +142,8 @@ function fakeApi(
     if (url.endsWith('/lookups/history')) {
       return history(body as { digits: string | null });
     }
+    const offline = method === 'POST' ? options.network?.postDown : options.network?.pollDown;
+    if (offline) return Promise.reject(new TypeError('Failed to fetch'));
     if (method === 'POST') {
       if (options.postError) {
         return json(
@@ -280,6 +289,7 @@ async function nextPoll() {
 describe('panel de «Localizar»', () => {
   beforeEach(() => {
     useSessionStore.getState().clear();
+    useConnectionStore.setState({ apiUnreachable: false });
     resetArrivalsForTests();
     useGlobeStore.setState({
       target: null,
@@ -355,7 +365,7 @@ describe('panel de «Localizar»', () => {
     expect(useGlobeStore.getState().spinning).toBe(true);
   });
 
-  it('sin datos: «Fuera de alcance» y por qué puede ser', async () => {
+  it('sin datos: «Sin resultado», por qué puede ser y que se cobró', async () => {
     fakeApi({ '5550009999': NOT_FOUND });
     renderPanel();
 
@@ -363,8 +373,9 @@ describe('panel de «Localizar»', () => {
 
     const running = await screen.findByRole('region', { name: 'Consultas en curso' });
     const alert = await within(running).findByRole('alert');
-    expect(alert.textContent).toContain('Fuera de alcance.');
+    expect(alert.textContent).toContain('Sin resultado.');
     expect(alert.textContent).toContain('La compañía no proporcionó la ubicación');
+    expect(within(running).getByText(/Se descontó 1 crédito|a ti no se te descuenta/)).toBeTruthy();
     expect(within(running).getByText('Tiempo: 0:03')).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'Resultado' })).toBeNull();
     expect(useSessionStore.getState().history).toEqual([]);
@@ -442,7 +453,49 @@ describe('panel de «Localizar»', () => {
     ask('5550000099');
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Error en la consulta. La fuente no respondió.');
+    expect(alert.textContent).toBe('Falló la compañía. La fuente no respondió.');
+    // No se cobra: así se distingue de «Sin resultado».
+    expect(screen.getByText('No se descontó crédito.')).toBeTruthy();
+  });
+
+  it('sin internet al buscar lo dice: no se consultó ni se cobró (Benji, 07/12/2026)', async () => {
+    fakeApi({}, { network: { postDown: true } });
+    renderPanel();
+
+    ask('5550000001');
+
+    const alert = await within(screen.getByRole('search')).findByRole('alert');
+    expect(alert.textContent).toBe(
+      'Sin conexión: revisa tu internet. No se consultó y no se descontó crédito.',
+    );
+    expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
+  });
+
+  it('si se cae el internet a media consulta dice «Sin conexión», no un error ni sin resultado', async () => {
+    const network = { pollDown: false };
+    fakeApi({ '5550000001': 'wait' }, { network });
+    renderPanel();
+    ask('5550000001');
+    const running = await screen.findByRole('region', { name: 'Consultas en curso' });
+
+    network.pollDown = true;
+    const status = await within(running).findByRole(
+      'status',
+      {},
+      { timeout: POLL_INTERVAL_MS * 2 },
+    );
+    expect(status.textContent).toContain('Sin conexión.');
+    expect(status.textContent).toContain('Revisa tu internet');
+    // La consulta sigue en curso: no se marca como error ni como sin resultado.
+    expect(within(running).queryByRole('alert')).toBeNull();
+
+    network.pollDown = false;
+    await waitFor(
+      () => {
+        expect(within(running).queryByRole('status')).toBeNull();
+      },
+      { timeout: POLL_INTERVAL_MS * 2 },
+    );
   });
 
   it('si el servidor no acepta la consulta (tope por minuto), lo dice en el formulario', async () => {
@@ -484,13 +537,13 @@ describe('panel de «Localizar»', () => {
     expect(
       entries.some((entry) => within(entry).queryByRole('img', { name: 'Altán' }) !== null),
     ).toBe(true);
-    // La que llegó sin punto lleva el número en rojo, «Error» para el lector
-    // de pantalla y, al pasar el ratón, por qué.
-    const failedWord = within(historyRegion()).getByText('Error');
+    // La que llegó sin punto se procesó (se cobra): número en ámbar, «Sin
+    // resultado» para el lector de pantalla y, al pasar el ratón, por qué.
+    const failedWord = within(historyRegion()).getByText('Sin resultado');
     expect(failedWord.className).toBe('sr-only');
     const failedPhone = failedWord.previousElementSibling as HTMLElement;
-    expect(failedPhone.classList.contains('numero-estado--fallo')).toBe(true);
-    expect(failedPhone.title).toBe('Sin coordenadas');
+    expect(failedPhone.classList.contains('numero-estado--sin-resultado')).toBe(true);
+    expect(failedPhone.title).toBe('Sin coordenadas · se cobra');
     // Dos con punto: la cámara los encuadra a los dos.
     await waitFor(() => {
       expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);

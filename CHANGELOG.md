@@ -14,6 +14,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Cambiado
 
+- **Avisos de las consultas separan lo que se cobra:** «Sin resultado» (ámbar: la compañía la procesó sin ubicación; se descuenta 1 crédito), «Falló la compañía» (rojo: no se cobra) y «Sin conexión» (gris: el internet de la persona; la consulta sigue en el servidor). El historial, «Automáticas» y «Accesos → Búsquedas» usan los mismos tres colores, y al pasar el ratón se lee si se cobró.
 - Búsquedas automáticas: el horario ahora es solo **inicio** (fecha y hora), **fin** (fecha y hora) y **cada cuánto** (minutos, horas o días), sin topes de ningún tipo (ADR-0009, migración 0012). Se quitan los días de la semana, las horas fijas, «cada X minutos», el tope de consultas al día y el de 30 días. Las ya guardadas siguen corriendo igual.
 - Todos los campos de número (Localizar, el historial, «Accesos → Búsquedas», automáticas y «Agregar número» de Casos) solo aceptan dígitos y hasta 10; en Localizar, hasta 10 por renglón. Si se pega con +52, se le quita.
 - En el historial, las consultas que hizo una búsqueda automática llevan un reloj verde (antes, un calendario cian).

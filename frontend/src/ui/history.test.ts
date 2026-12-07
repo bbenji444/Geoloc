@@ -8,6 +8,8 @@ import {
   formatClock,
   formatWhen,
   groupByDay,
+  historyCharged,
+  historyOutcome,
   historyStatusDetail,
   historyStatusText,
   historySucceeded,
@@ -143,10 +145,10 @@ describe('todas las consultas, por día', () => {
     expect(dayLabel('2026-11-20', now)).toBe('20/11/2026');
   });
 
-  it('cada salida dice solo «Exitoso» o «Error» (o «Cancelada»)', () => {
+  it('cada salida dice «Exitoso», «Sin resultado» (se cobra) o «Error» (o «Cancelada»)', () => {
     expect(historyStatusText('found')).toBe('Exitoso');
-    expect(historyStatusText('found_without_coordinates')).toBe('Error');
-    expect(historyStatusText('not_found')).toBe('Error');
+    expect(historyStatusText('found_without_coordinates')).toBe('Sin resultado');
+    expect(historyStatusText('not_found')).toBe('Sin resultado');
     expect(historyStatusText('source_error')).toBe('Error');
     expect(historyStatusText('cancelled')).toBe('Cancelada');
   });
@@ -159,12 +161,25 @@ describe('todas las consultas, por día', () => {
     expect(historySucceeded('cancelled')).toBe(false);
   });
 
-  it('el porqué de cada error queda para el ratón', () => {
+  it('el porqué y si se cobró quedan para el ratón', () => {
     expect(historyStatusDetail('found')).toBeNull();
-    expect(historyStatusDetail('found_without_coordinates')).toBe('Sin coordenadas');
-    expect(historyStatusDetail('not_found')).toBe('Fuera de alcance');
-    expect(historyStatusDetail('source_error')).toBe('Error en la consulta');
+    expect(historyStatusDetail('found_without_coordinates')).toBe('Sin coordenadas · se cobra');
+    expect(historyStatusDetail('not_found')).toBe('Fuera de alcance · se cobra');
+    expect(historyStatusDetail('source_error')).toBe('Error de la compañía · no se cobra');
     expect(historyStatusDetail('cancelled')).toBeNull();
+  });
+
+  it('se cobra lo que la compañía procesó: con o sin ubicación (Benji, 07/12/2026)', () => {
+    expect(historyOutcome('found')).toBe('success');
+    expect(historyOutcome('found_without_coordinates')).toBe('no_result');
+    expect(historyOutcome('not_found')).toBe('no_result');
+    expect(historyOutcome('source_error')).toBe('error');
+    expect(historyOutcome('cancelled')).toBe('cancelled');
+    expect(historyCharged('found')).toBe(true);
+    expect(historyCharged('not_found')).toBe(true);
+    expect(historyCharged('found_without_coordinates')).toBe(true);
+    expect(historyCharged('source_error')).toBe(false);
+    expect(historyCharged('cancelled')).toBe(false);
   });
 });
 

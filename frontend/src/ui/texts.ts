@@ -30,6 +30,22 @@ export const TEXTS = {
     'La compañía no proporcionó la ubicación de este número. El equipo puede estar apagado, sin señal o fuera del área de cobertura.',
   lookupError: 'Error en la consulta',
   lookupFailed: 'No fue posible completar la consulta. Intenta de nuevo más tarde.',
+  // Los tres avisos que separan lo que se cobra de lo que no (Benji,
+  // 07/12/2026: «si la petición sí llega a nuestro servidor y sí se procesa,
+  // pero no da un resultado exitoso, se le cobra; si es por algún fallo
+  // adicional, ahí no»).
+  noResult: 'Sin resultado',
+  companyFailed: 'Falló la compañía',
+  charged: 'Se descontó 1 crédito: la compañía sí procesó la consulta.',
+  chargedUnlimited: 'Cuenta como consulta procesada (a ti no se te descuenta).',
+  notCharged: 'No se descontó crédito.',
+  offlineTitle: 'Sin conexión',
+  offlineDetail:
+    'Revisa tu internet. Las consultas siguen en el servidor: al volver la conexión verás aquí cómo terminaron.',
+  offlineStart: 'Sin conexión: revisa tu internet. No se consultó y no se descontó crédito.',
+  historyNoResult: 'Sin resultado',
+  historyCharged: 'se cobra',
+  historyNotCharged: 'no se cobra',
   outOfRangeAuto:
     'Ni Telcel ni Altán proporcionaron la ubicación de este número. Puede ser de otra compañía (AT&T, Movistar…), o el equipo puede estar apagado o sin señal.',
   lookupLost:

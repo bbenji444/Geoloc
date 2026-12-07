@@ -6,7 +6,7 @@
  * todo se reduce a los 10 dígitos del número nacional, que es lo que viaja a
  * la API.
  *
- * No hace: no adivina la compañía (eso lo hace el modo automático del servidor).
+ * No hace: no adivina la compañía (la elige la persona antes de consultar).
  */
 
 // Plan de numeración de México: 10 dígitos desde 2019 (IFT).

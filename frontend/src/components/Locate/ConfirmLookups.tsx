@@ -96,7 +96,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
       <p className="text-xs text-slate-400">
         {TEXTS.sourceLabel}: <CarrierLogo source={source} />. {TEXTS.confirmHint}
       </p>
-      <CreditCost count={queries.length} />
+      <CreditCost count={queries.length} source={source} />
       <div className="flex flex-wrap justify-end gap-2">
         <HudButton size="sm" variant="ghost" className="buscador-boton" onClick={onCancel}>
           {TEXTS.cancel}

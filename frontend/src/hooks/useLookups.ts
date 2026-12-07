@@ -157,7 +157,7 @@ export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]):
  */
 export async function startLookups(
   numbers: readonly string[],
-  source: LookupSource | null,
+  source: LookupSource,
 ): Promise<Error | null> {
   const fresh = [...new Set(numbers)].filter(
     (query) => !isRunning(useSessionStore.getState(), source, query),
@@ -221,6 +221,9 @@ export async function cancelOne(jobId: string): Promise<void> {
 export async function retryLookup(jobId: string): Promise<Error | null> {
   const item = useSessionStore.getState().pending.find((entry) => entry.jobId === jobId);
   if (!item) return null;
+  // Una de antes, pedida a las dos compañías a la vez: ya no se ofrece y no
+  // se sabe a cuál cobrar; se busca de nuevo eligiendo la compañía.
+  if (item.source === null) return new Error(TEXTS.chooseCompany);
   useSessionStore.getState().dismiss(jobId);
   return startLookups([item.query], item.source);
 }

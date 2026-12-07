@@ -156,14 +156,14 @@ describe('turnos', () => {
   it('pedir manda el número en el cuerpo, nunca en la URL', async () => {
     const fetchMock = answer(RUNNING);
 
-    const job = await startLookup({ source: null, query: 'REF-1001' });
+    const job = await startLookup({ source: 'fuente_a', query: 'REF-1001' });
 
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(job.jobId).toBe(JOB_ID);
     expect(url).toMatch(/api\/v1\/lookups$/);
     expect(url).not.toContain('REF-1001');
     expect(init?.method).toBe('POST');
-    expect(JSON.parse(init?.body as string)).toEqual({ source: null, query: 'REF-1001' });
+    expect(JSON.parse(init?.body as string)).toEqual({ source: 'fuente_a', query: 'REF-1001' });
   });
 
   it('preguntar por varios turnos va en una sola petición, solo con los turnos', async () => {

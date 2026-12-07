@@ -18,6 +18,7 @@ import { CREDIT_TEXTS } from '../../ui/texts';
 import { useGlobeStore } from '../../store/globe';
 import { useConnectionStore } from '../../store/connection';
 import { selectedLookup, useSessionStore } from '../../store/session';
+import { isPricesUrl, STARTING_PRICES } from '../../test/prices';
 import { HistoryDrawer } from './HistoryDrawer';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
@@ -136,6 +137,8 @@ function fakeApi(
     return json({ items, nextBefore: null });
   };
   const handle = (url: string, init?: RequestInit) => {
+    // Los precios (para el costo antes de confirmar) no son consultas: no se anotan.
+    if (isPricesUrl(url)) return json(STARTING_PRICES);
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : null;
     calls.push({ url, method, body });
@@ -1422,7 +1425,7 @@ describe('créditos al buscar (Benji, 07/12/2026: bloquear y avisar)', () => {
     withBalance(1);
     expect(await screen.findByText(CREDIT_TEXTS.low(1))).toBeTruthy();
     fireEvent.change(field(), { target: { value: '5550000001\n5560000001' } });
-    expect(await screen.findByText(CREDIT_TEXTS.notEnough(1, 2))).toBeTruthy();
+    expect(await screen.findByText(CREDIT_TEXTS.notEnough(1, 2, 2))).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Buscar/ }).disabled).toBe(true);
   });
 

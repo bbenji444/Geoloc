@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAutomaticDraftStore } from '../../store/automaticDraft';
 // La hoja de estilos como texto, para revisar su paleta.
 import automaticasCss from '../../styles/automaticas.css?raw';
+import { isPricesUrl, STARTING_PRICES } from '../../test/prices';
 import { AutomaticPage } from './AutomaticPage';
 
 // 01/12/2026 a las 12:00 en la Ciudad de México.
@@ -94,6 +95,8 @@ function fakeApi(options: { items?: unknown[]; saveError?: unknown } = {}) {
   const spy = vi.fn<typeof fetch>((input, init) => {
     // Los servicios siempre llaman con la URL en texto (`apiUrl`).
     const url = input as string;
+    // Los precios (para el costo antes de confirmar) no se anotan.
+    if (isPricesUrl(url)) return json(STARTING_PRICES);
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : undefined;
     calls.push({ url, method, body });
@@ -360,6 +363,10 @@ describe('desde, hasta y cada cuánto (ADR-0009)', () => {
         '2 consultas en total · primera: hoy 23:19 · última: hoy 23:23',
       ),
     ).toBeTruthy();
+    // Consultas × el precio de la compañía (Benji, 07/12/2026; Telcel
+    // arranca en 1), en el resumen y en la confirmación.
+    const cost = 'Esto descontará 2 créditos de tu saldo (2 consultas × 1 crédito, Telcel).';
+    expect(await within(preview(dialog)).findByText(cost)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Programar búsqueda' }));
 
     const confirm = screen.getByRole('dialog', { name: 'Confirmar búsqueda automática' });
@@ -369,11 +376,7 @@ describe('desde, hasta y cada cuánto (ADR-0009)', () => {
       }),
     ).toBeTruthy();
     expect(within(confirm).getByText(/^2 consultas en total/)).toBeTruthy();
-    // 1 consulta = 1 crédito (Benji, 07/12/2026), también en el resumen.
-    expect(within(confirm).getByText('Esto descontará 2 créditos de tu saldo.')).toBeTruthy();
-    expect(
-      within(preview(dialog)).getByText('Esto descontará 2 créditos de tu saldo.'),
-    ).toBeTruthy();
+    expect(within(confirm).getByText(cost)).toBeTruthy();
     expect(saves(calls)).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole('button', { name: 'Confirmar' }));
 

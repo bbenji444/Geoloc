@@ -38,8 +38,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { useMyBalance, useRefreshCredits } from '../../hooks/useCredits';
+import { useLookupCost, useMyBalance, useRefreshCredits } from '../../hooks/useCredits';
 import { startLookups } from '../../hooks/useLookups';
+import { DEFAULT_LOOKUP_COST } from '../../services/credits';
 import { type LookupSource } from '../../services/lookups';
 import { useGlobeStore } from '../../store/globe';
 import { isRunning, useSessionStore } from '../../store/session';
@@ -94,11 +95,16 @@ export function LookupForm({ onSubmitted }: LookupFormProps) {
   const { balance, me } = useMyBalance();
   const refreshCredits = useRefreshCredits();
   const [buying, setBuying] = useState(false);
-  const short = typeof balance === 'number' && (balance === 0 || fresh.length > balance);
+  // Lo que cuesta buscar lo escrito en la compañía elegida (mientras no
+  // llegan los precios, lo de arranque; el servidor revisa de todos modos).
+  const price = useLookupCost(source).cost ?? DEFAULT_LOOKUP_COST;
+  const total = fresh.length * price;
+  const empty = balance === 0 && price > 0;
+  const short = typeof balance === 'number' && (empty || total > balance);
   let creditNotice: string | null = null;
   if (typeof balance === 'number') {
-    if (balance === 0) creditNotice = CREDIT_TEXTS.empty;
-    else if (fresh.length > balance) creditNotice = CREDIT_TEXTS.notEnough(balance, fresh.length);
+    if (empty) creditNotice = CREDIT_TEXTS.empty;
+    else if (total > balance) creditNotice = CREDIT_TEXTS.notEnough(balance, fresh.length, total);
     else if (balance <= LOW_CREDITS) creditNotice = CREDIT_TEXTS.low(balance);
   }
 

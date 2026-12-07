@@ -7,6 +7,8 @@
  *   cantidad», una nota opcional y «Pedir N créditos». La solicitud queda
  *   «Pendiente» hasta que un superusuario la aprueba en «Accesos → Créditos»
  *   (el pago es por fuera).
+ * - Todos ven lo que cuesta una consulta en cada compañía conectada (los
+ *   superusuarios lo cambian en «Accesos → Créditos»).
  * - Sin servidor todavía, lo dice arriba (modo demostración).
  *
  * La abren la cápsula de la sesión (`CreditsButton`) y el aviso de Localizar
@@ -14,7 +16,7 @@
  */
 import { useId, useState } from 'react';
 
-import { useMyCredits, useRequestCredits } from '../../hooks/useCredits';
+import { useCreditPrices, useMyCredits, useRequestCredits } from '../../hooks/useCredits';
 import type { Me } from '../../services/auth';
 import { CREDIT_NOTE_MAX_CHARS, CREDIT_PACKS, MAX_CREDIT_REQUEST } from '../../services/credits';
 import { STATUS_TONE } from '../../ui/credits';
@@ -37,6 +39,7 @@ export function MyCreditsDialog({ me, onClose }: { me: Me; onClose: () => void }
   const id = useId();
   const credits = useMyCredits(me);
   const ask = useRequestCredits();
+  const prices = useCreditPrices().data?.filter((price) => price.connected);
   const [pack, setPack] = useState<number | null>(null);
   const [other, setOther] = useState('');
   const [note, setNote] = useState('');
@@ -65,6 +68,12 @@ export function MyCreditsDialog({ me, onClose }: { me: Me; onClose: () => void }
       <p className="text-xs text-slate-400">
         {unlimited ? CREDIT_TEXTS.unlimitedHint : CREDIT_TEXTS.howItWorks}
       </p>
+      {prices && prices.length > 0 && (
+        <p className="flex items-center gap-1.5 text-xs text-slate-300">
+          <Icon name="toll" className="text-sm text-amber-300" />
+          {CREDIT_TEXTS.pricesLine(prices)}
+        </p>
+      )}
 
       {data && !unlimited && (
         <form

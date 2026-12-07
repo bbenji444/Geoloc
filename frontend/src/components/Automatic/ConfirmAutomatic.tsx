@@ -91,7 +91,7 @@ export function ConfirmAutomatic({
         {text && <CarrierText text={text} source={input.source} />}
       </p>
       {summary && <p className="text-xs text-slate-300">{summary}</p>}
-      <CreditCost count={span.total} kind="automatic" />
+      <CreditCost count={span.total} source={input.source} kind="automatic" />
       {notices.map((notice) => (
         <p key={notice} className="automatica-confirma-aviso">
           <Icon name="warning" className="automatica-aviso-icono" />

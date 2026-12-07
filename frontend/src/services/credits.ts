@@ -4,6 +4,10 @@
  *
  * - gastan crédito las consultas que respondieron (con o sin ubicación); un
  *   error de la compañía o una cancelada no gastan;
+ * - cada compañía tiene su **precio** por consulta, que ponen los
+ *   superusuarios (Telcel y Altán arrancan en 1) y se pueden agregar otras
+ *   («por si en el futuro yo quiero tener AT&T»): quedan «sin conectar»
+ *   hasta que el servicio interno las consulte;
  * - los superusuarios tienen créditos ilimitados (`balance: null`);
  * - una persona nueva empieza en 0: un superusuario le asigna los créditos;
  * - para tener más, la persona pide un paquete (`requestCredits`) y un
@@ -12,15 +16,19 @@
  * - sin créditos no deja buscar (la pantalla avisa y ofrece pedir más); sus
  *   automáticas se saltan la corrida.
  *
- * El contrato que se propone al servidor (aún no existe; Benji: «deja la
- * interfaz funcionando y ahorita lo ajustamos al backend»):
+ * El contrato con el servidor (`backend/app/api/v1/credits.py`):
  *
  * - `GET  /credits/me` → `{balance, unlimited, requests[]}`;
  * - `POST /credits/requests` `{amount, note}` → la solicitud (201);
+ * - `GET  /credits/prices` → `{items: [{code, name, cost, connected}]}` (todos);
  * - `GET  /credits/requests` (superusuario) → `{items[]}` (todas, pendientes primero);
  * - `POST /credits/requests/{id}/approve` y `/reject` (superusuario) → la solicitud;
  * - `GET  /credits/users` (superusuario) → `{items: [{userId, balance}]}`;
- * - `PUT  /credits/users/{id}` (superusuario) `{balance}` → `{userId, balance}`.
+ * - `PUT  /credits/users/{id}` (superusuario) `{balance}` → `{userId, balance}`;
+ * - `POST /credits/users/{id}/top-up` (superusuario) `{amount}` → `{userId, balance}`;
+ * - `POST /credits/prices` (superusuario) `{name, cost}` → la compañía (201);
+ * - `PUT  /credits/prices/{code}` (superusuario) `{cost}` → la compañía;
+ * - `DELETE /credits/prices/{code}` (superusuario, solo sin conectar) → 204.
  *
  * Mientras el servidor responda 404 (no tiene estas rutas), todo corre en
  * **modo demostración**: en la memoria de la pestaña, con datos de ejemplo, y
@@ -32,6 +40,7 @@
 import { apiUrl } from '../config/api';
 import type { Role } from './auth';
 import { ApiError, badFormat, requestJson } from './http';
+import { LOOKUP_SOURCES } from './lookups';
 
 /** Cómo va una solicitud de créditos. */
 export type CreditRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -70,6 +79,24 @@ export interface UserCredits {
   /** `null` si son ilimitados (superusuario). */
   balance: number | null;
 }
+
+/** Lo que cuesta consultar en una compañía. */
+export interface CompanyPrice {
+  /** `fuente_a` (Telcel), `fuente_b` (Altán) o la clave de una nueva («att»). */
+  code: string;
+  name: string;
+  /** Créditos por consulta respondida (0 = gratis). */
+  cost: number;
+  /** Si el servicio interno ya la consulta (las nuevas quedan sin conectar). */
+  connected: boolean;
+}
+
+/** Lo que cuesta una consulta si su compañía no tiene precio (el de arranque). */
+export const DEFAULT_LOOKUP_COST = 1;
+/** Lo más que puede costar una consulta (`MAX_LOOKUP_COST` del servidor). */
+export const MAX_LOOKUP_COST = 1_000;
+/** Largo máximo del nombre de una compañía (`COMPANY_NAME_MAX_CHARS`). */
+export const COMPANY_NAME_MAX_CHARS = 40;
 
 /** Los paquetes que se ofrecen al pedir más (Benji los puede cambiar). */
 export const CREDIT_PACKS: readonly number[] = [50, 100, 250, 500];
@@ -114,6 +141,18 @@ export function parseCreditRequest(body: unknown): CreditRequest {
   };
 }
 
+/**
+ * Revisa la forma del precio de una compañía.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseCompanyPrice(body: unknown): CompanyPrice {
+  if (!isObject(body)) throw badFormat();
+  const { code, name, cost, connected } = body;
+  if (typeof code !== 'string' || typeof name !== 'string' || !isCount(cost)) throw badFormat();
+  return { code, name, cost, connected: connected === true };
+}
+
 function parseBalance(value: unknown): number | null {
   if (value === null) return null;
   if (!isCount(value)) throw badFormat();
@@ -133,6 +172,7 @@ interface DemoState {
   balances: Map<number, number>;
   requests: CreditRequest[];
   nextId: number;
+  prices: CompanyPrice[];
 }
 
 /** Quién soy en la demostración (lo pone `useCredits` con `/auth/me`). */
@@ -173,6 +213,12 @@ function demoState(): DemoState {
       },
     ],
     nextId: 3,
+    prices: LOOKUP_SOURCES.map((option) => ({
+      code: option.value,
+      name: option.label,
+      cost: DEFAULT_LOOKUP_COST,
+      connected: true,
+    })),
   };
   return demo;
 }
@@ -321,6 +367,125 @@ export async function listUserCredits(
       userId: person.id,
       balance: demoBalance(person.id, person.role),
     }));
+  }
+}
+
+/**
+ * Le suma créditos a una persona (superusuario).
+ *
+ * @throws {ApiError} `invalid_credit_balance` si no es de 1 a `MAX_CREDIT_REQUEST`.
+ */
+export async function topUpCredits(userId: number, amount: number): Promise<UserCredits> {
+  if (!Number.isInteger(amount) || amount < 1 || amount > MAX_CREDIT_REQUEST) {
+    throw new ApiError(
+      `Recarga entre 1 y ${MAX_CREDIT_REQUEST.toLocaleString('es-MX')} créditos.`,
+      'invalid_credit_balance',
+    );
+  }
+  try {
+    const body = await requestJson(
+      apiUrl(`${BASE}/users/${encodeURIComponent(String(userId))}/top-up`),
+      { method: 'POST', body: { amount } },
+    );
+    if (!isObject(body) || !isCount(body.userId)) throw badFormat();
+    return { userId: body.userId, balance: parseBalance(body.balance) };
+  } catch (error) {
+    if (!missingRoute(error)) throw error;
+    const balances = demoState().balances;
+    const after = (balances.get(userId) ?? 0) + amount;
+    balances.set(userId, after);
+    return { userId, balance: after };
+  }
+}
+
+/** Lo que cuesta cada compañía: las conectadas primero (cualquier persona). */
+export async function listCreditPrices(signal?: AbortSignal): Promise<CompanyPrice[]> {
+  try {
+    const body = await requestJson(apiUrl(`${BASE}/prices`), { signal });
+    if (!isObject(body) || !Array.isArray(body.items)) throw badFormat();
+    return body.items.map(parseCompanyPrice);
+  } catch (error) {
+    if (!missingRoute(error)) throw error;
+    return demoState().prices.map((price) => ({ ...price }));
+  }
+}
+
+function checkCost(cost: number): void {
+  if (!Number.isInteger(cost) || cost < 0 || cost > MAX_LOOKUP_COST) {
+    throw new ApiError(
+      `El precio va de 0 a ${MAX_LOOKUP_COST.toLocaleString('es-MX')} créditos por consulta.`,
+      'invalid_credit_price',
+    );
+  }
+}
+
+/**
+ * Agrega una compañía con su precio (superusuario). Queda «sin conectar».
+ *
+ * @throws {ApiError} `invalid_credit_price` si el nombre o el precio no sirven;
+ *   `credit_price_conflict` si ya existe.
+ */
+export async function addCreditPrice(name: string, cost: number): Promise<CompanyPrice> {
+  const clean = name.trim().replace(/\s+/g, ' ');
+  if (clean === '' || clean.length > COMPANY_NAME_MAX_CHARS) {
+    throw new ApiError(
+      `Escribe el nombre de la compañía (hasta ${String(COMPANY_NAME_MAX_CHARS)} caracteres).`,
+      'invalid_credit_price',
+    );
+  }
+  checkCost(cost);
+  try {
+    return parseCompanyPrice(
+      await requestJson(apiUrl(`${BASE}/prices`), {
+        method: 'POST',
+        body: { name: clean, cost },
+      }),
+    );
+  } catch (error) {
+    if (!missingRoute(error)) throw error;
+    const prices = demoState().prices;
+    if (prices.some((price) => price.name.toLowerCase() === clean.toLowerCase())) {
+      throw new ApiError('Ya hay una compañía con ese nombre.', 'credit_price_conflict');
+    }
+    const created = { code: clean.toLowerCase(), name: clean, cost, connected: false };
+    prices.push(created);
+    return { ...created };
+  }
+}
+
+/**
+ * Cambia lo que cuesta una compañía (superusuario).
+ *
+ * @throws {ApiError} `invalid_credit_price` si el precio no sirve.
+ */
+export async function setCreditPrice(code: string, cost: number): Promise<CompanyPrice> {
+  checkCost(cost);
+  try {
+    return parseCompanyPrice(
+      await requestJson(apiUrl(`${BASE}/prices/${encodeURIComponent(code)}`), {
+        method: 'PUT',
+        body: { cost },
+      }),
+    );
+  } catch (error) {
+    if (!missingRoute(error)) throw error;
+    const found = demoState().prices.find((price) => price.code === code);
+    if (!found) throw error;
+    found.cost = cost;
+    return { ...found };
+  }
+}
+
+/** Quita una compañía sin conectar (superusuario). */
+export async function removeCreditPrice(code: string): Promise<void> {
+  try {
+    await requestJson(apiUrl(`${BASE}/prices/${encodeURIComponent(code)}`), {
+      method: 'DELETE',
+    });
+  } catch (error) {
+    if (!missingRoute(error)) throw error;
+    const state = demoState();
+    state.prices = state.prices.filter((price) => price.code !== code || price.connected);
   }
 }
 

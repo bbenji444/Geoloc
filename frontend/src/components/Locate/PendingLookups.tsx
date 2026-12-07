@@ -24,9 +24,10 @@
  */
 import { useEffect, useState } from 'react';
 
-import { useMyBalance } from '../../hooks/useCredits';
+import { useLookupCost, useMyBalance } from '../../hooks/useCredits';
 import { cancelAll, cancelOne, retryLookup } from '../../hooks/useLookups';
 import { useOffline } from '../../hooks/useOffline';
+import { DEFAULT_LOOKUP_COST } from '../../services/credits';
 import { type PendingLookup, useSessionStore } from '../../store/session';
 import { formatElapsed } from '../../ui/elapsed';
 import { formatPhone } from '../../ui/phone';
@@ -126,15 +127,20 @@ interface NoticeLook {
   billing: string;
 }
 
-/** Lo que dice el aviso de cada clase: título, color y si se cobró. */
-function noticeLook(outOfRange: boolean, unlimited: boolean): NoticeLook {
+/**
+ * Lo que dice el aviso de cada clase: título, color y si se cobró.
+ *
+ * @param cost Lo que cuesta su compañía (`undefined` mientras no llegan los
+ *   precios: se dice el de arranque).
+ */
+function noticeLook(outOfRange: boolean, unlimited: boolean, cost: number | undefined): NoticeLook {
   if (outOfRange) {
     return {
       title: TEXTS.noResult,
       box: 'border-amber-300/25 bg-amber-300/5',
       text: 'text-amber-200',
       icon: 'search_off',
-      billing: unlimited ? TEXTS.chargedUnlimited : TEXTS.charged,
+      billing: unlimited ? TEXTS.chargedUnlimited : TEXTS.charged(cost ?? DEFAULT_LOOKUP_COST),
     };
   }
   return {
@@ -167,7 +173,8 @@ function FinishedNotice({
   onDismiss,
 }: FinishedNoticeProps) {
   const { balance } = useMyBalance();
-  const look = noticeLook(outcome.kind === 'not_found', balance === null);
+  const { cost } = useLookupCost(item.source);
+  const look = noticeLook(outcome.kind === 'not_found', balance === null, cost);
   return (
     <li className={`aviso-llega rounded-lg border py-2 pr-1 pl-3 text-sm md:text-xs ${look.box}`}>
       <div className="flex items-center justify-between gap-2">

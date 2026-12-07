@@ -36,7 +36,11 @@ export const TEXTS = {
   // adicional, ahí no»).
   noResult: 'Sin resultado',
   companyFailed: 'Falló la compañía',
-  charged: 'Se descontó 1 crédito: la compañía sí procesó la consulta.',
+  charged: (cost: number) =>
+    cost === 0
+      ? 'No se descontó crédito: esa compañía no cobra.'
+      : `Se descontó ${cost === 1 ? '1 crédito' : `${cost.toLocaleString('es-MX')} créditos`}: la compañía sí procesó la consulta.`,
+  chooseCompany: 'Elige la compañía y vuelve a buscar ese número.',
   chargedUnlimited: 'Cuenta como consulta procesada (a ti no se te descuenta).',
   notCharged: 'No se descontó crédito.',
   offlineTitle: 'Sin conexión',
@@ -947,6 +951,18 @@ export const REPORT_TEXTS = {
   confidential: 'Es confidencial: no lo reenvíes fuera del área.',
 } as const;
 
+/** «1 crédito» o «N créditos». */
+function credits(count: number): string {
+  return count === 1 ? '1 crédito' : `${count.toLocaleString('es-MX')} créditos`;
+}
+
+/** «Telcel: 2 créditos por consulta» o «3 consultas × 2 créditos, Telcel». */
+function costDetail(count: number, price: number, company: string): string {
+  return count === 1
+    ? `${company}: ${credits(price)} por consulta`
+    : `${count.toLocaleString('es-MX')} consultas × ${credits(price)}, ${company}`;
+}
+
 /**
  * Créditos de consulta (Benji, 07/12/2026: «cada consulta se va a hacer que
  * se gaste un crédito»): el saldo en la cápsula de la sesión, «Mis créditos»,
@@ -960,10 +976,11 @@ export const CREDIT_TEXTS = {
     balance === null
       ? 'Créditos: ilimitados'
       : `Créditos: ${balance.toLocaleString('es-MX')}. Ver o pedir más`,
-  balance: (balance: number) =>
-    balance === 1 ? '1 crédito' : `${balance.toLocaleString('es-MX')} créditos`,
+  balance: credits,
   howItWorks:
-    'Cada consulta que responde la compañía gasta 1 crédito, también las de tus búsquedas automáticas. Si la compañía falla, no se cobra.',
+    'Cada consulta que responde la compañía gasta lo que cuesta esa compañía, también las de tus búsquedas automáticas. Si la compañía falla, no se cobra.',
+  pricesLine: (prices: readonly { name: string; cost: number }[]) =>
+    `Precio por consulta: ${prices.map((price) => `${price.name} ${price.cost.toLocaleString('es-MX')}`).join(' · ')}.`,
   unlimitedHint: 'Eres superusuario: tus consultas no gastan créditos.',
   demo: 'Demostración: el servidor todavía no guarda créditos. Lo que cambies aquí se borra al recargar.',
   askTitle: 'Pedir más créditos',
@@ -989,34 +1006,62 @@ export const CREDIT_TEXTS = {
     `${amount.toLocaleString('es-MX')} créditos · ${when}`,
   // Localizar sin créditos (Benji: bloquear y avisar).
   empty: 'Te quedaste sin créditos: no puedes buscar.',
-  notEnough: (balance: number, wanted: number) =>
-    `Solo te ${balance === 1 ? 'queda 1 crédito' : `quedan ${balance.toLocaleString('es-MX')} créditos`} y quieres buscar ${wanted.toLocaleString('es-MX')} números.`,
+  notEnough: (balance: number, count: number, total: number) =>
+    `Solo te ${balance === 1 ? 'queda 1 crédito' : `quedan ${balance.toLocaleString('es-MX')} créditos`} y buscar ${count === 1 ? 'este número' : `${count.toLocaleString('es-MX')} números`} cuesta ${credits(total)}.`,
   low: (balance: number) =>
     balance === 1
       ? 'Te queda 1 crédito.'
       : `Te quedan ${balance.toLocaleString('es-MX')} créditos.`,
   askMore: 'Pedir más créditos',
-  // Antes de confirmar una consulta o una automática: 1 consulta = 1 crédito.
-  cost: (count: number) =>
-    count === 1
-      ? 'Esto descontará 1 crédito de tu saldo.'
-      : `Esto descontará ${count.toLocaleString('es-MX')} créditos de tu saldo.`,
+  // Antes de confirmar una consulta o una automática: consultas × el precio
+  // de la compañía (Benji: «cuántos créditos se les van a descontar»).
+  cost: (total: number, count: number, price: number, company: string) =>
+    `Esto descontará ${credits(total)} de tu saldo (${costDetail(count, price, company)}).`,
+  costFree: (company: string) => `${company} no cobra: esto no descontará créditos.`,
   costLeft: (balance: number, left: number) =>
     `Tienes ${balance.toLocaleString('es-MX')}; te quedarán ${left.toLocaleString('es-MX')}.`,
   costShort: (balance: number) => `Solo tienes ${balance.toLocaleString('es-MX')}: no te alcanzan.`,
   costShortAuto: (balance: number) =>
     `Solo tienes ${balance.toLocaleString('es-MX')}: las corridas sin crédito se saltarán.`,
-  costUnlimited: (count: number) =>
-    `Son ${count === 1 ? '1 crédito' : `${count.toLocaleString('es-MX')} créditos`}, pero eres superusuario: no se te descuentan.`,
-  // «Accesos → Créditos» (solo superusuarios).
+  costUnlimited: (total: number, count: number, price: number, company: string) =>
+    `Son ${credits(total)} (${costDetail(count, price, company)}), pero eres superusuario: no se te descuentan.`,
+  // «Accesos → Créditos» (solo superusuarios; Benji: «todo un panel bien
+  // estructurado»): resumen, precios, solicitudes, saldos e historial.
   tab: 'Créditos',
+  summaryPending: 'Solicitudes pendientes',
+  summaryGiven: 'Créditos en saldos',
+  summaryEmpty: 'Personas sin créditos',
+  pricesTitle: 'Precio por consulta',
+  pricesHint:
+    'Lo que se descuenta por cada consulta que responde la compañía. El cambio vale desde la siguiente consulta.',
+  connected: 'Conectada',
+  notConnected: 'Sin conectar',
+  notConnectedHint:
+    'Una compañía nueva queda «Sin conectar» hasta que el servicio interno la consulte; su precio ya queda listo.',
+  priceLabel: (company: string) => `Créditos por consulta en ${company}`,
+  perLookup: 'por consulta',
+  remove: 'Quitar',
+  removeLabel: (company: string) => `Quitar ${company}`,
+  addTitle: 'Agregar compañía',
+  addName: 'Nombre',
+  addNamePlaceholder: 'Ej. AT&T',
+  addCost: 'Créditos por consulta',
+  add: 'Agregar',
   pendingTitle: 'Solicitudes pendientes',
   noPending: 'No hay solicitudes pendientes.',
   approve: 'Aprobar',
   reject: 'Rechazar',
-  peopleTitle: 'Créditos de cada persona',
+  approveLabel: (name: string, amount: number) => `Aprobar ${credits(amount)} a ${name}`,
+  rejectLabel: (name: string, amount: number) => `Rechazar ${credits(amount)} a ${name}`,
+  peopleTitle: 'Saldo de cada persona',
   peopleHint:
-    'Escribe con cuántos créditos se queda cada persona. Los superusuarios no gastan créditos.',
+    '«Recargar» suma créditos a su saldo; «Ajustar» lo deja con el número exacto. Los superusuarios no gastan créditos.',
+  topUpLabel: (name: string) => `Créditos para recargar a ${name}`,
+  topUp: 'Recargar',
+  toppedUp: (amount: number) => `Se sumaron ${credits(amount)}.`,
+  adjust: 'Ajustar',
+  adjustHint: 'Ajustar saldo exacto',
+  backToTopUp: 'Volver a recargar',
   setLabel: (name: string) => `Créditos de ${name}`,
   save: 'Guardar',
   saved: 'Guardado',

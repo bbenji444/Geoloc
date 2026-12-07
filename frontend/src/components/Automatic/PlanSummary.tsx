@@ -106,7 +106,9 @@ export function PlanSummary({
             <CountUp value={count.total} format={count.text} />
           </p>
         )}
-        {count !== null && <CreditCost count={count.total} kind="automatic" className="mt-1" />}
+        {count !== null && (
+          <CreditCost count={count.total} source={source} kind="automatic" className="mt-1" />
+        )}
       </div>
       <div aria-live="polite" className="automatica-resumen-avisos">
         {missing !== null && (

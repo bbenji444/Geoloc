@@ -14,8 +14,9 @@
  * - «Editar» cambia nombre, correo, rol o la desactiva, y tiene la sección
  *   «Seguridad»: restablecer contraseña o reiniciar autenticador.
  * - «Llaves de sistema» son para otros programas (no para personas).
- * - «Búsquedas» (`TeamLookups`): qué buscó cada persona, con filtros y un
- *   resumen por persona.
+ * - «Búsquedas» (`TeamSearches`): qué buscó cada persona («Consultas», con
+ *   filtros y un resumen por persona) y sus carpetas de casos («Carpetas»,
+ *   agrupadas por persona; Benji, 08/12/2026).
  * - «Créditos» (`Credits/CreditsAdmin`; Benji, 07/12/2026): aprobar o rechazar
  *   las solicitudes de créditos y asignar los de cada persona.
  * - «Bitácora» (`AuditTrail`): quién entró, quién generó cada llave y
@@ -35,6 +36,7 @@ import {
 import { usePasswordLogin } from '../../hooks/useAppConfig';
 import { useMe } from '../../hooks/useAuth';
 import type { AccessUser } from '../../services/access';
+import { type AccessView, useAccessStore } from '../../store/access';
 import { Modal } from '../Deliveries/Modal';
 import { formatMexicoCity } from '../../ui/dates';
 import { HudButton } from '../ui/HudButton';
@@ -46,7 +48,7 @@ import { SectionHeading } from '../ui/SectionHeading';
 import { ApiKeyRow } from './ApiKeyRow';
 import { AuditTrail } from './AuditTrail';
 import { CreditsAdmin } from '../Credits/CreditsAdmin';
-import { TeamLookups } from './TeamLookups';
+import { TeamSearches } from './TeamSearches';
 import { LoginSettings } from './LoginSettings';
 import { SecurityActions } from './SecurityActions';
 import { TemporaryPasswordNotice } from './TemporaryPasswordNotice';
@@ -56,8 +58,7 @@ import { UserKeys } from './UserKeys';
 // Las entradas escalonadas se cortan aquí: una lista larga no debe tardar en aparecer.
 const MAX_STAGGER = 12;
 
-type View = 'personas' | 'creditos' | 'bitacora' | 'busquedas';
-const VIEWS: readonly { value: View; label: string }[] = [
+const VIEWS: readonly { value: AccessView; label: string }[] = [
   { value: 'personas', label: 'Personas' },
   { value: 'creditos', label: CREDIT_TEXTS.tab },
   { value: 'bitacora', label: 'Bitácora' },
@@ -156,7 +157,8 @@ export function AccessPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AccessUser | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
-  const [view, setView] = useState<View>('personas');
+  const view = useAccessStore((s) => s.view);
+  const setView = useAccessStore((s) => s.setView);
   // La contraseña temporal recién creada: solo vive en este aviso.
   const [temporary, setTemporary] = useState<{
     password: string;
@@ -193,7 +195,7 @@ export function AccessPage() {
         {view === 'creditos' && me ? (
           <CreditsAdmin me={me} people={list} />
         ) : view === 'busquedas' ? (
-          <TeamLookups people={list} />
+          <TeamSearches people={list} />
         ) : view === 'bitacora' ? (
           <AuditTrail people={list} />
         ) : (

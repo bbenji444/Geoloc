@@ -82,3 +82,36 @@ export function carriersOf(
   const seen = new Set(track.points.map((point) => point.source));
   return LOOKUP_SOURCES.map((option) => option.value).filter((source) => seen.has(source));
 }
+
+/** Las carpetas de una persona. */
+export interface OwnerGroup {
+  key: string;
+  name: string;
+  items: CaseSummary[];
+}
+
+/**
+ * Junta las carpetas por persona, en orden alfabético por nombre.
+ *
+ * Args:
+ *   items: Las carpetas ajenas (ya filtradas).
+ *   unknown: El nombre de quien no trae nombre.
+ *
+ * Returns:
+ *   Un grupo por persona, con sus carpetas en el orden en que llegaron (la
+ *   más reciente primero).
+ */
+export function groupByOwner(items: readonly CaseSummary[], unknown: string): OwnerGroup[] {
+  const groups = new Map<string, OwnerGroup>();
+  for (const item of items) {
+    const key = item.owner ?? item.ownerName ?? '';
+    const group = groups.get(key) ?? {
+      key,
+      name: item.ownerName ?? item.owner ?? unknown,
+      items: [],
+    };
+    group.items.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'es-MX'));
+}

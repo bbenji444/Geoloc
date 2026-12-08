@@ -16,6 +16,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Cambiado
 
+- **«Casos» muestra solo tus carpetas:** también al superusuario. Las de las demás personas están en «Accesos → Búsquedas», que ahora tiene dos vistas: «Consultas» (como antes) y «Carpetas», agrupadas por persona con su estado, sus números y el filtro abiertas, cerradas o todas. Se abren de solo lectura y «Volver a Búsquedas» regresa ahí. En «Precio por consulta» y «Mis créditos», Telcel y Altán llevan su logo.
 - **Una sola compañía por consulta (ADR-0011):** `POST /lookups` exige `source`; ya no se pregunta a Telcel y Altán a la vez (Benji: «no estresamos al sistema»). Sin compañía responde 422.
 - **Avisos de las consultas separan lo que se cobra:** «Sin resultado» (ámbar: la compañía la procesó sin ubicación; se descuenta 1 crédito), «Falló la compañía» (rojo: no se cobra) y «Sin conexión» (gris: el internet de la persona; la consulta sigue en el servidor). El historial, «Automáticas» y «Accesos → Búsquedas» usan los mismos tres colores, y al pasar el ratón se lee si se cobró.
 - Búsquedas automáticas: el horario ahora es solo **inicio** (fecha y hora), **fin** (fecha y hora) y **cada cuánto** (minutos, horas o días), sin topes de ningún tipo (ADR-0009, migración 0012). Se quitan los días de la semana, las horas fijas, «cada X minutos», el tope de consultas al día y el de 30 días. Las ya guardadas siguen corriendo igual.

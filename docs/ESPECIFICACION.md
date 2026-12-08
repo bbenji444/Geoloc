@@ -586,7 +586,7 @@ Benji (30/11/2026): «Yo como usuario puedo automatizar mis búsquedas que yo qu
 Benji (01/12/2026): «lo que queremos es tener el rastreo de todo», «súper pro tipo videojuego», cuidando las animaciones y el detalle. Las decisiones están en el ADR-0003.
 
 - **Dónde:** la sección «Casos» del menú lateral, con su ícono de carpeta animado. «Agregar a caso» también está en cada fila del historial (el ícono de carpeta, junto a «Consultar de nuevo»). La ficha lo integrará al terminar su rediseño (`components/Cases/AddToCase.tsx` dice cómo).
-- **Quién ve qué:** cada persona ve solo sus carpetas. El superusuario ve todas, con el nombre de quien la creó, pero las ajenas son de **solo lectura**.
+- **Quién ve qué:** en «Casos» cada persona ve solo sus carpetas, también el superusuario. Las de las demás personas el superusuario las ve en «Accesos → Búsquedas → Carpetas» (Benji, 08/12/2026: «ahí solo tengo que ver las mías»), agrupadas por persona y filtradas por estado; se abren en «Casos» de **solo lectura** y «Volver a Búsquedas» regresa ahí. `GET /cases` sigue mandándole todas; la pantalla las separa.
 - **La lista:** fichas de carpeta con nombre, estado, números y última actualización; filtro «Abiertas», «Cerradas» o «Todas» (abre en «Abiertas»); «+ Nueva carpeta».
 - **La carpeta:**
   - nombre, notas y estado; «Editar», «Cerrar caso» o «Reabrir», y «Borrar» con confirmación;

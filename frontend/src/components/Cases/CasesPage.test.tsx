@@ -399,8 +399,9 @@ describe('la lista de carpetas', () => {
 
     expect(await screen.findByText('Robo en Centro')).toBeTruthy();
     expect(screen.queryByText('Caso viejo')).toBeNull();
-    // La ajena dice de quién es.
-    expect(screen.getByText('De Pepe')).toBeTruthy();
+    // La ajena no sale en «Casos» (Benji, 08/12/2026): se ve en «Accesos →
+    // Búsquedas → Carpetas».
+    expect(screen.queryByText('Caso de Pepe')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerradas' }));
     expect(screen.getByText('Caso viejo')).toBeTruthy();
@@ -664,6 +665,29 @@ describe('una carpeta abierta', () => {
     expect(screen.queryByRole('button', { name: /Editar/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull();
     expect(screen.queryByText('Agregar número')).toBeNull();
+  });
+
+  it('abierta desde «Búsquedas», al volver regresa ahí', async () => {
+    fakeApi();
+    window.location.hash = CASES_HASH;
+    useCasesStore.getState().open(5, null, '#/accesos');
+    render(withClient(<CasesPage />));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a Búsquedas' }));
+    expect(useCasesStore.getState().openId).toBeNull();
+    expect(useCasesStore.getState().returnTo).toBeNull();
+    expect(window.location.hash).toBe('#/accesos');
+  });
+
+  it('una propia vuelve a la lista de «Casos»', async () => {
+    fakeApi();
+    window.location.hash = CASES_HASH;
+    useCasesStore.getState().open(3);
+    render(withClient(<CasesPage />));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Volver a carpetas' }));
+    expect(useCasesStore.getState().openId).toBeNull();
+    expect(window.location.hash).toBe(CASES_HASH);
   });
 });
 

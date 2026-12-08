@@ -484,6 +484,16 @@ export const TEXTS = {
   // «Accesos» → «Búsquedas»: las de todas las personas (solo superusuarios;
   // Benji, 01/12/2026: «saber qué está buscando cada uno»).
   teamTab: 'Búsquedas',
+  teamViewLabel: 'Qué ver del equipo',
+  teamViewLookups: 'Consultas',
+  teamViewCases: 'Carpetas',
+  teamCasesTitle: 'Carpetas de las demás personas',
+  teamCasesIntro: 'Agrupadas por persona. Se abren solo para leer; al volver regresas aquí.',
+  teamCasesEmpty: 'Nadie más tiene carpetas todavía.',
+  teamCasesEmptyFilter: 'Nadie más tiene carpetas con ese estado.',
+  teamCasesUnknown: 'Sin nombre',
+  teamCasesCount: (count: number) =>
+    count === 1 ? '1 carpeta' : `${count.toLocaleString('es-MX')} carpetas`,
   teamTitle: 'Búsquedas de todas las personas',
   teamIntro:
     'Qué número consultó cada persona, a qué compañía, cuándo y cómo salió. Revisarlas también queda en la bitácora.',
@@ -599,7 +609,7 @@ export const CASE_TEXTS = {
   title: 'Carpetas de casos',
   description:
     'Junta los números de un caso y mira su trayecto en el globo: de antena en antena, con la hora, la distancia y la velocidad estimada.',
-  readOnlyAll: 'Como superusuario ves todas las carpetas; las de otras personas, solo para leer.',
+  othersInTeam: 'Las carpetas de las demás personas están en «Accesos → Búsquedas → Carpetas».',
   newCase: '+ Nueva carpeta',
   newTitle: 'Nueva carpeta',
   editTitle: 'Editar carpeta',
@@ -631,6 +641,7 @@ export const CASE_TEXTS = {
   deleteWhat: (name: string) => `la carpeta «${name}»`,
   // Benji, 03/12/2026: «necesito que la gente encuentre cómo volver».
   back: 'Volver a carpetas',
+  backToTeam: 'Volver a Búsquedas',
   breadcrumbs: 'Ubicación en Casos',
   caseNumber: (id: number) => `Carpeta ${String(id)}`,
   numbersCount: (count: number) => (count === 1 ? '1 número' : `${String(count)} números`),

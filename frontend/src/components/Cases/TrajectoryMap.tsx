@@ -79,7 +79,10 @@
  * Encima de cada mancha va una bolita con cuántas geos hay ahí; de lejos,
  * las manchas cercanas se juntan en una sola con la suma (`heatCountLayers`;
  * Benji, 07/12/2026: «si hay una parte muy caliente, quiero que venga el
- * número 15»). Tocar una bolita centra el mapa en ella (un sitio solo,
+ * número 15»); cada bolita lleva el color de su calor y un brillo difuso
+ * (Benji, 08/12/2026). Una que junta varios sitios y más de
+ * `HEAT_FAN_MAX_GEOS` geos primero acerca el mapa hasta partirse
+ * (`heatZoneAction`). Tocar una bolita chica centra el mapa en ella (un sitio solo,
  * además, baja a nivel calle: `heatSiteCamera`) y la abre en abanico
  * (`HeatZoneFan`, en un `Marker` con un portal de React): una bolita por
  * geo unida al centro con una línea; tocar una abre su ficha técnica
@@ -137,6 +140,8 @@ import {
   HEAT_PICKED_LAYER,
   HEAT_SITE_LAYER,
   HEAT_SITES_SOURCE,
+  HEAT_COUNT_CLUSTER_MAX_ZOOM,
+  HEAT_COUNT_GLOW_LAYER,
   HEAT_COUNT_LABEL_LAYER,
   HEAT_COUNT_LAYER,
   HEAT_COUNT_SOURCE,
@@ -199,7 +204,10 @@ import {
   type HeatGeo,
   heatLaneInputs,
   heatPoints,
+  HEAT_FAN_MAX_GEOS,
+  HEAT_SITE_FLY_MS,
   heatSiteCamera,
+  heatZoneAction,
   heatSites,
   zoneGeos,
 } from '../../ui/trajectoryHeat';
@@ -613,11 +621,14 @@ function pointCardOf(
   return { lane: { name: lane.name, query: lane.query, color }, detail };
 }
 
-/** Una zona de calor tocada: los sitios que junta su bolita y dónde está. */
-interface TouchedZone {
-  keys: string[];
-  position: Position;
-}
+/**
+ * Una zona de calor tocada: los sitios que junta su bolita y dónde está, o,
+ * si es una bolita grande que todavía se parte, a qué zoom acercarse
+ * (`heatZoneAction`).
+ */
+type TouchedZone =
+  | { kind: 'fan'; keys: string[]; position: Position }
+  | { kind: 'zoom'; zoom: number; position: Position };
 
 /**
  * La bolita de calor bajo el toque (con su número), o `null` si se tocó
@@ -632,13 +643,24 @@ async function touchedZone(map: MapLibreMap, event: MapMouseEvent): Promise<Touc
   const position = pointOf(feature.geometry as unknown);
   if (!position) return null;
   const key: unknown = properties.key;
-  if (typeof key === 'string') return { keys: [key], position };
+  if (typeof key === 'string') return { kind: 'fan', keys: [key], position };
   const id: unknown = properties.cluster_id;
   const source = map.getSource<GeoJSONSource>(HEAT_COUNT_SOURCE);
   if (typeof id !== 'number' || !source) return null;
+  // Una bolita grande primero se acerca hasta partirse (Benji, 08/12/2026).
+  const geos: unknown = properties.geos;
+  const count = typeof geos === 'number' ? geos : 0;
+  if (count > HEAT_FAN_MAX_GEOS) {
+    const expansion = await source.getClusterExpansionZoom(id);
+    // Pasado el zoom donde ya no se agrupan, acercarse no la parte.
+    const splitsAt = expansion > HEAT_COUNT_CLUSTER_MAX_ZOOM ? null : expansion;
+    if (splitsAt !== null && heatZoneAction(count, true, splitsAt) === 'zoom') {
+      return { kind: 'zoom', zoom: Math.max(splitsAt, map.getZoom() + 1), position };
+    }
+  }
   const leaves: unknown[] = await source.getClusterLeaves(id, Infinity, 0);
   const keys = leaves.map(keyOf).filter((item): item is string => item !== null);
-  return keys.length > 0 ? { keys, position } : null;
+  return keys.length > 0 ? { kind: 'fan', keys, position } : null;
 }
 
 /** Las coordenadas de una figura de punto, o `null` si no lo es. */
@@ -1271,7 +1293,26 @@ export function TrajectoryMap({
           }
           // El mapa se centra en la zona: la cámara ya no está en la vista general.
           userMoveRef.current();
-          setPicked({ key: [...touched.keys].sort().join('|'), ...touched });
+          if (touched.kind === 'zoom') {
+            // Primero se acerca: la bolita se parte en las geos cercanas
+            // pero distintas; tocar otra vez las abre.
+            setPicked(null);
+            flyToSite(
+              map,
+              {
+                center: touched.position,
+                zoom: touched.zoom,
+                duration: reducedRef.current ? 0 : HEAT_SITE_FLY_MS,
+              },
+              layoutRef.current,
+            );
+            return;
+          }
+          setPicked({
+            key: [...touched.keys].sort().join('|'),
+            keys: touched.keys,
+            position: touched.position,
+          });
         })
         .catch(() => {
           // La fuente no dio las geos de la bolita: no se abre nada.
@@ -1511,6 +1552,7 @@ export function TrajectoryMap({
       HEAT_LAYER,
       HEAT_SITE_LAYER,
       HEAT_PICKED_LAYER,
+      HEAT_COUNT_GLOW_LAYER,
       HEAT_COUNT_LAYER,
       HEAT_COUNT_LABEL_LAYER,
     ]) {

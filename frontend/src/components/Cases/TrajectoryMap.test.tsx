@@ -141,9 +141,12 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
               this.data.set(id, value);
             },
             getClusterLeaves: () => this.clusterLeaves(),
+            getClusterExpansionZoom: () => Promise.resolve(this.expansionZoom),
           }
         : undefined;
     }
+    /** El zoom al que se parte una bolita agrupada (`getClusterExpansionZoom`). */
+    expansionZoom = 14;
     /** Los sitios de una bolita agrupada (`getClusterLeaves`). */
     clusterLeaves: () => Promise<{ properties: Record<string, unknown> }[]> = () =>
       Promise.resolve([]);
@@ -671,10 +674,10 @@ describe('tocar una zona del mapa de calor (Benji, 07/12/2026: en abanico)', () 
   });
 
   /** Toca una bolita que junta los dos sitios de la demo (de lejos). */
-  const touchCluster = async (map: FakeMap) => {
+  const touchCluster = async (map: FakeMap, geos = 2) => {
     map.siteFeatures = [
       {
-        properties: { cluster: true, cluster_id: 7, geos: 2 },
+        properties: { cluster: true, cluster_id: 7, geos },
         geometry: { type: 'Point', coordinates: ZOCALO },
       },
     ];
@@ -697,6 +700,33 @@ describe('tocar una zona del mapa de calor (Benji, 07/12/2026: en abanico)', () 
     expect(screen.getByRole('group', { name: CASE_TEXTS.heatFanLabel(2) })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^Geo \d+:/ })).toHaveLength(2);
     expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({ zoom: 11 });
+  });
+
+  it('una bolita grande primero acerca el mapa hasta partirse y no abre el abanico (Benji, 08/12/2026)', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    map.zoom = 11;
+    map.expansionZoom = 14;
+    const leaves = vi.fn(() =>
+      Promise.resolve([{ properties: { key: siteKey(ZOCALO), geos: 67 } }]),
+    );
+    map.clusterLeaves = leaves;
+    await touchCluster(map, 67);
+    expect(screen.queryByRole('group', { name: /geos? en esta zona/ })).toBeNull();
+    expect(leaves).not.toHaveBeenCalled();
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({ center: ZOCALO, zoom: 14 });
+  });
+
+  it('una bolita grande que ya no se parte se abre en abanico', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    map.zoom = 19;
+    map.expansionZoom = 20;
+    map.clusterLeaves = () =>
+      Promise.resolve([
+        { properties: { key: siteKey(ZOCALO), geos: 1 } },
+        { properties: { key: siteKey(BELLAS_ARTES), geos: 1 } },
+      ]);
+    await touchCluster(map, 67);
+    expect(screen.getByRole('group', { name: CASE_TEXTS.heatFanLabel(2) })).toBeTruthy();
   });
 
   it('si la fuente no da las geos de la bolita, no se abre nada', async () => {

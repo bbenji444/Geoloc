@@ -14,6 +14,10 @@ import {
   coincidenceFocusFeatures,
   FLASH_MS,
   flashFeatures,
+  HEAT_COUNT_COLORS,
+  HEAT_COUNT_GLOW_LAYER,
+  HEAT_COUNT_LAYER,
+  heatCountLayers,
   heatFeatures,
   heatLayer,
   HEAT_RAMP,
@@ -331,5 +335,24 @@ describe('la coincidencia elegida (Benji, 04/12/2026: «más claro en el mapa»)
     ]);
     expect(ids.slice(-2)).toEqual(['trayecto-coinc-anillo-borde', 'trayecto-coinc-anillo']);
     expect(ids.indexOf('trayecto-coinc-radio')).toBeLessThan(ids.indexOf('trayecto-estela'));
+  });
+});
+
+describe('las bolitas del calor (Benji, 08/12/2026)', () => {
+  it('llevan el color de su calor, de azul con pocas a rojo con muchas, y un brillo debajo', () => {
+    const layers = heatCountLayers();
+    expect(layers.map((item) => item.id).slice(0, 2)).toEqual([
+      HEAT_COUNT_GLOW_LAYER,
+      HEAT_COUNT_LAYER,
+    ]);
+    const bubble = layers.find((item) => item.id === HEAT_COUNT_LAYER);
+    const color = JSON.stringify(
+      bubble?.paint && 'circle-color' in bubble.paint ? bubble.paint['circle-color'] : null,
+    );
+    for (const [, tone] of HEAT_COUNT_COLORS) expect(color).toContain(tone);
+    expect(HEAT_COUNT_COLORS[0]?.[1]).toContain('47, 93, 120');
+    expect(HEAT_COUNT_COLORS.at(-1)?.[1]).toContain('168, 71, 58');
+    const glow = layers.find((item) => item.id === HEAT_COUNT_GLOW_LAYER);
+    expect(glow?.paint && 'circle-blur' in glow.paint ? glow.paint['circle-blur'] : 0).toBe(1);
   });
 });

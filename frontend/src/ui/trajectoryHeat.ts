@@ -300,6 +300,38 @@ export const HEAT_SITE_ZOOM = 15;
 /** Lo que tarda el vuelo suave hasta la zona tocada, en milisegundos. */
 export const HEAT_SITE_FLY_MS = 900;
 
+/**
+ * Hasta cuántas geos una bolita que junta varios sitios se abre en abanico
+ * al tocarla; con más, primero se acerca el mapa hasta que se parte (Benji,
+ * 08/12/2026: «si yo selecciono un número muy grande, me hagas un zoom y ya
+ * a partir de ciertas geos ya me salga el desglose… mientras más le acerco a
+ * un punto, notas que hay geolocalizaciones cerca pero distintas»). Con 15
+ * el abanico todavía se lee sin encimarse.
+ */
+export const HEAT_FAN_MAX_GEOS = 15;
+
+/**
+ * Qué hace tocar una bolita: acercarse o abrirla en abanico.
+ *
+ * Args:
+ *   geos: Cuántas geos dice la bolita.
+ *   grouped: Si junta varios sitios (de lejos) o es uno solo.
+ *   splitsAt: El zoom al que la bolita se parte (`getClusterExpansionZoom`),
+ *     o `null` si ya no se parte más.
+ *
+ * Returns:
+ *   `'zoom'` si conviene acercarse primero; `'fan'` si ya se abre.
+ *
+ * @example heatZoneAction(67, true, 14) // 'zoom'
+ */
+export function heatZoneAction(
+  geos: number,
+  grouped: boolean,
+  splitsAt: number | null,
+): 'zoom' | 'fan' {
+  return grouped && geos > HEAT_FAN_MAX_GEOS && splitsAt !== null ? 'zoom' : 'fan';
+}
+
 /** A dónde va la cámara al elegir una zona: centro, zoom y duración del vuelo. */
 export interface HeatSiteCamera {
   center: Position;

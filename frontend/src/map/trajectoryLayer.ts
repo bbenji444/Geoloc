@@ -553,18 +553,50 @@ export function heatSiteLayers(): CircleLayerSpecification[] {
 export const HEAT_COUNT_SOURCE = 'trayecto-calor-cuenta';
 /** La bolita de cada zona (también es lo que se toca para abrirla). */
 export const HEAT_COUNT_LAYER = 'trayecto-calor-cuenta-bolita';
+/** El brillo difuso detrás de cada bolita, del color de su calor. */
+export const HEAT_COUNT_GLOW_LAYER = 'trayecto-calor-cuenta-brillo';
 /** El número dentro de la bolita. */
 export const HEAT_COUNT_LABEL_LAYER = 'trayecto-calor-cuenta-numero';
 // Más o menos el radio de la mancha a media distancia (HEAT_RADIUS_BY_ZOOM):
 // dos sitios que se ven como una sola mancha dicen un solo número.
 const HEAT_COUNT_CLUSTER_PX = 44;
-// Hasta este zoom se agrupan; más cerca, cada sitio con su número.
-const HEAT_COUNT_CLUSTER_MAX_ZOOM = 17;
+// Hasta este zoom se agrupan; más cerca, cada sitio con su número. Era 17;
+// con las geos a pocos metros de su antena (Benji, 08/12/2026: «mientras
+// más le acerco… hay geolocalizaciones cerca pero distintas») se agrupan
+// hasta el 19, donde 44 px son unos 10 m: así se separan al acercarse.
+export const HEAT_COUNT_CLUSTER_MAX_ZOOM = 19;
 // Radio de la bolita según las geos que dice: 1 geo, 10 y 50 o más.
 const HEAT_COUNT_RADIUS: readonly number[] = [1, 9, 10, 12, 50, 16];
-const HEAT_COUNT_FILL = 'rgba(3, 20, 28, 0.82)';
+/**
+ * El color de la bolita según sus geos (Benji, 08/12/2026: «si hay mucho,
+ * pues también le pongas ese tono un poquito rojo o amarillo, que parezca un
+ * mapa de calor, pero con los números visibles»). Los mismos tonos mate de
+ * `HEAT_RAMP`, casi opacos: azul pizarra con pocas, oliva y mostaza a media
+ * y rojo ladrillo con muchas. Antes todas eran gris oscuro.
+ */
+export const HEAT_COUNT_COLORS: readonly (readonly [number, string])[] = [
+  [1, 'rgba(47, 93, 120, 0.92)'],
+  [5, 'rgba(79, 138, 166, 0.92)'],
+  [12, 'rgba(143, 158, 69, 0.93)'],
+  [25, 'rgba(196, 164, 67, 0.94)'],
+  [45, 'rgba(168, 71, 58, 0.95)'],
+];
 const HEAT_COUNT_STROKE = '#f8fafc';
 const HEAT_COUNT_TEXT = '#f8fafc';
+// Un contorno oscuro en las letras: el número se lee sobre la mostaza igual
+// que sobre el azul.
+const HEAT_COUNT_TEXT_HALO = 'rgba(3, 20, 28, 0.85)';
+// El brillo: el doble de la bolita, difuso y a media opacidad.
+const HEAT_COUNT_GLOW_SCALE = 2.2;
+const HEAT_COUNT_GLOW_OPACITY = 0.5;
+
+/** El color de calor de una bolita según sus geos (`HEAT_COUNT_COLORS`). */
+const HEAT_COUNT_COLOR = [
+  'interpolate',
+  ['linear'],
+  ['get', 'geos'],
+  ...HEAT_COUNT_COLORS.flatMap(([geos, color]) => [geos, color]),
+] as ExpressionSpecification;
 
 /** Las opciones de la fuente: agrupa los sitios cercanos y suma sus geos. */
 export function heatCountSource(): GeoJSONSourceSpecification {
@@ -591,9 +623,28 @@ export function heatCountFeatures(
   );
 }
 
-/** La bolita y su número; nacen escondidas, como la capa del calor. */
+/** El brillo, la bolita y su número; nacen escondidas, como la capa del calor. */
 export function heatCountLayers(): (CircleLayerSpecification | SymbolLayerSpecification)[] {
   return [
+    {
+      id: HEAT_COUNT_GLOW_LAYER,
+      type: 'circle',
+      source: HEAT_COUNT_SOURCE,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['get', 'geos'],
+          ...HEAT_COUNT_RADIUS.map((value, index) =>
+            index % 2 === 1 ? value * HEAT_COUNT_GLOW_SCALE : value,
+          ),
+        ] as ExpressionSpecification,
+        'circle-color': HEAT_COUNT_COLOR,
+        'circle-blur': 1,
+        'circle-opacity': HEAT_COUNT_GLOW_OPACITY,
+      },
+    },
     {
       id: HEAT_COUNT_LAYER,
       type: 'circle',
@@ -606,7 +657,7 @@ export function heatCountLayers(): (CircleLayerSpecification | SymbolLayerSpecif
           ['get', 'geos'],
           ...HEAT_COUNT_RADIUS,
         ] as ExpressionSpecification,
-        'circle-color': HEAT_COUNT_FILL,
+        'circle-color': HEAT_COUNT_COLOR,
         'circle-stroke-color': HEAT_COUNT_STROKE,
         'circle-stroke-width': 1.5,
         'circle-stroke-opacity': 0.85,
@@ -624,7 +675,11 @@ export function heatCountLayers(): (CircleLayerSpecification | SymbolLayerSpecif
         'text-allow-overlap': true,
         'text-ignore-placement': true,
       },
-      paint: { 'text-color': HEAT_COUNT_TEXT },
+      paint: {
+        'text-color': HEAT_COUNT_TEXT,
+        'text-halo-color': HEAT_COUNT_TEXT_HALO,
+        'text-halo-width': 1.2,
+      },
     },
   ];
 }

@@ -352,6 +352,11 @@ describe('las bolitas del calor (Benji, 08/12/2026)', () => {
     for (const [, tone] of HEAT_COUNT_COLORS) expect(color).toContain(tone);
     expect(HEAT_COUNT_COLORS[0]?.[1]).toContain('47, 93, 120');
     expect(HEAT_COUNT_COLORS.at(-1)?.[1]).toContain('168, 71, 58');
+    // Sin aro blanco: la orilla se difumina en el calor (Benji, 08/12/2026).
+    expect(bubble?.paint).toMatchObject({ 'circle-stroke-width': 0 });
+    expect(
+      bubble?.paint && 'circle-blur' in bubble.paint ? bubble.paint['circle-blur'] : 0,
+    ).toBeGreaterThan(0);
     const glow = layers.find((item) => item.id === HEAT_COUNT_GLOW_LAYER);
     expect(glow?.paint && 'circle-blur' in glow.paint ? glow.paint['circle-blur'] : 0).toBe(1);
   });

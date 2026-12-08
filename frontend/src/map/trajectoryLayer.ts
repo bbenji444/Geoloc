@@ -565,8 +565,9 @@ const HEAT_COUNT_CLUSTER_PX = 44;
 // más le acerco… hay geolocalizaciones cerca pero distintas») se agrupan
 // hasta el 19, donde 44 px son unos 10 m: así se separan al acercarse.
 export const HEAT_COUNT_CLUSTER_MAX_ZOOM = 19;
-// Radio de la bolita según las geos que dice: 1 geo, 10 y 50 o más.
-const HEAT_COUNT_RADIUS: readonly number[] = [1, 9, 10, 12, 50, 16];
+// Radio de la bolita según las geos que dice: 1 geo, 10 y 50 o más. Un poco
+// más grande que el número: la orilla se difumina (`HEAT_COUNT_BLUR`).
+const HEAT_COUNT_RADIUS: readonly number[] = [1, 11, 10, 14, 50, 19];
 /**
  * El color de la bolita según sus geos (Benji, 08/12/2026: «si hay mucho,
  * pues también le pongas ese tono un poquito rojo o amarillo, que parezca un
@@ -581,14 +582,18 @@ export const HEAT_COUNT_COLORS: readonly (readonly [number, string])[] = [
   [25, 'rgba(196, 164, 67, 0.94)'],
   [45, 'rgba(168, 71, 58, 0.95)'],
 ];
-const HEAT_COUNT_STROKE = '#f8fafc';
+// Sin aro blanco (Benji, 08/12/2026: «no me gusta que aparezcan los bordes
+// tan marcados… que se junte con el mapa de calor»): la orilla de la bolita
+// se desvanece en su brillo y el brillo en la mancha.
+const HEAT_COUNT_BLUR = 0.45;
 const HEAT_COUNT_TEXT = '#f8fafc';
 // Un contorno oscuro en las letras: el número se lee sobre la mostaza igual
 // que sobre el azul.
 const HEAT_COUNT_TEXT_HALO = 'rgba(3, 20, 28, 0.85)';
-// El brillo: el doble de la bolita, difuso y a media opacidad.
-const HEAT_COUNT_GLOW_SCALE = 2.2;
-const HEAT_COUNT_GLOW_OPACITY = 0.5;
+// El brillo: más del doble de la bolita, difuso, para que se funda con la
+// mancha del calor.
+const HEAT_COUNT_GLOW_SCALE = 2.6;
+const HEAT_COUNT_GLOW_OPACITY = 0.55;
 
 /** El color de calor de una bolita según sus geos (`HEAT_COUNT_COLORS`). */
 const HEAT_COUNT_COLOR = [
@@ -658,9 +663,8 @@ export function heatCountLayers(): (CircleLayerSpecification | SymbolLayerSpecif
           ...HEAT_COUNT_RADIUS,
         ] as ExpressionSpecification,
         'circle-color': HEAT_COUNT_COLOR,
-        'circle-stroke-color': HEAT_COUNT_STROKE,
-        'circle-stroke-width': 1.5,
-        'circle-stroke-opacity': 0.85,
+        'circle-blur': HEAT_COUNT_BLUR,
+        'circle-stroke-width': 0,
       },
     },
     {

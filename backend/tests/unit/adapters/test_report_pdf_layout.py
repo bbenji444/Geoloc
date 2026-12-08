@@ -38,9 +38,11 @@ from app.adapters.reports.sheet import (
     qr_svg,
 )
 from app.adapters.reports.track_map import (
+    AREA_RADIUS_M,
     INK,
     LABEL_FONT,
     LOCATED_RED,
+    LOCATION_FRAME,
     MARKER_CORNER,
     MARKER_HEIGHT,
     MARKER_PADDING,
@@ -525,6 +527,12 @@ async def test_la_consulta_suelta_no_lleva_hoja_de_carpeta(renderer: ReportRende
     assert _shows(pages[0], "Número 55 5000 6666")
     assert _shows(pages[-1], "Datos del reporte")
     assert data.code in pages[-1]
+    # Una sola ubicación no tiene trayecto: ni su rótulo ni el recuadro gris
+    # (Benji, 08/12/2026: «simplemente omitas el recuadro»).
+    assert "Trayecto del número" not in markup
+    assert "map-empty-route" not in markup
+    assert "Es la única ubicación" not in markup
+    assert 'class="antenna"' in markup
 
 
 # ---------------------------------------------------------------- Piezas
@@ -593,6 +601,14 @@ async def test_el_mapa_de_la_ultima_ubicacion_lleva_radio_marcador_y_calles(
 
     assert svg is not None
     assert f'fill="{LOCATED_RED}"' in svg
+    # Una antena, no la gota, con su radio de 1 km rotulado (Benji, 08/12/2026).
+    assert svg.count('class="antenna"') == 1
+    assert ">Radio 1 km<" in svg
+    frame_scale = min(
+        (LOCATION_FRAME.width - 2 * LOCATION_FRAME.padding) / (2 * AREA_RADIUS_M * 1.4),
+        (LOCATION_FRAME.height - 2 * LOCATION_FRAME.padding) / (2 * AREA_RADIUS_M * 1.4),
+    )
+    assert f'r="{AREA_RADIUS_M * frame_scale:.1f}" fill="none" stroke="{LOCATED_RED}"' in svg
     # Las calles son trazos del mapa base propio, no imágenes bajadas.
     assert "<image " not in svg
     assert 'stroke-linecap="round"' in svg
@@ -700,6 +716,7 @@ async def test_el_mapa_de_otras_ubicaciones_necesita_mas_de_una() -> None:
     svg = route_svg(view, view.located[-1])
     assert svg is not None
     assert ">A1<" in svg
-    # La última va con el marcador rojo, no con su etiqueta.
+    # La última va con la antena y su radio de 1 km, no con su etiqueta.
     assert ">A6<" not in svg
     assert LOCATED_RED in svg
+    assert svg.count('class="antenna"') == 1

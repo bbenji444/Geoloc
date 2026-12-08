@@ -16,6 +16,8 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Cambiado
 
+- **PDF: antena y radio de 1 km:** en los mapas de la hoja de cada número, la última ubicación es una antena (torre azul marino, foco rojo y ondas de señal) con un radio fijo de 1 km en rojo, con resplandor y su rótulo «Radio 1 km», en lugar de la gota y el radio de la compañía (que sigue escrito en «Radio»). Si el número tiene una sola ubicación (o ninguna), ya no sale el recuadro gris de «Trayecto del número».
+
 - **«Casos» muestra solo tus carpetas:** también al superusuario. Las de las demás personas están en «Accesos → Búsquedas», que ahora tiene dos vistas: «Consultas» (como antes) y «Carpetas», agrupadas por persona con su estado, sus números y el filtro abiertas, cerradas o todas. Se abren de solo lectura y «Volver a Búsquedas» regresa ahí. En «Precio por consulta» y «Mis créditos», Telcel y Altán llevan su logo.
 - **Una sola compañía por consulta (ADR-0011):** `POST /lookups` exige `source`; ya no se pregunta a Telcel y Altán a la vez (Benji: «no estresamos al sistema»). Sin compañía responde 422.
 - **Avisos de las consultas separan lo que se cobra:** «Sin resultado» (ámbar: la compañía la procesó sin ubicación; se descuenta 1 crédito), «Falló la compañía» (rojo: no se cobra) y «Sin conexión» (gris: el internet de la persona; la consulta sigue en el servidor). El historial, «Automáticas» y «Accesos → Búsquedas» usan los mismos tres colores, y al pasar el ratón se lee si se cobró.

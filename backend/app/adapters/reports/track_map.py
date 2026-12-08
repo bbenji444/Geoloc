@@ -29,10 +29,11 @@ Hay cuatro mapas:
   (``geo_counts.py``) que se calienta hacia el centro con ``HEAT_RAMP`` (la
   misma del HTML), más grande y más caliente mientras más geos se
   registraron ahí;
-- ``location_svg``: la última ubicación de un número, con su radio en rojo
-  translúcido y un marcador (el formato del ejemplo de Benji);
+- ``location_svg``: la última ubicación de un número: una antena con un
+  radio fijo de 1 km en rojo (Benji, 08/12/2026), con resplandor, relleno
+  que se aviva hacia el centro y su rótulo;
 - ``route_svg``: el trayecto del número (sus otras ubicaciones y su ruta),
-  con la última marcada en rojo.
+  con la última marcada con la antena y su kilómetro.
 
 La proyección es equirectangular local (metros alrededor del centro): en las
 distancias de un caso (calles, una ciudad, un estado) la deformación no se
@@ -100,11 +101,13 @@ METERS_PER_DEGREE = 111_320.0
 # Un caso con un solo punto o con puntos encimados se ve con este ancho
 # mínimo: el barrio alrededor de la antena.
 MIN_SPAN_M = 1200.0
-# La última ubicación: el radio ocupa ~70 % del lado corto (como en el
-# ejemplo) y, sin radio, se ve casi un kilómetro alrededor de la antena (la
-# colonia, con nombres de calles legibles).
+# La última ubicación: la antena con un radio fijo de 1 km (Benji,
+# 08/12/2026: «una antenita y pongas un radio de 1 kilómetro en los mapas»;
+# antes era el radio que daba la compañía). El radio ocupa ~70 % del lado
+# corto, con la colonia alrededor.
+AREA_RADIUS_M = 1000.0
+AREA_RADIUS_LABEL = "Radio 1 km"
 LOCATION_RADIUS_MARGIN = 1.4
-MIN_LOCATION_HALF_SPAN_M = 450.0
 # Escalas «redondas» de la cuadrícula y de la barra, en metros.
 NICE_STEPS_M = (
     50,
@@ -147,7 +150,17 @@ STREETS_VEIL_OPACITY = 0.3
 # borde un poco más oscuro.
 LOCATED_RED = "#e5533d"
 LOCATED_RED_DARK = "#b23a2a"
-LOCATED_FILL_OPACITY = 0.22
+# El área de 1 km, sin animación (es papel) pero con profundidad: anillos
+# rellenos que se apilan hacia el centro (WeasyPrint no pinta
+# radialGradient), dos ondas punteadas, la orilla sólida y un resplandor
+# afuera hecho de trazos anchos y tenues.
+AREA_FILL_STEPS = (1.0, 0.75, 0.5, 0.25)
+AREA_FILL_OPACITY = 0.07
+AREA_WAVES = (0.5, 0.78)
+AREA_EDGE_WIDTH = 2.2
+AREA_GLOW = ((14, 0.05), (8, 0.08), (4, 0.12))
+AREA_LABEL_FONT = 11
+AREA_LABEL_GAP = 6
 # El crédito de las calles: lo pide la licencia de OpenStreetMap (ODbL), y el
 # mapa base es de Protomaps (el mismo del globo).
 STREETS_CREDIT = BASEMAP_CREDIT
@@ -170,11 +183,19 @@ MARKER_CORNER = 2
 # mide 20.6 unidades contra 18 y ya no se puede estimar por carácter.
 MARKER_PADDING = 8
 ARROW_SIZE = 6
-# El marcador de la última ubicación: una gota con su punta en la antena.
-PIN_HALF_WIDTH = 7
-PIN_NECK = 16
-PIN_RADIUS = 11
-PIN_DOT_RADIUS = 4.2
+# El marcador de la última ubicación: una torre de antena (Benji,
+# 08/12/2026, en lugar de la gota) con la base en el punto, el foco rojo
+# arriba y dos ondas a cada lado. Medidas del tamaño 1 (el mapa grande); en
+# el del trayecto va más chica (ROUTE_ANTENNA_SIZE).
+ANTENNA_HEIGHT = 38
+ANTENNA_HALF_BASE = 10
+ANTENNA_BRACES = (0.3, 0.6)
+ANTENNA_LAMP = 4.4
+ANTENNA_WAVES = ((8.5, 1.0), (14.0, 0.6))
+ANTENNA_WAVE_ANGLE = 40
+ANTENNA_STROKE = 2.4
+ANTENNA_HALO = 6
+ROUTE_ANTENNA_SIZE = 0.65
 # La barra de escala, el norte y el crédito, separados de la orilla.
 SCALE_MARGIN = 22
 SCALE_TICK = 6
@@ -513,16 +534,99 @@ def _marker(x: float, y: float, label: str, fill: str) -> str:
     )
 
 
-def _pin(x: float, y: float) -> str:
-    """El marcador de la última ubicación: una gota roja con la punta en la antena."""
-    # El centro de la cabeza: los extremos del cuello caen sobre su círculo.
-    head_y = y - PIN_NECK - math.sqrt(PIN_RADIUS**2 - PIN_HALF_WIDTH**2)
-    return (
-        f'<g><path d="M{x:.1f} {y:.1f} L{x - PIN_HALF_WIDTH:.1f} {y - PIN_NECK:.1f} '
-        f'A{PIN_RADIUS} {PIN_RADIUS} 0 1 1 {x + PIN_HALF_WIDTH:.1f} {y - PIN_NECK:.1f} Z" '
-        f'fill="{LOCATED_RED}" stroke="{LOCATED_RED_DARK}" stroke-width="1"/>'
-        f'<circle cx="{x:.1f}" cy="{head_y:.1f}" r="{PIN_DOT_RADIUS}" fill="#ffffff"/></g>'
+def _tower(x: float, y: float, height: float, half: float) -> str:
+    """Las patas y los travesaños en equis de la torre, como un solo trazo."""
+    lines = [f"M{x - half:.1f} {y:.1f} L{x:.1f} {y - height:.1f} L{x + half:.1f} {y:.1f}"]
+    low_left, low_right = (x - half, y), (x + half, y)
+    for share in ANTENNA_BRACES:
+        level, reach = y - height * share, half * (1 - share)
+        left, right = (x - reach, level), (x + reach, level)
+        lines.extend(
+            (
+                f"M{low_left[0]:.1f} {low_left[1]:.1f} L{right[0]:.1f} {right[1]:.1f}",
+                f"M{low_right[0]:.1f} {low_right[1]:.1f} L{left[0]:.1f} {left[1]:.1f}",
+                f"M{left[0]:.1f} {left[1]:.1f} L{right[0]:.1f} {right[1]:.1f}",
+            )
+        )
+        low_left, low_right = left, right
+    return " ".join(lines)
+
+
+def _waves(x: float, top: float, size: float) -> list[tuple[str, float]]:
+    """Los arcos de señal a cada lado del foco, con su opacidad."""
+    angle = math.radians(ANTENNA_WAVE_ANGLE)
+    waves = []
+    for radius, opacity in ANTENNA_WAVES:
+        r = radius * size
+        dx, dy = r * math.cos(angle), r * math.sin(angle)
+        right = f"M{x + dx:.1f} {top - dy:.1f} A{r:.1f} {r:.1f} 0 0 1 {x + dx:.1f} {top + dy:.1f}"
+        left = f"M{x - dx:.1f} {top - dy:.1f} A{r:.1f} {r:.1f} 0 0 0 {x - dx:.1f} {top + dy:.1f}"
+        waves.append((f"{right} {left}", opacity))
+    return waves
+
+
+def _antenna(x: float, y: float, size: float = 1.0) -> str:
+    """La antena con la base en (x, y): torre azul marino, foco rojo y ondas de señal.
+
+    Primero va todo en blanco y más grueso (el halo que la separa de las
+    calles) y encima los colores. Sin degradados ni filtros, que WeasyPrint
+    no pinta.
+    """
+    height, half = ANTENNA_HEIGHT * size, ANTENNA_HALF_BASE * size
+    top = y - height
+    tower = _tower(x, y, height, half)
+    waves = _waves(x, top, size)
+    stroke, lamp = ANTENNA_STROKE * size, ANTENNA_LAMP * size
+    shadow = (
+        f'<ellipse cx="{x:.1f}" cy="{y:.1f}" rx="{half + 2 * size:.1f}" ry="{2.6 * size:.1f}" '
+        f'fill="{INK}" fill-opacity="0.28"/>'
     )
+    halos = "".join(
+        f'<path d="{path}" fill="none" stroke="#ffffff" stroke-opacity="0.9" '
+        f'stroke-width="{ANTENNA_HALO * size:.1f}" stroke-linecap="round" '
+        'stroke-linejoin="round"/>'
+        for path in (tower, *(wave for wave, _ in waves))
+    )
+    ink = (
+        f'<path d="{tower}" fill="none" stroke="{INK}" stroke-width="{stroke:.1f}" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+    signal = "".join(
+        f'<path d="{path}" fill="none" stroke="{LOCATED_RED}" stroke-opacity="{opacity}" '
+        f'stroke-width="{stroke:.1f}" stroke-linecap="round"/>'
+        for path, opacity in waves
+    )
+    focus = (
+        f'<circle cx="{x:.1f}" cy="{top:.1f}" r="{lamp + 1.6 * size:.1f}" fill="#ffffff"/>'
+        f'<circle cx="{x:.1f}" cy="{top:.1f}" r="{lamp:.1f}" fill="{LOCATED_RED}" '
+        f'stroke="{LOCATED_RED_DARK}" stroke-width="{0.8 * size:.1f}"/>'
+    )
+    return f'<g class="antenna">{shadow}{halos}{ink}{signal}{focus}</g>'
+
+
+def _area(x: float, y: float, radius: float) -> list[str]:
+    """El radio de 1 km de la antena: resplandor, relleno que se aviva al centro y orilla."""
+    parts = [
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius:.1f}" fill="none" '
+        f'stroke="{LOCATED_RED}" stroke-opacity="{opacity}" stroke-width="{width}"/>'
+        for width, opacity in AREA_GLOW
+    ]
+    parts.extend(
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius * share:.1f}" fill="{LOCATED_RED}" '
+        f'fill-opacity="{AREA_FILL_OPACITY}"/>'
+        for share in AREA_FILL_STEPS
+    )
+    parts.extend(
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius * share:.1f}" fill="none" '
+        f'stroke="{LOCATED_RED}" stroke-opacity="0.45" stroke-width="1" '
+        'stroke-dasharray="3 5" stroke-linecap="round"/>'
+        for share in AREA_WAVES
+    )
+    parts.append(
+        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius:.1f}" fill="none" '
+        f'stroke="{LOCATED_RED}" stroke-width="{AREA_EDGE_WIDTH}"/>'
+    )
+    return parts
 
 
 def _route(points: Sequence[tuple[float, float]], color: str) -> list[str]:
@@ -615,10 +719,10 @@ def track_svg(views: Sequence[NumberView], basemap: Basemap | None = None) -> st
 
 
 def location_svg(stop: StopView, basemap: Basemap | None = None) -> str | None:
-    """La última ubicación de un número: su radio en rojo translúcido y un marcador.
+    """La última ubicación de un número: la antena y su radio de 1 km.
 
-    El encuadre se centra en la antena y deja ver todo el radio de cobertura
-    (como el mapa grande del ejemplo de Benji).
+    El encuadre se centra en la antena y deja ver todo el radio, con su
+    rótulo («Radio 1 km») arriba de la orilla.
 
     Args:
         stop: La consulta con coordenadas que se muestra.
@@ -627,37 +731,40 @@ def location_svg(stop: StopView, basemap: Basemap | None = None) -> str | None:
     Returns:
         Un ``<svg>``, o ``None`` si la consulta no trae coordenadas.
     """
-    lat, lng, radius = stop.point.lat, stop.point.lng, stop.point.radius_m
+    lat, lng = stop.point.lat, stop.point.lng
     if lat is None or lng is None:
         return None
     frame = LOCATION_FRAME
-    half_span = max((radius or 0.0) * LOCATION_RADIUS_MARGIN, MIN_LOCATION_HALF_SPAN_M)
+    half_span = AREA_RADIUS_M * LOCATION_RADIUS_MARGIN
     scale = min(
         (frame.width - 2 * frame.padding) / (2 * half_span),
         (frame.height - 2 * frame.padding) / (2 * half_span),
     )
     projection = _Projection(lat, lng, scale, 0.0, 0.0, frame=frame)
     x, y = projection.point(lat, lng)
-    body: list[str] = []
-    if radius:
-        body.append(
-            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius * scale:.1f}" fill="{LOCATED_RED}" '
-            f'fill-opacity="{LOCATED_FILL_OPACITY}" stroke="{LOCATED_RED}" stroke-width="2"/>'
-        )
-    body.append(_pin(x, y))
-    base = _base(projection, basemap, STREETS_VEIL_OPACITY)
+    label_y = y - AREA_RADIUS_M * scale - AREA_LABEL_GAP
+    label_box = _text_box(x, label_y, AREA_RADIUS_LABEL, AREA_LABEL_FONT, "middle")
+    # Sin nombres de colonias ni calles encima de la antena y sus ondas.
+    reach = ANTENNA_WAVES[-1][0] + ANTENNA_HALO
+    antenna_box = Box(x - reach, y - ANTENNA_HEIGHT - reach, x + reach, y + ANTENNA_HALO)
+    body = [
+        *_area(x, y, AREA_RADIUS_M * scale),
+        _halo_text(x, label_y, AREA_RADIUS_LABEL, size=AREA_LABEL_FONT, fill=LOCATED_RED_DARK),
+        _antenna(x, y),
+    ]
+    base = _base(projection, basemap, STREETS_VEIL_OPACITY, keep_clear=(label_box, antenna_box))
     return _svg([*base.under, *body, *base.over], frame, "map location-map")
 
 
 def route_svg(
     view: NumberView, latest: StopView | None, basemap: Basemap | None = None
 ) -> str | None:
-    """Las otras ubicaciones de un número y su ruta; la última, en rojo.
+    """Las otras ubicaciones de un número y su ruta; la última, con la antena y su 1 km.
 
     Args:
         view: El número con sus consultas.
-        latest: La consulta que ya está en el mapa grande (lleva el
-            marcador rojo en lugar de su etiqueta).
+        latest: La consulta que ya está en el mapa grande (lleva la antena
+            y su radio de 1 km en lugar de su etiqueta).
         basemap: El mapa base para las calles.
 
     Returns:
@@ -671,13 +778,19 @@ def route_svg(
     projection = _fit(_coords(located), ROUTE_FRAME)
     if projection is None:  # pragma: no cover — hay consultas con coordenadas
         return None
+    area: list[str] = []
+    antenna: list[str] = []
+    if latest is not None and latest.point.lat is not None and latest.point.lng is not None:
+        x, y = projection.point(latest.point.lat, latest.point.lng)
+        area = _area(x, y, AREA_RADIUS_M * projection.scale)
+        antenna = [_antenna(x, y, ROUTE_ANTENNA_SIZE)]
     body = [
         *_rings(projection, others, view.color),
+        *area,
         *_route(_path_points(projection, located), view.color),
         *_markers(projection, located, view.color, skip=latest),
+        *antenna,
     ]
-    if latest is not None and latest.point.lat is not None and latest.point.lng is not None:
-        body.append(_pin(*projection.point(latest.point.lat, latest.point.lng)))
     base = _base(projection, basemap, STREETS_VEIL_OPACITY)
     return _svg([*base.under, *body, *base.over], ROUTE_FRAME, "map route-map")
 

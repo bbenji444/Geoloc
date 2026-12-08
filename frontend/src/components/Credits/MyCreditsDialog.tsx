@@ -26,6 +26,7 @@ import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
+import { CompanyMark } from './CompanyMark';
 
 /** Lo escrito en «Otra cantidad» como entero válido, o `null`. */
 function customAmount(text: string): number | null {
@@ -69,9 +70,18 @@ export function MyCreditsDialog({ me, onClose }: { me: Me; onClose: () => void }
         {unlimited ? CREDIT_TEXTS.unlimitedHint : CREDIT_TEXTS.howItWorks}
       </p>
       {prices && prices.length > 0 && (
-        <p className="flex items-center gap-1.5 text-xs text-slate-300">
+        <p
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-300"
+          aria-label={CREDIT_TEXTS.pricesLine(prices)}
+        >
           <Icon name="toll" className="text-sm text-amber-300" />
-          {CREDIT_TEXTS.pricesLine(prices)}
+          {CREDIT_TEXTS.myPricesTitle}
+          {prices.map((price) => (
+            <span key={price.code} className="inline-flex items-center gap-1">
+              <CompanyMark code={price.code} name={price.name} />
+              {CREDIT_TEXTS.priceEach(price.cost)}
+            </span>
+          ))}
         </p>
       )}
 

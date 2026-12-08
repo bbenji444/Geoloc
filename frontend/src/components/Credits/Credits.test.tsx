@@ -103,13 +103,17 @@ describe('CreditsButton y Mis créditos', () => {
     renderWith(<CreditsButton me={ANA} />);
     fireEvent.click(await screen.findByRole('button', { name: CREDIT_TEXTS.capsule(25) }));
     expect(
-      await screen.findByText(
+      await screen.findByLabelText(
         CREDIT_TEXTS.pricesLine([
           { name: 'Telcel', cost: 1 },
           { name: 'Altán', cost: 2 },
         ]),
       ),
     ).toBeTruthy();
+    // Benji: «todo lo que ya Altán o Telcel tiene que tener el logo».
+    expect(screen.getByAltText('Telcel')).toBeTruthy();
+    expect(screen.getByAltText('Altán')).toBeTruthy();
+    expect(screen.getByText(CREDIT_TEXTS.priceEach(2))).toBeTruthy();
   });
 
   it('«Otra cantidad» solo acepta dígitos', async () => {
@@ -196,6 +200,7 @@ describe('CreditsAdmin', () => {
     const row = input.closest('li');
     if (!row) throw new Error('sin fila');
     expect(within(row).getByText(CREDIT_TEXTS.connected)).toBeTruthy();
+    expect(within(row).getByAltText('Telcel')).toBeTruthy();
     expect(
       within(row).queryByRole('button', { name: CREDIT_TEXTS.removeLabel('Telcel') }),
     ).toBeNull();
@@ -217,6 +222,8 @@ describe('CreditsAdmin', () => {
     const row = input.closest('li');
     if (!row) throw new Error('sin fila');
     expect(within(row).getByText(CREDIT_TEXTS.notConnected)).toBeTruthy();
+    // Sin logo todavía: su nombre escrito.
+    expect(within(row).getByText('AT&T')).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: CREDIT_TEXTS.removeLabel('AT&T') }));
     await waitFor(() => {
       expect(screen.queryByLabelText(CREDIT_TEXTS.priceLabel('AT&T'))).toBeNull();

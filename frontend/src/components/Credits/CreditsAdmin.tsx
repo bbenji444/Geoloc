@@ -47,6 +47,7 @@ import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon, type IconName } from '../ui/Icon';
+import { CompanyMark } from './CompanyMark';
 
 // Las entradas escalonadas se cortan aquí (como en «Personas»).
 const MAX_STAGGER = 12;
@@ -149,7 +150,7 @@ function PriceRow({ price }: { price: CompanyPrice }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
       <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
-        <span className="text-sm text-slate-100">{price.name}</span>
+        <CompanyMark code={price.code} name={price.name} />
         <HudChip tone={price.connected ? 'green' : 'slate'}>
           {price.connected ? CREDIT_TEXTS.connected : CREDIT_TEXTS.notConnected}
         </HudChip>

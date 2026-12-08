@@ -981,6 +981,8 @@ export const CREDIT_TEXTS = {
     'Cada consulta que responde la compañía gasta lo que cuesta esa compañía, también las de tus búsquedas automáticas. Si la compañía falla, no se cobra.',
   pricesLine: (prices: readonly { name: string; cost: number }[]) =>
     `Precio por consulta: ${prices.map((price) => `${price.name} ${price.cost.toLocaleString('es-MX')}`).join(' · ')}.`,
+  myPricesTitle: 'Precio por consulta:',
+  priceEach: (cost: number) => credits(cost),
   unlimitedHint: 'Eres superusuario: tus consultas no gastan créditos.',
   demo: 'Demostración: el servidor todavía no guarda créditos. Lo que cambies aquí se borra al recargar.',
   askTitle: 'Pedir más créditos',

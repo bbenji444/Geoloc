@@ -4,7 +4,8 @@ Benji, 07/12/2026, para su presentación de diciembre: una carpeta de «Casos»
 llamada «Presentación final» con los tres números simulados de Telcel
 (5550006666, 5550007777 y 5550008888; los tres están en ``fuente_a.json``,
 ninguno en ``fuente_b.json``), cada uno con **100 geolocalizaciones** del
-lunes 30/11/2026 a hoy, lunes 07/12/2026, con un patrón humano que se luzca en
+jueves 03/12/2026 a este momento (la presentación es el miércoles 09/12: con
+«7 días» se ven las 100; Benji, 08/12/2026), con un patrón humano que se luzca en
 el mapa de calor, las coincidencias, los filtros de fecha y la reproducción.
 Este comando la arma **sin consultar a nadie** (ni a Telcel, ni a Altán, ni a
 la API), para cada persona que se le pase (``--usuarios benji,admin``):
@@ -19,10 +20,10 @@ la API), para cada persona que se le pase (``--usuarios benji,admin``):
   prendidos en el mapa (``save_view``, el principal es 6666);
 - **la búsqueda automática** de 5550007777 (Telcel, nunca las dos
   compañías) se crea como «Seguir» desde la carpeta (``ManageCases.follow``):
-  «desde el 30/11/2026 09:00, hasta el 31/12/2026 21:00, cada 6 horas», sin
+  «desde el 03/12/2026 09:00, hasta el 31/12/2026 21:00, cada 6 horas», sin
   correo. Sus corridas ya pasadas (``automatic_lookup_runs``, una por hora
   programada hasta este momento) quedan ligadas a la consulta que «hizo»
-  cada una: 30 de las 100 de ese número, si se corre el 07/12 por la tarde.
+  cada una: 21 de las 100 de ese número, si se corre el 08/12 a mediodía.
   Las corridas que vengan las hace el reloj de la API (si está prendido)
   con la respuesta grabada: un número simulado nunca va a la compañía;
 - **la ficha de cada equipo** se arma y se guarda como en ``demo_final.py``
@@ -64,12 +65,18 @@ el sábado 05/12 de 21:00 a 01:30; los tres en una cena en la Condesa
 de 8888 el domingo 06/12 de 14:00 a 18:30. En cada una se ven por turnos (uno
 y a los 10 min el otro), así que salen varias veces cada una.
 
+**Cada geo reporta su antena unos metros corrida** (``reported_position``,
+Benji, 08/12/2026: «en la vida real no siempre te arroja en el mismo lugar
+exacto»): σ de 25 m y nunca más de 60 m. La celda, el LAC y el radio son los
+de la antena.
+
 **Idempotente.** Al volver a correrlo, para cada persona: la carpeta
 «Presentación final» se reusa (mismo id; si hubiera repetidas, se borran) y
-se le quitan y vuelven a poner **sus tres números** (uno agregado a mano se
-queda); sus automáticas de la demo (nota «Caso: Presentación final» sobre
-estos números) se borran como en la app y se crea otra; y **sus consultas de
-estos tres números** se rehacen: se borran y se vuelven a escribir. La
+se le quitan y vuelven a poner **sus tres números**, con la etiqueta que la
+persona les haya puesto (uno agregado a mano se queda); sus automáticas de
+la demo (nota «Caso: Presentación final» sobre estos números) se borran como
+en la app y se crea otra; y **sus consultas de estos tres números** se
+rehacen: se borran y se vuelven a escribir. La
 bitácora no tiene política de DELETE (con ``FORCE ROW LEVEL SECURITY`` nadie
 puede borrar una consulta), así que, como las pruebas de ``demo_final``, se
 quita el ``FORCE`` **dentro de una sola transacción** y se vuelve a poner
@@ -149,16 +156,20 @@ logger = logging.getLogger(__name__)
 CASE_NAME = "Presentación final"
 CASE_NOTES = (
     "Ejemplo para la presentación (Benji, 07/12/2026): tres teléfonos simulados de "
-    "Telcel con 100 geolocalizaciones cada uno, del lunes 30/11 al lunes 07/12/2026: "
+    "Telcel con 100 geolocalizaciones cada uno, de la semana del jueves 03/12 al "
+    "miércoles 09/12/2026: "
     "casa, trabajo, trayectos y salidas de fin de semana. Coinciden en un bar de la "
     "Roma Norte (jueves y sábado), en una cena en la Condesa (viernes, los tres) y "
     "en una casa de Azcapotzalco (domingo). 5550007777 tiene su búsqueda automática "
     "cada 6 horas. Ningún dato es real. Se rehace con «make presentacion-final»."
 )
-# Del lunes 30/11/2026 a las 00:00 hasta el final del lunes 07/12/2026, en la
-# hora de la Ciudad de México (Benji, 07/12/2026). El fin no se incluye.
-PERIOD_START = datetime(2026, 11, 30, tzinfo=MEXICO_CITY)
-PERIOD_END = datetime(2026, 12, 8, tzinfo=MEXICO_CITY)
+# Del jueves 03/12/2026 a las 00:00 hasta el final del miércoles 09/12/2026,
+# en la hora de la Ciudad de México. Benji, 08/12/2026: la presentación es el
+# 09/12 y con «7 días» (ese día y los seis anteriores) se tienen que ver las
+# 100. Antes era del 30/11 al 07/12. El fin no se incluye; nunca se siembra
+# después de este momento.
+PERIOD_START = datetime(2026, 12, 3, tzinfo=MEXICO_CITY)
+PERIOD_END = datetime(2026, 12, 10, tzinfo=MEXICO_CITY)
 GEOS_PER_NUMBER = 100
 # Semilla fija: con el mismo «hasta» salen exactamente los mismos puntos.
 SEED = 20261207
@@ -192,6 +203,14 @@ _LAC_BASE = 20_000
 _LAC_ROW = 100
 _LAC_OFFSET = 50
 _COORD_DECIMALS = 6
+# Benji, 08/12/2026: «hay puntos que son exactamente en el mismo lugar… en la
+# vida real no siempre te arroja en el mismo lugar exacto; a lo mejor te
+# agrega un par de metros». Cada geo reporta su antena corrida al azar
+# (normal, σ de 25 m y nunca más de 60 m): al acercarse en el mapa se ven
+# geos cercanas pero distintas. La celda, el LAC y el radio son los de la
+# antena.
+_FIX_SPREAD_M = 25.0
+_FIX_MAX_M = 60.0
 
 # ---------------------------------------------------------------- El día de cada número
 #
@@ -368,8 +387,9 @@ class Geo:
     Attributes:
         query: El número.
         at: Cuándo terminó la consulta (UTC).
-        lat: Latitud de la antena.
-        lng: Longitud de la antena.
+        lat: Latitud que reportó la compañía (la antena, corrida unos metros:
+            ``reported_position``).
+        lng: Longitud que reportó la compañía.
         cell_id: La celda (sitio y sector).
         lac: El código de área.
         radius_m: El radio de cobertura de la antena.
@@ -454,19 +474,19 @@ DINNER_CONDESA = _venue("Cena en la Condesa (Michoacán y Ámsterdam)", 19.4113,
 # La visita del domingo: en la casa de 8888, los dos en la misma sala.
 HOUSE_8888 = _venue("Casa de 5550008888 (Azcapotzalco)", 19.4846, -99.1858)
 
-_TUE, _WED, _THU = date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3)
-_FRI, _SAT, _SUN = date(2026, 12, 4), date(2026, 12, 5), date(2026, 12, 6)
+_THU, _FRI, _SAT = date(2026, 12, 3), date(2026, 12, 4), date(2026, 12, 5)
+_SUN, _MON = date(2026, 12, 6), date(2026, 12, 7)
 EVENTS = (
     Event(
         _venue("Cineteca Nacional", 19.3600, -99.1644),
-        _local(_TUE, 20),
-        _local(_TUE, 22, 30),
+        _local(_MON, 20),
+        _local(_MON, 22, 30),
         (_Q6,),
     ),
     Event(
         _venue("Arena Ciudad de México", 19.4933, -99.1740),
-        _local(_WED, 20),
-        _local(_WED, 23),
+        _local(_MON, 19, 30),
+        _local(_MON, 23),
         (_Q8,),
     ),
     Event(BAR_ROMA, _local(_THU, 20, 30), _local(_FRI, 0, 30), (_Q6, _Q7)),
@@ -544,6 +564,24 @@ def _antenna(column: int, row: int) -> Antenna:
         lac=str(lac),
         radius_m=float(radius),
     )
+
+
+def reported_position(antenna: Antenna, rng: random.Random) -> tuple[float, float]:
+    """Dónde reporta la compañía a la antena en una consulta: unos metros corrida.
+
+    Args:
+        antenna: La antena que atendió.
+        rng: El azar de ese número.
+
+    Returns:
+        Latitud y longitud, a menos de ``_FIX_MAX_M`` de la antena.
+    """
+    dx, dy = rng.gauss(0, _FIX_SPREAD_M), rng.gauss(0, _FIX_SPREAD_M)
+    far = math.hypot(dx, dy)
+    if far > _FIX_MAX_M:
+        dx, dy = dx * _FIX_MAX_M / far, dy * _FIX_MAX_M / far
+    lat, lng = _to_latlng(antenna.x + dx, antenna.y + dy)
+    return round(lat, _COORD_DECIMALS), round(lng, _COORD_DECIMALS)
 
 
 def serving_antenna(lat: float, lng: float) -> tuple[Antenna, str]:
@@ -792,27 +830,29 @@ def generate_geos(
 
     Raises:
         PresentationRefusedError: Si ``until`` no deja lugar para las 100 geos
-            (antes o muy cerca del 30/11/2026).
+            (antes o muy cerca del 03/12/2026).
     """
     until = min(until, PERIOD_END)
     if until <= PERIOD_START:
-        msg = "El periodo empieza el 30/11/2026: todavía no hay nada que sembrar."
+        msg = "El periodo empieza el 03/12/2026: todavía no hay nada que sembrar."
         raise PresentationRefusedError(msg)
     geos: dict[str, tuple[Geo, ...]] = {}
     for target in TARGETS:
         stays = itinerary(target, seed)
         starts = [stay.start for stay in stays]
         rng = random.Random(f"{seed}:{target.query}:lugares")  # noqa: S311 — demo, no cripto
+        fixes = random.Random(f"{seed}:{target.query}:reporte")  # noqa: S311 — demo, no cripto
         found: list[Geo] = []
         for moment, slot in _times(target, until, delay, seed):
             lat, lng, doing, place = _locate(stays, starts, moment, rng)
             antenna, cell_id = serving_antenna(lat, lng)
+            fix_lat, fix_lng = reported_position(antenna, fixes)
             found.append(
                 Geo(
                     query=target.query,
                     at=moment.astimezone(UTC),
-                    lat=antenna.lat,
-                    lng=antenna.lng,
+                    lat=fix_lat,
+                    lng=fix_lng,
                     cell_id=cell_id,
                     lac=antenna.lac,
                     radius_m=antenna.radius_m,
@@ -1080,14 +1120,21 @@ async def find_users(engine: AsyncEngine, usernames: Sequence[str]) -> list[Auth
     return found
 
 
-async def _reset_case(cases: ManageCases, user: AuthUser) -> int:
+async def _reset_case(cases: ManageCases, user: AuthUser) -> tuple[int, dict[str, str]]:
     # La más reciente de la persona con ese nombre se reusa; si hay otras, se
     # borran (``deleted_at``) para no confundir. Como en demo_final.
     own = [case for case in await cases.visible() if case.own and case.draft.name == CASE_NAME]
     if not own:
         created = await cases.create(user, None, CaseForm(CASE_NAME, CASE_NOTES))
-        return created.summary.case_id
+        return created.summary.case_id, {}
     keep, *repeated = own
+    # Las etiquetas que la persona les cambió (Benji les puso nombres, como
+    # «Pedro»): se conservan al rehacer.
+    labels = {
+        number.query: number.label
+        for number in (await cases.get(keep.case_id)).numbers
+        if number.query in NUMBERS and number.label
+    }
     for case in repeated:
         await cases.delete(user, None, case.case_id)
     # Abierta antes de quitarle números: una cerrada no deja cambiarlos.
@@ -1095,7 +1142,7 @@ async def _reset_case(cases: ManageCases, user: AuthUser) -> int:
     for query in keep.numbers:
         if query in NUMBERS:
             await cases.remove_number(user, None, keep.case_id, query)
-    return keep.case_id
+    return keep.case_id, labels
 
 
 def _follow_form(source: LookupSource) -> AutomaticLookupForm:
@@ -1124,11 +1171,12 @@ async def _prepare(
         stored = item.stored
         if stored.draft.note == AUTOMATIC_NOTE and stored.draft.query in NUMBERS:
             await automatic.delete(user, None, stored.lookup_id)
-    case_id = await _reset_case(cases, user)
+    case_id, labels = await _reset_case(cases, user)
     # El último que entra sale primero en la carpeta: al revés, para que
     # queden en el orden de TARGETS (6666 arriba).
     for target in reversed(TARGETS):
-        await cases.add_number(user, None, case_id, target.query, label=target.label)
+        label = labels.get(target.query, target.label)
+        await cases.add_number(user, None, case_id, target.query, label=label)
     _, view = await cases.follow(
         user, None, case_id, _follow_form(data.devices[AUTOMATIC_QUERY].source)
     )
@@ -1230,7 +1278,7 @@ async def seed_user(
         numbers=tuple(
             NumberSummary(
                 query=target.query,
-                label=target.label,
+                label=by_query[target.query].label,
                 written=written.get(target.query, 0),
                 kept=kept.get(target.query, 0),
                 geos=by_query[target.query].geos,

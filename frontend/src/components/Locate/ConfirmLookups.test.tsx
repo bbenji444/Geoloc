@@ -6,6 +6,7 @@
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WithQuery } from '../../test/withQuery';
 
 import { TEXTS } from '../../ui/texts';
 
@@ -40,6 +41,7 @@ describe('ConfirmLookups', () => {
         onConfirm={onConfirm}
         onCancel={() => undefined}
       />,
+      { wrapper: WithQuery },
     );
     await nextFrame();
     const confirm = screen.getByRole('button', { name: TEXTS.confirm });
@@ -66,6 +68,7 @@ describe('ConfirmLookups', () => {
         onConfirm={vi.fn()}
         onCancel={first}
       />,
+      { wrapper: WithQuery },
     );
     await nextFrame();
     rerender(

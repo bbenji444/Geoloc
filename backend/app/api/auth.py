@@ -12,7 +12,8 @@ Toda ruta bajo ``/api/v1`` pide una de estas dos cosas, salvo las públicas
   programas, como las APIs de OpenAI o Claude; ADR-0042).
 
 Con ``AUTH_MODE=dev`` (la PC y las pruebas) no se pide nada: todo va a
-nombre de ``DEV_USER`` como superusuario.
+nombre de ``DEV_USER``, con el rol que tiene en la base (superusuario si no
+está dada de alta).
 
 Al reconocer a la persona, la guarda en ``request.state.user`` y en el
 contexto de la base (seguridad por filas, ``access_scope``).
@@ -97,7 +98,11 @@ async def resolve_dev_user(
     Lo que corre el reloj (búsquedas automáticas) va a nombre del id que
     está en la base; con el id 0 de ``dev_user`` los avisos en vivo de esas
     corridas no le salían como suyos («mine» falso) y ni «Automáticas» ni el
-    historial se actualizaban solos (QA, 04/12/2026). Sigue siendo
+    historial se actualizaban solos (QA, 04/12/2026).
+
+    También lleva su rol de la base (Benji, 07/12/2026: «quiero verlo como el
+    usuario prueba»): con ``DEV_USER=prueba`` se ve la pantalla de una
+    persona normal (créditos, sin «Accesos»). Sin la persona en la base queda
     superusuario, como siempre en ``dev``.
 
     Args:
@@ -105,7 +110,7 @@ async def resolve_dev_user(
         find: Busca a la persona por su nombre de usuario en la base.
 
     Returns:
-        La persona con el id de la base, o ``dev_user`` (id 0) si no está
+        La persona con el id y el rol de la base, o ``dev_user`` (id 0) si no está
         dada de alta o la base no contesta (la API arranca igual).
 
     Example:
@@ -119,7 +124,7 @@ async def resolve_dev_user(
         return fallback
     if found is None:
         return fallback
-    return AuthUser(found.user_id, found.username, found.display_name, Role.SUPERUSER)
+    return found
 
 
 def client_ip(request: Request) -> str | None:

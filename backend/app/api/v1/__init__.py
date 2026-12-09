@@ -13,6 +13,7 @@ from app.api.v1.app_config import router as app_config_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.automatic_lookups import router as automatic_lookups_router
 from app.api.v1.cases import router as cases_router
+from app.api.v1.credits import router as credits_router
 from app.api.v1.devices import router as devices_router
 from app.api.v1.events import router as events_router
 from app.api.v1.health import router as health_router
@@ -27,6 +28,7 @@ api_router.include_router(auth_router)
 api_router.include_router(access_router)
 api_router.include_router(team_lookups_router)
 api_router.include_router(lookups_router)
+api_router.include_router(credits_router)
 api_router.include_router(automatic_lookups_router)
 api_router.include_router(devices_router)
 api_router.include_router(cases_router)
@@ -48,6 +50,13 @@ OPENAPI_TAGS = [
         "description": (
             "Ubicar un identificador en una fuente del servicio interno. El identificador "
             "va en el cuerpo, nunca en la URL; cada consulta queda en la bitácora."
+        ),
+    },
+    {
+        "name": "créditos",
+        "description": (
+            "Cada consulta respondida gasta 1 crédito; los superusuarios son ilimitados. "
+            "Pedir más, aprobar o rechazar solicitudes y asignar saldos (ADR-0010)."
         ),
     },
     {

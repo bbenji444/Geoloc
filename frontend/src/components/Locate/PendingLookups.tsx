@@ -6,9 +6,16 @@
  *
  * Las que terminan **con datos** salen de aquí y pasan a los resultados. Las
  * que terminan **sin datos** se quedan como aviso hasta que la persona lo
- * quita o la reintenta: «Fuera de alcance» (en ámbar) o el error (en rojo),
- * con el tiempo que tardó. Una cancelada sale al momento (queda en la
- * bitácora del servidor).
+ * quita o la reintenta, con el tiempo que tardó y si se cobró (Benji,
+ * 07/12/2026: que se vea qué sí se le cobra al cliente):
+ *
+ * - «Sin resultado» (ámbar): la compañía sí procesó la consulta pero no dio
+ *   la ubicación; se descuenta 1 crédito;
+ * - «Falló la compañía» (rojo): Telcel o Altán no respondió; no se cobra.
+ *
+ * Si la pantalla deja de llegar al servidor (el internet de la persona), arriba
+ * sale «Sin conexión» (gris), para no confundirlo con ninguno de los dos.
+ * Una cancelada sale al momento (queda en la bitácora del servidor).
  *
  * `RunningSummary` es el renglón corto que se ve en la hoja baja del
  * celular: cuántas van, el anillo de la más vieja y qué está pasando.
@@ -17,14 +24,17 @@
  */
 import { useEffect, useState } from 'react';
 
+import { useLookupCost, useMyBalance } from '../../hooks/useCredits';
 import { cancelAll, cancelOne, retryLookup } from '../../hooks/useLookups';
+import { useOffline } from '../../hooks/useOffline';
+import { DEFAULT_LOOKUP_COST } from '../../services/credits';
 import { type PendingLookup, useSessionStore } from '../../store/session';
 import { formatElapsed } from '../../ui/elapsed';
 import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
 import { waitStatus } from '../../ui/waiting';
 import { PANEL_TITLE, SMALL_BUTTON } from '../Explore/ui';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { ConfirmLookups } from './ConfirmLookups';
 import { WaitRing } from './WaitRing';
 
@@ -88,33 +98,105 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
     );
   }
 
-  const outOfRange = outcome.kind === 'not_found';
   return (
-    <li
-      className={`aviso-llega rounded-lg border py-2 pr-1 pl-3 text-sm md:text-xs ${
-        outOfRange ? 'border-amber-300/25 bg-amber-300/5' : 'border-rose-300/25 bg-rose-300/5'
-      }`}
-    >
+    <FinishedNotice
+      item={item}
+      outcome={outcome}
+      phone={phone}
+      onRetry={() => {
+        setAsking(true);
+      }}
+      asking={asking}
+      onAnswered={() => {
+        setAsking(false);
+      }}
+      onDismiss={() => {
+        dismiss(item.jobId);
+      }}
+    />
+  );
+}
+
+/** Cómo se ve y qué dice el aviso de una consulta que terminó sin datos. */
+interface NoticeLook {
+  title: string;
+  box: string;
+  text: string;
+  icon: IconName;
+  /** Si se cobró: lo que separa los dos avisos para Benji. */
+  billing: string;
+}
+
+/**
+ * Lo que dice el aviso de cada clase: título, color y si se cobró.
+ *
+ * @param cost Lo que cuesta su compañía (`undefined` mientras no llegan los
+ *   precios: se dice el de arranque).
+ */
+function noticeLook(outOfRange: boolean, unlimited: boolean, cost: number | undefined): NoticeLook {
+  if (outOfRange) {
+    return {
+      title: TEXTS.noResult,
+      box: 'border-amber-300/25 bg-amber-300/5',
+      text: 'text-amber-200',
+      icon: 'search_off',
+      billing: unlimited ? TEXTS.chargedUnlimited : TEXTS.charged(cost ?? DEFAULT_LOOKUP_COST),
+    };
+  }
+  return {
+    title: TEXTS.companyFailed,
+    box: 'border-rose-300/25 bg-rose-300/5',
+    text: 'text-rose-300',
+    icon: 'warning',
+    billing: TEXTS.notCharged,
+  };
+}
+
+interface FinishedNoticeProps {
+  item: PendingLookup;
+  outcome: NonNullable<PendingLookup['outcome']>;
+  phone: string;
+  asking: boolean;
+  onRetry: () => void;
+  onAnswered: () => void;
+  onDismiss: () => void;
+}
+
+/** El aviso de una consulta que terminó sin datos. */
+function FinishedNotice({
+  item,
+  outcome,
+  phone,
+  asking,
+  onRetry,
+  onAnswered,
+  onDismiss,
+}: FinishedNoticeProps) {
+  const { balance } = useMyBalance();
+  const { cost } = useLookupCost(item.source);
+  const look = noticeLook(outcome.kind === 'not_found', balance === null, cost);
+  return (
+    <li className={`aviso-llega rounded-lg border py-2 pr-1 pl-3 text-sm md:text-xs ${look.box}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="truncate font-mono text-slate-200">{phone}</span>
         <button
           type="button"
           aria-label={`${TEXTS.dismiss}: ${phone}`}
           title={TEXTS.dismiss}
-          onClick={() => {
-            dismiss(item.jobId);
-          }}
+          onClick={onDismiss}
           className={`${ICON_BUTTON} hover:text-slate-100`}
         >
           <Icon name="close" />
         </button>
       </div>
-      <p role="alert" className={`pr-2 ${outOfRange ? 'text-amber-200' : 'text-rose-300'}`}>
-        <strong className="font-semibold">
-          {outOfRange ? TEXTS.outOfRange : TEXTS.lookupError}.
+      <p role="alert" className={`pr-2 ${look.text}`}>
+        <strong className="inline-flex items-center gap-1 font-semibold">
+          <Icon name={look.icon} className="text-[14px]" />
+          {look.title}.
         </strong>{' '}
         {outcome.message}
       </p>
+      <p className="mt-1 pr-2 text-xs text-slate-300 md:text-[11px]">{look.billing}</p>
       <div className="mt-2 flex items-center justify-between gap-2 pr-2">
         <span className="text-xs text-slate-500 md:text-[10.5px]">
           {TEXTS.elapsed}: {formatElapsed(outcome.elapsedMs)}
@@ -122,9 +204,7 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
         <button
           type="button"
           aria-label={`${TEXTS.retry}: ${phone}`}
-          onClick={() => {
-            setAsking(true);
-          }}
+          onClick={onRetry}
           className={`${SMALL_BUTTON} buscador-boton md:min-w-0`}
         >
           <Icon name="refresh" /> {TEXTS.retry}
@@ -135,15 +215,28 @@ function Row({ item, now }: { item: PendingLookup; now: number }) {
           queries={[item.query]}
           source={item.source}
           onConfirm={() => {
-            setAsking(false);
+            onAnswered();
             void retryLookup(item.jobId);
           }}
-          onCancel={() => {
-            setAsking(false);
-          }}
+          onCancel={onAnswered}
         />
       )}
     </li>
+  );
+}
+
+/** «Sin conexión»: el internet de la persona, no la consulta ni la compañía. */
+function OfflineNotice() {
+  return (
+    <p
+      role="status"
+      className="mt-2 flex items-start gap-2 rounded-lg border border-slate-400/30 bg-slate-400/10 px-3 py-2 text-sm text-slate-200 md:text-xs"
+    >
+      <Icon name="wifi_off" className="mt-px text-[15px] text-slate-300" />
+      <span>
+        <strong className="font-semibold">{TEXTS.offlineTitle}.</strong> {TEXTS.offlineDetail}
+      </span>
+    </p>
   );
 }
 
@@ -153,6 +246,7 @@ export function PendingLookups() {
   const running = pending.filter((item) => item.outcome === null).length;
   const notices = pending.length - running;
   const now = useNow(running > 0);
+  const offline = useOffline();
   if (pending.length === 0) return null;
 
   return (
@@ -182,6 +276,7 @@ export function PendingLookups() {
           )}
         </span>
       </div>
+      {offline && running > 0 && <OfflineNotice />}
       <ul className="mt-2 space-y-2 md:max-h-64 md:overflow-y-auto">
         {pending.map((item) => (
           <Row key={item.jobId} item={item} now={now} />

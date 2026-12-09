@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPhone, normalizePhone, parsePhoneList } from './phone';
+import { formatPhone, normalizePhone, parsePhoneList, typedPhone, typedPhoneList } from './phone';
 
 describe('número de México', () => {
   it.each([
@@ -46,5 +46,25 @@ describe('lista de números pegada', () => {
 
   it('vacío no trae nada', () => {
     expect(parsePhoneList('  \n , ')).toEqual({ valid: [], invalid: [] });
+  });
+});
+
+describe('lo que queda escrito en un campo de número (Benji, 07/12/2026)', () => {
+  it.each([
+    ['55a12', '5512'],
+    ['55 1234-5678', '5512345678'],
+    ['+52 55 1234 5678', '5512345678'],
+    ['551234567890', '5512345678'],
+    ['abc', ''],
+  ])('%s → %s', (raw, expected) => {
+    expect(typedPhone(raw)).toBe(expected);
+  });
+
+  it('en una lista, cada renglón con solo dígitos y hasta 10', () => {
+    expect(typedPhoneList('55 1234 5678\n556000000199x\n')).toBe('5512345678\n5560000001\n');
+    expect(typedPhoneList('5512345678,5560000001;\t5550000004')).toBe(
+      '5512345678\n5560000001\n5550000004',
+    );
+    expect(typedPhoneList('5512345678\r\n5560000001')).toBe('5512345678\n5560000001');
   });
 });

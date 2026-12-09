@@ -29,7 +29,10 @@
  * En «Localizar» (27/11/2026) se agregaron `content_paste`, `directions`,
  * `my_location`, `refresh`, `share` y `zoom_out_map`, revisados en el
  * navegador: cada uno se dibuja como un solo ícono cuadrado. Después, igual,
- * `content_copy` («Copiar coordenadas» de la ficha).
+ * `content_copy` («Copiar coordenadas» de la ficha). `schedule` (el reloj de
+ * las consultas automáticas en el historial) y `toll` (las monedas de los
+ * créditos) se revisaron igual el 07/12/2026, y también `search_off` («Sin
+ * resultado») y `wifi_off` («Sin conexión») de los avisos de las consultas.
  */
 export type IconName =
   | 'account_circle'
@@ -69,15 +72,19 @@ export type IconName =
   | 'radar'
   | 'reddit'
   | 'refresh'
+  | 'schedule'
   | 'science'
   | 'search'
+  | 'search_off'
   | 'send'
   | 'share'
   | 'smart_display'
   | 'telegram'
   | 'tiktok'
+  | 'toll'
   | 'tune'
   | 'warning'
+  | 'wifi_off'
   | 'zoom_out_map';
 
 interface IconProps {

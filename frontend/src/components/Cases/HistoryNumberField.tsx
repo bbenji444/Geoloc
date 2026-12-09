@@ -34,7 +34,7 @@ import { useHistoryNumbers } from '../../hooks/useCases';
 import type { HistoryNumber } from '../../services/cases';
 import { historyPrefix, SEARCH_DELAY_MS } from '../../ui/caseHistory';
 import { formatWhen } from '../../ui/history';
-import { formatPhone } from '../../ui/phone';
+import { formatPhone, typedPhone } from '../../ui/phone';
 import { type MenuPlacement, menuPlacement, moveIndex } from '../../ui/select';
 import { CASE_TEXTS } from '../../ui/texts';
 
@@ -177,7 +177,7 @@ export function HistoryNumberField({
         ref={inputRef}
         id={id}
         value={value}
-        inputMode="tel"
+        inputMode="numeric"
         autoComplete="off"
         placeholder={placeholder}
         role="combobox"
@@ -186,7 +186,7 @@ export function HistoryNumberField({
         aria-controls={listId}
         aria-activedescendant={showing && active >= 0 ? optionId(active) : undefined}
         onChange={(event) => {
-          onChange(event.target.value);
+          onChange(typedPhone(event.target.value));
           setOpen(true);
           setActive(-1);
         }}

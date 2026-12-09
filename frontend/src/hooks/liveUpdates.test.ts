@@ -17,6 +17,7 @@ import {
 } from './liveUpdates';
 import { AUTOMATIC_KEY } from './useAutomaticLookups';
 import { CASES_KEY } from './useCases';
+import { CREDITS_KEY } from './useCredits';
 import { LOOKUP_HISTORY_KEY } from './useLookupHistory';
 
 /** Un `EventSource` de mentira: la prueba manda los eventos. */
@@ -81,8 +82,8 @@ afterEach(() => {
 });
 
 describe('keysFor', () => {
-  it('una consulta propia vuelve a pedir el historial y las carpetas', () => {
-    expect(keysFor(change({}))).toEqual([CASES_KEY, LOOKUP_HISTORY_KEY]);
+  it('una consulta propia vuelve a pedir el historial, las carpetas y el saldo', () => {
+    expect(keysFor(change({}))).toEqual([CASES_KEY, LOOKUP_HISTORY_KEY, CREDITS_KEY]);
   });
 
   it('una consulta propia de una automática también vuelve a pedir «Automáticas»', () => {
@@ -90,11 +91,12 @@ describe('keysFor', () => {
       CASES_KEY,
       LOOKUP_HISTORY_KEY,
       AUTOMATIC_KEY,
+      CREDITS_KEY,
     ]);
   });
 
-  it('una consulta ajena (superusuario) solo toca las carpetas', () => {
-    expect(keysFor(change({ mine: false, automatic: true }))).toEqual([CASES_KEY]);
+  it('una consulta ajena (superusuario) toca las carpetas y los saldos de «Accesos»', () => {
+    expect(keysFor(change({ mine: false, automatic: true }))).toEqual([CASES_KEY, CREDITS_KEY]);
   });
 
   it('automáticas y carpetas', () => {
@@ -119,7 +121,7 @@ describe('LiveUpdates', () => {
 
     expect(calls.invalidate).toHaveBeenCalledOnce();
     expect(new Set(calls.invalidate.mock.calls[0]?.[0])).toEqual(
-      new Set([CASES_KEY, LOOKUP_HISTORY_KEY]),
+      new Set([CASES_KEY, LOOKUP_HISTORY_KEY, CREDITS_KEY]),
     );
     live.stop();
   });

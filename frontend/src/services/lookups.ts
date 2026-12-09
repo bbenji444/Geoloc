@@ -86,8 +86,11 @@ export interface LookupResult {
 }
 
 export interface LookupInput {
-  /** `null` = automático. */
-  source: LookupSource | null;
+  /**
+   * La compañía (obligatoria): no se pregunta a las dos a la vez (Benji,
+   * 07/12/2026) y cada consulta cobra el precio de la suya.
+   */
+  source: LookupSource;
   query: string;
 }
 

@@ -10,10 +10,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetArrivalsForTests } from '../../hooks/arrivals';
+import { ME_KEY } from '../../hooks/useAuth';
 import { CANCEL_SAVED_MS, POLL_INTERVAL_MS } from '../../hooks/useLookups';
+import type { Me } from '../../services/auth';
 import type { LookupResult, LookupSource } from '../../services/lookups';
+import { CREDIT_TEXTS } from '../../ui/texts';
 import { useGlobeStore } from '../../store/globe';
+import { useConnectionStore } from '../../store/connection';
 import { selectedLookup, useSessionStore } from '../../store/session';
+import { isPricesUrl, STARTING_PRICES } from '../../test/prices';
 import { HistoryDrawer } from './HistoryDrawer';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
@@ -75,7 +80,13 @@ interface FakeJob {
  */
 function fakeApi(
   answers: Record<string, Answer>,
-  options: { postError?: number; gate?: Promise<void>; cancelSavedAfterMs?: number } = {},
+  options: {
+    postError?: number;
+    gate?: Promise<void>;
+    cancelSavedAfterMs?: number;
+    /** Sin internet: el navegador no llega al servidor (`fetch` falla). */
+    network?: { postDown?: boolean; pollDown?: boolean };
+  } = {},
 ) {
   const jobs: FakeJob[] = [];
   const calls: { url: string; method: string; body: unknown }[] = [];
@@ -126,12 +137,16 @@ function fakeApi(
     return json({ items, nextBefore: null });
   };
   const handle = (url: string, init?: RequestInit) => {
+    // Los precios (para el costo antes de confirmar) no son consultas: no se anotan.
+    if (isPricesUrl(url)) return json(STARTING_PRICES);
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : null;
     calls.push({ url, method, body });
     if (url.endsWith('/lookups/history')) {
       return history(body as { digits: string | null });
     }
+    const offline = method === 'POST' ? options.network?.postDown : options.network?.pollDown;
+    if (offline) return Promise.reject(new TypeError('Failed to fetch'));
     if (method === 'POST') {
       if (options.postError) {
         return json(
@@ -277,6 +292,7 @@ async function nextPoll() {
 describe('panel de «Localizar»', () => {
   beforeEach(() => {
     useSessionStore.getState().clear();
+    useConnectionStore.setState({ apiUnreachable: false });
     resetArrivalsForTests();
     useGlobeStore.setState({
       target: null,
@@ -352,7 +368,7 @@ describe('panel de «Localizar»', () => {
     expect(useGlobeStore.getState().spinning).toBe(true);
   });
 
-  it('sin datos: «Fuera de alcance» y por qué puede ser', async () => {
+  it('sin datos: «Sin resultado», por qué puede ser y que se cobró', async () => {
     fakeApi({ '5550009999': NOT_FOUND });
     renderPanel();
 
@@ -360,8 +376,9 @@ describe('panel de «Localizar»', () => {
 
     const running = await screen.findByRole('region', { name: 'Consultas en curso' });
     const alert = await within(running).findByRole('alert');
-    expect(alert.textContent).toContain('Fuera de alcance.');
+    expect(alert.textContent).toContain('Sin resultado.');
     expect(alert.textContent).toContain('La compañía no proporcionó la ubicación');
+    expect(within(running).getByText(/Se descontó 1 crédito|a ti no se te descuenta/)).toBeTruthy();
     expect(within(running).getByText('Tiempo: 0:03')).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'Resultado' })).toBeNull();
     expect(useSessionStore.getState().history).toEqual([]);
@@ -383,7 +400,8 @@ describe('panel de «Localizar»', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(field().value).toBe('55 5000 0001');
+    // Lo escrito queda, ya solo con los dígitos.
+    expect(field().value).toBe('5550000001');
     expect(api.posts()).toEqual([]);
 
     // Una lista: dice cuántos y cuáles; al confirmar se buscan y el campo se vacía.
@@ -438,7 +456,49 @@ describe('panel de «Localizar»', () => {
     ask('5550000099');
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('Error en la consulta. La fuente no respondió.');
+    expect(alert.textContent).toBe('Falló la compañía. La fuente no respondió.');
+    // No se cobra: así se distingue de «Sin resultado».
+    expect(screen.getByText('No se descontó crédito.')).toBeTruthy();
+  });
+
+  it('sin internet al buscar lo dice: no se consultó ni se cobró (Benji, 07/12/2026)', async () => {
+    fakeApi({}, { network: { postDown: true } });
+    renderPanel();
+
+    ask('5550000001');
+
+    const alert = await within(screen.getByRole('search')).findByRole('alert');
+    expect(alert.textContent).toBe(
+      'Sin conexión: revisa tu internet. No se consultó y no se descontó crédito.',
+    );
+    expect(screen.queryByRole('region', { name: 'Consultas en curso' })).toBeNull();
+  });
+
+  it('si se cae el internet a media consulta dice «Sin conexión», no un error ni sin resultado', async () => {
+    const network = { pollDown: false };
+    fakeApi({ '5550000001': 'wait' }, { network });
+    renderPanel();
+    ask('5550000001');
+    const running = await screen.findByRole('region', { name: 'Consultas en curso' });
+
+    network.pollDown = true;
+    const status = await within(running).findByRole(
+      'status',
+      {},
+      { timeout: POLL_INTERVAL_MS * 2 },
+    );
+    expect(status.textContent).toContain('Sin conexión.');
+    expect(status.textContent).toContain('Revisa tu internet');
+    // La consulta sigue en curso: no se marca como error ni como sin resultado.
+    expect(within(running).queryByRole('alert')).toBeNull();
+
+    network.pollDown = false;
+    await waitFor(
+      () => {
+        expect(within(running).queryByRole('status')).toBeNull();
+      },
+      { timeout: POLL_INTERVAL_MS * 2 },
+    );
   });
 
   it('si el servidor no acepta la consulta (tope por minuto), lo dice en el formulario', async () => {
@@ -480,13 +540,13 @@ describe('panel de «Localizar»', () => {
     expect(
       entries.some((entry) => within(entry).queryByRole('img', { name: 'Altán' }) !== null),
     ).toBe(true);
-    // La que llegó sin punto lleva el número en rojo, «Error» para el lector
-    // de pantalla y, al pasar el ratón, por qué.
-    const failedWord = within(historyRegion()).getByText('Error');
+    // La que llegó sin punto se procesó (se cobra): número en ámbar, «Sin
+    // resultado» para el lector de pantalla y, al pasar el ratón, por qué.
+    const failedWord = within(historyRegion()).getByText('Sin resultado');
     expect(failedWord.className).toBe('sr-only');
     const failedPhone = failedWord.previousElementSibling as HTMLElement;
-    expect(failedPhone.classList.contains('numero-estado--fallo')).toBe(true);
-    expect(failedPhone.title).toBe('Sin coordenadas');
+    expect(failedPhone.classList.contains('numero-estado--sin-resultado')).toBe(true);
+    expect(failedPhone.title).toBe('Sin coordenadas · se cobra');
     // Dos con punto: la cámara los encuadra a los dos.
     await waitFor(() => {
       expect(useGlobeStore.getState().frameRequest?.points).toHaveLength(2);
@@ -862,7 +922,8 @@ describe('ayudas al buscar (Benji, 27/11/2026)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pegar' }));
 
     await waitFor(() => {
-      expect(field().value).toBe('55 5000 0001\n55 5000 0002');
+      // Solo dígitos, hasta 10 por renglón (Benji, 07/12/2026).
+      expect(field().value).toBe('5550000001\n5550000002');
     });
     expect(screen.getByRole('button', { name: 'Buscar 2 números' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pegar' })).toBeNull();
@@ -1297,5 +1358,90 @@ describe('«Localizar» en el celular: la hoja de abajo', () => {
     expect(useGlobeStore.getState().target).toMatchObject({ lat: 20.6767, lng: -103.3475 });
     const card = screen.getByRole('article', { name: 'Resultado' });
     expect(within(card).getByRole('heading', { name: '55 6000 0001' })).toBeTruthy();
+  });
+});
+
+describe('créditos al buscar (Benji, 07/12/2026: bloquear y avisar)', () => {
+  const ANA: Me = {
+    username: 'ana',
+    display_name: 'Ana',
+    role: 'user',
+    sections: ['localizar'],
+    auth_mode: 'keys',
+  };
+
+  /** La API falsa, con `/credits/me` respondiendo ese saldo. */
+  function withBalance(balance: number) {
+    const api = fakeApi({ '5550000001': FOUND, '5560000001': ALTAN });
+    const inner = vi.mocked(fetch);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        url.endsWith('/credits/me')
+          ? Promise.resolve(
+              new Response(JSON.stringify({ balance, unlimited: false, requests: [] }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            )
+          : inner(url, init),
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(ME_KEY, ANA);
+    render(
+      <QueryClientProvider client={client}>
+        <LocatePanel onHide={() => undefined} />
+      </QueryClientProvider>,
+    );
+    return api;
+  }
+
+  beforeEach(() => {
+    useSessionStore.getState().clear();
+    resetArrivalsForTests();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('sin créditos no deja buscar y ofrece pedir más', async () => {
+    const api = withBalance(0);
+    expect(await screen.findByText(CREDIT_TEXTS.empty)).toBeTruthy();
+    fireEvent.change(field(), { target: { value: '5550000001' } });
+    const search = screen.getByRole<HTMLButtonElement>('button', { name: /^Buscar/ });
+    expect(search.disabled).toBe(true);
+    fireEvent.submit(screen.getByRole('search'));
+    expect(screen.queryByRole('dialog', { name: 'Confirmar búsqueda' })).toBeNull();
+    expect(api.posts()).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: CREDIT_TEXTS.askMore }));
+    expect(await screen.findByRole('dialog', { name: CREDIT_TEXTS.title })).toBeTruthy();
+  });
+
+  it('con menos créditos que números, dice cuántos le quedan y no deja buscar', async () => {
+    withBalance(1);
+    expect(await screen.findByText(CREDIT_TEXTS.low(1))).toBeTruthy();
+    fireEvent.change(field(), { target: { value: '5550000001\n5560000001' } });
+    expect(await screen.findByText(CREDIT_TEXTS.notEnough(1, 2, 2))).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Buscar/ }).disabled).toBe(true);
+  });
+
+  it('con créditos suficientes busca normal', async () => {
+    const api = withBalance(50);
+    // Que llegue el saldo antes de buscar (con 50 no hay aviso).
+    await waitFor(() => {
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some(([url]) => typeof url === 'string' && url.endsWith('/credits/me')),
+      ).toBe(true);
+    });
+    ask('5550000001');
+    await waitFor(() => {
+      expect(api.posts()).toHaveLength(1);
+    });
   });
 });

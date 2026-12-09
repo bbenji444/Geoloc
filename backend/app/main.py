@@ -50,6 +50,7 @@ from app.adapters.persistence.automatic_lookups_repository import (
     ScopeSwitch,
 )
 from app.adapters.persistence.cases_repository import PostgresCases
+from app.adapters.persistence.credits_repository import PostgresCredits
 from app.adapters.persistence.device_repository import PostgresDeviceCache, PostgresTacDirectory
 from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
 from app.adapters.persistence.lookups_repository import PostgresLookupLog
@@ -77,6 +78,7 @@ from app.application.use_cases.automatic_reports import SendAutomaticReports
 from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.changes import ChangeHub
 from app.application.use_cases.check_health import CheckSystemHealth
+from app.application.use_cases.credits import ManageCredits
 from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.lookup import RunLookup
 from app.application.use_cases.lookup_history import ReadLookupHistory
@@ -176,14 +178,18 @@ def _wire_lookups(  # noqa: PLR0913, PLR0917 — la app, su configuración y cad
 
     Historiales: el propio (``/lookups/history``) y el de todos, solo para
     superusuarios (``/access/lookups``). Cada consulta guardada deja su aviso
-    de cambio (ADR-0007).
+    de cambio (ADR-0007). Cada consulta respondida cobra 1 crédito y, sin
+    créditos, no se consulta (ADR-0010).
     """
+    credit_book = ManageCredits(PostgresCredits(engine))
+    app.state.credits = credit_book
     run_lookup = RunLookup(
         source=build_lookup_source(settings, http_client),
         log=PostgresLookupLog(engine),
         limiter=RedisLookupLimiter(redis, settings.lookup_max_per_minute),
         clock=time.monotonic,
         changes=changes,
+        credit_gate=credit_book,
     )
     app.state.lookup_jobs = LookupJobs(run_lookup, clock=time.monotonic)
     app.state.lookup_history = ReadLookupHistory(PostgresLookupHistory(engine))

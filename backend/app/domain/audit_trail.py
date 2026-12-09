@@ -41,7 +41,7 @@ class AuditGroup(StrEnum):
 # siempre vacío (QA, 03/12/2026).
 GROUP_PREFIXES: Mapping[AuditGroup, tuple[str, ...]] = {
     AuditGroup.ALL: (),
-    AuditGroup.ACCESS: ("auth", "user", "access_key"),
+    AuditGroup.ACCESS: ("auth", "user", "access_key", "credit"),
     AuditGroup.SEARCHES: ("search", "provider", "schedule", "automatic_lookup", "team_lookups"),
     AuditGroup.REPORTS: ("report",),
     AuditGroup.CASES: ("case", "entity", "entities", "relationship"),

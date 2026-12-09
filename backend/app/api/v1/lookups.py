@@ -4,8 +4,10 @@ Una consulta real tarda hasta unos 4 minutos, así que funciona como un
 turno (``application/use_cases/lookup_jobs.py``):
 
 - ``POST /lookups``: pide la consulta y responde **202** al momento con su
-  turno (``jobId``). ``source`` es ``fuente_a``, ``fuente_b`` o ``null``
-  (automático: Telcel y Altán a la vez, gana la que traiga datos);
+  turno (``jobId``). ``source`` es ``fuente_a`` (Telcel) o ``fuente_b`` (Altán)
+  y es obligatoria: la compañía se decide antes de consultar y no se pregunta
+  a las dos a la vez (Benji, 07/12/2026: «no estresamos al sistema»); así
+  cada consulta cobra el precio de su compañía (ADR-0011);
 - ``GET /lookups?ids=a,b``: cómo va cada turno (la pantalla pregunta cada
   2 s). Los turnos que no existen o son de otra persona no aparecen;
 - ``DELETE /lookups/{jobId}``: cancela un turno en curso.
@@ -69,9 +71,7 @@ class _CamelModel(BaseModel):
 class LookupIn(_CamelModel):
     """Lo que manda la pantalla."""
 
-    source: LookupSource | None = Field(
-        default=None, description="Compañía a consultar; null = automático (las dos)."
-    )
+    source: LookupSource = Field(description="Compañía a consultar (una sola).")
     query: str = Field(description="El número, tal como lo escribió el analista.")
 
 

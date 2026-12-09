@@ -133,18 +133,22 @@ class LookupJobs:
 
         Raises:
             InvalidRequestError: Si el número no sirve.
+            InsufficientCreditsError: Si no le alcanzan los créditos.
             TooManyLookupsError: Si la persona pasó el tope por minuto o
                 tiene demasiadas consultas en curso.
         """
         self._forget_old()
-        running = sum(
-            1
+        running = [
+            job.source
             for job in self._jobs.values()
             if job.user.username == user.username and job.state is JobState.RUNNING
-        )
-        if running >= self._max_running:
+        ]
+        if len(running) >= self._max_running:
             raise TooManyLookupsError(_TOO_MANY_RUNNING)
-        query = await self._run.prepare(user, request)
+        # Las que siguen en curso aún no se cobran: los créditos tienen que
+        # alcanzar para ellas y para esta, cada una con el precio de su
+        # compañía (una lista de 30 con 10 créditos no lanza las 30).
+        query = await self._run.prepare(user, request, running)
         job = LookupJob(self._new_id(), user, request.source, query, self._clock())
         self._jobs[job.job_id] = job
         job.task = asyncio.create_task(self._work(job, request))

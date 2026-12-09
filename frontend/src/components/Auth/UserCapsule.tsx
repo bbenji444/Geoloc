@@ -7,6 +7,9 @@
  * - una llave que abre «Mi contraseña»;
  * - el botón de apagado, en rojo, que cierra la sesión.
  *
+ * Entre el nombre y la llave van los créditos (`Credits/CreditsButton`;
+ * Benji, 07/12/2026), siempre, también por el gateway y en desarrollo.
+ *
  * Los botones son solo ícono (Material Icons, como en Oráculo, ADR-0108): su
  * nombre (para lectores de pantalla y al pasar el mouse) es «Mi contraseña» y
  * «Salir».
@@ -23,6 +26,7 @@ import { useAppConfig } from '../../hooks/useAppConfig';
 import { useLogout } from '../../hooks/useAuth';
 import type { Me } from '../../services/auth';
 import { Icon } from '../ui/Icon';
+import { CreditsButton } from '../Credits/CreditsButton';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 
 export function UserCapsule({ me }: { me: Me }) {
@@ -44,6 +48,8 @@ export function UserCapsule({ me }: { me: Me }) {
         </span>
         <span className="user-capsule__name">{me.display_name}</span>
       </span>
+      <span className="user-capsule__divider" aria-hidden="true" />
+      <CreditsButton me={me} />
       {withSession && (
         <>
           <span className="user-capsule__divider" aria-hidden="true" />

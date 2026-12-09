@@ -76,8 +76,11 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
     handlers: { type: string; layer?: string; fn: Handler }[] = [];
     layers = new Set<string>();
     sources = new Set<string>();
-    /** Lo que devuelve tocar el mapa sobre las zonas de calor. */
-    siteFeatures: { properties: { key: string } }[] = [];
+    /** Lo que devuelve tocar el mapa sobre las bolitas de calor. */
+    siteFeatures: {
+      properties: Record<string, unknown>;
+      geometry: { type: 'Point'; coordinates: number[] };
+    }[] = [];
     /** Lo que devuelve tocar el mapa sobre las paradas y sobre los tramos. */
     stopFeatures: { properties: Record<string, unknown> }[] = [];
     legFeatures: { properties: Record<string, unknown> }[] = [];
@@ -137,9 +140,16 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
             setData: (value: unknown) => {
               this.data.set(id, value);
             },
+            getClusterLeaves: () => this.clusterLeaves(),
+            getClusterExpansionZoom: () => Promise.resolve(this.expansionZoom),
           }
         : undefined;
     }
+    /** El zoom al que se parte una bolita agrupada (`getClusterExpansionZoom`). */
+    expansionZoom = 14;
+    /** Los sitios de una bolita agrupada (`getClusterLeaves`). */
+    clusterLeaves: () => Promise<{ properties: Record<string, unknown> }[]> = () =>
+      Promise.resolve([]);
     /** Lo que devuelve leer las teselas de INEGI (el lugar). */
     placeFeatures: { layer: { id: string }; properties: Record<string, unknown> }[] = [];
     addLayer(layer: { id: string }) {
@@ -155,7 +165,7 @@ const { FakeMap, PANEL_HEIGHT, PANEL_WIDTH } = vi.hoisted(() => {
     }
     queryRenderedFeatures(_point: unknown, options?: { layers?: string[] }) {
       const byLayer: Record<string, { properties: Record<string, unknown> }[]> = {
-        'trayecto-calor-zona': this.siteFeatures,
+        'trayecto-calor-cuenta-bolita': this.siteFeatures,
         'trayecto-parada': this.stopFeatures,
         'trayecto-tramo-toque': this.legFeatures,
         'municipalities-fill': this.placeFeatures,
@@ -193,9 +203,15 @@ vi.mock('maplibre-gl', () => {
       return this;
     }
     addTo() {
+      // El abanico de calor, en la página para poder leerlo y tocarlo.
+      if (this.element.classList.contains('calor-abanico-ancla')) {
+        document.body.append(this.element);
+      }
       return this;
     }
-    remove = vi.fn();
+    remove = vi.fn(() => {
+      if (this.element.classList.contains('calor-abanico-ancla')) this.element.remove();
+    });
   }
   class Popup {
     element = document.createElement('div');
@@ -592,39 +608,63 @@ describe('otro periodo borra lo de antes', () => {
   });
 });
 
-describe('tocar una zona del mapa de calor', () => {
-  const touch = (map: FakeMap) => {
-    map.siteFeatures = [{ properties: { key: siteKey(ZOCALO) } }];
-    act(() => {
+describe('tocar una zona del mapa de calor (Benji, 07/12/2026: en abanico)', () => {
+  /** Toca la bolita del Zócalo (un solo sitio, con 1 geo de la demo). */
+  const touch = async (map: FakeMap) => {
+    map.siteFeatures = [
+      {
+        properties: { key: siteKey(ZOCALO), geos: 1 },
+        geometry: { type: 'Point', coordinates: ZOCALO },
+      },
+    ];
+    await act(async () => {
       map.emit('click', { point: { x: 0, y: 0 } });
+      await Promise.resolve();
     });
   };
+  const fan = () => screen.queryByRole('group', { name: CASE_TEXTS.heatFanLabel(1) });
 
-  it('vuela suave a la zona, a nivel calle', () => {
+  it('vuela suave a la zona, a nivel calle, y la abre en abanico', async () => {
     const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
-    touch(map);
+    await touch(map);
     expect(map.easeTo).toHaveBeenCalledTimes(1);
     const [camera] = map.easeTo.mock.calls[0] as [{ center: Position; zoom: number }];
     expect(camera).toMatchObject({ zoom: HEAT_SITE_ZOOM, duration: HEAT_SITE_FLY_MS });
     expect(camera.center[0]).toBeCloseTo(ZOCALO[0], 4);
     expect(camera.center[1]).toBeCloseTo(ZOCALO[1], 4);
+    expect(fan()).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Geo \d+:/ })).toHaveLength(1);
   });
 
-  it('con «Reducir movimiento» salta (jumpTo) en vez de volar', () => {
+  it('con «Reducir movimiento» salta (jumpTo) en vez de volar', async () => {
     const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: true });
     map.jumpTo.mockClear();
-    touch(map);
+    await touch(map);
     expect(map.easeTo).not.toHaveBeenCalled();
     expect(map.jumpTo).toHaveBeenCalledWith(expect.objectContaining({ zoom: HEAT_SITE_ZOOM }));
   });
 
-  it('la ✕ del detalle regresa, suave, a la vista de antes (Benji, 04/12/2026)', () => {
+  it('tocar una geo del abanico abre su ficha técnica', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    await touch(map);
+    fireEvent.click(screen.getByRole('button', { name: /^Geo 1:/ }));
+    const card = screen.getByRole('region', { name: 'Ficha técnica de la parada' });
+    expect(card.textContent).toContain('Parada 1 de 2');
+    // Esc cierra primero la ficha y deja el abanico; otra vez, el abanico.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Ficha técnica de la parada' })).toBeNull();
+    expect(fan()).not.toBeNull();
+  });
+
+  it('Esc cierra el abanico y regresa, suave, a la vista de antes (Benji, 04/12/2026)', async () => {
     const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
     map.zoom = 11;
-    touch(map);
+    await touch(map);
     map.easeTo.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar el detalle' }));
-    expect(screen.queryByRole('region', { name: 'Detalle de la zona' })).toBeNull();
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(fan()).toBeNull();
     expect(map.easeTo).toHaveBeenCalledTimes(1);
     expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({
       center: [-99.2, 19.4],
@@ -633,12 +673,94 @@ describe('tocar una zona del mapa de calor', () => {
     });
   });
 
-  it('tocar fuera de las zonas no mueve la cámara', () => {
-    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
-    act(() => {
+  /** Toca una bolita que junta los dos sitios de la demo (de lejos). */
+  const touchCluster = async (map: FakeMap, geos = 2) => {
+    map.siteFeatures = [
+      {
+        properties: { cluster: true, cluster_id: 7, geos },
+        geometry: { type: 'Point', coordinates: ZOCALO },
+      },
+    ];
+    await act(async () => {
       map.emit('click', { point: { x: 0, y: 0 } });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+
+  it('una bolita que junta varios sitios abre todas sus geos y no acerca el mapa', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    map.zoom = 11;
+    map.clusterLeaves = () =>
+      Promise.resolve([
+        { properties: { key: siteKey(ZOCALO), geos: 1 } },
+        { properties: { key: siteKey(BELLAS_ARTES), geos: 1 } },
+      ]);
+    await touchCluster(map);
+    expect(screen.getByRole('group', { name: CASE_TEXTS.heatFanLabel(2) })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Geo \d+:/ })).toHaveLength(2);
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({ zoom: 11 });
+  });
+
+  it('una bolita grande primero acerca el mapa hasta partirse y no abre el abanico (Benji, 08/12/2026)', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    map.zoom = 11;
+    map.expansionZoom = 14;
+    const leaves = vi.fn(() =>
+      Promise.resolve([{ properties: { key: siteKey(ZOCALO), geos: 67 } }]),
+    );
+    map.clusterLeaves = leaves;
+    await touchCluster(map, 67);
+    expect(screen.queryByRole('group', { name: /geos? en esta zona/ })).toBeNull();
+    expect(leaves).not.toHaveBeenCalled();
+    expect(map.easeTo.mock.calls[0]?.[0]).toMatchObject({ center: ZOCALO, zoom: 14 });
+  });
+
+  it('una bolita grande que ya no se parte se abre en abanico', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    map.zoom = 19;
+    map.expansionZoom = 20;
+    map.clusterLeaves = () =>
+      Promise.resolve([
+        { properties: { key: siteKey(ZOCALO), geos: 1 } },
+        { properties: { key: siteKey(BELLAS_ARTES), geos: 1 } },
+      ]);
+    await touchCluster(map, 67);
+    expect(screen.getByRole('group', { name: CASE_TEXTS.heatFanLabel(2) })).toBeTruthy();
+  });
+
+  it('si la fuente no da las geos de la bolita, no se abre nada', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    map.clusterLeaves = () => Promise.reject(new Error('sin teselas'));
+    await touchCluster(map);
+    expect(screen.queryByRole('group', { name: /geos? en esta zona/ })).toBeNull();
+    expect(map.easeTo).not.toHaveBeenCalled();
+  });
+
+  it('si se sale del calor antes de que llegue la respuesta, no abre el abanico', async () => {
+    const { map, rerender } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    let release: (value: { properties: Record<string, unknown> }[]) => void = () => undefined;
+    map.clusterLeaves = () =>
+      new Promise((resolve) => {
+        release = resolve;
+      });
+    await touchCluster(map);
+    rerender(panel({ follow: false, overviewKey: 0, heat: false, reduced: false }));
+    await act(async () => {
+      release([{ properties: { key: siteKey(ZOCALO), geos: 1 } }]);
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('group', { name: /geos? en esta zona/ })).toBeNull();
+  });
+
+  it('tocar fuera de las zonas no mueve la cámara', async () => {
+    const { map } = mount({ follow: false, overviewKey: 0, heat: true, reduced: false });
+    await act(async () => {
+      map.emit('click', { point: { x: 0, y: 0 } });
+      await Promise.resolve();
     });
     expect(map.easeTo).not.toHaveBeenCalled();
+    expect(fan()).toBeNull();
   });
 });
 

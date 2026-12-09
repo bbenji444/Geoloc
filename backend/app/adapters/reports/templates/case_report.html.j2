@@ -186,11 +186,11 @@
         {% else %}
           <div class="map-empty map-empty-main">{{ mark(false) }}<p>La compañía no devolvió coordenadas para este número: no hay punto que mostrar en el mapa.</p></div>
         {% endif %}
-        <div class="strip strip-alt">Trayecto del número</div>
+        {# Sin trayecto (una sola ubicación o ninguna), ni rótulo ni recuadro
+           gris (Benji, 08/12/2026: «simplemente omitas el recuadro»). #}
         {% if sheet.route_map %}
+          <div class="strip strip-alt">Trayecto del número</div>
           {{ sheet.route_map | svg }}
-        {% else %}
-          <div class="map-empty map-empty-route"><p>{% if sheet.place %}Es la única ubicación del número en este reporte.{% else %}Sin consultas con ubicación.{% endif %}</p></div>
         {% endif %}
       </td>
     </tr>

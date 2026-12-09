@@ -27,9 +27,10 @@ describe('fechas', () => {
 });
 
 describe('corridas', () => {
-  it('Exitoso en verde, Error en rojo, como el historial', () => {
+  it('Exitoso en verde, Sin resultado en ámbar y Error en rojo, como el historial', () => {
     expect(runStatusView('found')).toEqual({ text: 'Exitoso', tone: 'green' });
-    expect(runStatusView('not_found')).toEqual({ text: 'Error', tone: 'rose' });
+    expect(runStatusView('not_found')).toEqual({ text: 'Sin resultado', tone: 'amber' });
+    expect(runStatusView('source_error')).toEqual({ text: 'Error', tone: 'rose' });
     expect(runStatusView('failed')).toEqual({ text: 'Error', tone: 'rose' });
   });
 

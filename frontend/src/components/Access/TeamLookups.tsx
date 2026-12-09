@@ -40,7 +40,7 @@ import { useSessionStore } from '../../store/session';
 import { todayInMexico } from '../../ui/calendar';
 import { formatMexicoCity } from '../../ui/dates';
 import { formatElapsed } from '../../ui/elapsed';
-import { historySucceeded, searchDigits } from '../../ui/history';
+import { type HistoryOutcome, historyOutcome, searchDigits } from '../../ui/history';
 import { formatPhone, PHONE_DIGITS } from '../../ui/phone';
 import {
   csvFilename,
@@ -84,15 +84,22 @@ function download(text: string, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+const TEAM_TONES: Record<HistoryOutcome, { dot: string; text: string }> = {
+  success: { dot: 'bg-emerald-400', text: 'text-emerald-300' },
+  no_result: { dot: 'bg-amber-400', text: 'text-amber-300' },
+  error: { dot: 'bg-rose-400', text: 'text-rose-300' },
+  cancelled: { dot: 'bg-rose-400', text: 'text-rose-300' },
+};
+
 function TeamRow({ entry, index }: { entry: TeamLookupEntry; index: number }) {
-  const ok = historySucceeded(entry.status);
+  // Verde si trajo ubicación, ámbar si se procesó sin ubicación (se cobra) y
+  // rojo si falló o se canceló (Benji, 07/12/2026).
+  const outcome = historyOutcome(entry.status);
+  const tone = TEAM_TONES[outcome];
   const onGlobe = entry.result !== null && hasCoordinates(entry.result);
   const content = (
     <>
-      <span
-        aria-hidden="true"
-        className={`mt-1.5 size-1.5 shrink-0 rounded-full ${ok ? 'bg-emerald-400' : 'bg-rose-400'}`}
-      />
+      <span aria-hidden="true" className={`mt-1.5 size-1.5 shrink-0 rounded-full ${tone.dot}`} />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="font-mono text-sm text-slate-100">{formatPhone(entry.query)}</span>
@@ -100,9 +107,7 @@ function TeamRow({ entry, index }: { entry: TeamLookupEntry; index: number }) {
           <span className="self-center text-xs text-slate-400">
             <CarrierLogo source={entry.source} />
           </span>
-          <span
-            className={`text-[11px] tracking-wider uppercase ${ok ? 'text-emerald-300' : 'text-rose-300'}`}
-          >
+          <span className={`text-[11px] tracking-wider uppercase ${tone.text}`}>
             {teamStatusText(entry.status)}
           </span>
         </span>

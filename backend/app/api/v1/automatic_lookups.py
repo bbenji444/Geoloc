@@ -1,16 +1,20 @@
 """Mis búsquedas automáticas: ``/api/v1/automatic-lookups`` (F6, ADR-0002 y ADR-0006).
 
-- ``GET``: las propias, con el tope diario (``dailyRuns`` de ``dailyLimit``);
+- ``GET``: las propias, con cuántas consultas suman al día (``dailyRuns``;
+  solo informa, no hay tope);
 - ``POST``: crea una (201); si no cumple las reglas, 422 ``invalid_schedule``
   con ``details.problemas[{campo, mensaje}]``;
 - ``PUT /{id}``: la cambia (también pausar con ``isActive=false``);
 - ``DELETE /{id}``: la borra (204); sus corridas y consultas se quedan;
 - ``GET /{id}/runs``: sus últimas 50 corridas.
 
-La regla (ADR-0006): ``mode`` es ``times`` (horas fijas, en ``times``) o
-``interval`` (cada X minutos, en ``interval``: ``start``, ``everyMinutes`` y
-``count`` o ``until``); ``startsOn`` es el primer día del rango (opcional) y
-``endsOn`` el último. Sin ``mode`` se entiende ``times``, como antes.
+La regla: desde el 06/12/2026 la pantalla manda ``mode=every`` (ADR-0009): en
+``every``, ``startsAt`` y ``endsAt`` (fecha y hora de la Ciudad de México) y
+``everyMinutes`` (1 o más; sin tope). Las de antes (ADR-0006): ``mode`` es
+``times`` (horas fijas, en ``times``) o ``interval`` (cada X minutos, en
+``interval``: ``start``, ``everyMinutes`` y ``count`` o ``until``); ``startsOn``
+es el primer día del rango (opcional) y ``endsOn`` el último. Sin ``mode`` se
+entiende ``times``, como antes.
 
 ``reportEmails`` es la lista de correos (hasta 5) a los que va el reporte
 PDF de cada corrida; un correo mal escrito da 422 con ``campo=reportEmails``.
@@ -38,9 +42,10 @@ from app.application.use_cases.automatic_lookups import (
     AutomaticLookupView,
     ManageAutomaticLookups,
 )
-from app.domain.automatic_lookups import MAX_NOTE_CHARS, RunStatus
+from app.domain.automatic_lookups import MAX_NOTE_CHARS, EveryRequest, RunStatus
 from app.domain.automatic_plan import (
     MAX_INTERVAL_RUNS,
+    EveryRule,
     IntervalRequest,
     IntervalRule,
     ScheduleMode,
@@ -117,6 +122,26 @@ class IntervalIn(_CamelModel):
         )
 
 
+class EveryIn(_CamelModel):
+    """Desde, hasta y cada cuánto (ADR-0009).
+
+    Sin topes: solo se pide que el fin no sea antes del inicio y al menos un
+    minuto entre consultas (lo revisa el dominio, con su mensaje).
+    """
+
+    starts_at: datetime = Field(description="Primera consulta (fecha y hora de la CDMX).")
+    ends_at: datetime = Field(description="Después de esta ya no se consulta.")
+    every_minutes: int = Field(ge=0, description="Minutos entre una consulta y la siguiente.")
+
+    def request(self) -> EveryRequest:
+        """Como lo pide el dominio (sin zona: hora de la Ciudad de México)."""
+        return EveryRequest(
+            starts_at=self.starts_at.replace(tzinfo=None),
+            ends_at=self.ends_at.replace(tzinfo=None),
+            every=self.every_minutes,
+        )
+
+
 class AutomaticLookupIn(_CamelModel):
     """Lo que manda la pantalla al crear o cambiar una."""
 
@@ -125,7 +150,10 @@ class AutomaticLookupIn(_CamelModel):
     note: str = Field(default="", max_length=MAX_NOTE_CHARS * 2, description="Nota opcional.")
     mode: ScheduleMode = Field(
         default=ScheduleMode.TIMES,
-        description="`times`: horas fijas (`times`); `interval`: cada X minutos (`interval`).",
+        description=(
+            "`every`: desde, hasta y cada cuánto (`every`). Antes: `times` (horas fijas) "
+            "o `interval` (cada X minutos)."
+        ),
     )
     times: list[str] = Field(
         default_factory=list,
@@ -141,7 +169,10 @@ class AutomaticLookupIn(_CamelModel):
     starts_on: date | None = Field(
         default=None, description="Primer día en que corre; vacío = desde que se guarda."
     )
-    ends_on: date = Field(description="Último día en que corre (a 30 días o menos).")
+    ends_on: date | None = Field(
+        default=None, description="Último día en que corre (no con `mode=every`)."
+    )
+    every: EveryIn | None = Field(default=None, description="Solo con `mode=every`.")
     notify_email: bool = True
     is_active: bool = True
     report_emails: list[Annotated[str, Field(max_length=MAX_EMAIL_CHARS)]] = Field(
@@ -181,6 +212,7 @@ class AutomaticLookupIn(_CamelModel):
             mode=self.mode,
             interval=interval,
             starts_on=self.starts_on,
+            every=self.every.request() if self.mode is ScheduleMode.EVERY and self.every else None,
         )
 
 
@@ -220,6 +252,22 @@ class IntervalOut(_CamelModel):
         )
 
 
+class EveryOut(_CamelModel):
+    """Desde, hasta y cada cuánto, guardado."""
+
+    starts_at: datetime = Field(description="Primera consulta (hora de la CDMX, sin zona).")
+    ends_at: datetime = Field(description="Fin (hora de la CDMX, sin zona).")
+    every_minutes: int
+    total: int = Field(description="Cuántas consultas hace en total, de principio a fin.")
+
+    @classmethod
+    def of(cls, rule: EveryRule) -> "EveryOut":
+        """Desde el dominio."""
+        return cls(
+            starts_at=rule.start, ends_at=rule.end, every_minutes=rule.every, total=rule.total()
+        )
+
+
 class AutomaticLookupOut(_CamelModel):
     """Una búsqueda automática como la ve su tarjeta."""
 
@@ -230,6 +278,7 @@ class AutomaticLookupOut(_CamelModel):
     mode: ScheduleMode
     times: list[str] = Field(description="Las horas del día en que corre (en los dos modos).")
     interval: IntervalOut | None
+    every: EveryOut | None = Field(description="Desde, hasta y cada cuánto (ADR-0009).")
     days: list[int]
     starts_on: date | None
     ends_on: date
@@ -255,6 +304,7 @@ class AutomaticLookupOut(_CamelModel):
             mode=draft.mode,
             times=[format_time(minutes) for minutes in draft.schedule.times],
             interval=IntervalOut.of(draft.interval) if draft.interval else None,
+            every=EveryOut.of(draft.every) if draft.every else None,
             days=list(draft.schedule.days),
             starts_on=draft.starts_on,
             ends_on=draft.ends_on,
@@ -270,11 +320,12 @@ class AutomaticLookupOut(_CamelModel):
 
 
 class AutomaticLookupsOut(_CamelModel):
-    """Mis búsquedas y mi tope."""
+    """Mis búsquedas."""
 
     items: list[AutomaticLookupOut]
-    daily_runs: int = Field(description="Corridas de la fecha con más, sumando las prendidas.")
-    daily_limit: int = Field(description="Tope de corridas al día (12; superusuario, 48).")
+    daily_runs: int = Field(
+        description="Corridas de la fecha con más, sumando las prendidas (solo informa)."
+    )
 
 
 def get_automatic_lookups(request: Request) -> ManageAutomaticLookups:
@@ -295,7 +346,6 @@ async def list_automatic_lookups(user: CurrentUser, manage: Manage) -> Automatic
     return AutomaticLookupsOut(
         items=[AutomaticLookupOut.of(item) for item in mine.items],
         daily_runs=mine.daily_runs,
-        daily_limit=mine.daily_limit,
     )
 
 

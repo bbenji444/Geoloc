@@ -16,7 +16,7 @@
  * El IMEI y el modelo del equipo no salen: el trayecto (`TrackPoint`) no los
  * trae; están en la ficha de la consulta, en «Localizar».
  *
- * Se viste como el detalle de las zonas de calor (`HeatSiteCard`,
+ * Se viste como el detalle de las zonas de calor (la ficha de zona de calor de antes,
  * `styles/casos.css`). Lo usa `TrajectoryMap`, que la pone en un `Popup` de
  * MapLibre junto al punto o, en un mapa chico, abajo. No hace: no calcula
  * nada ni busca el lugar (los recibe, `ui/trajectoryPoint.ts`).

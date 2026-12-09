@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildTimeline } from './trajectory';
 import {
+  HEAT_FAN_MAX_GEOS,
   heatLaneInputs,
   heatLegendMarks,
   heatPoints,
@@ -17,8 +18,10 @@ import {
   heatSiteCamera,
   heatSites,
   heatWeight,
+  heatZoneAction,
   maxGeos,
   siteKey,
+  zoneGeos,
 } from './trajectoryHeat';
 
 const HOUR = 3_600_000;
@@ -241,5 +244,35 @@ describe('heatSiteCamera (acercarse a la zona tocada)', () => {
     expect(camera.duration).toBe(0);
     expect(camera.zoom).toBe(HEAT_SITE_ZOOM);
     expect(camera.center).toEqual(A);
+  });
+});
+
+describe('zoneGeos: las geos de una zona, para abrirla en abanico (Benji, 07/12/2026)', () => {
+  it('cada geo con su número y su consulta, de la más vieja a la más nueva', () => {
+    const sites = heatSites([ONE, TWO]);
+    expect(zoneGeos(sites, [siteKey(A)])).toEqual([
+      { lane: 0, index: 0, at: T0, position: A },
+      { lane: 1, index: 0, at: T0 + 30 * MINUTE, position: NEAR_A },
+      { lane: 0, index: 1, at: T0 + HOUR, position: A },
+    ]);
+  });
+
+  it('una bolita que junta varios sitios trae las geos de todos', () => {
+    const sites = heatSites([ONE, TWO]);
+    expect(zoneGeos(sites, [siteKey(A), siteKey(B)])).toHaveLength(4);
+    expect(zoneGeos(sites, ['otro'])).toEqual([]);
+  });
+});
+
+describe('heatZoneAction (primero acercar; Benji, 08/12/2026)', () => {
+  it('una bolita grande que todavía se parte, acerca', () => {
+    expect(heatZoneAction(67, true, 14)).toBe('zoom');
+    expect(heatZoneAction(HEAT_FAN_MAX_GEOS + 1, true, 16)).toBe('zoom');
+  });
+
+  it('una chica, una de un solo sitio o una que ya no se parte, se abre', () => {
+    expect(heatZoneAction(HEAT_FAN_MAX_GEOS, true, 14)).toBe('fan');
+    expect(heatZoneAction(67, false, 14)).toBe('fan');
+    expect(heatZoneAction(67, true, null)).toBe('fan');
   });
 });

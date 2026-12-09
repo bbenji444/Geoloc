@@ -16,6 +16,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { type LookupSource } from '../../services/lookups';
 import { formatPhone } from '../../ui/phone';
 import { TEXTS } from '../../ui/texts';
+import { CreditCost } from '../Credits/CreditCost';
 import { Modal } from '../Deliveries/Modal';
 import { CarrierLogo } from '../ui/CarrierLogo';
 import { HudButton } from '../ui/HudButton';
@@ -95,6 +96,7 @@ export function ConfirmLookups({ queries, source, onConfirm, onCancel }: Confirm
       <p className="text-xs text-slate-400">
         {TEXTS.sourceLabel}: <CarrierLogo source={source} />. {TEXTS.confirmHint}
       </p>
+      <CreditCost count={queries.length} source={source} />
       <div className="flex flex-wrap justify-end gap-2">
         <HudButton size="sm" variant="ghost" className="buscador-boton" onClick={onCancel}>
           {TEXTS.cancel}

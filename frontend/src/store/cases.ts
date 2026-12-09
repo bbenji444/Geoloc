@@ -60,7 +60,13 @@ interface CasesState {
   laneColors: Readonly<Record<string, string>>;
   /** El periodo elegido de cada carpeta (por su id); sin él, «Todo». */
   periods: Readonly<Record<number, CasePeriod>>;
-  open: (id: number, watching?: string | null) => void;
+  /**
+   * A dónde se regresa al cerrar la carpeta (`null` = la lista de «Casos»).
+   * Las de otras personas se abren desde «Accesos → Búsquedas → Carpetas» y
+   * vuelven ahí.
+   */
+  returnTo: string | null;
+  open: (id: number, watching?: string | null, returnTo?: string | null) => void;
   back: () => void;
   watch: (query: string | null) => void;
   setShown: (queries: readonly string[]) => void;
@@ -87,9 +93,11 @@ export const useCasesStore = create<CasesState>()((set) => ({
   periods: {},
   restoredId: null,
   savesView: false,
-  open: (id, watching = null) => {
+  returnTo: null,
+  open: (id, watching = null, returnTo = null) => {
     set({
       openId: id,
+      returnTo,
       watching,
       shown: watching === null ? [] : [watching],
       restoredId: null,
@@ -97,7 +105,14 @@ export const useCasesStore = create<CasesState>()((set) => ({
     });
   },
   back: () => {
-    set({ openId: null, watching: null, shown: [], restoredId: null, savesView: false });
+    set({
+      openId: null,
+      watching: null,
+      shown: [],
+      restoredId: null,
+      savesView: false,
+      returnTo: null,
+    });
   },
   // Otro principal se suma a los que se ven; los demás se quedan.
   watch: (query) => {

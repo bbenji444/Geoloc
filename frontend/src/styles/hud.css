@@ -1629,3 +1629,103 @@ a.hud-status-chip:focus-visible {
 .hud-status-chip[data-state='checking'] .hud-dot {
   box-shadow: none;
 }
+
+/* Los créditos en la cápsula de la sesión (Benji, 07/12/2026): las monedas y
+   el saldo, en cian; con pocos, ámbar; sin ninguno, rojo. */
+.user-capsule__credits {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 17px;
+  color: var(--hud-cyan);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.user-capsule__credits:hover {
+  background: rgb(0 210 255 / 0.1);
+}
+
+.user-capsule__credits:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+
+.user-capsule__credits-num {
+  color: var(--hud-ink);
+  font: 500 0.72rem/1 var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.user-capsule__credits[data-nivel='poco'],
+.user-capsule__credits[data-nivel='poco'] .user-capsule__credits-num {
+  color: var(--hud-amber);
+}
+
+.user-capsule__credits[data-nivel='vacio'],
+.user-capsule__credits[data-nivel='vacio'] .user-capsule__credits-num {
+  color: var(--hud-rose);
+}
+
+/* «Mis créditos»: el saldo grande y los paquetes. */
+.creditos-saldo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--hud-cyan);
+}
+
+.creditos-saldo__icono {
+  font-size: 2rem;
+}
+
+.creditos-saldo__cifra {
+  color: var(--hud-ink);
+  font: 500 1.4rem/1.1 var(--font-display);
+  letter-spacing: 1px;
+}
+
+.creditos-paquetes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.creditos-paquete {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgb(0 210 255 / 0.25);
+  border-radius: 6px;
+  color: var(--hud-ink);
+  font: 500 0.85rem/1 var(--font-mono, ui-monospace, monospace);
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+
+.creditos-paquete:hover {
+  background: rgb(0 210 255 / 0.08);
+}
+
+.creditos-paquete[aria-pressed='true'] {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.16);
+  color: var(--hud-cyan);
+}
+
+.creditos-paquete:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+
+@media (max-width: 479px) {
+  .creditos-paquetes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

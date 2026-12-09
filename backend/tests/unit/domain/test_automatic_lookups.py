@@ -6,13 +6,11 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from app.application.clock import MEXICO_CITY
-from app.domain.access import Role
 from app.domain.automatic_lookups import (
     DUE_GRACE,
     AutomaticLookupDraft,
     RunStatus,
     ScheduledLookup,
-    check_daily_limit,
     check_runs_left,
     clean_phone,
     daily_runs,
@@ -96,13 +94,9 @@ def test_las_reglas_del_horario_son_las_del_monitor() -> None:
     assert "60 minutos" in str(error.value)
 
 
-def test_la_fecha_de_fin_es_a_lo_mas_en_30_dias() -> None:
-    assert draft(ends_on=TODAY + timedelta(days=30)).ends_on == date(2026, 12, 31)
-
-    with pytest.raises(ScheduleValidationError) as error:
-        draft(ends_on=TODAY + timedelta(days=31))
-    assert problem_field(error) == "endsOn"
-    assert "31/12/2026" in str(error.value)
+def test_la_fecha_de_fin_no_tiene_tope_de_dias() -> None:
+    # Benji, 06/12/2026: «no hay un mínimo, ni un máximo, ni nada» (ADR-0009).
+    assert draft(ends_on=TODAY + timedelta(days=400)).ends_on == date(2028, 1, 5)
 
 
 def test_prendida_no_puede_terminar_en_el_pasado_pero_pausada_si() -> None:
@@ -131,23 +125,11 @@ def test_el_tope_cuenta_el_dia_de_la_semana_con_mas_corridas() -> None:
     assert daily_runs([every_day, mondays, paused, ended], START) == 4
 
 
-def test_un_usuario_no_pasa_de_12_al_dia_y_el_superusuario_de_48() -> None:
+def test_las_consultas_al_dia_solo_se_suman_para_informar() -> None:
     eight = draft(times=tuple(range(0, 8 * 60, 60)))  # 8 al día
     four = draft(times=(600, 720, 840, 960))
 
-    check_daily_limit(four, [eight], Role.USER, START)  # 12: justo el tope
-    with pytest.raises(ScheduleValidationError) as error:
-        check_daily_limit(draft(), [eight, four], Role.USER, START)
-    assert "12" in str(error.value)
-    assert "serían 15" in str(error.value)
-
-    check_daily_limit(draft(), [eight, four], Role.SUPERUSER, START)
-
-
-def test_pausar_nunca_choca_con_el_tope() -> None:
-    eight = draft(times=tuple(range(0, 8 * 60, 60)))
-
-    check_daily_limit(draft(is_active=False), [eight, eight], Role.USER, START)
+    assert daily_runs([draft(), eight, four], START) == 15
 
 
 def test_cuantas_corridas_faltan_hasta_la_fecha_de_fin() -> None:
@@ -252,7 +234,6 @@ def test_cada_30_minutos_guarda_la_regla_y_las_horas_del_dia() -> None:
     assert result.schedule.times == (840, 870, 900, 930, 960, 990)
     assert result.schedule.days == (THURSDAY,)
     assert result.runs_per_day() == 6
-    assert result.limit_field() == "intervalCount"
 
 
 def test_cada_x_minutos_no_pide_60_minutos_entre_horas_ni_tope_de_8() -> None:
@@ -272,7 +253,6 @@ def test_con_horas_fijas_la_regla_de_intervalo_no_cuenta() -> None:
 
     assert fixed.mode is ScheduleMode.TIMES
     assert fixed.interval is None
-    assert fixed.limit_field() == "times"
 
 
 def test_el_rango_de_fechas_va_en_orden() -> None:
@@ -301,7 +281,7 @@ def test_la_fecha_de_inicio_puede_haber_pasado() -> None:
     assert started.starts_on == date(2026, 11, 28)
 
 
-def test_el_tope_cuenta_la_fecha_con_mas_corridas() -> None:
+def test_las_consultas_al_dia_cuentan_la_fecha_con_mas_corridas() -> None:
     # 13 del 4 al 8 y 13 del 10 al 12: no coinciden, no se suman.
     first = interval_draft(NINE_TO_ONE, (), date(2026, 12, 8), date(2026, 12, 4))
     second = interval_draft(NINE_TO_ONE, (), date(2026, 12, 12), date(2026, 12, 10))
@@ -311,11 +291,6 @@ def test_el_tope_cuenta_la_fecha_con_mas_corridas() -> None:
 
     assert daily_runs([first, second], START) == 13
     assert daily_runs([first, second, overlapping], START) == 15
-    with pytest.raises(ScheduleValidationError) as error:
-        check_daily_limit(first, [], Role.USER, START)
-    assert problem_field(error) == "intervalCount"
-    assert "serían 13" in str(error.value)
-    check_daily_limit(first, [second], Role.SUPERUSER, START)
 
 
 def test_una_serie_que_cruza_la_medianoche_suma_en_cada_fecha() -> None:
@@ -339,7 +314,7 @@ def test_prendida_tiene_que_quedarle_alguna_corrida() -> None:
     check_runs_left(paused, cdmx(1, 22))
 
 
-def test_una_sin_corridas_por_hacer_no_suma_al_tope() -> None:
+def test_una_sin_corridas_por_hacer_no_suma_a_las_del_dia() -> None:
     # Hoy es su último día y sus 6 (14:00 a 16:30) ya pasaron: no correrá más.
     done = interval_draft(SIX_THURSDAYS, (), date(2026, 12, 1), date(2026, 12, 1))
     every_day = draft()  # 3 al día
@@ -347,11 +322,6 @@ def test_una_sin_corridas_por_hacer_no_suma_al_tope() -> None:
     assert daily_runs([done], cdmx(1, 16, 29)) == 6
     assert daily_runs([done], cdmx(1, 16, 30)) == 0
     assert daily_runs([done, every_day], cdmx(1, 22)) == 3
-    # Tampoco cuenta para el tope de otra que se guarda.
-    twelve = interval_draft(IntervalRequest(0, 60, count=12), days=())
-    check_daily_limit(twelve, [done], Role.USER, cdmx(1, 22))
-    with pytest.raises(ScheduleValidationError, match="serían 18"):
-        check_daily_limit(twelve, [done], Role.USER, cdmx(1, 16, 29))
 
 
 def test_misma_regla_no_cuenta_la_fecha_de_fin() -> None:

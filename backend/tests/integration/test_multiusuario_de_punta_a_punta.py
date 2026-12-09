@@ -125,8 +125,12 @@ def _settings(base: Settings) -> Settings:
 # Todas las personas de esta prueba empiezan así; la limpieza también se
 # lleva lo de una corrida anterior que se cortó a la mitad.
 USERNAME_PREFIX = "mu\\_%"
+# Créditos con que empieza cada persona de esta prueba (sobran para todas).
+STARTING_CREDITS = 100
 # Lo de las personas de prueba, de las tablas que apuntan a otras primero.
 _CLEANUP_TABLES = (
+    "credit_requests",
+    "user_credits",
     "case_shown_numbers",
     "case_lookups",
     "case_numbers",
@@ -183,6 +187,11 @@ async def _create_users(settings: Settings, suffix: str) -> dict[str, AuthUser]:
                         {"u": username, "d": name.capitalize(), "r": role.value},
                     )
                 ).scalar_one()
+                # Créditos de sobra para consultar (ADR-0010: se empieza en 0).
+                await conn.execute(
+                    text("INSERT INTO user_credits (user_id, balance) VALUES (:i, :b)"),
+                    {"i": user_id, "b": STARTING_CREDITS},
+                )
                 found[name] = AuthUser(user_id, username, name.capitalize(), role)
     finally:
         await engine.dispose()

@@ -43,6 +43,7 @@ import {
 } from '../services/events';
 import { AUTOMATIC_KEY } from './useAutomaticLookups';
 import { CASES_KEY } from './useCases';
+import { CREDITS_KEY } from './useCredits';
 import { LOOKUP_HISTORY_KEY } from './useLookupHistory';
 
 /** Primera espera antes de reconectar. */
@@ -55,7 +56,12 @@ export const INVALIDATE_WAIT_MS = 300;
 export const HIDDEN_CLOSE_MS = 30_000;
 
 /** Todo lo que se actualiza con avisos (al reconectar sin saber qué se perdió). */
-export const LIVE_KEYS: readonly string[] = [LOOKUP_HISTORY_KEY, AUTOMATIC_KEY, CASES_KEY];
+export const LIVE_KEYS: readonly string[] = [
+  LOOKUP_HISTORY_KEY,
+  AUTOMATIC_KEY,
+  CASES_KEY,
+  CREDITS_KEY,
+];
 
 /** Lo que hace la pantalla con cada aviso. */
 export interface LiveHandlers {
@@ -97,6 +103,9 @@ export function keysFor(change: LiveChange): string[] {
       const keys = [CASES_KEY];
       if (change.mine) keys.push(LOOKUP_HISTORY_KEY);
       if (change.mine && change.automatic) keys.push(AUTOMATIC_KEY);
+      // Cada consulta respondida cobra 1 crédito (ADR-0010), también las de
+      // una automática; el superusuario ve el saldo de todos en «Accesos».
+      keys.push(CREDITS_KEY);
       return keys;
     }
     case 'automatic':

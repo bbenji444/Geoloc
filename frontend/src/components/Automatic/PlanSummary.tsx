@@ -14,11 +14,8 @@
  *   violeta, «muy de IA»). El botón lo dice también y apunta aquí con
  *   `aria-describedby`;
  * - los avisos que no impiden guardar, los mismos que salen junto a su campo
- *   («Las 09:00 de hoy ya pasaron; la primera será mañana a las 09:00.»),
- *   con una raya cian;
- * - cuántas consultas al día lleva programadas, sumando esta: «Llevas 9
- *   consultas al día programadas.». Sin el tope (Benji, 04/12/2026): lo
- *   revisa el servidor y, si se pasa, su mensaje sale al guardar.
+ *   («El inicio ya pasó; la primera será hoy 23:23.»), con una raya cian.
+ *   Ya no dice cuántas lleva al día (ADR-0009: no hay tope que cuidar).
  *
  * Lo que falta y los avisos van en una región viva (`aria-live`): el lector
  * de pantalla los dice al cambiar, sin repetir la frase entera a cada tecla.
@@ -31,6 +28,7 @@
 import { splitMissing } from '../../ui/automaticSummary';
 import { TEXTS } from '../../ui/texts';
 import type { LookupSource } from '../../services/lookups';
+import { CreditCost } from '../Credits/CreditCost';
 import { CarrierText } from '../ui/CarrierText';
 import { CountUp } from '../ui/CountUp';
 import { Icon } from '../ui/Icon';
@@ -74,8 +72,6 @@ interface PlanSummaryProps {
   blocking?: boolean;
   /** Avisos que no impiden guardar. */
   notices?: readonly string[];
-  /** Corridas de la fecha con más, sumando todas las búsquedas prendidas. */
-  dailyRuns: number;
 }
 
 export function PlanSummary({
@@ -87,7 +83,6 @@ export function PlanSummary({
   missing,
   blocking = false,
   notices = [],
-  dailyRuns,
 }: PlanSummaryProps) {
   let state = 'listo';
   if (missing !== null) state = blocking ? 'error' : 'falta';
@@ -110,6 +105,9 @@ export function PlanSummary({
           <p className="automatica-resumen-cuenta">
             <CountUp value={count.total} format={count.text} />
           </p>
+        )}
+        {count !== null && (
+          <CreditCost count={count.total} source={source} kind="automatic" className="mt-1" />
         )}
       </div>
       <div aria-live="polite" className="automatica-resumen-avisos">
@@ -144,9 +142,6 @@ export function PlanSummary({
           </p>
         ))}
       </div>
-      <p role="status" title={TEXTS.automaticDailyHint} className="automatica-al-dia">
-        <CountUp value={dailyRuns} format={(shown) => TEXTS.automaticUsage(Math.round(shown))} />
-      </p>
     </section>
   );
 }

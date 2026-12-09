@@ -478,7 +478,7 @@ legend.automatica-paso-titulo + * {
   box-shadow: 0 0 12px rgb(0 210 255 / 0.25);
 }
 
-/* La sombra de una ficha que se quitó (FixedTimesField): se encoge y se va. */
+/* La sombra de una ficha que se quitó (de las horas fijas): se encoge y se va. */
 .automatica-ficha[data-saliendo] {
   pointer-events: none;
 }

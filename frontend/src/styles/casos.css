@@ -2786,7 +2786,7 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   font-size: 10px;
 }
 
-/* El detalle de una zona de calor (`HeatSiteCard`): un `Popup` de MapLibre
+/* El detalle de una zona de calor (la ficha de antes; hoy el abanico): un `Popup` de MapLibre
    vestido como los paneles del HUD, sin el blanco de fábrica. */
 .trayecto-calor-popup {
   z-index: 3;

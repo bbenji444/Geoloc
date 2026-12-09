@@ -23,6 +23,7 @@ import {
 } from '../../hooks/useAutomaticLookups';
 import { type AutomaticLookup, inputOf } from '../../services/automaticLookups';
 import { runStatusView, whenText } from '../../ui/automatic';
+import { everyCardText, everyRunsOn } from '../../ui/automaticEvery';
 import { ruleSummary, runsOnDate } from '../../ui/automaticPlan';
 import { shortDate, todayInMexico } from '../../ui/calendar';
 import { formatPhone } from '../../ui/phone';
@@ -92,12 +93,15 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
     running &&
     next !== undefined &&
     todayInMexico(new Date(next)) !== today &&
-    runsOnDate(item, today) > 0;
+    (item.every ? everyRunsOn(item.every, today) : runsOnDate(item, today)) > 0;
   const last = item.lastRun ? runStatusView(item.lastRun.status) : null;
   const error = save.error ?? remove.error;
   const notStarted = running && item.startsOn !== null && item.startsOn > today;
-  // Sin regla que se pueda leer (una API de antes), las horas tal cual.
-  const summary = ruleSummary(item) ?? item.times.join(' · ');
+  // Desde, hasta y cada cuánto (ADR-0009); las de antes con su regla y, sin
+  // regla que se pueda leer (una API de antes), las horas tal cual.
+  const summary = item.every
+    ? everyCardText(item.every, today)
+    : (ruleSummary(item) ?? item.times.join(' · '));
 
   return (
     <HudPanel className={`px-4 py-4 sm:px-5 ${running ? '' : 'opacity-80'}`}>

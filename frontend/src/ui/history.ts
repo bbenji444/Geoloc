@@ -20,7 +20,7 @@ import {
 } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
 import { distanceM, formatDistance } from './geo';
-import { normalizePhone } from './phone';
+import { normalizePhone, PHONE_DIGITS } from './phone';
 import { TEXTS } from './texts';
 
 // «+52» delante de un número a medio escribir es la lada de país, no parte
@@ -36,6 +36,19 @@ const COUNTRY_PREFIX = /^\s*\+\s*52/;
  */
 export function searchDigits(text: string): string {
   return normalizePhone(text) ?? text.replace(COUNTRY_PREFIX, '').replace(/\D/g, '');
+}
+
+/**
+ * Lo que se deja escribir en un buscador por número: solo dígitos y hasta
+ * 10, lo que mide un número (Benji, 06/12/2026: «limita a solo caracteres
+ * numéricos y que sea a 10 dígitos únicamente»). Al pegar
+ * «+52 55 1234 5678» se queda con los 10 del número, sin la lada de país.
+ *
+ * @example typedDigits('55a1-2') // '5512'
+ * @example typedDigits('551234567890') // '5512345678'
+ */
+export function typedDigits(text: string): string {
+  return searchDigits(text).slice(0, PHONE_DIGITS);
 }
 
 /**
@@ -179,17 +192,50 @@ export function dayLabel(day: string, now: Date = new Date()): string {
 }
 
 /**
- * Cómo terminó una consulta guardada, en una palabra: «Exitoso» si trajo
- * ubicación y «Error» si no (Benji, 29/11/2026: «solamente pon exitoso y
- * error»). La cancelada lo dice, porque no falló: la quitó la persona.
+ * Cómo terminó una consulta guardada, para el color y el cobro (Benji,
+ * 07/12/2026: separar lo que se cobra de lo que no):
+ *
+ * - `success`: trajo ubicación (se cobra);
+ * - `no_result`: la compañía sí la procesó, pero sin ubicación (se cobra);
+ * - `error`: falló la compañía (no se cobra);
+ * - `cancelled`: la quitó la persona (no se cobra).
  */
-export function historyStatusText(status: HistoryStatus): string {
+export type HistoryOutcome = 'success' | 'no_result' | 'error' | 'cancelled';
+
+export function historyOutcome(status: HistoryStatus): HistoryOutcome {
   switch (status) {
     case 'found':
-      return TEXTS.historySuccess;
+      return 'success';
     case 'found_without_coordinates':
     case 'not_found':
+      return 'no_result';
     case 'source_error':
+      return 'error';
+    case 'cancelled':
+      return 'cancelled';
+  }
+}
+
+/** Si esa consulta se cobra (1 crédito): la compañía la procesó (ADR-0010). */
+export function historyCharged(status: HistoryStatus): boolean {
+  const outcome = historyOutcome(status);
+  return outcome === 'success' || outcome === 'no_result';
+}
+
+/**
+ * Cómo terminó una consulta guardada, en una o dos palabras: «Exitoso»,
+ * «Sin resultado» (se cobró, pero no dio ubicación) o «Error» (falló la
+ * compañía). Antes solo «Exitoso» y «Error» (Benji, 29/11/2026); el
+ * 07/12/2026 pidió separar lo que se cobra. La cancelada lo dice, porque no
+ * falló: la quitó la persona.
+ */
+export function historyStatusText(status: HistoryStatus): string {
+  switch (historyOutcome(status)) {
+    case 'success':
+      return TEXTS.historySuccess;
+    case 'no_result':
+      return TEXTS.historyNoResult;
+    case 'error':
       return TEXTS.historyError;
     case 'cancelled':
       return TEXTS.cancelled;
@@ -206,15 +252,15 @@ export function historySucceeded(status: HistoryStatus): boolean {
   return status === 'found';
 }
 
-/** El porqué de un «Error», para leerlo al pasar el ratón; `null` si no hay. */
+/** El porqué y si se cobró, para leerlo al pasar el ratón; `null` si salió bien. */
 export function historyStatusDetail(status: HistoryStatus): string | null {
   switch (status) {
     case 'found_without_coordinates':
-      return TEXTS.noCoordinates;
+      return `${TEXTS.noCoordinates} · ${TEXTS.historyCharged}`;
     case 'not_found':
-      return TEXTS.outOfRange;
+      return `${TEXTS.outOfRange} · ${TEXTS.historyCharged}`;
     case 'source_error':
-      return TEXTS.lookupError;
+      return `${TEXTS.teamSourceError} · ${TEXTS.historyNotCharged}`;
     case 'found':
     case 'cancelled':
       return null;

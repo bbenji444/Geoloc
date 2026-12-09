@@ -2786,7 +2786,7 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
   font-size: 10px;
 }
 
-/* El detalle de una zona de calor (`HeatSiteCard`): un `Popup` de MapLibre
+/* El detalle de una zona de calor (la ficha de antes; hoy el abanico): un `Popup` de MapLibre
    vestido como los paneles del HUD, sin el blanco de fábrica. */
 .trayecto-calor-popup {
   z-index: 3;
@@ -3212,5 +3212,105 @@ body:has(> .trayecto--pantalla) > :is(.hud-menu, .hud-calendar) {
       var(--trayecto-escena-celular),
       var(--trayecto-alto-max)
     );
+  }
+}
+
+/* --- Zona de calor en abanico (Benji, 07/12/2026: «líneas que salen del
+   círculo principal a otras bolitas… las geos desglosadas») -------------
+   `HeatZoneFan` va en un `Marker` de MapLibre: el punto de anclaje es el
+   centro de la zona y todo se dibuja alrededor, en pixeles (las patas miden
+   lo mismo a cualquier zoom). Cada bolita sale del centro un poco después
+   de la anterior, como el abanico del globo. */
+.calor-abanico {
+  position: relative;
+  width: 0;
+  height: 0;
+}
+.calor-abanico-patas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.calor-abanico-patas line {
+  stroke-width: 1.5;
+  stroke-opacity: 0.75;
+  animation: calor-abanico-pata 320ms ease-out both;
+}
+.calor-abanico-centro {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  border: 2px solid #f8fafc;
+  background: rgba(3, 20, 28, 0.9);
+  color: #f8fafc;
+  font: 600 13px/1 var(--font-mono, ui-monospace, monospace);
+  box-shadow:
+    0 0 0 4px rgba(168, 71, 58, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.calor-abanico-centro small {
+  position: absolute;
+  bottom: -16px;
+  font-size: 10px;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.calor-abanico-geo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 9999px;
+  border: 1.5px solid #f8fafc;
+  color: #03141c;
+  font: 700 10px/1 var(--font-mono, ui-monospace, monospace);
+  cursor: pointer;
+  transform: translate(calc(var(--x) - 50%), calc(var(--y) - 50%));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  animation: calor-abanico-sale 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(min(var(--i), 10) * 24ms);
+}
+.calor-abanico-geo:hover,
+.calor-abanico-geo:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  z-index: 1;
+}
+.calor-abanico-geo[data-activa] {
+  width: 26px;
+  height: 26px;
+  border-width: 2.5px;
+  z-index: 2;
+}
+@keyframes calor-abanico-sale {
+  from {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 0;
+  }
+}
+@keyframes calor-abanico-pata {
+  from {
+    stroke-opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calor-abanico-geo,
+  .calor-abanico-patas line {
+    animation: none;
   }
 }

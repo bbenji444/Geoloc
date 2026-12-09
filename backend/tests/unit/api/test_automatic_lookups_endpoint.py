@@ -60,17 +60,18 @@ async def test_crear_y_listar_en_camel_case(client: httpx2.AsyncClient) -> None:
     assert item["lastRun"] is None
     assert created.headers["cache-control"] == "no-store"
     body = listed.json()
-    assert (body["dailyRuns"], body["dailyLimit"]) == (3, 48)
+    assert body["dailyRuns"] == 3
+    assert "dailyLimit" not in body
     assert [row["id"] for row in body["items"]] == [item["id"]]
     assert listed.headers["cache-control"] == "no-store"
 
 
 async def test_las_reglas_regresan_422_con_el_campo(client: httpx2.AsyncClient) -> None:
-    far = await client.post(URL, json={**BODY, "endsOn": "2027-02-01"})
+    past = await client.post(URL, json={**BODY, "endsOn": "2026-11-30"})
     bad_time = await client.post(URL, json={**BODY, "times": ["7 de la mañana"]})
 
-    assert far.status_code == 422
-    error = far.json()["error"]
+    assert past.status_code == 422
+    error = past.json()["error"]
     assert error["code"] == "invalid_schedule"
     assert error["details"]["problemas"][0]["campo"] == "endsOn"
     assert bad_time.json()["error"]["details"]["problemas"][0]["campo"] == "times"
@@ -249,3 +250,49 @@ def test_con_el_correo_prendido_exige_composio() -> None:
         mail_account_id="cuenta-de-prueba",
     )
     assert ready.mail_provider == "outlook"
+
+
+EVERY_RULE: dict[str, object] = {
+    "startsAt": "2026-12-01T23:19",
+    "endsAt": "2026-12-01T23:23",
+    "everyMinutes": 4,
+}
+EVERY_BODY: dict[str, object] = {
+    "query": "55 5000 6666",
+    "source": "fuente_a",
+    "mode": "every",
+    "every": EVERY_RULE,
+}
+
+
+async def test_desde_hasta_y_cada_cuanto_sin_topes(client: httpx2.AsyncClient) -> None:
+    # El caso del jefe de Benji (06/12/2026): 23:19 y 23:23, cuatro minutos.
+    created = await client.post(URL, json=EVERY_BODY)
+
+    assert created.status_code == 201
+    item = created.json()
+    assert item["mode"] == "every"
+    assert item["every"] == {
+        "startsAt": "2026-12-01T23:19:00",
+        "endsAt": "2026-12-01T23:23:00",
+        "everyMinutes": 4,
+        "total": 2,
+    }
+    assert item["totalRuns"] == 2
+    assert [slot[:16] for slot in item["upcoming"]] == ["2026-12-01T23:19", "2026-12-01T23:23"]
+    assert (item["startsOn"], item["endsOn"]) == ("2026-12-01", "2026-12-01")
+
+    # Un año entero cada minuto también se guarda: no hay techo.
+    year = {**EVERY_RULE, "endsAt": "2027-12-01T23:19", "everyMinutes": 1}
+    long_one = await client.post(URL, json={**EVERY_BODY, "every": year})
+    assert long_one.status_code == 201
+
+
+async def test_desde_hasta_y_cada_cuanto_explica_lo_que_falla(client: httpx2.AsyncClient) -> None:
+    backwards = {**EVERY_BODY, "every": {**EVERY_RULE, "endsAt": "2026-12-01T23:00"}}
+    zero = {**EVERY_BODY, "every": {**EVERY_RULE, "everyMinutes": 0}}
+
+    for body, field in ((backwards, "endsAt"), (zero, "everyMinutes")):
+        response = await client.post(URL, json=body)
+        assert response.status_code == 422
+        assert response.json()["error"]["details"]["problemas"][0]["campo"] == field

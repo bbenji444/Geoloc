@@ -3,7 +3,8 @@
 Benji, 30/11/2026: «Yo como usuario puedo automatizar mis búsquedas que yo
 quiero». Cada persona maneja solo las suyas (también el superusuario: las de
 los demás las ve en la base). Las reglas (horas fijas o cada X minutos, días,
-rango de fechas, tope diario) son de ``domain/automatic_lookups.py`` y
+rango de fechas; desde el 06/12/2026, desde, hasta y cada cuánto, sin
+topes: ADR-0009) son de ``domain/automatic_lookups.py`` y
 ``domain/automatic_plan.py`` (ADR-0006); aquí se aplican con lo guardado y se
 deja cada cambio en la bitácora de auditoría **sin el número completo**
 («55 •••• 5088»).
@@ -27,9 +28,8 @@ from app.application.ports.changes import ChangePublisherPort
 from app.application.use_cases.changes import NO_CHANGES
 from app.domain.access import AuthUser
 from app.domain.automatic_lookups import (
-    DAILY_LIMITS,
     AutomaticLookupDraft,
-    check_daily_limit,
+    EveryRequest,
     check_runs_left,
     daily_runs,
     masked_phone,
@@ -69,6 +69,7 @@ class AutomaticLookupForm:
         mode: Horas fijas o cada X minutos (ADR-0006).
         interval: La regla de cada X minutos (solo en ese modo).
         starts_on: Primer día, si se eligió un rango de fechas.
+        every: Desde, hasta y cada cuánto (ADR-0009; solo en ese modo).
     """
 
     query: str
@@ -76,13 +77,14 @@ class AutomaticLookupForm:
     note: str
     times: tuple[int, ...]
     days: tuple[int, ...]
-    ends_on: date
+    ends_on: date | None
     notify_email: bool
     is_active: bool
     report_emails: tuple[str, ...] = ()
     mode: ScheduleMode = ScheduleMode.TIMES
     interval: IntervalRequest | None = None
     starts_on: date | None = None
+    every: EveryRequest | None = None
 
     def validated(self, today: date) -> AutomaticLookupDraft:
         """Las reglas de ``AutomaticLookupDraft.validated``."""
@@ -100,6 +102,7 @@ class AutomaticLookupForm:
             mode=self.mode,
             interval=self.interval,
             starts_on=self.starts_on,
+            every=self.every,
         )
 
 
@@ -124,17 +127,16 @@ class AutomaticLookupView:
 
 @dataclass(frozen=True, slots=True)
 class AutomaticLookupList:
-    """Las búsquedas de la persona y su tope.
+    """Las búsquedas de la persona.
 
     Attributes:
         items: Sus búsquedas.
-        daily_runs: Corridas al día que suman las prendidas.
-        daily_limit: Su tope.
+        daily_runs: Corridas al día que suman las prendidas (solo informa:
+            no hay tope, ADR-0009).
     """
 
     items: tuple[AutomaticLookupView, ...]
     daily_runs: int
-    daily_limit: int
 
 
 def _audit_payload(draft: AutomaticLookupDraft) -> dict[str, object]:
@@ -152,6 +154,12 @@ def _audit_payload(draft: AutomaticLookupDraft) -> dict[str, object]:
         "reportes_a": len(draft.report_emails),
         "activa": draft.is_active,
     }
+    if draft.every is not None:
+        payload["cada"] = {
+            "inicio": f"{draft.every.start:%Y-%m-%dT%H:%M}",
+            "fin": f"{draft.every.end:%Y-%m-%dT%H:%M}",
+            "minutos": draft.every.every,
+        }
     if draft.interval is not None:
         rule = draft.interval
         payload["intervalo"] = {
@@ -207,13 +215,12 @@ class ManageAutomaticLookups:
             upcoming=tuple(plan.upcoming(start, UPCOMING_COUNT)) if running else (),
         )
 
-    async def mine(self, user: AuthUser) -> AutomaticLookupList:
-        """Las búsquedas de la persona, con cuánto lleva de su tope."""
+    async def mine(self, _user: AuthUser) -> AutomaticLookupList:
+        """Las búsquedas de la persona y cuántas consultas suman al día."""
         mine = await self._store.mine()
         return AutomaticLookupList(
             items=tuple(self.view(item) for item in mine),
             daily_runs=daily_runs((item.draft for item in mine), self._now()),
-            daily_limit=DAILY_LIMITS[user.role],
         )
 
     async def create(
@@ -222,14 +229,12 @@ class ManageAutomaticLookups:
         """Guarda una nueva.
 
         Raises:
-            ScheduleValidationError: Si no cumple las reglas, pasa del tope o,
-                prendida, ya no le queda ninguna corrida.
+            ScheduleValidationError: Si no cumple las reglas o, prendida, ya no
+                le queda ninguna corrida.
         """
         now = self._now()
         draft = form.validated(now.date())
         check_runs_left(draft, now)
-        mine = await self._store.mine()
-        check_daily_limit(draft, [item.draft for item in mine], user.role, now)
         audit = AuditEntry(Actor(user.username, ip), ACTION_CREATED, _audit_payload(draft))
         lookup_id = await self._store.create(draft, audit)
         await self._changed(user, lookup_id)
@@ -251,8 +256,8 @@ class ManageAutomaticLookups:
 
         Raises:
             NotFoundError: Si no existe o no es suya.
-            ScheduleValidationError: Si no cumple las reglas, pasa del tope o,
-                prendida, ya no le queda ninguna corrida.
+            ScheduleValidationError: Si no cumple las reglas o, prendida, ya no
+                le queda ninguna corrida.
         """
         now = self._now()
         draft = form.validated(now.date())
@@ -263,8 +268,6 @@ class ManageAutomaticLookups:
         before = current.draft
         restart = not before.same_rule(draft) or (draft.is_active and not before.is_active)
         check_runs_left(draft, now)
-        others = [item.draft for item in mine if item.lookup_id != lookup_id]
-        check_daily_limit(draft, others, user.role, now)
         audit = AuditEntry(
             Actor(user.username, ip),
             _update_action(before, draft),

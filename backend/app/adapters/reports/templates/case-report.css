@@ -660,8 +660,8 @@ table.kv tr.qr-row td {
   font-size: 7.5pt;
 }
 
-/* Del alto de los mapas (track_map.LOCATION_FRAME y ROUTE_FRAME a ~394 pt
-   de ancho): así la hoja mide lo mismo con o sin coordenadas. */
+/* Del alto del mapa grande (track_map.LOCATION_FRAME a ~394 pt de ancho).
+   Sin trayecto, su recuadro ya no se dibuja (Benji, 08/12/2026). */
 .map-empty-main {
   height: 233pt;
   padding-top: 80pt;
@@ -671,11 +671,6 @@ table.kv tr.qr-row td {
   width: 22pt;
   height: 22pt;
   margin-bottom: 8pt;
-}
-
-.map-empty-route {
-  height: 111pt;
-  padding-top: 80pt;
 }
 
 /* El equipo, abajo de la hoja: foto y tabla de cuatro columnas. */

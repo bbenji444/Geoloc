@@ -16,7 +16,7 @@ import type { AutomaticInput, AutomaticLookup, RunStatus } from '../services/aut
 import type { PlanRule } from './automaticPlan';
 import type { HistoryStatus } from '../services/lookups';
 import { addDays, shortDate, todayInMexico } from './calendar';
-import { historyStatusText, historySucceeded } from './history';
+import { type HistoryOutcome, historyOutcome, historyStatusText } from './history';
 import { formatPhone } from './phone';
 import { TEXTS } from './texts';
 
@@ -98,6 +98,14 @@ export function whenText(iso: string, now: Date = new Date()): string {
   return `${shortDate(day).slice(0, DAY_MONTH_CHARS)} ${clock}`;
 }
 
+// Los mismos colores que el historial: «Sin resultado» se cobra, en ámbar.
+const RUN_TONES: Record<HistoryOutcome, ChipTone> = {
+  success: 'green',
+  no_result: 'amber',
+  error: 'rose',
+  cancelled: 'slate',
+};
+
 /** Cómo salió una corrida, en una palabra y con su color. */
 export function runStatusView(status: RunStatus): { text: string; tone: ChipTone } {
   switch (status) {
@@ -112,7 +120,7 @@ export function runStatusView(status: RunStatus): { text: string; tone: ChipTone
       const lookup: HistoryStatus = status;
       return {
         text: historyStatusText(lookup),
-        tone: historySucceeded(lookup) ? 'green' : 'rose',
+        tone: RUN_TONES[historyOutcome(lookup)],
       };
     }
   }
@@ -146,9 +154,10 @@ export function spendText(summary: SpendSummary): string {
 
 /**
  * Una búsqueda nueva: con lo que se sabe (número, compañía, nota) o vacía.
- * Sin ninguna hora y con hoy como último día (Benji, 04/12/2026: «para que no
- * se queden automáticas olvidadas»): la hora se elige a propósito y alargarla
- * también. La usan «Automáticas» y «Seguir» en las carpetas.
+ * Es de «desde, hasta y cada cuánto» (ADR-0009) y empieza sin regla: el
+ * formulario propone hoy en las dos fechas y deja las horas y «cada» por
+ * elegir (Benji, 04/12/2026: nada de hora propuesta). La usan «Automáticas»
+ * y «Seguir» en las carpetas.
  */
 export function blankAutomaticInput(
   draft: Partial<Pick<AutomaticInput, 'query' | 'source' | 'note'>> = {},
@@ -157,9 +166,10 @@ export function blankAutomaticInput(
     query: draft.query ?? '',
     source: draft.source ?? 'fuente_a',
     note: draft.note ?? '',
-    mode: 'times',
+    mode: 'every',
     times: [],
     interval: null,
+    every: null,
     days: [],
     startsOn: null,
     endsOn: todayInMexico(),

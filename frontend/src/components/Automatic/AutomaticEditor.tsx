@@ -13,7 +13,6 @@
 import { useState } from 'react';
 
 import type { AutomaticInput } from '../../services/automaticLookups';
-import type { PlanRule } from '../../ui/automaticPlan';
 import { Modal } from '../Deliveries/Modal';
 import { AutomaticForm } from './AutomaticForm';
 import { ConfirmAutomatic } from './ConfirmAutomatic';
@@ -27,9 +26,6 @@ export interface SaveOutcome {
 interface AutomaticEditorProps {
   title: string;
   initial: AutomaticInput;
-  /** Las demás búsquedas prendidas de la persona (para «Llevas N al día»). */
-  others: readonly PlanRule[];
-  dailyLimit: number | null;
   submitLabel: string;
   submitVerb: string;
   pending: boolean;
@@ -52,8 +48,6 @@ interface Draft {
 export function AutomaticEditor({
   title,
   initial,
-  others,
-  dailyLimit,
   submitLabel,
   submitVerb,
   pending,
@@ -90,8 +84,6 @@ export function AutomaticEditor({
     <Modal title={title} onClose={onClose}>
       <AutomaticForm
         initial={draft.input}
-        others={others}
-        dailyLimit={dailyLimit}
         submitLabel={submitLabel}
         submitVerb={submitVerb}
         pending={pending}

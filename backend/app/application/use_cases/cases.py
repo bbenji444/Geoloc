@@ -7,8 +7,9 @@ leer (ADR-0003). Las reglas de nombre, notas, números y seguimiento son de
 la bitácora de auditoría **sin el número completo** («55 •••• 0001»).
 
 El seguimiento «cada X minutos» de un número se guarda como una búsqueda
-automática de la F6 (``ManageAutomaticLookups``), con su tope diario y su
-fecha de fin; la carpeta solo recuerda cuál es.
+automática de la F6 (``ManageAutomaticLookups``), con sus reglas (desde el
+ADR-0009, desde, hasta y cada cuánto, sin topes); la carpeta solo recuerda
+cuál es.
 
 El trayecto de un número son **todas** sus geolocalizaciones (Benji,
 04/12/2026: «el propio sistema va a cargar todas las geolocalizaciones que
@@ -365,8 +366,8 @@ class ManageCases:
 
         Es una búsqueda automática de la F6 a nombre de quien pide, armada con
         el mismo formulario de «Automáticas» (horas fijas o cada X minutos,
-        días, rango de fechas, correos): pasa por sus reglas (tope diario,
-        fecha de fin a 30 días o menos) y queda también en «Automáticas».
+        días, rango de fechas, correos): pasa por sus reglas (sin topes desde el
+        ADR-0009) y queda también en «Automáticas».
         Sin nota, lleva «Caso: <nombre>»; siempre queda prendida.
 
         Raises:
@@ -374,8 +375,8 @@ class ManageCases:
             CaseForbiddenError: Si no es suya.
             CaseClosedError: Si está cerrada.
             CaseValidationError: Si el número ya tiene un seguimiento prendido.
-            ScheduleValidationError: Si no cumple el horario, las fechas o el
-                tope diario de las búsquedas automáticas.
+            ScheduleValidationError: Si no cumple el horario o las fechas de
+                las búsquedas automáticas.
         """
         clean = case_phone(form.query)
         detail = await self._open(case_id)

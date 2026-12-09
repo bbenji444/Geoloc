@@ -320,22 +320,31 @@ async def test_el_seguimiento_da_422_con_el_campo_como_automaticas(
     base = {"query": NUMBER, "source": "fuente_a", "endsOn": "2026-12-07"}
 
     bad_time = await client.post(f"{URL}/{case_id}/follow", json={**base, "times": ["9 am"]})
-    too_far = await client.post(
-        f"{URL}/{case_id}/follow", json={**base, "times": ["09:00"], "endsOn": "2027-03-01"}
+    backwards = await client.post(
+        f"{URL}/{case_id}/follow",
+        json={
+            **base,
+            "mode": "every",
+            "every": {
+                "startsAt": "2026-12-02T10:00",
+                "endsAt": "2026-12-02T09:00",
+                "everyMinutes": 5,
+            },
+        },
     )
     bad_email = await client.post(
         f"{URL}/{case_id}/follow",
         json={**base, "times": ["09:00"], "reportEmails": ["no-es-correo"]},
     )
 
-    for response in (bad_time, too_far, bad_email):
+    for response in (bad_time, backwards, bad_email):
         assert response.status_code == 422
         assert response.json()["error"]["code"] == "invalid_schedule"
     fields = [
         response.json()["error"]["details"]["problemas"][0]["campo"]
-        for response in (too_far, bad_email)
+        for response in (backwards, bad_email)
     ]
-    assert fields == ["endsOn", "reportEmails"]
+    assert fields == ["endsAt", "reportEmails"]
 
 
 async def test_editar_la_etiqueta_va_por_patch_con_el_numero_en_el_cuerpo(

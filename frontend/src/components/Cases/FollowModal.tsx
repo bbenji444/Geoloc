@@ -13,10 +13,9 @@
  *
  * Lo usa `CaseFolder`. No hace: no consulta nada por su cuenta.
  */
-import { useAutomaticLookups } from '../../hooks/useAutomaticLookups';
 import { useFollowNumber } from '../../hooks/useCases';
 import type { LookupSource } from '../../services/lookups';
-import { blankAutomaticInput, otherRules } from '../../ui/automatic';
+import { blankAutomaticInput } from '../../ui/automatic';
 import { followNote } from '../../ui/cases';
 import { TEXTS } from '../../ui/texts';
 import { AutomaticEditor } from '../Automatic/AutomaticEditor';
@@ -31,14 +30,11 @@ interface FollowModalProps {
 }
 
 export function FollowModal({ caseId, caseName, query, source, onClose }: FollowModalProps) {
-  const list = useAutomaticLookups();
   const follow = useFollowNumber();
   return (
     <AutomaticEditor
       title={TEXTS.automaticNewTitle}
       initial={blankAutomaticInput({ query, source, note: followNote(caseName) })}
-      others={otherRules(list.data?.items ?? [], null)}
-      dailyLimit={list.data?.dailyLimit ?? null}
       submitLabel={TEXTS.automaticSave}
       submitVerb={TEXTS.automaticVerbNew}
       pending={follow.isPending}

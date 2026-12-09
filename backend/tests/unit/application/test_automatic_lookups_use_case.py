@@ -69,26 +69,25 @@ async def test_crear_dice_las_proximas_y_cuantas_consultas_gastara(
     assert "5550005088" not in str(audit.payload)
 
 
-async def test_no_deja_pasar_del_tope_diario_pero_al_superusuario_si(
+async def test_no_hay_tope_diario_ni_para_un_usuario_normal(
     manage: ManageAutomaticLookups,
 ) -> None:
+    # ADR-0009: «no hay un mínimo, ni un máximo, ni nada».
     eight = replace(FORM, times=tuple(range(0, 8 * 60, 60)))
     await manage.create(ANA, None, eight)
-    await manage.create(ANA, None, replace(FORM, times=(600, 720)))  # 10 al día
+    await manage.create(ANA, None, replace(FORM, times=(600, 720)))
+    await manage.create(ANA, None, FORM)
 
-    with pytest.raises(ScheduleValidationError, match="hasta 12"):
-        await manage.create(ANA, None, FORM)
-    await manage.create(BENJI, None, FORM)
+    assert (await manage.mine(ANA)).daily_runs == 13
 
 
-async def test_la_lista_trae_el_tope_de_cada_rol(manage: ManageAutomaticLookups) -> None:
+async def test_la_lista_trae_cuantas_suman_al_dia(manage: ManageAutomaticLookups) -> None:
     await manage.create(BENJI, None, FORM)
 
     mine = await manage.mine(BENJI)
 
-    assert (mine.daily_runs, mine.daily_limit) == (3, 48)
+    assert mine.daily_runs == 3
     assert len(mine.items) == 1
-    assert (await manage.mine(ANA)).daily_limit == 12
 
 
 async def test_pausar_y_volver_a_prender_quedan_en_la_auditoria(
@@ -227,16 +226,14 @@ async def test_un_rango_de_fechas_no_corre_antes_ni_despues(
     }
 
 
-async def test_el_rango_cuenta_para_el_tope_de_la_persona(
+async def test_el_rango_ya_no_choca_con_ningun_tope(
     manage: ManageAutomaticLookups,
 ) -> None:
-    with pytest.raises(ScheduleValidationError, match="serían 13"):
-        await manage.create(ANA, None, RANGE)
-    # Otra de 6 los jueves sí cabe: 6 + 6 = 12.
-    await manage.create(ANA, None, THURSDAYS)
-    await manage.create(ANA, None, THURSDAYS)
-    with pytest.raises(ScheduleValidationError, match="serían 18"):
+    await manage.create(ANA, None, RANGE)
+    for _ in range(3):
         await manage.create(ANA, None, THURSDAYS)
+
+    assert len((await manage.mine(ANA)).items) == 4
 
 
 async def test_no_se_crea_prendida_si_ya_no_le_queda_ninguna(

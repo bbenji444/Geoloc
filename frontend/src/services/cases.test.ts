@@ -302,6 +302,7 @@ describe('lo que se manda', () => {
       // En cada X minutos las horas no viajan: las saca el servidor.
       times: ['09:00'],
       interval: { start: '09:00', everyMinutes: 60, count: 2, until: null },
+      every: null,
       days: [1, 3],
       startsOn: null,
       endsOn: '2026-12-07',
@@ -318,6 +319,7 @@ describe('lo que se manda', () => {
       mode: 'interval',
       times: [],
       interval: { start: '09:00', everyMinutes: 60, count: 2, until: null },
+      every: null,
       days: [1, 3],
       startsOn: null,
       endsOn: '2026-12-07',

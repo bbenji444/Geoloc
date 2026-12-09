@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INVALIDATE_WAIT_MS } from '../hooks/liveUpdates';
 import { AUTOMATIC_KEY } from '../hooks/useAutomaticLookups';
 import { CASES_KEY } from '../hooks/useCases';
+import { CREDITS_KEY } from '../hooks/useCredits';
 import { LOOKUP_HISTORY_KEY } from '../hooks/useLookupHistory';
 import type { LookupResult } from '../services/lookups';
 import { useLiveStore } from '../store/live';
@@ -124,7 +125,7 @@ describe('LiveUpdatesProvider', () => {
     });
 
     expect(new Set(invalidatedKeys(invalidate))).toEqual(
-      new Set([CASES_KEY, LOOKUP_HISTORY_KEY, AUTOMATIC_KEY]),
+      new Set([CASES_KEY, LOOKUP_HISTORY_KEY, AUTOMATIC_KEY, CREDITS_KEY]),
     );
     expect(unseenArrivals(useSessionStore.getState())).toBe(1);
     expect(useLiveStore.getState().teamNews).toBe(0);

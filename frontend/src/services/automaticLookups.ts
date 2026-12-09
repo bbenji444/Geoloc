@@ -1,10 +1,11 @@
 /**
  * Búsquedas automáticas (`/api/v1/automatic-lookups`, F6, ADR-0002): consultar
- * un número a una compañía a horas fijas o cada X minutos (ADR-0006), hasta
- * una fecha de fin y, si se quiere, desde una de inicio.
+ * un número a una compañía desde una fecha y hora, hasta otra, cada cuánto se
+ * quiera (`mode=every`, ADR-0009: sin topes). Las de antes (horas fijas o
+ * cada X minutos, ADR-0006) se siguen leyendo y mostrando.
  *
  * - `listAutomatic` trae las de la persona, con cuántas corridas al día suma
- *   (`dailyRuns`) y su tope (`dailyLimit`: 12, o 48 el superusuario).
+ *   (`dailyRuns`, solo informa: ya no hay tope).
  * - `createAutomatic` y `updateAutomatic` guardan una (pausar es
  *   `isActive=false`); `deleteAutomatic` la borra (sus corridas se quedan).
  * - `listAutomaticRuns` trae sus últimas 50 corridas.
@@ -45,10 +46,24 @@ export interface AutomaticRun {
   lookupId: number | null;
 }
 
-/** Cómo se eligen las horas: fijas (`times`) o cada X minutos (`interval`). */
-export type ScheduleMode = 'times' | 'interval';
+/**
+ * Cómo se eligen las horas: desde, hasta y cada cuánto (`every`, la única que
+ * crea la pantalla desde el 06/12/2026) o, en las de antes, fijas (`times`)
+ * o cada X minutos (`interval`).
+ */
+export type ScheduleMode = 'every' | 'times' | 'interval';
 
-const SCHEDULE_MODES: readonly string[] = ['times', 'interval'];
+const SCHEDULE_MODES: readonly string[] = ['every', 'times', 'interval'];
+
+/**
+ * Desde, hasta y cada cuánto (ADR-0009): fecha y hora de la Ciudad de México
+ * como `AAAA-MM-DDTHH:MM` (sin zona).
+ */
+export interface AutomaticEvery {
+  startsAt: string;
+  endsAt: string;
+  everyMinutes: number;
+}
 
 /**
  * «Cada X minutos» (ADR-0006): desde qué hora, cada cuánto y cuántas veces o
@@ -78,11 +93,13 @@ export interface AutomaticInput {
   times: string[];
   /** La regla de cada X minutos; `null` con horas fijas. */
   interval: AutomaticInterval | null;
+  /** Desde, hasta y cada cuánto; `null` en las de antes. */
+  every: AutomaticEvery | null;
   /** Días ISO (1 = lunes … 7 = domingo); vacío = todos. */
   days: number[];
   /** Primer día (`AAAA-MM-DD`) del rango; `null` = desde que se guarda. */
   startsOn: string | null;
-  /** Último día (`AAAA-MM-DD`), a 30 días o menos de hoy. */
+  /** Último día (`AAAA-MM-DD`); con `every`, el día del fin. */
   endsOn: string;
   notifyEmail: boolean;
   isActive: boolean;
@@ -104,12 +121,11 @@ export interface AutomaticLookup extends AutomaticInput {
   lastRun: AutomaticRun | null;
 }
 
-/** Las búsquedas automáticas de la persona y su tope diario. */
+/** Las búsquedas automáticas de la persona. */
 export interface AutomaticList {
   items: AutomaticLookup[];
-  /** Corridas al día que ya suma (la fecha con más, de hoy a 30 días; ADR-0006). */
+  /** Corridas al día que ya suma (la fecha con más, de hoy a 30 días; solo informa). */
   dailyRuns: number;
-  dailyLimit: number;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -162,6 +178,30 @@ export function parseInterval(body: unknown): AutomaticInterval | null {
   return { start, everyMinutes, count: end === null ? (count ?? null) : null, until: end };
 }
 
+// «2026-12-06T23:19:00» → «2026-12-06T23:19»: la pantalla no usa segundos.
+const WALL_CHARS = 16;
+// «AAAA-MM-DD» del principio de una hora de pared.
+const DATE_CHARS = 10;
+
+/**
+ * Revisa la forma de «desde, hasta y cada cuánto».
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseEvery(body: unknown): AutomaticEvery | null {
+  if (body === null || body === undefined) return null;
+  if (!isObject(body)) throw badFormat();
+  const { startsAt, endsAt, everyMinutes } = body;
+  if (typeof startsAt !== 'string' || typeof endsAt !== 'string' || !isCount(everyMinutes)) {
+    throw badFormat();
+  }
+  return {
+    startsAt: startsAt.slice(0, WALL_CHARS),
+    endsAt: endsAt.slice(0, WALL_CHARS),
+    everyMinutes,
+  };
+}
+
 /**
  * Revisa la forma de una búsqueda automática.
  *
@@ -171,7 +211,7 @@ export function parseAutomatic(body: unknown): AutomaticLookup {
   if (!isObject(body)) throw badFormat();
   const { id, query, source, note, times, days, endsOn, notifyEmail, isActive } = body;
   const { expired, runsPerDay, totalRuns, upcoming, lastRun, reportEmails } = body;
-  const { mode, interval, startsOn } = body;
+  const { mode, interval, every, startsOn } = body;
   // Sin el campo (una API de antes del 02/12/2026) = sin reporte por correo.
   if (reportEmails !== undefined && !isStringList(reportEmails)) throw badFormat();
   // Sin estos (una API de antes de la 0009) = horas fijas desde que se guardó.
@@ -197,6 +237,7 @@ export function parseAutomatic(body: unknown): AutomaticLookup {
     mode: (mode ?? 'times') as ScheduleMode,
     times,
     interval: parseInterval(interval),
+    every: parseEvery(every),
     days: days as number[],
     startsOn: startsOn ?? null,
     endsOn,
@@ -222,18 +263,21 @@ export function inputOf(item: AutomaticLookup): AutomaticInput {
  */
 export function automaticBody(input: AutomaticInput): AutomaticInput {
   const interval = input.mode === 'interval';
+  const every = input.mode === 'every';
   return {
     query: input.query,
     source: input.source,
     note: input.note.trim(),
     mode: input.mode,
-    // Cada modo manda solo lo suyo: en cada X minutos las horas las saca el
-    // servidor de la regla.
-    times: interval ? [] : input.times,
+    // Cada modo manda solo lo suyo: en cada X minutos y en desde-hasta las
+    // horas las saca el servidor de la regla.
+    times: interval || every ? [] : input.times,
     interval: interval ? input.interval : null,
-    days: input.days,
-    startsOn: input.startsOn,
-    endsOn: input.endsOn,
+    every: every ? input.every : null,
+    // Con desde-hasta los días y las fechas salen de la regla.
+    days: every ? [] : input.days,
+    startsOn: every ? null : input.startsOn,
+    endsOn: every && input.every ? input.every.endsAt.slice(0, DATE_CHARS) : input.endsOn,
     notifyEmail: input.notifyEmail,
     isActive: input.isActive,
     reportEmails: input.reportEmails,
@@ -246,13 +290,14 @@ function itemUrl(id: number): string {
   return `${apiUrl(BASE)}/${encodeURIComponent(String(id))}`;
 }
 
-/** Las búsquedas automáticas de la persona, con su tope diario. */
+/** Las búsquedas automáticas de la persona. */
 export async function listAutomatic(signal?: AbortSignal): Promise<AutomaticList> {
   const body = await requestJson(apiUrl(BASE), { signal });
   if (!isObject(body)) throw badFormat();
-  const { items, dailyRuns, dailyLimit } = body;
-  if (!Array.isArray(items) || !isCount(dailyRuns) || !isCount(dailyLimit)) throw badFormat();
-  return { items: items.map(parseAutomatic), dailyRuns, dailyLimit };
+  // `dailyLimit` (de antes de la 0012) ya no se lee: no hay tope.
+  const { items, dailyRuns } = body;
+  if (!Array.isArray(items) || !isCount(dailyRuns)) throw badFormat();
+  return { items: items.map(parseAutomatic), dailyRuns };
 }
 
 /**

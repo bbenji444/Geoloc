@@ -6,14 +6,13 @@ ponga». Cada búsqueda automática repite la consulta de un número a una
 compañía a horas fijas (el horario del monitor, ``domain/schedule.py``) o
 cada X minutos desde una hora (``domain/automatic_plan.py``), los días
 elegidos y hasta su fecha de fin, opcionalmente desde una fecha de inicio.
-Lo que eligió Benji el 01/12/2026 y el 02/12/2026:
+Desde el 06/12/2026 la pantalla solo ofrece «desde, hasta y cada cuánto»
+(``EveryRule``, ADR-0009) y no hay topes: ni de días hacia adelante ni de
+consultas al día (Benji: «no hay un mínimo, ni un máximo, ni nada»). Las
+horas fijas y «cada X minutos» siguen leyéndose para las ya guardadas.
+Se conserva:
 
-- fecha de fin obligatoria, a 30 días o menos de hoy; la de inicio es
-  opcional y no puede ser después de la de fin;
-- tope de corridas al día por persona (12) y por superusuario (48), sumando
-  todas las suyas en la fecha con más corridas de aquí a 30 días (con rangos
-  de fechas, dos búsquedas que no coinciden en fechas no se suman; antes era
-  el día de la semana con más, como el tope de los envíos del monitor);
+- la fecha de inicio no puede ser después de la de fin;
 - cada corrida que llegue tarde más de 10 minutos queda «omitida» y no se
   repite (``DUE_GRACE``, el margen del reloj del monitor).
 
@@ -24,13 +23,14 @@ No hace: no lee ni guarda nada (repositorio), no consulta a las compañías
 """
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 
-from app.domain.access import Role
 from app.domain.automatic_plan import (
+    EveryPlan,
+    EveryRule,
     IntervalRequest,
     IntervalRule,
     RunPlan,
@@ -40,13 +40,11 @@ from app.domain.automatic_plan import (
 from app.domain.errors import ScheduleValidationError
 from app.domain.lookup import LookupSource, LookupStatus
 from app.domain.report_emails import clean_report_emails
-from app.domain.schedule import RunSchedule
+from app.domain.schedule import MINUTES_PER_HOUR, RunSchedule
 
-# Benji, 01/12/2026: «Con fecha de fin», máximo 30 días; evita que una
-# búsqueda olvidada gaste créditos sin fin.
-MAX_DAYS_AHEAD = 30
-# Topes de corridas al día (Benji, 01/12/2026: «Todos, con tope diario»).
-DAILY_LIMITS: Mapping[Role, int] = {Role.USER: 12, Role.SUPERUSER: 48}
+# Hasta dónde se suman las corridas al día de la lista (``daily_runs``): solo
+# evita un ciclo largo; ya no es un tope (ADR-0009).
+DAILY_RUNS_DAYS = 30
 # El reloj revisa cada minuto; con este margen, un atraso de segundos o un
 # reinicio breve no pierde la corrida. Es el DUE_GRACE del monitor.
 DUE_GRACE = timedelta(minutes=10)
@@ -139,6 +137,28 @@ def _schedule_of(
 
 
 @dataclass(frozen=True, slots=True)
+class EveryRequest:
+    """«Desde, hasta y cada cuánto» como lo pidió la persona, sin revisar.
+
+    Attributes:
+        starts_at: La primera corrida (Ciudad de México).
+        ends_at: Después de esta ya no corre ninguna.
+        every: Minutos entre una y otra.
+    """
+
+    starts_at: datetime
+    ends_at: datetime
+    every: int
+
+
+def _every_schedule(rule: EveryRule) -> RunSchedule:
+    # `times` guarda solo la hora del inicio: con «cada cuánto» las horas del
+    # día cambian de un día a otro, y lo de antes que lee `times` (la carpeta
+    # de un caso) solo necesita alguna.
+    return RunSchedule((rule.start.hour * MINUTES_PER_HOUR + rule.start.minute,), ())
+
+
+@dataclass(frozen=True, slots=True)
 class AutomaticLookupDraft:
     """Una búsqueda automática como la pide la persona, ya revisada.
 
@@ -156,6 +176,8 @@ class AutomaticLookupDraft:
         interval: La regla de «cada X minutos», o ``None`` con horas fijas.
         starts_on: Primer día en que corre (incluido), o ``None``: desde que
             se guarda.
+        every: Desde, hasta y cada cuánto (ADR-0009), o ``None`` con las
+            reglas de antes.
     """
 
     query: str
@@ -168,6 +190,7 @@ class AutomaticLookupDraft:
     report_emails: tuple[str, ...] = ()
     interval: IntervalRule | None = None
     starts_on: date | None = None
+    every: EveryRule | None = None
 
     @classmethod
     def validated(  # noqa: PLR0913 — son los campos del formulario, uno por argumento.
@@ -178,7 +201,7 @@ class AutomaticLookupDraft:
         note: str,
         times: tuple[int, ...],
         days: tuple[int, ...],
-        ends_on: date,
+        ends_on: date | None,
         notify_email: bool,
         is_active: bool,
         today: date,
@@ -186,26 +209,29 @@ class AutomaticLookupDraft:
         mode: ScheduleMode = ScheduleMode.TIMES,
         interval: IntervalRequest | None = None,
         starts_on: date | None = None,
+        every: EveryRequest | None = None,
     ) -> "AutomaticLookupDraft":
         """Revisa lo que mandó la pantalla.
 
         Una búsqueda pausada puede tener su fecha de fin en el pasado (así se
-        pausa o se edita una que ya terminó); prendida, no.
+        pausa o se edita una que ya terminó); prendida, no. No hay topes de
+        fechas ni de consultas (ADR-0009).
 
         Args:
             query: El número como lo escribió la persona.
             source: La compañía.
             note: La nota (se recortan los espacios).
             times: Minutos del día (solo con horas fijas).
-            days: Días ISO (vacío = todos).
-            ends_on: Último día.
+            days: Días ISO (vacío = todos; no aplica a «desde, hasta y cada cuánto»).
+            ends_on: Último día (con «desde, hasta y cada cuánto» sale de ``every``).
             notify_email: Si avisa por correo.
             is_active: Si queda prendida.
             today: Hoy en la Ciudad de México.
             report_emails: A qué correos va el reporte (``clean_report_emails``).
-            mode: Horas fijas o cada X minutos.
+            mode: Horas fijas, cada X minutos o desde, hasta y cada cuánto.
             interval: La regla de cada X minutos (solo en ese modo).
             starts_on: Primer día, si se eligió un rango de fechas.
+            every: Desde, hasta y cada cuánto (solo en ese modo).
 
         Returns:
             La búsqueda lista para guardar.
@@ -217,14 +243,27 @@ class AutomaticLookupDraft:
         clean_note = note.strip()
         if len(clean_note) > MAX_NOTE_CHARS:
             raise _invalid("note", f"La nota puede tener hasta {MAX_NOTE_CHARS} caracteres.")
-        schedule, rule = _schedule_of(mode, times, days, interval)
-        last_day = today + timedelta(days=MAX_DAYS_AHEAD)
-        if ends_on > last_day:
-            raise _invalid(
-                "endsOn",
-                f"La fecha de fin puede ser hasta {MAX_DAYS_AHEAD} días después de hoy "
-                f"({last_day:%d/%m/%Y}).",
+        emails = clean_report_emails(report_emails)
+        if mode is ScheduleMode.EVERY:
+            if every is None:
+                raise _invalid("startsAt", "Elige el inicio, el fin y cada cuánto.")
+            rule = EveryRule.validated(every.starts_at, every.ends_at, every.every)
+            return cls(
+                clean_query,
+                source,
+                clean_note,
+                _every_schedule(rule),
+                rule.end.date(),
+                notify_email,
+                is_active,
+                emails,
+                None,
+                rule.start.date(),
+                rule,
             )
+        if ends_on is None:
+            raise _invalid("endsOn", "Elige la fecha de fin.")
+        schedule, interval_rule = _schedule_of(mode, times, days, interval)
         if is_active and ends_on < today:
             raise _invalid("endsOn", "La fecha de fin ya pasó: elige hoy o un día después.")
         if starts_on is not None and starts_on > ends_on:
@@ -233,7 +272,6 @@ class AutomaticLookupDraft:
                 f"La fecha de inicio ({starts_on:%d/%m/%Y}) es después de la de fin "
                 f"({ends_on:%d/%m/%Y}): elige el rango en orden.",
             )
-        emails = clean_report_emails(report_emails)
         draft = cls(
             clean_query,
             source,
@@ -243,7 +281,7 @@ class AutomaticLookupDraft:
             notify_email,
             is_active,
             emails,
-            rule,
+            interval_rule,
             starts_on,
         )
         # Sin «desde» siempre hay alguna (corre desde que se guarda); con un
@@ -258,26 +296,34 @@ class AutomaticLookupDraft:
 
     @property
     def mode(self) -> ScheduleMode:
-        """Horas fijas o cada X minutos."""
+        """Horas fijas, cada X minutos o desde, hasta y cada cuánto."""
+        if self.every is not None:
+            return ScheduleMode.EVERY
         return ScheduleMode.TIMES if self.interval is None else ScheduleMode.INTERVAL
 
-    def plan(self) -> RunPlan:
-        """Sus corridas: horas, días y fechas (``RunPlan``)."""
+    def plan(self) -> RunPlan | EveryPlan:
+        """Sus corridas (``RunPlan`` o, con «desde, hasta y cada cuánto», ``EveryPlan``)."""
+        if self.every is not None:
+            return EveryPlan(self.every)
         return RunPlan.of(self.schedule, self.interval, self.ends_on, self.starts_on)
 
     def same_rule(self, other: "AutomaticLookupDraft") -> bool:
         """Si corre a las mismas horas, días y desde la misma fecha que ``other``.
 
-        Cambiar la fecha de fin no cuenta: no mueve ninguna hora.
+        Cambiar la fecha de fin no cuenta: no mueve ninguna hora. Con «desde,
+        hasta y cada cuánto», mover solo el fin tampoco.
         """
-        return (self.schedule, self.interval, self.starts_on) == (
+        mine = (self.every.start, self.every.every) if self.every else None
+        theirs = (other.every.start, other.every.every) if other.every else None
+        return (self.schedule, self.interval, self.starts_on, mine) == (
             other.schedule,
             other.interval,
             other.starts_on,
+            theirs,
         )
 
     def counts_on(self, now: datetime) -> bool:
-        """Si suma al tope diario: prendida y con alguna corrida por hacer.
+        """Si suma a las consultas al día: prendida y con alguna corrida por hacer.
 
         Una que termina hoy y cuyas horas ya pasaron no correrá más: no
         suma (Benji, 03/12/2026).
@@ -285,21 +331,17 @@ class AutomaticLookupDraft:
         return self.is_active and self.plan().next_after(now) is not None
 
     def runs_per_day(self) -> int:
-        """Corridas en un día en que corre (todas las de su serie)."""
+        """Corridas en un día en que corre (en su día con más)."""
         return self.plan().runs_per_series()
-
-    def limit_field(self) -> str:
-        """El campo del formulario donde se dice que pasa del tope."""
-        return "times" if self.interval is None else "intervalCount"
 
 
 def daily_runs(drafts: Iterable[AutomaticLookupDraft], now: datetime) -> int:
     """Corridas de la fecha con más, de hoy a 30 días, sumando las que cuentan.
 
-    Cuenta cada corrida en su fecha (una serie que pasa de la medianoche
-    suma en dos días) y solo dentro del rango de fechas de cada búsqueda.
-    Solo suman las prendidas a las que todavía les queda alguna corrida
-    después de ``now`` (``counts_on``).
+    Solo informa (la lista la muestra); ya no es un tope (ADR-0009). Cuenta
+    cada corrida en su fecha y solo dentro del rango de fechas de cada
+    búsqueda. Solo suman las prendidas a las que todavía les queda alguna
+    corrida después de ``now`` (``counts_on``).
 
     Example:
         >>> from app.domain.schedule import RunSchedule
@@ -313,42 +355,13 @@ def daily_runs(drafts: Iterable[AutomaticLookupDraft], now: datetime) -> int:
     plans = [draft.plan() for draft in drafts if draft.counts_on(now)]
     if not plans:
         return 0
-    # Las prendidas terminan a 30 días o menos (se revisa al guardar); el
-    # tope de días solo evita un ciclo largo con datos escritos a mano.
-    last = min(max(plan.ends_on for plan in plans), today + timedelta(days=MAX_DAYS_AHEAD))
+    last = min(max(plan.ends_on for plan in plans), today + timedelta(days=DAILY_RUNS_DAYS))
     best = 0
     day = today
     while day <= last:
         best = max(best, sum(plan.runs_on(day) for plan in plans))
         day += timedelta(days=1)
     return best
-
-
-def check_daily_limit(
-    draft: AutomaticLookupDraft,
-    others: Iterable[AutomaticLookupDraft],
-    role: Role,
-    now: datetime,
-) -> None:
-    """Revisa que la persona no pase de su tope de corridas al día.
-
-    Args:
-        draft: La búsqueda que se guarda.
-        others: Las demás búsquedas de la misma persona.
-        role: Su rol (cada uno tiene su tope, ``DAILY_LIMITS``).
-        now: Este momento en la Ciudad de México.
-
-    Raises:
-        ScheduleValidationError: Si con esta pasaría de su tope.
-    """
-    limit = DAILY_LIMITS[role]
-    total = daily_runs([draft, *others], now)
-    if draft.counts_on(now) and total > limit:
-        raise _invalid(
-            draft.limit_field(),
-            f"Puedes tener hasta {limit} consultas automáticas al día sumando todas tus "
-            f"búsquedas (con esta serían {total}). Cada corrida es una consulta real.",
-        )
 
 
 def check_runs_left(draft: AutomaticLookupDraft, now: datetime) -> None:
@@ -406,6 +419,7 @@ class ScheduledLookup:
         report_emails: A qué correos va el reporte PDF de cada corrida.
         interval: La regla de «cada X minutos», o ``None`` con horas fijas.
         starts_on: Primer día en que corre, o ``None``.
+        every: Desde, hasta y cada cuánto (ADR-0009), o ``None``.
     """
 
     lookup_id: int
@@ -420,9 +434,12 @@ class ScheduledLookup:
     report_emails: tuple[str, ...] = ()
     interval: IntervalRule | None = None
     starts_on: date | None = None
+    every: EveryRule | None = None
 
-    def plan(self) -> RunPlan:
-        """Sus corridas: horas, días y fechas (``RunPlan``)."""
+    def plan(self) -> RunPlan | EveryPlan:
+        """Sus corridas (``RunPlan`` o ``EveryPlan``)."""
+        if self.every is not None:
+            return EveryPlan(self.every)
         return RunPlan.of(self.schedule, self.interval, self.ends_on, self.starts_on)
 
     def _latest(self, now: datetime) -> datetime | None:

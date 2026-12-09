@@ -3,7 +3,8 @@
 Es el flujo de «Localizar» (especificación, historias H1 a H4):
 
 1. limpia el número (vacío o demasiado largo no se consulta);
-2. revisa el freno de la persona (tope de consultas por minuto);
+2. revisa que le alcancen los créditos (ADR-0010; los superusuarios no
+   gastan) y el freno de la persona (tope de consultas por minuto);
 3. pregunta a la compañía elegida o, en **modo automático**, a Telcel y
    Altán a la vez: la primera que traiga datos gana y la otra se deja de
    esperar (Benji, 27/11/2026: muchas veces no se sabe la compañía);
@@ -11,7 +12,10 @@ Es el flujo de «Localizar» (especificación, historias H1 a H4):
    quedan en ``None``; nunca 0, 0);
 5. guarda en la bitácora **cada pregunta a cada compañía**, también si falló
    o se canceló (``cancelled``), y deja un aviso de cambio con su id para que
-   las pantallas abiertas se actualicen solas (ADR-0007).
+   las pantallas abiertas se actualicen solas (ADR-0007);
+6. si la compañía respondió (con o sin ubicación, o «no está»), cobra a la
+   persona **lo que cueste esa compañía** (ADR-0011; los superusuarios ponen
+   los precios). Un error de la compañía o una cancelación no cobran.
 
 Los pasos 1 y 2 (``prepare``) van aparte del resto (``execute``) para que
 una consulta en segundo plano (``lookup_jobs.py``) avise de inmediato si el
@@ -25,16 +29,18 @@ No hace: no conoce HTTP, ni la base, ni el formato crudo de la fuente.
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from app.application.ports.changes import ChangePublisherPort
+from app.application.ports.credits import CreditGatePort
 from app.application.ports.lookup_source import (
     LookupLimiterPort,
     LookupLogPort,
     LookupSourcePort,
 )
 from app.application.use_cases.changes import NO_CHANGES
+from app.application.use_cases.credits import NO_CREDITS
 from app.domain.access import AuthUser
 from app.domain.changes import Change, ChangeKind
 from app.domain.lookup import (
@@ -104,24 +110,41 @@ class RunLookup:
         limiter: El freno por persona.
         clock: Reloj en segundos para medir la duración (``time.monotonic``).
         changes: Dónde se deja el aviso de cada consulta guardada (ADR-0007).
+        credit_gate: Los créditos de cada persona (ADR-0010); sin ellos, todo
+            alcanza y nada se cobra.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 — cada colaborador por nombre, como los demás casos de uso
         self,
         source: LookupSourcePort,
         log: LookupLogPort,
         limiter: LookupLimiterPort,
         clock: Callable[[], float],
         changes: ChangePublisherPort = NO_CHANGES,
+        *,
+        credit_gate: CreditGatePort = NO_CREDITS,
     ) -> None:
         self._source = source
         self._log = log
         self._limiter = limiter
         self._clock = clock
         self._changes = changes
+        self._credits = credit_gate
 
-    async def prepare(self, user: AuthUser, request: LookupRequest) -> str:
-        """Limpia el número y revisa el freno, sin consultar a nadie.
+    async def prepare(
+        self,
+        user: AuthUser,
+        request: LookupRequest,
+        running: Sequence[LookupSource | None] = (),
+    ) -> str:
+        """Limpia el número y revisa créditos y freno, sin consultar a nadie.
+
+        Args:
+            user: Quién consulta.
+            request: Lo que pide.
+            running: Las compañías de sus consultas que siguen en curso (aún
+                sin cobrar): los créditos tienen que alcanzar para ellas y
+                para esta.
 
         Returns:
             El número limpio.
@@ -129,9 +152,12 @@ class RunLookup:
         Raises:
             InvalidRequestError: Si el número queda vacío o es demasiado
                 largo (no se consulta ni se guarda).
+            InsufficientCreditsError: Si no le alcanzan los créditos.
             TooManyLookupsError: Si la persona pasó el tope por minuto.
         """
         query = normalized_query(request.query)
+        # Antes del freno: sin créditos no gasta un lugar del minuto.
+        await self._credits.check(user, request.source, running)
         if not await self._limiter.allow(user.username):
             raise TooManyLookupsError(_TOO_MANY)
         return query
@@ -142,13 +168,32 @@ class RunLookup:
         Si la tarea se cancela, las preguntas en curso quedan en la bitácora
         como ``cancelled`` y la cancelación sigue su camino.
 
+        Si la compañía respondió, cobra lo que cueste (una sola vez, también
+        en el modo de las dos a la vez).
+
         Raises:
             SourceError: Si la compañía elegida falló o, en modo automático,
-                si ninguna trajo datos y alguna falló.
+                si ninguna trajo datos y alguna falló (no se cobra).
         """
         if request.source is not None:
-            return await self._ask(user, request, query, request.source)
-        return await self._ask_both(user, request, query)
+            outcome = await self._ask(user, request, query, request.source)
+        else:
+            outcome = await self._ask_both(user, request, query)
+        await self._charge(user, request.source, outcome)
+        return outcome
+
+    async def _charge(
+        self, user: AuthUser, source: LookupSource | None, outcome: LookupOutcome
+    ) -> None:
+        try:
+            await self._credits.charge(user, source)
+        except Exception as error:
+            # La consulta ya se hizo y quedó en la bitácora: no se pierde su
+            # resultado porque falló el cobro. Solo ids, nunca el número.
+            logger.error(
+                "No se pudo cobrar el crédito de una consulta",
+                extra={"lookup_id": outcome.lookup_id, "error": type(error).__name__},
+            )
 
     async def run(self, user: AuthUser, request: LookupRequest) -> LookupOutcome:
         """``prepare`` y ``execute`` de una vez (ver los dos)."""

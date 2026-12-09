@@ -18,7 +18,7 @@
  * - abajo, la distancia entre las dos antenas, los minutos entre las dos
  *   consultas y el radio de la carpeta.
  *
- * Se viste como las demás fichas del mapa (`HeatSiteCard`,
+ * Se viste como las demás fichas del mapa (la ficha de zona de calor de antes,
  * `TrackPointCard`). Lo usa `TrajectoryMap`, que la pone en un `Popup` de
  * MapLibre junto al círculo o, en un mapa chico, fija arriba a la izquierda.
  * No hace: no mueve la cámara ni busca el lugar (lo recibe).

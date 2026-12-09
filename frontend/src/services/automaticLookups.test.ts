@@ -41,6 +41,7 @@ const INPUT: AutomaticInput = {
   mode: 'times',
   times: ['07:00'],
   interval: null,
+  every: null,
   days: [1, 2],
   startsOn: null,
   endsOn: '2026-12-07',
@@ -116,12 +117,15 @@ describe('forma de la respuesta', () => {
     );
   });
 
-  it('lista con el tope diario', async () => {
+  it('lista sin tope diario (ADR-0009): uno de antes que aún lo mande se ignora', async () => {
     reply({ items: [ITEM], dailyRuns: 3, dailyLimit: 12 });
     const list = await listAutomatic();
     expect(list.dailyRuns).toBe(3);
-    expect(list.dailyLimit).toBe(12);
+    expect(list).not.toHaveProperty('dailyLimit');
     expect(list.items).toHaveLength(1);
+
+    reply({ items: [ITEM], dailyRuns: 3 });
+    expect((await listAutomatic()).items).toHaveLength(1);
   });
 
   it('rechaza una lista sin tope', async () => {
@@ -163,6 +167,60 @@ describe('forma de la respuesta', () => {
   });
 });
 
+// Desde, hasta y cada cuánto (ADR-0009): el caso del jefe de Benji.
+const EVERY_ITEM = {
+  ...ITEM,
+  id: 9,
+  mode: 'every',
+  times: ['23:19'],
+  interval: null,
+  every: {
+    startsAt: '2026-12-06T23:19:00',
+    endsAt: '2026-12-06T23:23:00',
+    everyMinutes: 4,
+    total: 2,
+  },
+  startsOn: '2026-12-06',
+  endsOn: '2026-12-06',
+};
+
+describe('desde, hasta y cada cuánto (ADR-0009)', () => {
+  it('lee la regla sin segundos', () => {
+    const item = parseAutomatic(EVERY_ITEM);
+    expect(item.mode).toBe('every');
+    expect(item.every).toEqual({
+      startsAt: '2026-12-06T23:19',
+      endsAt: '2026-12-06T23:23',
+      everyMinutes: 4,
+    });
+    expect(parseAutomatic(ITEM).every).toBeNull();
+  });
+
+  it('rechaza una regla incompleta', () => {
+    expect(() => parseAutomatic({ ...EVERY_ITEM, every: { startsAt: 'x' } })).toThrow(ApiError);
+  });
+
+  it('manda solo su regla: sin horas, días ni primer día, y el fin como último día', async () => {
+    const spy = reply(EVERY_ITEM);
+    await updateAutomatic(9, { ...inputOf(parseAutomatic(EVERY_ITEM)), isActive: false });
+    expect(sent(spy).body).toEqual({
+      query: '5550000001',
+      source: 'fuente_a',
+      note: 'Caso 123',
+      mode: 'every',
+      times: [],
+      interval: null,
+      every: { startsAt: '2026-12-06T23:19', endsAt: '2026-12-06T23:23', everyMinutes: 4 },
+      days: [],
+      startsOn: null,
+      endsOn: '2026-12-06',
+      notifyEmail: true,
+      isActive: false,
+      reportEmails: [],
+    });
+  });
+});
+
 describe('lo que se manda', () => {
   it('crea con POST, el número en el cuerpo y la nota sin espacios de más', async () => {
     const spy = reply(ITEM, 201);
@@ -198,6 +256,7 @@ describe('lo que se manda', () => {
       [
         'days',
         'endsOn',
+        'every',
         'interval',
         'isActive',
         'mode',

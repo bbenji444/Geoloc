@@ -39,6 +39,8 @@ import {
   type LookupSource,
   startLookup,
 } from '../services/lookups';
+import { ApiError } from '../services/http';
+import { useConnectionStore } from '../store/connection';
 import { useGlobeStore } from '../store/globe';
 import { isRunning, runningCount, useSessionStore } from '../store/session';
 import { announceResult, askNotifyPermission, tabTitle } from '../ui/notify';
@@ -76,6 +78,11 @@ function settleBatch(): void {
     return;
   }
   settleArrivals(results);
+}
+
+/** El navegador no llegó al servidor (sin internet, o el servidor no responde). */
+function isNetworkError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'network_error';
 }
 
 /** Qué decir cuando nadie tuvo la ubicación. */
@@ -150,7 +157,7 @@ export function applyJobs(asked: readonly string[], jobs: readonly LookupJob[]):
  */
 export async function startLookups(
   numbers: readonly string[],
-  source: LookupSource | null,
+  source: LookupSource,
 ): Promise<Error | null> {
   const fresh = [...new Set(numbers)].filter(
     (query) => !isRunning(useSessionStore.getState(), source, query),
@@ -179,6 +186,8 @@ export async function startLookups(
   const failed = answers.find((answer) => answer.status === 'rejected');
   if (!failed) return null;
   const reason: unknown = failed.reason;
+  // Sin internet no llegó al servidor: no se consultó ni se cobró.
+  if (isNetworkError(reason)) return new Error(TEXTS.offlineStart);
   return reason instanceof Error ? reason : new Error(TEXTS.lookupFailed);
 }
 
@@ -212,6 +221,9 @@ export async function cancelOne(jobId: string): Promise<void> {
 export async function retryLookup(jobId: string): Promise<Error | null> {
   const item = useSessionStore.getState().pending.find((entry) => entry.jobId === jobId);
   if (!item) return null;
+  // Una de antes, pedida a las dos compañías a la vez: ya no se ofrece y no
+  // se sabe a cuál cobrar; se busca de nuevo eligiendo la compañía.
+  if (item.source === null) return new Error(TEXTS.chooseCompany);
   useSessionStore.getState().dismiss(jobId);
   return startLookups([item.query], item.source);
 }
@@ -241,7 +253,7 @@ export function useLookupPolling(): void {
       state.pending.filter((item) => item.outcome === null).map((item) => item.jobId),
     ),
   );
-  const { data } = useQuery({
+  const { data, error } = useQuery({
     queryKey: ['lookup-jobs', ids],
     queryFn: async () => ({ asked: ids, jobs: await fetchJobs(ids) }),
     enabled: ids.length > 0,
@@ -257,6 +269,14 @@ export function useLookupPolling(): void {
   useEffect(() => {
     if (data) applyJobs(data.asked, data.jobs);
   }, [data]);
+
+  // Sin llegar al servidor no se sabe cómo van: se dice «Sin conexión» en
+  // vez de dejar «Consultando…» como si nada. En cuanto responde, se quita.
+  const setApiUnreachable = useConnectionStore((s) => s.setApiUnreachable);
+  useEffect(() => {
+    if (isNetworkError(error)) setApiUnreachable(true);
+    else if (data) setApiUnreachable(false);
+  }, [data, error, setApiUnreachable]);
 
   // «(2) Localizador»: se ve aunque la persona esté en otra pestaña.
   useEffect(() => {

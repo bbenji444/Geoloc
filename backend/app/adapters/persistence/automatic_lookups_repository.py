@@ -20,7 +20,7 @@ consultas.
 
 import json
 from contextlib import AbstractContextManager
-from datetime import date, datetime
+from datetime import date, datetime, time
 
 from sqlalchemy import RowMapping, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
@@ -41,9 +41,9 @@ from app.domain.automatic_lookups import (
     run_key,
 )
 from app.domain.automatic_notices import NoticeContent
-from app.domain.automatic_plan import IntervalRule, ScheduleMode
+from app.domain.automatic_plan import EveryRule, IntervalRule, ScheduleMode
 from app.domain.lookup import LookupSource
-from app.domain.schedule import RunSchedule
+from app.domain.schedule import MINUTES_PER_HOUR, RunSchedule
 
 ENTITY = "automatic_lookup"
 
@@ -207,13 +207,31 @@ def _local(moment: datetime) -> datetime:
 
 def _interval(row: RowMapping) -> IntervalRule | None:
     # Horas fijas: las columnas del intervalo van vacías (lo exige la base).
-    if ScheduleMode(row["schedule_mode"]) is ScheduleMode.TIMES:
+    if ScheduleMode(row["schedule_mode"]) is not ScheduleMode.INTERVAL:
         return None
     return IntervalRule(
         start=row["interval_start"],
         every=row["interval_minutes"],
         count=row["interval_count"],
         until=row["interval_end"],
+    )
+
+
+def _clock(day: date, minute: int) -> datetime:
+    # Fecha y minuto del día guardados por separado, como hora de pared.
+    hour, rest = divmod(minute, MINUTES_PER_HOUR)
+    return datetime.combine(day, time(hour, rest))
+
+
+def _every(row: RowMapping) -> EveryRule | None:
+    # Desde, hasta y cada cuánto (migración 0012): el inicio es starts_on +
+    # interval_start y el fin, ends_on + interval_end.
+    if ScheduleMode(row["schedule_mode"]) is not ScheduleMode.EVERY:
+        return None
+    return EveryRule(
+        start=_clock(row["starts_on"], row["interval_start"]),
+        end=_clock(row["ends_on"], row["interval_end"]),
+        every=row["interval_minutes"],
     )
 
 
@@ -229,6 +247,7 @@ def _draft(row: RowMapping) -> AutomaticLookupDraft:
         report_emails=tuple(row["report_emails"]),
         interval=_interval(row),
         starts_on=row["starts_on"],
+        every=_every(row),
     )
 
 
@@ -243,7 +262,7 @@ def _run(row: RowMapping) -> RunRecord:
 
 def _values(draft: AutomaticLookupDraft) -> dict[str, object]:
     rule = draft.interval
-    return {
+    values: dict[str, object] = {
         "source": draft.source.value,
         "query": draft.query,
         "note": draft.note,
@@ -260,6 +279,14 @@ def _values(draft: AutomaticLookupDraft) -> dict[str, object]:
         "interval_end": rule.until if rule else None,
         "starts_on": draft.starts_on,
     }
+    if draft.every is not None:
+        every = draft.every
+        values.update(
+            interval_start=every.start.hour * MINUTES_PER_HOUR + every.start.minute,
+            interval_minutes=every.every,
+            interval_end=every.end.hour * MINUTES_PER_HOUR + every.end.minute,
+        )
+    return values
 
 
 async def _audit(conn: AsyncConnection, audit: AuditEntry, entity_id: int) -> None:
@@ -370,6 +397,7 @@ class PostgresAutomaticRuns:
                 report_emails=tuple(row["report_emails"]),
                 interval=_interval(row),
                 starts_on=row["starts_on"],
+                every=_every(row),
             )
             for row in rows
         ]

@@ -73,7 +73,12 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   // se guarda en el servidor (Benji, 05/12/2026, ADR-0008).
   useSavedLanes(caseId, detail.data?.entries);
   const watching = useCasesStore((s) => s.watching);
-  const back = useCasesStore((s) => s.back);
+  const close = useCasesStore((s) => s.back);
+  const returnTo = useCasesStore((s) => s.returnTo);
+  const back = () => {
+    close();
+    if (returnTo) window.location.hash = returnTo;
+  };
   // El reporte lleva el mismo periodo que el mapa y la lista de números, y
   // el mismo radio de coincidencias que el registro de abajo.
   const period = useCasePeriod(caseId);
@@ -93,7 +98,7 @@ export function CaseFolder({ caseId }: CaseFolderProps) {
   const backButton = (
     <HudButton size="sm" className="caso-volver" onClick={back}>
       <CaseIcon name="arrow_back" />
-      {CASE_TEXTS.back}
+      {returnTo ? CASE_TEXTS.backToTeam : CASE_TEXTS.back}
     </HudButton>
   );
 

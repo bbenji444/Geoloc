@@ -18,7 +18,7 @@ import { useGlobeStore } from '../store/globe';
 import { useLiveStore } from '../store/live';
 import { useSessionStore } from '../store/session';
 
-const ME_KEY = ['auth', 'me'] as const;
+export const ME_KEY = ['auth', 'me'] as const;
 
 /**
  * Cambia de persona (o a nadie) y borra todo lo demás de la caché.

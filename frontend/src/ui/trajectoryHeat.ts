@@ -21,6 +21,11 @@
  * geos se registraron ahí entre todos los números, cuántas de cada uno y la
  * primera y la última (como la ventana de la zona en el HTML del reporte).
  *
+ * **Las geos de una zona** (`HeatSite.geoList`, `zoneGeos`): cada consulta
+ * con su número y su lugar en el recorrido, para abrir la zona en abanico y
+ * ver cada geo por separado (Benji, 07/12/2026: «líneas que salen del
+ * círculo principal a otras bolitas… las geos desglosadas»).
+ *
  * Lo usa `components/Cases/TrajectoryMap.tsx` (y su leyenda,
  * `TrajectoryPlayer`). No hace: no dibuja (la capa y su rampa están en
  * `map/trajectoryLayer.ts`).
@@ -107,6 +112,17 @@ export function heatLaneInputs(
   }));
 }
 
+/** Una geo de una zona: de qué número es y cuál de sus consultas. */
+export interface HeatGeo {
+  /** El número en la lista de los que se ven (`lanes`). */
+  lane: number;
+  /** Su consulta en el recorrido de ese número (`timeline.stops`). */
+  index: number;
+  at: number;
+  /** Donde la dio la compañía (sin redondear). */
+  position: Position;
+}
+
 /** Lo que un número dejó en un sitio. */
 export interface HeatSiteLane {
   query: string;
@@ -131,6 +147,8 @@ export interface HeatSite {
   cellIds: string[];
   /** Cada número que estuvo ahí, en el orden en que se dieron. */
   lanes: HeatSiteLane[];
+  /** Cada geo del sitio, de la más vieja a la más nueva. */
+  geoList: HeatGeo[];
 }
 
 /**
@@ -142,17 +160,27 @@ export interface HeatSite {
  */
 export function heatSites(lanes: readonly HeatLaneInput[]): HeatSite[] {
   const sites = new Map<string, HeatSite>();
-  for (const lane of lanes) {
-    for (const stop of lane.stops) {
+  for (const [laneIndex, lane] of lanes.entries()) {
+    for (const [index, stop] of lane.stops.entries()) {
       if (!stop.position) continue;
       const position = sitePosition(stop.position);
       const key = String(position);
       let site = sites.get(key);
       if (!site) {
-        site = { key, position, geos: 0, first: stop.at, last: stop.at, cellIds: [], lanes: [] };
+        site = {
+          key,
+          position,
+          geos: 0,
+          first: stop.at,
+          last: stop.at,
+          cellIds: [],
+          lanes: [],
+          geoList: [],
+        };
         sites.set(key, site);
       }
       site.geos += 1;
+      site.geoList.push({ lane: laneIndex, index, at: stop.at, position: stop.position });
       site.first = Math.min(site.first, stop.at);
       site.last = Math.max(site.last, stop.at);
       if (stop.cellId && !site.cellIds.includes(stop.cellId)) site.cellIds.push(stop.cellId);
@@ -173,8 +201,31 @@ export function heatSites(lanes: readonly HeatLaneInput[]): HeatSite[] {
       mine.last = Math.max(mine.last, stop.at);
     }
   }
+  for (const site of sites.values()) site.geoList.sort((a, b) => a.at - b.at);
   return [...sites.values()].sort((a, b) => b.geos - a.geos || a.first - b.first);
 }
+
+/**
+ * Las geos de una zona del mapa (un sitio o varios que, de lejos, el mapa
+ * junta en una sola mancha con su número), de la más vieja a la más nueva.
+ *
+ * @param sites Todas las zonas (`heatSites`).
+ * @param keys Las claves de los sitios que forman la zona tocada.
+ * @example zoneGeos(sites, ['-99.1332,19.4326']).length // 15
+ */
+export function zoneGeos(sites: readonly HeatSite[], keys: readonly string[]): HeatGeo[] {
+  const wanted = new Set(keys);
+  return sites
+    .filter((site) => wanted.has(site.key))
+    .flatMap((site) => site.geoList)
+    .sort((a, b) => a.at - b.at);
+}
+
+/**
+ * Cuántas bolitas salen como mucho al abrir una zona: con más, las patas se
+ * vuelven una maraña. Las demás se cuentan en la bolita central («+N»).
+ */
+export const MAX_ZONE_LEGS = 40;
 
 /**
  * Las geos del sitio con más (0 si no hay ninguno): el tope del peso y de la
@@ -248,6 +299,38 @@ export function heatLegendMarks(most: number): HeatLegendMark[] {
 export const HEAT_SITE_ZOOM = 15;
 /** Lo que tarda el vuelo suave hasta la zona tocada, en milisegundos. */
 export const HEAT_SITE_FLY_MS = 900;
+
+/**
+ * Hasta cuántas geos una bolita que junta varios sitios se abre en abanico
+ * al tocarla; con más, primero se acerca el mapa hasta que se parte (Benji,
+ * 08/12/2026: «si yo selecciono un número muy grande, me hagas un zoom y ya
+ * a partir de ciertas geos ya me salga el desglose… mientras más le acerco a
+ * un punto, notas que hay geolocalizaciones cerca pero distintas»). Con 15
+ * el abanico todavía se lee sin encimarse.
+ */
+export const HEAT_FAN_MAX_GEOS = 15;
+
+/**
+ * Qué hace tocar una bolita: acercarse o abrirla en abanico.
+ *
+ * Args:
+ *   geos: Cuántas geos dice la bolita.
+ *   grouped: Si junta varios sitios (de lejos) o es uno solo.
+ *   splitsAt: El zoom al que la bolita se parte (`getClusterExpansionZoom`),
+ *     o `null` si ya no se parte más.
+ *
+ * Returns:
+ *   `'zoom'` si conviene acercarse primero; `'fan'` si ya se abre.
+ *
+ * @example heatZoneAction(67, true, 14) // 'zoom'
+ */
+export function heatZoneAction(
+  geos: number,
+  grouped: boolean,
+  splitsAt: number | null,
+): 'zoom' | 'fan' {
+  return grouped && geos > HEAT_FAN_MAX_GEOS && splitsAt !== null ? 'zoom' : 'fan';
+}
 
 /** A dónde va la cámara al elegir una zona: centro, zoom y duración del vuelo. */
 export interface HeatSiteCamera {

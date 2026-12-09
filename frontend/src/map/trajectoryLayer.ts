@@ -46,6 +46,7 @@ import type {
   CircleLayerSpecification,
   ExpressionSpecification,
   FillLayerSpecification,
+  GeoJSONSourceSpecification,
   HeatmapLayerSpecification,
   LineLayerSpecification,
   SymbolLayerSpecification,
@@ -537,6 +538,151 @@ export function heatSiteLayers(): CircleLayerSpecification[] {
         'circle-opacity': 0,
         'circle-stroke-color': PICKED_RING_COLOR,
         'circle-stroke-width': 2,
+      },
+    },
+  ];
+}
+
+// --- El número de cada zona de calor (Benji, 07/12/2026) -------------------
+// «Si hay una parte muy caliente, quiero que venga el número 15»: encima de
+// cada mancha, una bolita con cuántas geos hay ahí. De lejos, MapLibre junta
+// los sitios que caen a menos de `HEAT_COUNT_CLUSTER_PX` en una sola bolita
+// y suma sus geos; al acercarse se separan solas.
+
+/** Un sitio por figura, con sus geos; la fuente los agrupa (`heatCountSource`). */
+export const HEAT_COUNT_SOURCE = 'trayecto-calor-cuenta';
+/** La bolita de cada zona (también es lo que se toca para abrirla). */
+export const HEAT_COUNT_LAYER = 'trayecto-calor-cuenta-bolita';
+/** El brillo difuso detrás de cada bolita, del color de su calor. */
+export const HEAT_COUNT_GLOW_LAYER = 'trayecto-calor-cuenta-brillo';
+/** El número dentro de la bolita. */
+export const HEAT_COUNT_LABEL_LAYER = 'trayecto-calor-cuenta-numero';
+// Más o menos el radio de la mancha a media distancia (HEAT_RADIUS_BY_ZOOM):
+// dos sitios que se ven como una sola mancha dicen un solo número.
+const HEAT_COUNT_CLUSTER_PX = 44;
+// Hasta este zoom se agrupan; más cerca, cada sitio con su número. Era 17;
+// con las geos a pocos metros de su antena (Benji, 08/12/2026: «mientras
+// más le acerco… hay geolocalizaciones cerca pero distintas») se agrupan
+// hasta el 19, donde 44 px son unos 10 m: así se separan al acercarse.
+export const HEAT_COUNT_CLUSTER_MAX_ZOOM = 19;
+// Radio de la bolita según las geos que dice: 1 geo, 10 y 50 o más. Un poco
+// más grande que el número: la orilla se difumina (`HEAT_COUNT_BLUR`).
+const HEAT_COUNT_RADIUS: readonly number[] = [1, 11, 10, 14, 50, 19];
+/**
+ * El color de la bolita según sus geos (Benji, 08/12/2026: «si hay mucho,
+ * pues también le pongas ese tono un poquito rojo o amarillo, que parezca un
+ * mapa de calor, pero con los números visibles»). Los mismos tonos mate de
+ * `HEAT_RAMP`, casi opacos: azul pizarra con pocas, oliva y mostaza a media
+ * y rojo ladrillo con muchas. Antes todas eran gris oscuro.
+ */
+export const HEAT_COUNT_COLORS: readonly (readonly [number, string])[] = [
+  [1, 'rgba(47, 93, 120, 0.92)'],
+  [5, 'rgba(79, 138, 166, 0.92)'],
+  [12, 'rgba(143, 158, 69, 0.93)'],
+  [25, 'rgba(196, 164, 67, 0.94)'],
+  [45, 'rgba(168, 71, 58, 0.95)'],
+];
+// Sin aro blanco (Benji, 08/12/2026: «no me gusta que aparezcan los bordes
+// tan marcados… que se junte con el mapa de calor»): la orilla de la bolita
+// se desvanece en su brillo y el brillo en la mancha.
+const HEAT_COUNT_BLUR = 0.45;
+const HEAT_COUNT_TEXT = '#f8fafc';
+// Un contorno oscuro en las letras: el número se lee sobre la mostaza igual
+// que sobre el azul.
+const HEAT_COUNT_TEXT_HALO = 'rgba(3, 20, 28, 0.85)';
+// El brillo: más del doble de la bolita, difuso, para que se funda con la
+// mancha del calor.
+const HEAT_COUNT_GLOW_SCALE = 2.6;
+const HEAT_COUNT_GLOW_OPACITY = 0.55;
+
+/** El color de calor de una bolita según sus geos (`HEAT_COUNT_COLORS`). */
+const HEAT_COUNT_COLOR = [
+  'interpolate',
+  ['linear'],
+  ['get', 'geos'],
+  ...HEAT_COUNT_COLORS.flatMap(([geos, color]) => [geos, color]),
+] as ExpressionSpecification;
+
+/** Las opciones de la fuente: agrupa los sitios cercanos y suma sus geos. */
+export function heatCountSource(): GeoJSONSourceSpecification {
+  return {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+    cluster: true,
+    clusterRadius: HEAT_COUNT_CLUSTER_PX,
+    clusterMaxZoom: HEAT_COUNT_CLUSTER_MAX_ZOOM,
+    clusterProperties: { geos: ['+', ['get', 'geos']] },
+  };
+}
+
+/** Un punto por sitio con su clave y sus geos (`ui/trajectoryHeat.ts`). */
+export function heatCountFeatures(
+  sites: readonly { key: string; position: Position; geos: number }[],
+): TrajectoryCollection {
+  return collection(
+    sites.map((site) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: site.position },
+      properties: { key: site.key, geos: site.geos },
+    })),
+  );
+}
+
+/** El brillo, la bolita y su número; nacen escondidas, como la capa del calor. */
+export function heatCountLayers(): (CircleLayerSpecification | SymbolLayerSpecification)[] {
+  return [
+    {
+      id: HEAT_COUNT_GLOW_LAYER,
+      type: 'circle',
+      source: HEAT_COUNT_SOURCE,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['get', 'geos'],
+          ...HEAT_COUNT_RADIUS.map((value, index) =>
+            index % 2 === 1 ? value * HEAT_COUNT_GLOW_SCALE : value,
+          ),
+        ] as ExpressionSpecification,
+        'circle-color': HEAT_COUNT_COLOR,
+        'circle-blur': 1,
+        'circle-opacity': HEAT_COUNT_GLOW_OPACITY,
+      },
+    },
+    {
+      id: HEAT_COUNT_LAYER,
+      type: 'circle',
+      source: HEAT_COUNT_SOURCE,
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': [
+          'interpolate',
+          ['linear'],
+          ['get', 'geos'],
+          ...HEAT_COUNT_RADIUS,
+        ] as ExpressionSpecification,
+        'circle-color': HEAT_COUNT_COLOR,
+        'circle-blur': HEAT_COUNT_BLUR,
+        'circle-stroke-width': 0,
+      },
+    },
+    {
+      id: HEAT_COUNT_LABEL_LAYER,
+      type: 'symbol',
+      source: HEAT_COUNT_SOURCE,
+      layout: {
+        visibility: 'none',
+        'text-field': ['to-string', ['get', 'geos']],
+        'text-font': [LABEL_FONT],
+        'text-size': 11,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: {
+        'text-color': HEAT_COUNT_TEXT,
+        'text-halo-color': HEAT_COUNT_TEXT_HALO,
+        'text-halo-width': 1.2,
       },
     },
   ];

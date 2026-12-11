@@ -1574,3 +1574,16 @@ svg.automatica-resumen-icono {
 .automatica-cada-unidad {
   width: 9.5rem;
 }
+
+/* Una corrida exitosa se toca para verla en el globo: se ilumina como los
+   renglones de «Búsquedas» en «Accesos» (Benji, 11/12/2026). */
+.automatica-corrida-globo {
+  transition: background-color 0.15s;
+}
+.automatica-corrida-globo:hover:not(:disabled) {
+  background-color: rgb(125 211 252 / 0.08);
+}
+.automatica-corrida-globo:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}

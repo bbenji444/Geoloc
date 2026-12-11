@@ -7,7 +7,9 @@
  * corrida con «Exitoso» o «Error»; «Pausada» o «Terminó» (su fecha de fin ya
  * pasó o ya hizo todas sus consultas), y los botones
  * «Pausar», «Editar» y «Borrar» (este último pide confirmación en el mismo
- * lugar, con `ConfirmDelete`). «Ver corridas» despliega las últimas 50.
+ * lugar, con `ConfirmDelete`). «Ver corridas» despliega las últimas 50; las
+ * exitosas se tocan y se abren en «Localizar», en el globo y con su ficha,
+ * sin volver a consultar.
  *
  * Sigue la forma de la tarjeta de `SchedulesPanel` del monitor.
  *
@@ -21,7 +23,10 @@ import {
   useDeleteAutomatic,
   useSaveAutomatic,
 } from '../../hooks/useAutomaticLookups';
+import { userPicked } from '../../hooks/arrivals';
 import { type AutomaticLookup, inputOf } from '../../services/automaticLookups';
+import { fetchOwnLookup, hasCoordinates } from '../../services/lookups';
+import { useSessionStore } from '../../store/session';
 import { runStatusView, whenText } from '../../ui/automatic';
 import { everyCardText, everyRunsOn } from '../../ui/automaticEvery';
 import { ruleSummary, runsOnDate } from '../../ui/automaticPlan';
@@ -34,9 +39,27 @@ import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
 import { CarrierLogo } from '../ui/CarrierLogo';
+import { Icon } from '../ui/Icon';
 
-function Runs({ id }: { id: number }) {
+/**
+ * Abre en «Localizar» la consulta de una corrida: la ficha y el globo, como
+ * «Ver en el globo» de «Accesos», sin volver a consultar a la compañía.
+ *
+ * @returns `false` si la consulta ya no está en el historial de la persona.
+ */
+async function showRunOnGlobe(lookupId: number, query: string): Promise<boolean> {
+  const entry = await fetchOwnLookup(lookupId, query);
+  if (!entry?.result || !hasCoordinates(entry.result)) return false;
+  userPicked(useSessionStore.getState().recall(entry.result));
+  window.location.hash = '#/localizar';
+  return true;
+}
+
+function Runs({ id, query }: { id: number; query: string }) {
   const runs = useAutomaticRuns(id, true);
+  // La corrida que se está abriendo y, si no se pudo, por qué.
+  const [opening, setOpening] = useState<number | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   if (runs.isPending) return <p className="text-xs text-slate-400">{TEXTS.automaticRunsLoading}</p>;
   if (runs.error) {
     return (
@@ -48,24 +71,81 @@ function Runs({ id }: { id: number }) {
   if (runs.data.length === 0) {
     return <p className="text-xs text-slate-400">{TEXTS.automaticRunsEmpty}</p>;
   }
+  const open = (lookupId: number) => {
+    setOpening(lookupId);
+    setOpenError(null);
+    showRunOnGlobe(lookupId, query)
+      .then((shown) => {
+        if (!shown) setOpenError(TEXTS.automaticRunGone);
+      })
+      .catch((error: unknown) => {
+        setOpenError(error instanceof Error ? error.message : TEXTS.automaticRunGone);
+      })
+      .finally(() => {
+        setOpening(null);
+      });
+  };
   // Una sola columna, de la más nueva a la más vieja (Benji, 04/12/2026: en
   // dos columnas «se ve raro»). Angosta, para que cada estado quede junto a
-  // su hora y no al otro lado de la tarjeta.
+  // su hora y no al otro lado de la tarjeta. Las exitosas (trajeron un
+  // punto) se tocan para verlas en el globo (Benji, 11/12/2026).
   return (
-    <ul className="automatica-corridas grid max-w-xs gap-1 text-xs">
-      {runs.data.map((run) => {
-        const view = runStatusView(run.status);
-        return (
-          <li
-            key={run.slot}
-            className="automatica-corrida flex items-center justify-between gap-3 py-0.5"
-          >
-            <span className="font-mono text-slate-300">{whenText(run.slot)}</span>
-            <HudChip tone={view.tone}>{view.text}</HudChip>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="automatica-corridas grid max-w-xs gap-1 text-xs">
+        {runs.data.map((run) => {
+          const view = runStatusView(run.status);
+          const when = whenText(run.slot);
+          const content = (
+            <>
+              <span className="flex-1 font-mono text-slate-300">{when}</span>
+              <HudChip tone={view.tone}>{view.text}</HudChip>
+            </>
+          );
+          // El ícono va al final; sin él, un hueco igual para que los estados
+          // queden en columna.
+          const row = 'flex w-full items-center gap-3 px-1 py-0.5';
+          const lookupId = run.status === 'found' ? run.lookupId : null;
+          return (
+            <li key={run.slot} className="automatica-corrida">
+              {lookupId === null ? (
+                <div className={row}>
+                  {content}
+                  <span aria-hidden="true" className="w-4" />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={TEXTS.automaticRunShowOf(when)}
+                  title={TEXTS.automaticRunShow}
+                  disabled={opening !== null}
+                  onClick={() => {
+                    open(lookupId);
+                  }}
+                  className={`automatica-corrida-globo rounded-md text-left ${row}`}
+                >
+                  {content}
+                  <span className="flex w-4 items-center justify-center text-sky-300">
+                    {opening === lookupId ? (
+                      <>
+                        <Icon name="refresh" className="animate-spin text-base" />
+                        <span className="sr-only">{TEXTS.automaticRunOpening}</span>
+                      </>
+                    ) : (
+                      <Icon name="public" className="text-base" />
+                    )}
+                  </span>
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {openError && (
+        <p role="alert" className="mt-1 text-xs text-rose-300">
+          {openError}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -193,7 +273,7 @@ export function AutomaticCard({ item, onEdit }: AutomaticCardProps) {
         </button>
         {showRuns && (
           <div className="mt-2">
-            <Runs id={item.id} />
+            <Runs id={item.id} query={item.query} />
           </div>
         )}
       </div>

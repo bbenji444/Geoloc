@@ -143,6 +143,41 @@ async def test_el_pdf_de_una_consulta(renderer: ReportRenderer) -> None:
     assert "19.346700, -99.161700" in text
 
 
+# Lo que dice de dónde salen los datos o cómo se consiguen (Benji,
+# 11/12/2026: «no digas qué ya estamos usando… ni en los reportes, ni en el
+# HTML»). El crédito de las calles se queda: lo pide su licencia.
+_PROCEDURE = re.compile(
+    r"Wikipedia|Wikidata|Commons|fuentes? públicas?|listas? públicas?|Fuentes:"
+    r"|pregunta a la compañía|OpenFreeMap|mapa base del sistema|Del IMEI solo",
+    re.IGNORECASE,
+)
+
+
+async def test_los_reportes_no_dicen_de_donde_salen_los_datos(renderer: ReportRenderer) -> None:
+    case = await _case_data()
+    single = await _lookup_data()
+
+    texts = [
+        _pdf_text(renderer.pdf(case)),
+        _pdf_text(renderer.pdf(single)),
+        renderer.pdf_markup(case),
+        renderer.html(case),
+    ]
+
+    for text in texts:
+        assert _PROCEDURE.search(text) is None, _PROCEDURE.search(text)
+    # Ni las notas de trabajo del script y del CSS (strip_comments).
+    page = renderer.html(case)
+    assert "Benji" not in page
+    assert "REPORT_LIVE_TILES_URL" not in page
+    payload = json.loads(
+        renderer.html(case).split('id="report-data">', 1)[1].split("</script>", 1)[0]
+    )
+    for device in payload["devices"]:
+        assert "sources" not in device
+        assert device["credit"] is None or "url" not in device["credit"]
+
+
 async def test_el_html_es_un_solo_archivo_con_mapa_y_datos(renderer: ReportRenderer) -> None:
     data = await _case_data()
 

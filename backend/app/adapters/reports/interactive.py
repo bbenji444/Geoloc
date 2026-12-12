@@ -99,6 +99,35 @@ _JSON_ESCAPES = {
 }
 
 
+# Los comentarios del script y del CSS propios: un bloque /* … */ o una
+# línea // … que empiezan al inicio de su renglón (interactive.js no lleva
+# comentarios al final de una línea de código ni cadenas de varias líneas;
+# lo revisa test_report_render.py). En el CSS, cualquier /* … */.
+_JS_BLOCK_COMMENT = re.compile(r"^[ \t]*/\*.*?\*/[ \t]*\n", re.MULTILINE | re.DOTALL)
+_JS_LINE_COMMENT = re.compile(r"^[ \t]*//.*\n", re.MULTILINE)
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+
+
+def strip_comments(code: str, *, css: bool = False) -> str:
+    """Quita los comentarios del script o del CSS que van dentro del HTML.
+
+    Los comentarios son notas de trabajo (de dónde sale cada pieza, qué
+    servicio se usa, quién lo pidió): no van en un reporte que se entrega
+    (Benji, 11/12/2026: «no digas qué ya estamos usando… ni en el HTML»).
+
+    Args:
+        code: El ``interactive.js`` o el ``interactive.css`` tal cual.
+        css: Si es CSS (cualquier ``/* … */``); si no, solo los comentarios
+            de renglón completo del script.
+
+    Returns:
+        El mismo código sin comentarios.
+    """
+    if css:
+        return _CSS_COMMENT.sub("", code)
+    return _JS_LINE_COMMENT.sub("", _JS_BLOCK_COMMENT.sub("", code))
+
+
 def embed_fonts(css: str) -> str:
     """Pasa las fuentes WOFF2 de ``fonts/`` a ``data:`` (adaptado de ``web_css`` del monitor).
 
@@ -224,11 +253,6 @@ def _data_uri(image: DeviceImage | None) -> str | None:
     return f"data:{image.media_type};base64,{encoded}"
 
 
-def _https(url: str | None) -> str | None:
-    # Solo links https a las fuentes de la ficha (como la ficha de la pantalla).
-    return url if url and url.startswith("https://") else None
-
-
 def _device(device: ReportDevice, views: tuple[NumberView, ...]) -> dict[str, Any]:
     profile = device.profile
     credit = profile.image_credit
@@ -257,10 +281,12 @@ def _device(device: ReportDevice, views: tuple[NumberView, ...]) -> dict[str, An
             }
             for section in profile.sections
         ],
-        "sources": [{"name": item.name, "url": _https(item.url)} for item in profile.sources],
         "image": _data_uri(device.image),
         "credit": (
-            {"author": credit.author, "license": credit.license, "url": _https(credit.url)}
+            # Sin las fuentes de la ficha ni el link de la foto (Benji, 11/12/2026:
+            # «no digas qué ya estamos usando»); el autor y la licencia se quedan
+            # porque la licencia de la foto los pide.
+            {"author": credit.author, "license": credit.license}
             if credit and device.image
             else None
         ),

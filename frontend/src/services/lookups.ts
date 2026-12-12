@@ -6,7 +6,8 @@
  * cómo van varios turnos y `cancelLookup` cancela uno.
  *
  * `fetchHistory` trae, por páginas, todas las consultas de la persona que
- * guardó el servidor (el historial).
+ * guardó el servidor (el historial), y `fetchOwnLookup` una sola por su id
+ * (para abrir en el globo la corrida de una automática).
  *
  * El número va en el **cuerpo** de la petición, nunca en la URL, para que no
  * quede en los logs de nginx ni del gateway, ni en el historial del navegador
@@ -389,4 +390,29 @@ export async function fetchHistory(
   if (!Array.isArray(items)) throw badFormat();
   if (nextBefore !== null && typeof nextBefore !== 'number') throw badFormat();
   return { items: items.map(parseHistoryEntry), nextBefore };
+}
+
+/**
+ * Una consulta propia por su id, con sus datos, para abrirla en el globo (una
+ * corrida de una búsqueda automática solo trae el id de su consulta).
+ *
+ * Usa el historial con el cursor justo arriba del id (`before = id + 1`) y el
+ * número en el buscador: la primera de esa página es la consulta, si es de
+ * la persona (el servidor solo devuelve las propias). Así el número sigue
+ * yendo en el cuerpo y no hace falta otra ruta en la API.
+ *
+ * @param lookupId La consulta que hizo la corrida.
+ * @param query El número consultado (acota la búsqueda en el servidor).
+ * @returns La consulta, o `null` si ya no está en el historial de la persona.
+ */
+export async function fetchOwnLookup(
+  lookupId: number,
+  query: string,
+  signal?: AbortSignal,
+): Promise<HistoryEntry | null> {
+  const page = await fetchHistory(
+    { ...NO_HISTORY_FILTERS, digits: query, before: lookupId + 1 },
+    signal,
+  );
+  return page.items.find((item) => item.lookupId === lookupId) ?? null;
 }

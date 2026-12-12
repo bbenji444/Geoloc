@@ -61,6 +61,7 @@ from app.adapters.reports.interactive import (
     inline_safe,
     payload,
     payload_json,
+    strip_comments,
 )
 from app.adapters.reports.labels import (
     SOURCE_LABEL,
@@ -225,8 +226,11 @@ class ReportRenderer:
         }
         self._env.filters.update(filters)
         self._pdf_css = CASE_STYLESHEET.read_text(encoding="utf-8")
-        self._web_css = embed_fonts(WEB_STYLESHEET.read_text(encoding="utf-8"))
-        self._web_script = inline_safe(WEB_SCRIPT.read_text(encoding="utf-8"))
+        # Sin los comentarios de trabajo (strip_comments): son notas internas.
+        self._web_css = embed_fonts(
+            strip_comments(WEB_STYLESHEET.read_text(encoding="utf-8"), css=True)
+        )
+        self._web_script = inline_safe(strip_comments(WEB_SCRIPT.read_text(encoding="utf-8")))
         self._maplibre = classic_script(
             MAPLIBRE_MODULE.read_text(encoding="utf-8"), MAPLIBRE_GLOBAL
         )
@@ -330,7 +334,6 @@ class ReportRenderer:
             # del PDF.
             heat_low=HEAT_LEGEND_LOW,
             heat_high=HEAT_LEGEND_HIGH,
-            streets=bool(embedded and embedded.tiles),
             live_origin=live_origin(self._live_url),
             oraculo_icon=oraculo_icon_uri(),
             # Recursos del repositorio y el JSON ya escapado (payload_json).

@@ -619,16 +619,6 @@
     return node;
   }
 
-  function safeLink(url, text) {
-    // Solo links https (los arma el servidor, pero no se confía a ciegas).
-    if (typeof url !== "string" || url.indexOf("https://") !== 0) return el("span", null, text);
-    var link = el("a", null, text);
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    return link;
-  }
-
   function statusClass(status) {
     if (status === "found") return "estado ok";
     if (status === "found_without_coordinates") return "estado aviso";
@@ -2048,7 +2038,7 @@
       body.append(el("p", "equipo-kicker", "TAC " + device.tac + (device.modelCode ? " · " + device.modelCode : "") + (device.year ? " · " + device.year : "")));
       body.append(el("h3", null, device.title));
       body.append(deviceOwners(device.numbers || []));
-      if (!device.found) body.append(el("p", "muted", "El TAC no está en las listas públicas: no se sabe el modelo."));
+      if (!device.found) body.append(el("p", "muted", "Sin ficha del modelo."));
       device.sections.forEach(function (section, index) {
         var details = el("details");
         if (index === 0) details.open = true;
@@ -2062,17 +2052,8 @@
         details.append(table);
         body.append(details);
       });
-      if (device.sources.length) {
-        var sourcesLine = el("p", "credito", "Fuentes: ");
-        device.sources.forEach(function (source, k) {
-          if (k) sourcesLine.append(document.createTextNode(" · "));
-          sourcesLine.append(safeLink(source.url, source.name));
-        });
-        body.append(sourcesLine);
-      }
       if (device.credit) {
-        var credit = el("p", "credito", "Foto: ");
-        credit.append(safeLink(device.credit.url, device.credit.author || "autor"));
+        var credit = el("p", "credito", "Foto: " + (device.credit.author || "autor"));
         if (device.credit.license) credit.append(document.createTextNode(" · " + device.credit.license));
         body.append(credit);
       }

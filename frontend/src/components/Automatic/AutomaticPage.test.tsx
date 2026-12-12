@@ -12,6 +12,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAutomaticDraftStore } from '../../store/automaticDraft';
+import { useGlobeStore } from '../../store/globe';
+import { selectedLookup, useSessionStore } from '../../store/session';
 // La hoja de estilos como texto, para revisar su paleta.
 import automaticasCss from '../../styles/automaticas.css?raw';
 import { isPricesUrl, STARTING_PRICES } from '../../test/prices';
@@ -81,7 +83,28 @@ interface Call {
 }
 
 /** La API falsa: lista, guardar (o el 422 que se le pida), borrar y corridas. */
-function fakeApi(options: { items?: unknown[]; saveError?: unknown } = {}) {
+// La consulta que hizo la corrida exitosa (lookupId 40), como la manda el historial.
+const RUN_LOOKUP = {
+  lookupId: 40,
+  status: 'found',
+  query: '5550000001',
+  source: 'fuente_a',
+  cellId: '10000001',
+  lac: '101',
+  mcc: '334',
+  mnc: '20',
+  imei: null,
+  deviceModel: null,
+  radiusM: null,
+  externalUrl: null,
+  lat: 19.432608,
+  lng: -99.133209,
+  receivedAt: '2026-12-01T13:00:30Z',
+  elapsedMs: 30000,
+  automatic: true,
+};
+
+function fakeApi(options: { items?: unknown[]; saveError?: unknown; history?: unknown[] } = {}) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) =>
     Promise.resolve(
@@ -100,6 +123,10 @@ function fakeApi(options: { items?: unknown[]; saveError?: unknown } = {}) {
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(init.body as string) as unknown) : undefined;
     calls.push({ url, method, body });
+    // La consulta de la corrida exitosa, desde el historial (ver en el globo).
+    if (url.endsWith('/lookups/history')) {
+      return json({ items: options.history ?? [RUN_LOOKUP], nextBefore: null });
+    }
     if (url.endsWith('/runs')) {
       return json([
         { slot: '2026-12-01T13:00:00Z', status: 'found', lookupId: 40 },
@@ -169,6 +196,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   useAutomaticDraftStore.getState().clear();
+  useSessionStore.getState().clear();
+  window.location.hash = '';
 });
 
 describe('las tarjetas', () => {
@@ -278,6 +307,41 @@ describe('las tarjetas', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ver corridas' }));
     expect(await screen.findByText('Omitida')).toBeTruthy();
     expect(calls.some((call) => call.url.endsWith('/automatic-lookups/7/runs'))).toBe(true);
+  });
+
+  it('una corrida exitosa se abre en el globo, sin consultar de nuevo (Benji, 11/12/2026)', async () => {
+    const calls = fakeApi();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver corridas' }));
+    await screen.findByText('Omitida');
+    // Solo la exitosa se toca; la omitida no hizo consulta.
+    const buttons = screen.getAllByRole('button', { name: /^Ver en el globo la corrida de/ });
+    expect(buttons).toHaveLength(1);
+    const [button] = buttons;
+    if (!button) throw new Error('Sin la corrida exitosa');
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#/localizar');
+    });
+    expect(selectedLookup(useSessionStore.getState())?.lookupId).toBe(40);
+    expect(useGlobeStore.getState().target).toMatchObject({ lat: 19.432608, lng: -99.133209 });
+    // El número va en el cuerpo y el cursor justo arriba de la consulta.
+    const history = calls.find((call) => call.url.endsWith('/lookups/history'));
+    expect(history?.method).toBe('POST');
+    expect(history?.body).toMatchObject({ digits: '5550000001', before: 41 });
+    expect(calls.some((call) => call.url.endsWith('/lookups') && call.method === 'POST')).toBe(
+      false,
+    );
+  });
+
+  it('si la consulta ya no está en el historial lo dice y no se va del lugar', async () => {
+    fakeApi({ history: [] });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver corridas' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Ver en el globo la corrida de/ }));
+    expect(await screen.findByText('Esa consulta ya no está en tu historial.')).toBeTruthy();
+    expect(window.location.hash).toBe('');
   });
 
   it('las corridas van en una sola columna, de la más nueva a la más vieja (Benji, 04/12/2026)', async () => {

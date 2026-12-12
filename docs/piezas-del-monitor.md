@@ -215,8 +215,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/ui/Heartbeat.tsx` | `7a17e7678e2f` | `7a17e7678e2f` | idéntico | |
 | `frontend/src/components/ui/HudButton.tsx` | `a6baf28e810c` | `a6baf28e810c` | idéntico | |
 | `frontend/src/components/ui/HudChip.tsx` | `cd404433fbe1` | `cd404433fbe1` | idéntico | |
-| `frontend/src/components/ui/HudDatePicker.test.tsx` | `d1425bfe0b3f` | `d1425bfe0b3f` | idéntico | |
-| `frontend/src/components/ui/HudDatePicker.tsx` | `6e250ba98134` | `6e250ba98134` | idéntico | |
+| `frontend/src/components/ui/HudDatePicker.test.tsx` | `d1425bfe0b3f` | `d1425bfe0b3f` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |
+| `frontend/src/components/ui/HudDatePicker.tsx` | `6e250ba98134` | `6e250ba98134` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |
 | `frontend/src/components/ui/HudDock.test.tsx` | `4621e68ac8ff` | `28dd35307c62` | IP sustituidas | |
 | `frontend/src/components/ui/HudDock.tsx` | `97d6cb8ada2e` | `97d6cb8ada2e` | idéntico | F4: `children` para botones propios de la pantalla entre las secciones y «Salir» («Historial» de Localizar) |
 | `frontend/src/components/ui/HudPanel.tsx` | `1244f2a269b8` | `1244f2a269b8` | idéntico | |
@@ -274,11 +274,11 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
 | `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada`; F7: `requestFile` también manda un cuerpo JSON (los reportes de casos piden con POST y el id en el cuerpo, ADR-0005) |
 | `frontend/src/store/camera.ts` | `6e6f6e77d795` | `6e6f6e77d795` | idéntico | |
-| `frontend/src/styles/hud.css` | `aac3dc713dad` | `aac3dc713dad` | idéntico | |
+| `frontend/src/styles/hud.css` | `aac3dc713dad` | `aac3dc713dad` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |
 | `frontend/src/styles/index.css` | `fd8634449805` | `fd8634449805` | idéntico | |
 | `frontend/src/styles/mando.css` | `f73af9a29d82` | `f73af9a29d82` | idéntico | |
-| `frontend/src/ui/calendar.test.ts` | `f8d4653b8a10` | `f8d4653b8a10` | idéntico | |
-| `frontend/src/ui/calendar.ts` | `fbbf587de854` | `fbbf587de854` | idéntico | |
+| `frontend/src/ui/calendar.test.ts` | `f8d4653b8a10` | `f8d4653b8a10` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |
+| `frontend/src/ui/calendar.ts` | `fbbf587de854` | `fbbf587de854` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |
 | `frontend/src/ui/constellation.test.ts` | `7fd15d5d410b` | `7fd15d5d410b` | idéntico | |
 | `frontend/src/ui/constellation.ts` | `999dfbfdb50c` | `999dfbfdb50c` | idéntico | |
 | `frontend/src/ui/copyText.test.ts` | `73b2d6e96004` | `6addf4da2031` | IP sustituidas | |

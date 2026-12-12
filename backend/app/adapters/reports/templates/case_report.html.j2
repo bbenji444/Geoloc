@@ -203,7 +203,7 @@
       </td>
       <td class="device-body">
         {% if sheet.device %}
-          <p class="device-title">{{ sheet.device | device_title }}{% if not sheet.device.profile.found %} <span class="muted">· el TAC no está en las listas públicas</span>{% endif %}</p>
+          <p class="device-title">{{ sheet.device | device_title }}{% if not sheet.device.profile.found %} <span class="muted">· sin ficha del modelo</span>{% endif %}</p>
           <table class="specs">
             {% for left, right in sheet.device_rows %}
               <tr>
@@ -212,10 +212,10 @@
               </tr>
             {% endfor %}
           </table>
-          <p class="credit">{% if sheet.device.image and sheet.device.profile.image_credit %}Foto: {{ sheet.device.profile.image_credit.author or "autor sin nombre" }}{% if sheet.device.profile.image_credit.license %} ({{ sheet.device.profile.image_credit.license }}){% endif %} · {% endif %}Del IMEI solo se usa el TAC (8 dígitos); la ficha sale de fuentes públicas{% if sheet.device.profile.sources %} ({% for source in sheet.device.profile.sources %}{{ source.name }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.{% if sheet.other_devices %} También usó: {{ sheet.other_devices | join(", ") }}.{% endif %}</p>
+          <p class="credit">{% if sheet.device.image and sheet.device.profile.image_credit %}Foto: {{ sheet.device.profile.image_credit.author or "autor sin nombre" }}{% if sheet.device.profile.image_credit.license %} ({{ sheet.device.profile.image_credit.license }}){% endif %}.{% endif %}{% if sheet.other_devices %} También usó: {{ sheet.other_devices | join(", ") }}.{% endif %}</p>
         {% else %}
           <p class="device-title">Equipo</p>
-          <p class="muted">{% if sheet.other_devices %}Otros equipos: {{ sheet.other_devices | join(", ") }}.{% else %}La compañía no envió el IMEI en las consultas de este número: no hay ficha del equipo.{% endif %}</p>
+          <p class="muted">{% if sheet.other_devices %}Otros equipos: {{ sheet.other_devices | join(", ") }}.{% else %}Sin IMEI en las consultas de este número: no hay ficha del equipo.{% endif %}</p>
         {% endif %}
       </td>
     </tr>
@@ -370,7 +370,6 @@
   <div class="keep">
     <h2 class="block-title">Cómo leer este reporte</h2>
     <ol class="howto">
-      <li>Cada consulta es una pregunta a la compañía (Telcel o Altán) por la antena a la que estaba conectado el teléfono en ese momento.</li>
       <li>Las coordenadas son las de la <b>antena</b>, no las del teléfono: el dispositivo está dentro del círculo de su <b>radio</b>, no en el punto exacto. El código QR abre esas coordenadas en Google Maps.</li>
       <li>El <b>tramo</b> es la distancia en línea recta entre dos antenas seguidas y la velocidad sale de ese tramo entre el tiempo que pasó. Son estimaciones: el camino real puede ser más largo.</li>
       <li>{% if data.case %}Este reporte trae todas las consultas de cada número que hizo quien creó la carpeta, en el periodo elegido ({{ period_phrase }}){% if data.numbers | selectattr("truncated") | list %}; de un número con más de 500 en ese periodo van las 500 más recientes{% endif %}. Una <b>geo</b> es una consulta con ubicación: el mapa de calor cuenta cuántas geos hubo en cada antena. Hay <b>coincidencia</b> cuando dos números estuvieron a menos de {{ coincidence_m }} y a menos de {{ coincidence_minutes }} min.{% else %}Este reporte trae una sola consulta del historial de quien lo generó.{% endif %}</li>

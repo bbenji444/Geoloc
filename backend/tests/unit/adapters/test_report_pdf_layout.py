@@ -85,10 +85,7 @@ _COPIED_LABELS = re.compile(
 )
 _ROW = re.compile(r"<tr class=\"([^\"]*)\">")
 # Un renglón de «Cómo leer este reporte»: texto corrido, no rótulo.
-_BODY_SENTENCE = (
-    "Cada consulta es una pregunta a la compañía (Telcel o Altán) por la antena"
-    " a la que estaba conectado el teléfono en ese momento."
-)
+_BODY_SENTENCE = "Son estimaciones: el camino real puede ser más largo."
 # Trozos de texto más cortos (un «·» suelto, una coma) pueden venir de Noto.
 _MIN_CHUNK = 12
 # Lo que no es Orbitron: los «·», «», «©» y otras letras que Orbitron no

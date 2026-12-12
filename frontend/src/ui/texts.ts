@@ -568,11 +568,10 @@ export const TEXTS = {
   deviceLoading: 'Identificando el equipo…',
   deviceLoadingSteps: ['Leyendo el TAC', 'Buscando el modelo', 'Trayendo la foto'],
   deviceNotFound: 'Modelo no encontrado',
-  deviceNotFoundDetail:
-    'Los primeros 8 dígitos de este IMEI no están en la lista pública de modelos.',
-  deviceNoSpecs: 'No hay características públicas de este modelo.',
+  deviceNotFoundDetail: 'No hay ficha para los primeros 8 dígitos de este IMEI.',
+  deviceNoSpecs: 'No hay características de este modelo.',
   devicePartial:
-    'No se pudo consultar internet: solo se muestran la marca y el modelo. Intenta más tarde.',
+    'No se pudo completar la ficha: solo se muestran la marca y el modelo. Intenta más tarde.',
   deviceNoImage: 'Sin foto',
   deviceRetry: 'Reintentar',
   deviceBrand: 'Marca',
@@ -581,8 +580,7 @@ export const TEXTS = {
   deviceVariant: 'Variante',
   deviceTac: 'TAC',
   devicePhotoCredit: 'Foto',
-  deviceSources: 'Fuentes',
-  deviceValuesNote: 'Los valores vienen como los publica la fuente (en inglés).',
+  deviceValuesNote: 'Algunos valores vienen en inglés.',
 } as const;
 
 /** Nombre de cada campo de la tarjeta (y de la ficha que se copia). */
@@ -1054,7 +1052,7 @@ export const CREDIT_TEXTS = {
   connected: 'Conectada',
   notConnected: 'Sin conectar',
   notConnectedHint:
-    'Una compañía nueva queda «Sin conectar» hasta que el servicio interno la consulte; su precio ya queda listo.',
+    'Una compañía nueva queda «Sin conectar» hasta que se habilite; su precio ya queda listo.',
   priceLabel: (company: string) => `Créditos por consulta en ${company}`,
   perLookup: 'por consulta',
   remove: 'Quitar',

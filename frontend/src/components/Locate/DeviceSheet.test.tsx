@@ -103,11 +103,10 @@ describe('DeviceSheet', () => {
     expect(within(battery).getByText('Li-ion 5000 mAh')).toBeTruthy();
     expect(screen.getByText('SM-S938B')).toBeTruthy();
     expect(screen.getByText(/Alvis Jean · CC BY-SA 4.0/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Wikipedia' }).getAttribute('rel')).toBe(
-      'noopener noreferrer',
-    );
-    // Una fuente sin página va como texto, sin enlace.
-    expect(screen.getByText(/Sin enlace/).tagName).toBe('SPAN');
+    // Ni las fuentes de la ficha ni el enlace de la foto (Benji, 11/12/2026:
+    // «no digas qué ya estamos usando»).
+    expect(screen.queryByText(/Wikipedia|Commons|Sin enlace|Fuentes/)).toBeNull();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
     // En pantalla va el TAC, nunca el IMEI completo.
     expect(screen.queryByText(IMEI)).toBeNull();
   });
@@ -128,7 +127,7 @@ describe('DeviceSheet', () => {
     expect(screen.queryByText(TEXTS.deviceValuesNote)).toBeNull();
   });
 
-  it('a medias: avisa que internet no respondió', async () => {
+  it('a medias: avisa que la ficha quedó incompleta', async () => {
     reply({ ...DEVICE, complete: false, sections: [], imageId: null, imageCredit: null });
     wrap(<DeviceSheet imei={IMEI} onClose={() => undefined} />);
     expect(await screen.findByText(TEXTS.devicePartial)).toBeTruthy();

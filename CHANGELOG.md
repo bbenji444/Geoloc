@@ -16,6 +16,8 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ### Cambiado
 
+- **Sin decir de dónde salen los datos:** el PDF, el HTML y la ficha del equipo ya no nombran las fuentes de la ficha (antes «Fuentes: Wikipedia…», «listas públicas», el enlace de la foto), ni explican cómo se hace cada consulta, ni de dónde salen las calles. El HTML ya no lleva los comentarios internos de su código. Se quedan el autor y la licencia de la foto y el crédito de las calles en el mapa, que piden sus licencias.
+
 - **PDF: antena y radio de 1 km:** en los mapas de la hoja de cada número, la última ubicación es una antena (torre azul marino, foco rojo y ondas de señal) con un radio fijo de 1 km en rojo, con resplandor y su rótulo «Radio 1 km», en lugar de la gota y el radio de la compañía (que sigue escrito en «Radio»). Si el número tiene una sola ubicación (o ninguna), ya no sale el recuadro gris de «Trayecto del número».
 
 - **«Casos» muestra solo tus carpetas:** también al superusuario. Las de las demás personas están en «Accesos → Búsquedas», que ahora tiene dos vistas: «Consultas» (como antes) y «Carpetas», agrupadas por persona con su estado, sus números y el filtro abiertas, cerradas o todas. Se abren de solo lectura y «Volver a Búsquedas» regresa ahí. En «Precio por consulta» y «Mis créditos», Telcel y Altán llevan su logo.

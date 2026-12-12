@@ -5,9 +5,11 @@
  *
  * - Mientras busca, un teléfono dibujado con una línea que lo recorre y los
  *   pasos («Leyendo el TAC», «Buscando el modelo», «Trayendo la foto»).
- * - Si el TAC no está en la lista pública: «Modelo no encontrado».
- * - Si internet no respondió: marca y modelo, con un aviso.
- * - La foto lleva su autor y licencia, y cada dato su fuente con enlace.
+ * - Si no hay ficha para el TAC: «Modelo no encontrado».
+ * - Si la ficha quedó a medias: marca y modelo, con un aviso.
+ * - La foto lleva su autor y licencia (lo pide su licencia). Sin fuentes
+ *   ni enlaces de dónde sale la ficha (Benji, 11/12/2026: «no digas qué ya
+ *   estamos usando»).
  *
  * Es su propia ventana (portal sobre `document.body`): se cierra con Esc, con
  * «×», con un clic en el fondo o, en el celular, con «Cerrar» abajo (donde
@@ -23,7 +25,6 @@ import { createPortal } from 'react-dom';
 
 import { useDevice } from '../../hooks/useDevice';
 import { type DeviceProfile, deviceImageUrl } from '../../services/devices';
-import { safeExternalUrl } from '../../services/lookups';
 import { TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
@@ -64,7 +65,6 @@ function Scanning() {
 function Photo({ device }: { device: DeviceProfile }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const credit = device.imageCredit;
-  const creditUrl = safeExternalUrl(credit?.url ?? null);
   const hasPhoto = device.imageId !== null && state !== 'failed';
   return (
     <figure className="equipo-foto">
@@ -90,14 +90,6 @@ function Photo({ device }: { device: DeviceProfile }) {
       {hasPhoto && credit && (credit.author ?? credit.license) && (
         <figcaption className="equipo-foto__credito">
           {TEXTS.devicePhotoCredit}: {[credit.author, credit.license].filter(Boolean).join(' · ')}
-          {creditUrl && (
-            <>
-              {' '}
-              <a href={creditUrl} target="_blank" rel="noopener noreferrer">
-                Commons
-              </a>
-            </>
-          )}
         </figcaption>
       )}
     </figure>
@@ -114,7 +106,6 @@ function Chip({ label, value }: { label: string; value: string | number | null }
 }
 
 function Found({ device }: { device: DeviceProfile }) {
-  const links = device.sources.map((source) => ({ ...source, url: safeExternalUrl(source.url) }));
   return (
     <div className="equipo-cuerpo">
       <Photo device={device} />
@@ -154,23 +145,6 @@ function Found({ device }: { device: DeviceProfile }) {
           </section>
         ))}
         {device.sections.length > 0 && <p className="equipo-nota">{TEXTS.deviceValuesNote}</p>}
-        {links.length > 0 && (
-          <p className="equipo-fuentes">
-            {TEXTS.deviceSources}:{' '}
-            {links.map((source, index) => (
-              <span key={source.name}>
-                {index > 0 && ' · '}
-                {source.url ? (
-                  <a href={source.url} target="_blank" rel="noopener noreferrer">
-                    {source.name}
-                  </a>
-                ) : (
-                  source.name
-                )}
-              </span>
-            ))}
-          </p>
-        )}
       </div>
     </div>
   );

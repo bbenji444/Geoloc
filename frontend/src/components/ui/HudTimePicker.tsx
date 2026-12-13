@@ -393,9 +393,22 @@ export function HudTimePicker({
     const count = part === 'hour' ? hours.length : minutes.length;
     if (target !== undefined) {
       // Se desliza sola: al llegar deja de hacerlo; no es la rueda.
-      if (Math.abs(event.currentTarget.scrollTop - target) <= CENTERED_TOLERANCE_PX) {
+      const list = event.currentTarget;
+      const arrive = () => {
         gliding.current[part] = undefined;
-        recenterCopy(event.currentTarget, count);
+        // Si algo la frenó a medio camino, termina el viaje de golpe: lo que
+        // se ve al centro es siempre lo elegido.
+        const row = (list.children[0] as HTMLElement | undefined)?.offsetHeight ?? 0;
+        if (Math.abs(list.scrollTop - target) > row / 2) list.scrollTop = target;
+        recenterCopy(list, count);
+      };
+      window.clearTimeout(scrollTimers.current[part]);
+      if (Math.abs(list.scrollTop - target) <= CENTERED_TOLERANCE_PX) {
+        arrive();
+      } else {
+        // El imán de la columna (`scroll-snap`) la deja a un píxel y pico de
+        // su destino (medido: 2016.8 contra 2018): si deja de moverse, llegó.
+        scrollTimers.current[part] = window.setTimeout(arrive, SCROLL_SETTLE_MS);
       }
       return;
     }

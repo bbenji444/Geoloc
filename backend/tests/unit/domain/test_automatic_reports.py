@@ -71,7 +71,7 @@ def test_el_correo_lleva_el_numero_tapado_y_el_adjunto() -> None:
         status=RunStatus.NOT_FOUND,
         slot=SLOT,
         note="Caso <Robo>",
-        attachment_name="reporte.pdf",
+        attachment_names=("reporte.pdf", "reporte.html"),
     )
 
     assert content.subject == "Reporte 55 •••• 5088 · corrida 02/12/2026, 15:00 (CDMX)"
@@ -79,18 +79,35 @@ def test_el_correo_lleva_el_numero_tapado_y_el_adjunto() -> None:
     assert "Altán" in content.html_body
     assert "Error" in content.html_body
     assert "Caso &lt;Robo&gt;" in content.html_body
-    assert "va adjunto: <i>reporte.pdf</i>" in content.html_body
+    assert "va adjunto: <i>reporte.pdf</i> y <i>reporte.html</i>" in content.html_body
+    assert "se abre con el navegador" in content.html_body
+    assert "no está disponible" not in content.html_body
 
 
-def test_sin_pdf_el_correo_lo_dice() -> None:
+def test_sin_reporte_el_correo_lo_dice() -> None:
     content = report_mail_content(
         query="5550005088",
         source=LookupSource.A,
         status=RunStatus.FOUND,
         slot=SLOT,
         note="",
-        attachment_name=None,
+        attachment_names=(),
     )
 
     assert "no está disponible" in content.html_body
     assert "Nota" not in content.html_body
+
+
+def test_con_un_solo_formato_dice_que_falta_el_otro() -> None:
+    content = report_mail_content(
+        query="5550005088",
+        source=LookupSource.A,
+        status=RunStatus.FOUND,
+        slot=SLOT,
+        note="",
+        attachment_names=("reporte.pdf",),
+    )
+
+    assert "va adjunto: <i>reporte.pdf</i>." in content.html_body
+    assert "El otro formato de esta corrida no está disponible" in content.html_body
+    assert "navegador" not in content.html_body

@@ -266,10 +266,13 @@ async def test_la_corrida_manda_el_reporte_pdf_a_sus_correos(
     [mail] = sender.sent
     assert mail.to == "equipo@ejemplo.test"
     assert mail.subject == "Reporte 55 •••• 0001 · corrida 01/12/2026, 15:00 (CDMX)"
-    assert mail.attachment is not None
-    assert mail.attachment.content.startswith(b"%PDF")
-    assert mail.attachment.filename.endswith(".pdf")
-    assert TEST_NUMBER not in mail.attachment.filename + mail.subject + mail.html_body
+    # Benji, 13/12/2026: el reporte en PDF y en HTML.
+    pdf, html = mail.attachments
+    assert pdf.content.startswith(b"%PDF")
+    assert pdf.filename.endswith(".pdf")
+    assert html.content.lstrip().lower().startswith(b"<!doctype html")
+    assert html.filename.endswith(".html")
+    assert TEST_NUMBER not in pdf.filename + html.filename + mail.subject + mail.html_body
     with sync_engine.connect() as conn:
         actions = list(
             conn.execute(

@@ -9,11 +9,15 @@ Origen: ``ComposioEmailSender`` de ``monitor-noticias@a745797``
 solo el envío de correo, sin conectar cuentas ni WhatsApp, y los errores como
 ``MailSendError`` en vez de ``SendResult``. La herramienta y los argumentos
 por proveedor, la clasificación de errores reintentables y el adjunto son
-los del monitor: el PDF se escribe en un archivo y se le pasa su ruta en
-``attachment``; Composio lo sube. Igual que en el monitor
+los del monitor: cada adjunto se escribe en un archivo y se le pasa su ruta en
+``attachment``; Composio lo sube. Con varios (el reporte en PDF y en HTML,
+13/12/2026) va la lista de rutas: ``OUTLOOK_SEND_EMAIL`` y
+``GMAIL_SEND_EMAIL`` aceptan «a single file or a list of files» (su esquema
+en Composio, consultado el 13/12/2026) y la librería sube cada ruta de la
+lista. Igual que en el monitor
 (``build_composio_client``), el cliente solo puede subir archivos de **una**
 carpeta propia (``file_upload_dirs``): si por un error se le pidiera
-adjuntar el ``.env``, se niega. Cada PDF vive ahí solo mientras se manda.
+adjuntar el ``.env``, se niega. Cada adjunto vive ahí solo mientras se manda.
 
 La librería ``composio`` es síncrona: se llama en otro hilo.
 
@@ -30,7 +34,7 @@ import logging
 import re
 import shutil
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
@@ -188,14 +192,17 @@ class ComposioMailSender:
             )
         return self._client
 
-    def _write_attachment(self, attachment: MailAttachment) -> Path:
-        """Escribe el adjunto en su propia subcarpeta (dos envíos no chocan)."""
+    def _write_attachments(self, attachments: Sequence[MailAttachment]) -> list[Path]:
+        """Escribe los adjuntos en una subcarpeta del envío (dos envíos no chocan)."""
         self._upload_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(dir=self._upload_dir))
-        name = _UNSAFE_NAME.sub("_", Path(attachment.filename).name) or _DEFAULT_ATTACHMENT_NAME
-        path = folder / name
-        path.write_bytes(attachment.content)
-        return path
+        paths: list[Path] = []
+        for attachment in attachments:
+            name = _UNSAFE_NAME.sub("_", Path(attachment.filename).name) or _DEFAULT_ATTACHMENT_NAME
+            path = folder / name
+            path.write_bytes(attachment.content)
+            paths.append(path)
+        return paths
 
     async def send(
         self,
@@ -203,19 +210,19 @@ class ComposioMailSender:
         to: str,
         subject: str,
         html_body: str,
-        attachment: MailAttachment | None = None,
+        attachments: Sequence[MailAttachment] = (),
     ) -> str:
         """Ver ``MailSenderPort.send``."""
-        if attachment is None:
-            return await self._send(to=to, subject=subject, html_body=html_body, path=None)
-        path = await asyncio.to_thread(self._write_attachment, attachment)
+        if not attachments:
+            return await self._send(to=to, subject=subject, html_body=html_body, paths=[])
+        paths = await asyncio.to_thread(self._write_attachments, attachments)
         try:
-            return await self._send(to=to, subject=subject, html_body=html_body, path=path)
+            return await self._send(to=to, subject=subject, html_body=html_body, paths=paths)
         finally:
-            # El PDF lleva la ubicación: no se queda en el disco.
-            await asyncio.to_thread(shutil.rmtree, path.parent, True)
+            # El reporte lleva la ubicación: no se queda en el disco.
+            await asyncio.to_thread(shutil.rmtree, paths[0].parent, True)
 
-    async def _send(self, *, to: str, subject: str, html_body: str, path: Path | None) -> str:
+    async def _send(self, *, to: str, subject: str, html_body: str, paths: list[Path]) -> str:
         slug, to_field = _SEND_TOOL[self._provider]
         arguments: dict[str, Any] = {
             to_field: to,
@@ -223,8 +230,11 @@ class ComposioMailSender:
             "body": html_body,
             "is_html": True,
         }
-        if path is not None:
-            arguments["attachment"] = str(path)
+        # Uno solo va como antes (la ruta); varios, como lista de rutas.
+        if len(paths) == 1:
+            arguments["attachment"] = str(paths[0])
+        elif paths:
+            arguments["attachment"] = [str(path) for path in paths]
         try:
             raw = await asyncio.to_thread(
                 lambda: self._get_client().tools.execute(

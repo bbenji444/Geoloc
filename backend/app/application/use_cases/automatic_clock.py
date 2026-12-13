@@ -12,7 +12,7 @@ Cada minuto (``tick``), como el sistema:
 4. al terminar se anota cómo salió y, si la búsqueda avisa por correo y la
    persona tiene correo, se deja el aviso en la bandeja (sin ubicación);
 5. si la corrida consultó y la búsqueda tiene correos para el reporte, se
-   les manda el reporte PDF (``SendAutomaticReports``). Una falla ahí no
+   les manda el reporte en PDF y HTML (``SendAutomaticReports``). Una falla ahí no
    toca la corrida, que ya quedó anotada.
 
 Al reservar, omitir y terminar cada corrida deja un aviso de cambio con el id
@@ -70,7 +70,7 @@ class RunAutomaticLookups:
         send_notices: Si se dejan avisos en la bandeja (``MAIL_ENABLED``): con
             el correo apagado no se juntan avisos viejos que saldrían de golpe
             al prenderlo.
-        reports: Quien manda el reporte PDF a los correos de cada búsqueda,
+        reports: Quien manda el reporte (PDF y HTML) a los correos de cada búsqueda,
             o ``None`` con el correo apagado.
         changes: Dónde se deja el aviso de cada corrida (ADR-0007).
     """
@@ -202,7 +202,7 @@ class RunAutomaticLookups:
 
 
 async def _send_report(reports: SendAutomaticReports, run: FinishedRun) -> None:
-    # La corrida ya quedó anotada: pase lo que pase con el PDF o el correo,
+    # La corrida ya quedó anotada: pase lo que pase con el reporte o el correo,
     # no se toca ni se vuelve a correr. Solo el tipo del error: su texto
     # podría traer una dirección.
     try:

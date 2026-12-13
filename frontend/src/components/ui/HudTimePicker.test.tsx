@@ -230,7 +230,10 @@ describe('HudTimePicker', () => {
     fireEvent.keyDown(hours, { key: 'ArrowRight' });
     const minutes = column('Minutos');
     expect(document.activeElement).toBe(minutes);
+    // Da la vuelta, como un reloj (Benji, 13/12/2026).
     fireEvent.keyDown(minutes, { key: 'ArrowUp' });
+    expect(selected('Minutos')).toBe('59');
+    fireEvent.keyDown(minutes, { key: 'ArrowDown' });
     expect(selected('Minutos')).toBe('00');
     // Re Pág baja cuatro renglones; los minutos van de uno en uno (02/12/2026).
     fireEvent.keyDown(minutes, { key: 'PageDown' });
@@ -241,6 +244,48 @@ describe('HudTimePicker', () => {
 
     expect(onChange).toHaveBeenCalledWith('07:05');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  // Benji, 13/12/2026: «si está en 00, con que le haga poquito hacia arriba
+  // ya está el 58». Las columnas son un tambor que da la vuelta.
+  it('las columnas dan la vuelta: de 00 hacia arriba sigue 23 o 59', () => {
+    const onChange = vi.fn();
+    render(<Harness initial="00:00" onChange={onChange} />);
+
+    fireEvent.click(trigger());
+    // El lector de pantalla ve una sola lista, aunque se dibuje repetida.
+    expect(within(column('Horas')).getAllByRole('option')).toHaveLength(24);
+    expect(within(column('Minutos')).getAllByRole('option')).toHaveLength(60);
+    expect(column('Horas').children.length).toBeGreaterThan(24);
+
+    fireEvent.keyDown(column('Horas'), { key: 'ArrowUp' });
+    expect(selected('Horas')).toBe('23');
+    fireEvent.keyDown(column('Horas'), { key: 'ArrowDown' });
+    fireEvent.keyDown(column('Horas'), { key: 'ArrowDown' });
+    expect(selected('Horas')).toBe('01');
+    fireEvent.keyDown(column('Horas'), { key: 'ArrowRight' });
+    fireEvent.keyDown(column('Minutos'), { key: 'PageUp' });
+    expect(selected('Minutos')).toBe('56');
+    fireEvent.keyDown(column('Minutos'), { key: 'Enter' });
+
+    expect(onChange).toHaveBeenCalledWith('01:56');
+  });
+
+  it('girar la rueda hacia arriba desde 00 deja elegida la de la otra vuelta', () => {
+    vi.useFakeTimers();
+    try {
+      render(<Harness initial="00:00" />);
+      fireEvent.click(trigger());
+      // Un renglón arriba del 00 de la copia de en medio: el 59 de la de antes.
+      const middleZero = 2 * 60;
+      scrollTo('Minutos', middleZero - 1);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(selected('Minutos')).toBe('59');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Escape cierra sin cambiar la hora', () => {

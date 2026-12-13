@@ -219,7 +219,8 @@
 .hud-hora-opcion:hover {
   color: #fff;
 }
-.hud-hora-opcion[aria-selected='true'] {
+/* La elegida brilla en todas las copias del tambor (la columna da la vuelta). */
+.hud-hora-opcion[data-activa] {
   color: #fff;
   font-weight: 700;
   text-shadow: 0 0 10px rgb(0 210 255 / 0.8);

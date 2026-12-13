@@ -218,7 +218,7 @@ def _automatic_loop(
             api_key=settings.composio_api_key.get_secret_value(),
         )
         notices = SendAutomaticNotices(runs, sender, scope, _mexico_city_now)
-        # El PDF del correo es el mismo de «Generar reporte» (ADR-0005).
+        # El reporte del correo (PDF y HTML) es el mismo de «Generar reporte» (ADR-0005).
         automatic_reports = SendAutomaticReports(
             runs, GeneratedAutomaticReport(reports), sender, scope
         )

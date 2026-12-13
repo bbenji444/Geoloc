@@ -1,14 +1,14 @@
 """Puerto del correo: avisos y reportes de las búsquedas automáticas (F6, ADR-0002).
 
-- ``MailSenderPort``: manda un correo HTML a una dirección, con un adjunto
-  opcional, y regresa la referencia que dio el proveedor. Su adaptador es
+- ``MailSenderPort``: manda un correo HTML a una dirección, con los adjuntos
+  que lleve (ninguno, uno o varios), y regresa la referencia que dio el proveedor. Su adaptador es
   ``adapters/mail/composio_mail.py`` (Composio, igual que el monitor).
-- ``MailAttachment``: el archivo adjunto (el reporte PDF).
+- ``MailAttachment``: un archivo adjunto (el reporte en PDF o en HTML).
 - ``MailSendError``: el envío falló; dice si vale la pena reintentar.
 
 Quién lo usa: el caso de uso que vacía la cola ``automatic_notices``, que
 decide cuándo reintentar con las esperas de ``domain/automatic_notices.py``,
-y el que manda el reporte PDF de cada corrida (``automatic_reports.py``).
+y el que manda el reporte (PDF y HTML) de cada corrida (``automatic_reports.py``).
 
 ``MailSendError`` vive aquí y no en ``domain/errors.py`` porque ese archivo
 es copia idéntica del monitor (docs/piezas-del-monitor.md).
@@ -17,6 +17,7 @@ No hace: no arma el asunto ni el cuerpo (``domain/automatic_notices.py``),
 no reintenta ni guarda nada.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -39,7 +40,7 @@ class MailSendError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class MailAttachment:
-    """Un archivo adjunto (el reporte PDF de una corrida).
+    """Un archivo adjunto (el reporte de una corrida, en PDF o en HTML).
 
     Attributes:
         filename: Nombre con el que llega (sin el número consultado).
@@ -59,7 +60,7 @@ class MailSenderPort(Protocol):
         to: str,
         subject: str,
         html_body: str,
-        attachment: MailAttachment | None = None,
+        attachments: Sequence[MailAttachment] = (),
     ) -> str:
         """Manda un correo HTML.
 
@@ -67,7 +68,8 @@ class MailSenderPort(Protocol):
             to: Dirección de destino.
             subject: Asunto.
             html_body: Cuerpo en HTML, ya armado y escapado.
-            attachment: Archivo adjunto, si lleva (el reporte PDF).
+            attachments: Los archivos adjuntos, en orden (el reporte en PDF
+                y en HTML); vacío si no lleva.
 
         Returns:
             La referencia del mensaje que dio el proveedor; cadena vacía si

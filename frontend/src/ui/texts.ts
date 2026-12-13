@@ -420,13 +420,14 @@ export const TEXTS = {
   },
   automaticEmailHint:
     'Llega al correo de tu cuenta en «Accesos», sin la ubicación: el número tapado, si salió bien y la hora. Si tu cuenta no tiene correo, no llega.',
-  // «Enviar reporte a» (Benji, 02/12/2026): el reporte PDF de cada corrida.
+  // «Enviar reporte a» (Benji, 02/12/2026): el reporte de cada corrida, en PDF
+  // y, desde el 13/12/2026, también en HTML.
   automaticReportTo: 'Enviar reporte a',
   automaticReportPlaceholder: 'correo@ejemplo.com',
   automaticReportAdd: '+ Agregar',
   automaticReportRemove: (email: string) => `Quitar ${email}`,
   automaticReportHint: (max: number) =>
-    `Tras cada corrida, a cada correo le llega el reporte en PDF (con la ubicación). Escribe uno y pulsa Enter; hasta ${String(max)}.`,
+    `Tras cada corrida, a cada correo le llega el reporte en PDF y en HTML (con la ubicación). Escribe uno y pulsa Enter o «+ Agregar»; hasta ${String(max)}.`,
   automaticReportInvalid: (value: string) => `«${value}» no parece un correo válido.`,
   automaticReportFull: (max: number) => `Máximo ${String(max)} correos.`,
   automaticReportChip: (count: number) =>

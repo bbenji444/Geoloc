@@ -178,7 +178,7 @@ class AutomaticLookupIn(_CamelModel):
     report_emails: list[Annotated[str, Field(max_length=MAX_EMAIL_CHARS)]] = Field(
         default_factory=list,
         max_length=MAX_REPORT_EMAILS * 2,
-        description="Correos a los que va el reporte PDF de cada corrida; vacío = a nadie.",
+        description="Correos a los que va el reporte (PDF y HTML) de cada corrida; vacío = nadie.",
     )
 
     def form(self) -> AutomaticLookupForm:
@@ -284,7 +284,7 @@ class AutomaticLookupOut(_CamelModel):
     ends_on: date
     notify_email: bool
     is_active: bool
-    report_emails: list[str] = Field(description="Correos a los que va el reporte PDF.")
+    report_emails: list[str] = Field(description="Correos a los que va el reporte (PDF y HTML).")
     expired: bool = Field(description="Si su fecha de fin ya pasó.")
     runs_per_day: int
     total_runs: int = Field(description="Consultas que faltan hasta su fecha de fin.")

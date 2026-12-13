@@ -210,8 +210,10 @@ class FileCheckingTools(FakeTools):
         self.seen: list[tuple[Path, bytes]] = []
 
     def execute(self, slug: str, arguments: dict[str, Any], **kwargs: Any) -> Any:
-        path = Path(arguments["attachment"])
-        self.seen.append((path, path.read_bytes()))
+        value = arguments["attachment"]
+        for item in value if isinstance(value, list) else [value]:
+            path = Path(item)
+            self.seen.append((path, path.read_bytes()))
         return super().execute(slug, arguments, **kwargs)
 
 
@@ -226,7 +228,7 @@ async def test_adjunta_el_pdf_desde_su_carpeta_y_lo_borra_al_terminar(tmp_path: 
     )
     pdf = MailAttachment("../reporte consulta 41.pdf", b"%PDF-1.7 falso")
 
-    await sender.send(to=TO, subject=SUBJECT, html_body=BODY, attachment=pdf)
+    await sender.send(to=TO, subject=SUBJECT, html_body=BODY, attachments=[pdf])
 
     [(path, content)] = tools.seen
     assert content == pdf.content
@@ -245,8 +247,32 @@ async def test_si_falla_con_adjunto_tambien_borra_el_pdf(tmp_path: Path) -> None
 
     with pytest.raises(MailSendError):
         await sender.send(
-            to=TO, subject=SUBJECT, html_body=BODY, attachment=MailAttachment("r.pdf", b"x")
+            to=TO,
+            subject=SUBJECT,
+            html_body=BODY,
+            attachments=[MailAttachment("r.pdf", b"x"), MailAttachment("r.html", b"y")],
         )
 
     assert "attachment" in tools.calls[0][1]
+    assert list(tmp_path.iterdir()) == []
+
+
+async def test_con_pdf_y_html_manda_la_lista_de_rutas_y_las_borra(tmp_path: Path) -> None:
+    tools = FileCheckingTools()
+    sender = ComposioMailSender(
+        user_id="u", account_id="a", provider="gmail", client=FakeClient(tools), upload_dir=tmp_path
+    )
+    pdf = MailAttachment("reporte-consulta-41.pdf", b"%PDF-1.7 falso")
+    html = MailAttachment("reporte-consulta-41.html", b"<!doctype html>")
+
+    await sender.send(to=TO, subject=SUBJECT, html_body=BODY, attachments=[pdf, html])
+
+    # Los dos en una sola llamada, como lista (el esquema de Composio acepta
+    # «a single file or a list of files»), en el mismo orden.
+    [(_, arguments, _)] = tools.calls
+    assert isinstance(arguments["attachment"], list)
+    assert [(path.name, content) for path, content in tools.seen] == [
+        ("reporte-consulta-41.pdf", pdf.content),
+        ("reporte-consulta-41.html", html.content),
+    ]
     assert list(tmp_path.iterdir()) == []

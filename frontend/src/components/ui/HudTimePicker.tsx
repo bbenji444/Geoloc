@@ -9,8 +9,14 @@
  *   Orbitron;
  * - el selector se despliega desde el campo con escala y opacidad, con los
  *   corchetes cian de los paneles, hacia abajo o hacia arriba según quepa;
- * - dos columnas, horas (00–23) y minutos (de 5 en 5), que se desplazan
- *   suave hasta centrar la elegida bajo una banda de luz.
+ * - dos columnas, horas (00–23) y minutos, que se desplazan suave hasta
+ *   centrar la elegida bajo una banda de luz;
+ * - las columnas dan la vuelta, como un reloj: de 00 un poco hacia arriba ya
+ *   está 23 (o 59), con la rueda, el dedo o las flechas (Benji, 13/12/2026:
+ *   «si está en 00, con que le haga poquito hacia arriba ya está el 58»).
+ *   Cada columna se dibuja repetida (`COPIES`); la de en medio es la de
+ *   verdad para el lector de pantalla, y al quedarse quieta en otra copia se
+ *   regresa a la de en medio sin que se note.
  *
  * Girar la rueda o arrastrar una columna también elige: al quedarse quieta
  * cuenta la que quedó al centro, y «Listo» toma lo que se ve (Benji,
@@ -20,8 +26,8 @@
  * «Horas fijas»: «+ Hora» y «Agregar»).
  *
  * Mouse: tocar una hora pasa a los minutos; tocar un minuto elige y cierra.
- * Teclado (patrón «listbox» de ARIA en cada columna): arriba y abajo mueven,
- * RePág y AvPág saltan, Inicio y Fin van a la orilla, izquierda y derecha
+ * Teclado (patrón «listbox» de ARIA en cada columna): arriba y abajo mueven
+ * (dando la vuelta), RePág y AvPág saltan, Inicio y Fin van a 00 y a la última, izquierda y derecha
  * cambian de columna, escribir cifras salta («1», «4» → 14), Enter elige y
  * Escape cierra sin cambiar. Con «reducir movimiento» nada se desliza.
  *
@@ -53,7 +59,6 @@ import { createPortal } from 'react-dom';
 import { prefersReducedMotion } from '../../ui/motion';
 import { TEXTS } from '../../ui/texts';
 import {
-  clampIndex,
   DEFAULT_MINUTE_STEP,
   DEFAULT_TIME,
   formatTime,
@@ -65,6 +70,7 @@ import {
   pickerPlacement,
   type TimeParts,
   twoDigits,
+  wrapIndex,
 } from '../../ui/timePicker';
 import { Icon } from './Icon';
 
@@ -93,16 +99,18 @@ const TYPEAHEAD_RESET_MS = 600;
 // RePág y AvPág: una vista de la columna (se ven 5 renglones; salta 4 para
 // que el último de antes siga a la vista como referencia).
 const PAGE_STEP = 4;
-// Inicio y Fin: más que cualquier columna, para llegar a la orilla.
-const EDGE_STEP = 100;
 const KEY_STEP: Readonly<Record<string, number>> = {
   ArrowDown: 1,
   ArrowUp: -1,
   PageDown: PAGE_STEP,
   PageUp: -PAGE_STEP,
-  Home: -EDGE_STEP,
-  End: EDGE_STEP,
 };
+
+// Cuántas veces se dibuja cada columna para que dé la vuelta: dos copias
+// arriba y dos abajo de la de en medio alcanzan para un giro largo de la
+// rueda antes de que se asiente y se regrese a la de en medio.
+const COPIES = 5;
+const MIDDLE_COPY = Math.floor(COPIES / 2);
 
 // Tras esta pausa sin desplazarse, la columna quedó quieta: la opción que
 // quedó bajo la banda de luz es la elegida (Benji, 04/12/2026: giraba la
@@ -116,16 +124,17 @@ const CENTERED_TOLERANCE_PX = 1;
 export const TIME_PICKER_CLOSE_MS = 160;
 
 /**
- * La opción que quedó al centro de una columna (bajo la banda de luz).
+ * El renglón dibujado que quedó al centro de una columna (bajo la banda de
+ * luz), contando todas las copias.
  *
  * Args:
  *   list: La columna.
  *
  * Returns:
- *   Su índice, o `null` si la columna no tiene tamaño (sin dibujar, como en
- *   jsdom): entonces vale lo que ya estaba elegido.
+ *   Su lugar entre los renglones, o `null` si la columna no tiene tamaño (sin
+ *   dibujar, como en jsdom): entonces vale lo que ya estaba elegido.
  */
-function centeredIndex(list: HTMLElement | null): number | null {
+function centeredRow(list: HTMLElement | null): number | null {
   if (!list) return null;
   const box = list.getBoundingClientRect();
   if (box.height === 0) return null;
@@ -143,6 +152,29 @@ function centeredIndex(list: HTMLElement | null): number | null {
   return best;
 }
 
+/**
+ * La opción que quedó al centro (sin importar en qué copia), o `null` como
+ * `centeredRow`.
+ */
+function centeredIndex(list: HTMLElement | null, count: number): number | null {
+  const row = centeredRow(list);
+  return row === null || count <= 0 ? null : row % count;
+}
+
+/**
+ * Si la columna se quedó quieta en una copia que no es la de en medio, la
+ * regresa a la misma opción de la copia de en medio, de golpe: se ve igual y
+ * siempre queda vuelta para seguir girando hacia arriba o hacia abajo.
+ */
+function recenterCopy(list: HTMLElement | null, count: number): void {
+  const row = centeredRow(list);
+  const item = list?.children[0] as HTMLElement | undefined;
+  if (!list || !item || row === null || count <= 0) return;
+  const copy = Math.floor(row / count);
+  if (copy === MIDDLE_COPY) return;
+  list.scrollTop += (MIDDLE_COPY - copy) * count * item.offsetHeight;
+}
+
 /** La hora que se propone al abrir: la del campo o la de inicio de jornada. */
 function startingParts(value: string): TimeParts {
   return parseTime(value) ?? parseTime(DEFAULT_TIME) ?? { hour: 0, minute: 0 };
@@ -152,14 +184,29 @@ function startingParts(value: string): TimeParts {
  * Centra la opción activa en su columna: suave si ya estaba abierto; de
  * golpe al abrir o con «reducir movimiento».
  *
+ * Va a la copia de la opción más cercana a lo que se ve: de 00 a 23 sube un
+ * renglón en vez de bajar toda la columna. Al abrir, a la copia de en medio.
+ *
  * Returns:
  *   Hasta dónde se desliza si el desplazamiento es suave (todavía va en
  *   camino), o `null` si ya quedó en su lugar.
  */
-function centerActive(list: HTMLElement | null, index: number, smooth: boolean): number | null {
-  const item = list?.children[index] as HTMLElement | undefined;
-  if (!list || !item) return null;
-  // En las orillas la columna no puede pasar de su principio ni de su final.
+function centerActive(
+  list: HTMLElement | null,
+  index: number,
+  count: number,
+  smooth: boolean,
+): number | null {
+  if (!list || index < 0 || count <= 0) return null;
+  const now = smooth ? centeredRow(list) : null;
+  const copy =
+    now === null
+      ? MIDDLE_COPY
+      : Math.min(Math.max(Math.round((now - index) / count), 0), COPIES - 1);
+  const item = list.children[copy * count + index] as HTMLElement | undefined;
+  if (!item) return null;
+  // Con las copias casi nunca se llega a la orilla, pero la columna no puede
+  // pasar de su principio ni de su final.
   const centered = item.offsetTop - (list.clientHeight - item.offsetHeight) / 2;
   const top = Math.min(Math.max(centered, 0), list.scrollHeight - list.clientHeight);
   // jsdom no implementa `scrollTo` en elementos.
@@ -303,11 +350,11 @@ export function HudTimePicker({
     if (!open || !place) return;
     const smooth = settled.current;
     gliding.current = {
-      hour: centerActive(hourRef.current, hourIndex, smooth) ?? undefined,
-      minute: centerActive(minuteRef.current, minuteIndex, smooth) ?? undefined,
+      hour: centerActive(hourRef.current, hourIndex, hours.length, smooth) ?? undefined,
+      minute: centerActive(minuteRef.current, minuteIndex, minutes.length, smooth) ?? undefined,
     };
     settled.current = true;
-  }, [open, place, hourIndex, minuteIndex]);
+  }, [open, place, hourIndex, minuteIndex, hours.length, minutes.length]);
 
   const setPart = (part: Column, index: number) => {
     const options = part === 'hour' ? hours : minutes;
@@ -322,7 +369,10 @@ export function HudTimePicker({
   // hacia la elegida (entonces vale la elegida).
   const userCentered = (part: Column): number | null =>
     gliding.current[part] === undefined
-      ? centeredIndex(part === 'hour' ? hourRef.current : minuteRef.current)
+      ? centeredIndex(
+          part === 'hour' ? hourRef.current : minuteRef.current,
+          part === 'hour' ? hours.length : minutes.length,
+        )
       : null;
 
   // La hora como se ve en las columnas: si se giró la rueda y se toca
@@ -340,16 +390,20 @@ export function HudTimePicker({
   // quieta, la que quedó al centro.
   const onColumnScroll = (part: Column) => (event: UIEvent<HTMLUListElement>) => {
     const target = gliding.current[part];
+    const count = part === 'hour' ? hours.length : minutes.length;
     if (target !== undefined) {
       // Se desliza sola: al llegar deja de hacerlo; no es la rueda.
       if (Math.abs(event.currentTarget.scrollTop - target) <= CENTERED_TOLERANCE_PX) {
         gliding.current[part] = undefined;
+        recenterCopy(event.currentTarget, count);
       }
       return;
     }
     window.clearTimeout(scrollTimers.current[part]);
     scrollTimers.current[part] = window.setTimeout(() => {
-      const index = centeredIndex(part === 'hour' ? hourRef.current : minuteRef.current);
+      const list = part === 'hour' ? hourRef.current : minuteRef.current;
+      const index = centeredIndex(list, count);
+      recenterCopy(list, count);
       const active = part === 'hour' ? hourIndex : minuteIndex;
       if (index !== null && index !== active) setPart(part, index);
     }, SCROLL_SETTLE_MS);
@@ -388,7 +442,10 @@ export function HudTimePicker({
     const count = part === 'hour' ? hours.length : minutes.length;
     if (step !== undefined) {
       event.preventDefault();
-      setPart(part, clampIndex(index, step, count));
+      setPart(part, wrapIndex(index, step, count));
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      setPart(part, event.key === 'Home' ? 0 : count - 1);
     } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       event.preventDefault();
       setColumn(event.key === 'ArrowRight' ? 'minute' : 'hour');
@@ -443,25 +500,34 @@ export function HudTimePicker({
             setColumn(part);
           }}
         >
-          {options.map((option, index) => (
-            <li
-              key={option}
-              id={optionId(part, index)}
-              role="option"
-              aria-selected={index === active}
-              className="hud-hora-opcion"
-              onClick={() => {
-                if (part === 'hour') {
-                  setPart('hour', index);
-                  setColumn('minute');
-                } else {
-                  commit({ ...draft, minute: option });
-                }
-              }}
-            >
-              {twoDigits(option)}
-            </li>
-          ))}
+          {Array.from({ length: COPIES }, (_, copy) =>
+            options.map((option, index) => {
+              // Solo la copia de en medio es la lista para el lector de
+              // pantalla; las demás son el tambor que da la vuelta.
+              const real = copy === MIDDLE_COPY;
+              return (
+                <li
+                  key={`${String(copy)}-${String(option)}`}
+                  id={real ? optionId(part, index) : undefined}
+                  role={real ? 'option' : 'none'}
+                  aria-hidden={real ? undefined : true}
+                  aria-selected={real ? index === active : undefined}
+                  data-activa={index === active || undefined}
+                  className="hud-hora-opcion"
+                  onClick={() => {
+                    if (part === 'hour') {
+                      setPart('hour', index);
+                      setColumn('minute');
+                    } else {
+                      commit({ ...draft, minute: option });
+                    }
+                  }}
+                >
+                  {twoDigits(option)}
+                </li>
+              );
+            }),
+          )}
         </ul>
       </div>
     );

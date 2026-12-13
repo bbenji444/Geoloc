@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  clampIndex,
   formatTime,
   hourOptions,
   minuteOptions,
@@ -10,6 +9,7 @@ import {
   PICKER_HEIGHT,
   PICKER_WIDTH,
   pickerPlacement,
+  wrapIndex,
 } from './timePicker';
 
 describe('parseTime y formatTime', () => {
@@ -47,11 +47,13 @@ describe('columnas', () => {
     expect(minuteOptions(90)).toEqual([0, 30]);
   });
 
-  it('el teclado no se sale de la columna', () => {
-    expect(clampIndex(0, -1, 24)).toBe(0);
-    expect(clampIndex(22, 4, 24)).toBe(23);
-    expect(clampIndex(5, 1, 24)).toBe(6);
-    expect(clampIndex(0, 1, 0)).toBe(-1);
+  it('el teclado da la vuelta, como un reloj (Benji, 13/12/2026)', () => {
+    expect(wrapIndex(0, -1, 24)).toBe(23);
+    expect(wrapIndex(0, -1, 60)).toBe(59);
+    expect(wrapIndex(22, 4, 24)).toBe(2);
+    expect(wrapIndex(1, -4, 60)).toBe(57);
+    expect(wrapIndex(5, 1, 24)).toBe(6);
+    expect(wrapIndex(0, 1, 0)).toBe(-1);
   });
 });
 

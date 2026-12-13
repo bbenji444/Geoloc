@@ -94,12 +94,15 @@ export function minuteOptions(step: number = DEFAULT_MINUTE_STEP, keep?: number)
 }
 
 /**
- * Mueve la opción activa de una columna sin salirse de ella (no da la vuelta:
- * de 23 no se pasa a 00, como en el menú desplegable).
+ * Mueve la opción activa de una columna dando la vuelta, como un reloj: de 00
+ * hacia arriba sigue 23 (o 59), y de 23 hacia abajo, 00 (Benji, 13/12/2026:
+ * «si está en 00, con que le haga poquito hacia arriba ya está el 58»).
+ *
+ * @example wrapIndex(0, -1, 24) // 23
  */
-export function clampIndex(current: number, delta: number, count: number): number {
+export function wrapIndex(current: number, delta: number, count: number): number {
   if (count <= 0) return -1;
-  return Math.min(Math.max(current + delta, 0), count - 1);
+  return (((current + delta) % count) + count) % count;
 }
 
 /** Dónde se dibuja el selector abierto. */

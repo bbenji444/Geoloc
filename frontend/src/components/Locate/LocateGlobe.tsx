@@ -175,6 +175,7 @@ import {
 import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lookups';
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
+import { isResting, useRestStore } from '../../store/rest';
 import { runningCount, useSessionStore } from '../../store/session';
 import { focusResult, userFocusedZone } from '../../hooks/arrivals';
 import { GlobeLost } from './GlobeLost';
@@ -464,6 +465,11 @@ function paintSparkles(map: MapLibreMap, state: SparklesState, now: number): boo
 function runSparkles(map: MapLibreMap, state: SparklesState): void {
   if (state.frame !== 0) return;
   const step = (time: number) => {
+    // En reposo se detienen; al despertar, `runSparkles` los retoma.
+    if (isResting()) {
+      state.frame = 0;
+      return;
+    }
     if (time - state.last >= SWEEP_FRAME_MS) {
       state.last = time;
       if (!paintSparkles(map, state, time)) {
@@ -979,7 +985,15 @@ export function LocateGlobe({
 
     const spinStep = () => {
       spinAnimatingRef.current = false;
-      if (!spinningRef.current || !introDone || !activeRef.current || framingRef.current) return;
+      if (
+        !spinningRef.current ||
+        !introDone ||
+        !activeRef.current ||
+        framingRef.current ||
+        isResting()
+      ) {
+        return;
+      }
       const elapsed = performance.now() - spinStartRef.current;
       const fullStepMs = spinStepMs(elapsed, SPIN_RAMP_MS);
       const { degrees, stepMs } = capSpinStep(
@@ -1012,6 +1026,22 @@ export function LocateGlobe({
       if (!spinAnimatingRef.current) settledRef.current = performance.now();
     });
     map.on('moveend', spinStep);
+    // Reposo (store/rest.ts): el giro y los destellos se detienen; al
+    // despertar, siguen solos.
+    const unsubscribeRest = useRestStore.subscribe((state, previous) => {
+      if (state.resting === previous.resting) return;
+      if (state.resting) {
+        // Solo la animación del giro, nunca un vuelo.
+        if (spinAnimatingRef.current) {
+          spinAnimatingRef.current = false;
+          map.stop();
+        }
+        return;
+      }
+      map.triggerRepaint();
+      if (sparkles.spawning || sparkles.list.length > 0) runSparkles(map, sparkles);
+      if (!map.isMoving()) spinStep();
+    });
     for (const type of USER_EVENTS) {
       map.on(type, () => {
         userTouchRef.current = performance.now();
@@ -1384,6 +1414,7 @@ export function LocateGlobe({
       cancelAnimationFrame(sparkles.frame);
       cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
+      unsubscribeRest();
       stopAttribution();
       stopResize();
       mapRef.current = null;
@@ -1826,6 +1857,8 @@ export function LocateGlobe({
     }
     onActivity();
     const timer = window.setInterval(() => {
+      // Reposo gana (Benji, 14/12/2026): en reposo no vuelve a girar solo.
+      if (isResting()) return;
       const store = useGlobeStore.getState();
       const now = performance.now();
       const far = map.getZoom() < MAX_SPIN_ZOOM;
@@ -1933,6 +1966,8 @@ export function LocateGlobe({
     let last = 0;
     let shown = false;
     const step = (time: number) => {
+      // En reposo el barrido se queda quieto; al despertar sigue.
+      if (isResting()) return;
       sweepFrameRef.current = requestAnimationFrame(step);
       if (time - last < SWEEP_FRAME_MS) return;
       last = time;
@@ -1952,8 +1987,14 @@ export function LocateGlobe({
       void links()?.setData(linkFeatures(zones, time));
     };
     sweepFrameRef.current = requestAnimationFrame(step);
+    const unsubscribeRest = useRestStore.subscribe((state, previous) => {
+      if (state.resting || !previous.resting) return;
+      cancelAnimationFrame(sweepFrameRef.current);
+      sweepFrameRef.current = requestAnimationFrame(step);
+    });
     return () => {
       cancelAnimationFrame(sweepFrameRef.current);
+      unsubscribeRest();
     };
   }, [selectedIds, active, ready, earth]);
 

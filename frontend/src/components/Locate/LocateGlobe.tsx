@@ -175,6 +175,7 @@ import {
 import { coverageOf, hasCoordinates, type LookupResult } from '../../services/lookups';
 import { useCameraStore } from '../../store/camera';
 import { useGlobeStore } from '../../store/globe';
+import { isResting, useRestStore } from '../../store/rest';
 import { runningCount, useSessionStore } from '../../store/session';
 import { focusResult, userFocusedZone } from '../../hooks/arrivals';
 import { GlobeLost } from './GlobeLost';
@@ -192,6 +193,13 @@ interface LocateGlobeProps {
    * hay): el número queda en el hueco entre los paneles y ella.
    */
   insetRight?: number;
+  /** Si al crearse hace la entrada (no al rearmarse tras perder los gráficos). */
+  intro?: boolean;
+  /**
+   * Pide rearmar el globo tras perder los gráficos 3D. Devuelve `false` si ya
+   * no quedan intentos: entonces se muestra el aviso con «Recargar».
+   */
+  onGraphicsLost?: () => boolean;
 }
 
 // La entrada termina sobre el Atlántico, con México y Europa a la vista.
@@ -261,7 +269,9 @@ const TILE_CACHE_SIZE = 400;
 const MIN_SPIN_RAMP = 0.05;
 const MS_PER_SECOND = 1000;
 const ARTICLE_FLY_CURVE = 1.9;
-const GRAPHICS_LOST_NOTICE_MS = 6000;
+// Cuánto se espera a que el navegador devuelva los gráficos antes de rearmar
+// el globo (con la pestaña oculta, hasta que vuelva a estar a la vista).
+const GRAPHICS_LOST_REBUILD_MS = 3000;
 // Eventos de la persona que detienen el giro.
 const USER_EVENTS = ['mousedown', 'touchstart', 'wheel', 'dragstart'] as const;
 
@@ -464,6 +474,11 @@ function paintSparkles(map: MapLibreMap, state: SparklesState, now: number): boo
 function runSparkles(map: MapLibreMap, state: SparklesState): void {
   if (state.frame !== 0) return;
   const step = (time: number) => {
+    // En reposo se detienen; al despertar, `runSparkles` los retoma.
+    if (isResting()) {
+      state.frame = 0;
+      return;
+    }
     if (time - state.last >= SWEEP_FRAME_MS) {
       state.last = time;
       if (!paintSparkles(map, state, time)) {
@@ -861,6 +876,8 @@ export function LocateGlobe({
   insetLeft,
   insetBottom = 0,
   insetRight = 0,
+  intro: introAllowed = true,
+  onGraphicsLost,
 }: LocateGlobeProps) {
   const earth = useGlobeStore((s) => s.earth);
   const motion = useGlobeStore((s) => s.motion);
@@ -898,6 +915,12 @@ export function LocateGlobe({
   // El siguiente arranque del giro va sin rampa (ya venía a toda velocidad).
   const skipRampRef = useRef(false);
   const spinAnimatingRef = useRef(false);
+  // Solo se leen al crear el mapa o al perder los gráficos.
+  const introAllowedRef = useRef(introAllowed);
+  const onGraphicsLostRef = useRef(onGraphicsLost);
+  useEffect(() => {
+    onGraphicsLostRef.current = onGraphicsLost;
+  }, [onGraphicsLost]);
   const spinStepRef = useRef<() => void>(() => undefined);
   // Mientras se corre el encuadre, el giro espera: el corrimiento ya lo incluye.
   const framingRef = useRef(false);
@@ -935,7 +958,7 @@ export function LocateGlobe({
     const container = containerRef.current;
     if (!container) return;
     setupMapLibre();
-    const intro = motionRef.current !== 'off';
+    const intro = introAllowedRef.current && motionRef.current !== 'off';
     // Donde termina la entrada (y donde arranca sin ella).
     const introZoom = globeViewZoom(
       { width: container.clientWidth, height: container.clientHeight },
@@ -979,7 +1002,15 @@ export function LocateGlobe({
 
     const spinStep = () => {
       spinAnimatingRef.current = false;
-      if (!spinningRef.current || !introDone || !activeRef.current || framingRef.current) return;
+      if (
+        !spinningRef.current ||
+        !introDone ||
+        !activeRef.current ||
+        framingRef.current ||
+        isResting()
+      ) {
+        return;
+      }
       const elapsed = performance.now() - spinStartRef.current;
       const fullStepMs = spinStepMs(elapsed, SPIN_RAMP_MS);
       const { degrees, stepMs } = capSpinStep(
@@ -1012,6 +1043,22 @@ export function LocateGlobe({
       if (!spinAnimatingRef.current) settledRef.current = performance.now();
     });
     map.on('moveend', spinStep);
+    // Reposo (store/rest.ts): el giro y los destellos se detienen; al
+    // despertar, siguen solos.
+    const unsubscribeRest = useRestStore.subscribe((state, previous) => {
+      if (state.resting === previous.resting) return;
+      if (state.resting) {
+        // Solo la animación del giro, nunca un vuelo.
+        if (spinAnimatingRef.current) {
+          spinAnimatingRef.current = false;
+          map.stop();
+        }
+        return;
+      }
+      map.triggerRepaint();
+      if (sparkles.spawning || sparkles.list.length > 0) runSparkles(map, sparkles);
+      if (!map.isMoving()) spinStep();
+    });
     for (const type of USER_EVENTS) {
       map.on(type, () => {
         userTouchRef.current = performance.now();
@@ -1021,16 +1068,23 @@ export function LocateGlobe({
       });
     }
 
+    // El navegador apaga los gráficos 3D (tarjeta de video sin memoria, la
+    // pestaña mucho rato oculta, Chrome a medio actualizarse; Benji lo vio el
+    // 17/12/2026). MapLibre no recupera las capas propias (radar, satélites,
+    // antenas) aunque los devuelva: se rearma el globo entero con un mapa
+    // nuevo, que pide sus propios gráficos. Los resultados viven en el store y
+    // se vuelven a pintar solos. Solo si ya no quedan intentos, el aviso.
     let lostTimer = 0;
+    const rebuild = () => {
+      if (document.hidden) {
+        document.addEventListener('visibilitychange', rebuild, { once: true });
+        return;
+      }
+      if (!onGraphicsLostRef.current?.()) setGraphicsLost(true);
+    };
     map.on('webglcontextlost', () => {
       window.clearTimeout(lostTimer);
-      lostTimer = window.setTimeout(() => {
-        setGraphicsLost(true);
-      }, GRAPHICS_LOST_NOTICE_MS);
-    });
-    map.on('webglcontextrestored', () => {
-      window.clearTimeout(lostTimer);
-      setGraphicsLost(false);
+      lostTimer = window.setTimeout(rebuild, GRAPHICS_LOST_REBUILD_MS);
     });
 
     // Lo que hay bajo el dedo o el ratón: un número del abanico abierto, un
@@ -1384,6 +1438,8 @@ export function LocateGlobe({
       cancelAnimationFrame(sparkles.frame);
       cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
+      document.removeEventListener('visibilitychange', rebuild);
+      unsubscribeRest();
       stopAttribution();
       stopResize();
       mapRef.current = null;
@@ -1826,6 +1882,8 @@ export function LocateGlobe({
     }
     onActivity();
     const timer = window.setInterval(() => {
+      // Reposo gana (Benji, 14/12/2026): en reposo no vuelve a girar solo.
+      if (isResting()) return;
       const store = useGlobeStore.getState();
       const now = performance.now();
       const far = map.getZoom() < MAX_SPIN_ZOOM;
@@ -1933,6 +1991,8 @@ export function LocateGlobe({
     let last = 0;
     let shown = false;
     const step = (time: number) => {
+      // En reposo el barrido se queda quieto; al despertar sigue.
+      if (isResting()) return;
       sweepFrameRef.current = requestAnimationFrame(step);
       if (time - last < SWEEP_FRAME_MS) return;
       last = time;
@@ -1952,8 +2012,14 @@ export function LocateGlobe({
       void links()?.setData(linkFeatures(zones, time));
     };
     sweepFrameRef.current = requestAnimationFrame(step);
+    const unsubscribeRest = useRestStore.subscribe((state, previous) => {
+      if (state.resting || !previous.resting) return;
+      cancelAnimationFrame(sweepFrameRef.current);
+      sweepFrameRef.current = requestAnimationFrame(step);
+    });
     return () => {
       cancelAnimationFrame(sweepFrameRef.current);
+      unsubscribeRest();
     };
   }, [selectedIds, active, ready, earth]);
 

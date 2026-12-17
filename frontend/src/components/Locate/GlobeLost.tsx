@@ -8,9 +8,10 @@
  * (ADR-0001).
  *
  * Lo usan `LocatePage` (si el globo no se pudo crear) y `LocateGlobe` (si se
- * perdieron los gráficos con el globo ya dibujado). No hace: no reintenta
- * solo; cuando el navegador bloquea los gráficos de la página, recargar es lo
- * que los devuelve.
+ * perdieron los gráficos con el globo ya dibujado y rearmarlo ya no sirvió:
+ * `LocatePage` lo rearma solo hasta 3 veces en 5 minutos). No hace: no
+ * reintenta; cuando el navegador bloquea los gráficos de la página, recargar
+ * es lo que los devuelve.
  */
 import { TEXTS } from '../../ui/texts';
 

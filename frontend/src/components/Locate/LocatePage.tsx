@@ -23,7 +23,7 @@
  *
  * No hace: no pide datos a la API por su cuenta (`useLookups`).
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { useGlobeStore } from '../../store/globe';
 import { TEXTS } from '../../ui/texts';
@@ -37,6 +37,11 @@ import { LocateGlobe } from './LocateGlobe';
 import { LocatePanel } from './LocatePanel';
 import { LocateSheet } from './LocateSheet';
 import { useLocateLayout } from './useLocateLayout';
+
+// Rearmar el globo tras perder los gráficos: hasta 3 veces en 5 minutos. Si
+// el navegador los sigue apagando, el aviso con «Recargar» (GlobeLost).
+const MAX_GLOBE_REBUILDS = 3;
+const GLOBE_REBUILD_WINDOW_MS = 5 * 60 * 1000;
 
 interface LocatePageProps {
   /** Si la pestaña está a la vista (ver `LocateGlobe`). */
@@ -57,12 +62,25 @@ export function LocatePage({ active }: LocatePageProps) {
   // Lo que tapa la hoja del celular.
   const [sheetCover, setSheetCover] = useState(0);
   const night = earth === 'night';
+  // Cada vez que cambia, el globo se arma de nuevo (ver LocateGlobe).
+  const [globeBuild, setGlobeBuild] = useState(0);
+  const rebuilds = useRef<number[]>([]);
+  const rebuildGlobe = useCallback(() => {
+    const now = Date.now();
+    rebuilds.current = rebuilds.current.filter((at) => now - at < GLOBE_REBUILD_WINDOW_MS);
+    if (rebuilds.current.length >= MAX_GLOBE_REBUILDS) return false;
+    rebuilds.current.push(now);
+    setGlobeBuild((build) => build + 1);
+    return true;
+  }, []);
 
   return (
     // data-earth: los paneles de vidrio se oscurecen en modo día (ver GLASS en Explore/ui.ts).
     <div data-earth={earth} className="relative h-full overflow-clip">
-      <GraphicsBoundary fallback={<GlobeLost />}>
+      <GraphicsBoundary key={globeBuild} fallback={<GlobeLost />}>
         <LocateGlobe
+          intro={globeBuild === 0}
+          onGraphicsLost={rebuildGlobe}
           active={active}
           insetLeft={insetLeft}
           insetBottom={wide ? 0 : sheetCover}

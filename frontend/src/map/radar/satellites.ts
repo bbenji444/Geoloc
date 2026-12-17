@@ -59,6 +59,7 @@ import {
   uniformLookup,
   upload,
 } from './gl';
+import { isResting } from '../../store/rest';
 import { cameraDistance, DISSOLVE_S, shellEnvelope, spherePoint } from './shell';
 
 /** Id de la capa en el mapa (hay una sola a la vez). */
@@ -918,8 +919,9 @@ class SatelliteLayer implements CustomLayerInterface {
     gl.bindVertexArray(this.bodies.vao);
     gl.drawElements(gl.TRIANGLES, this.bodies.count, gl.UNSIGNED_INT, 0);
     gl.bindVertexArray(null);
-    // Mientras se mueven se pide el siguiente cuadro; quietos, nunca.
-    if (this.animate) this.map.triggerRepaint();
+    // Mientras se mueven se pide el siguiente cuadro; quietos o en reposo
+    // (store/rest.ts), nunca: al despertar, el globo vuelve a pedir cuadro.
+    if (this.animate && !isResting()) this.map.triggerRepaint();
   }
 
   onRemove(_map: MapLibreMap, gl: WebGL2RenderingContext): void {

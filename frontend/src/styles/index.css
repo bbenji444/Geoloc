@@ -466,3 +466,12 @@ a.oraculo-logo:hover .oraculo-icon-box {
     transition-duration: 1ms !important;
   }
 }
+
+/* Reposo (store/rest.ts; Benji, 14/12/2026): tras 10 s sin uso, toda
+   animación de CSS se queda quieta donde iba, para no gastar CPU con la
+   página abierta y sin usar. Al primer movimiento sigue desde ahí. */
+:root[data-reposo] *,
+:root[data-reposo] *::before,
+:root[data-reposo] *::after {
+  animation-play-state: paused !important;
+}

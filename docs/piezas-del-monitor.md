@@ -206,8 +206,8 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Explore/useIdleSpin.test.ts` | `6250f2a60500` | `6250f2a60500` | idéntico |  F1: store del globo y prueba de la consulta nueva |
 | `frontend/src/components/Explore/useIdleSpin.ts` | `7aff9dc61c30` | `7aff9dc61c30` | idéntico |  F1: usa el store del globo; «consulta nueva» = sin ubicación elegida |
 | `frontend/src/components/GeoExplorer/EarthToggle.tsx` | `181a2de10e69` | `181a2de10e69` | idéntico | |
-| `frontend/src/components/Space/Constellation.tsx` | `35cf15f3a3bd` | `35cf15f3a3bd` | idéntico | |
-| `frontend/src/components/Space/SpaceBackground.tsx` | `349e4d97de84` | `349e4d97de84` | idéntico | |
+| `frontend/src/components/Space/Constellation.tsx` | `35cf15f3a3bd` | `35cf15f3a3bd` | idéntico | F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: la constelación se detiene y sigue al despertar |
+| `frontend/src/components/Space/SpaceBackground.tsx` | `349e4d97de84` | `349e4d97de84` | idéntico | F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: la deriva de las estrellas se detiene y sigue donde iba |
 | `frontend/src/components/UndoToast.tsx` | `1e7c27365514` | `1e7c27365514` | idéntico | |
 | `frontend/src/components/ui/CountUp.tsx` | `ac5045635a92` | `ac5045635a92` | idéntico | |
 | `frontend/src/components/ui/DecodeText.test.tsx` | `592aa3950340` | `592aa3950340` | idéntico | |
@@ -238,7 +238,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/hooks/useDownloads.ts` | `fdcefe295b13` | `bdad77efb65a` | adaptado | F7 (ADR-0005): `saveFile` igual; en vez de las descargas de una búsqueda (PDF, CSV, GeoJSON, imprimir), `useReportDownload` pide el reporte de una carpeta o de una consulta en PDF o HTML |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
-| `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | F4: carga `styles/localizador.css` (lo propio del módulo) después de las hojas copiadas |
+| `frontend/src/main.tsx` | `0afaabe38d18` | `0afaabe38d18` | idéntico | F4: carga `styles/localizador.css` (lo propio del módulo) después de las hojas copiadas; F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: arranca `startRestWatch()` |
 | `frontend/src/map/attribution.test.ts` | `1757de78b1b7` | `1757de78b1b7` | idéntico | |
 | `frontend/src/map/attribution.ts` | `27ca8ae9d38c` | `27ca8ae9d38c` | idéntico | |
 | `frontend/src/map/flight.test.ts` | `10c035c632d1` | `10c035c632d1` | idéntico | |
@@ -256,7 +256,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/map/radar/gl.ts` | `6ff685111d69` | `6ff685111d69` | idéntico | |
 | `frontend/src/map/radar/shaders.test.ts` | `ab2072be877a` | `ab2072be877a` | idéntico | |
 | `frontend/src/map/radar/shell.test.ts` | `167e8576d5ec` | `167e8576d5ec` | idéntico | |
-| `frontend/src/map/radar/shell.ts` | `04851a195c62` | `04851a195c62` | idéntico | |
+| `frontend/src/map/radar/shell.ts` | `04851a195c62` | `04851a195c62` | idéntico | F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: el radar no pide cuadros en reposo |
 | `frontend/src/map/setup.ts` | `056080c1df55` | `056080c1df55` | idéntico | |
 | `frontend/src/map/space.test.ts` | `38f4623ddf4a` | `38f4623ddf4a` | idéntico | |
 | `frontend/src/map/space.ts` | `d97154217551` | `d97154217551` | idéntico | |
@@ -275,7 +275,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/services/http.ts` | `f51b2d9dbae6` | `f51b2d9dbae6` | idéntico |  F1: evento `localizador:sesion-terminada`; F7: `requestFile` también manda un cuerpo JSON (los reportes de casos piden con POST y el id en el cuerpo, ADR-0005) |
 | `frontend/src/store/camera.ts` | `6e6f6e77d795` | `6e6f6e77d795` | idéntico | |
 | `frontend/src/styles/hud.css` | `aac3dc713dad` | `aac3dc713dad` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |
-| `frontend/src/styles/index.css` | `fd8634449805` | `fd8634449805` | idéntico | |
+| `frontend/src/styles/index.css` | `fd8634449805` | `fd8634449805` | idéntico | F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: `:root[data-reposo]` pausa toda animación de CSS |
 | `frontend/src/styles/mando.css` | `f73af9a29d82` | `f73af9a29d82` | idéntico | |
 | `frontend/src/ui/calendar.test.ts` | `f8d4653b8a10` | `f8d4653b8a10` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |
 | `frontend/src/ui/calendar.ts` | `fbbf587de854` | `fbbf587de854` | idéntico | F6 (11/12/2026): se trajo sin cambios el diff de `monitor-noticias@8aac4e3` (elegir mes y año de un toque; Benji) |

@@ -207,7 +207,7 @@ Ninguna cambió: siguen idénticas y `make verificar-copia` las compara igual.
 | `frontend/src/components/Explore/useIdleSpin.ts` | `7aff9dc61c30` | `7aff9dc61c30` | idéntico |  F1: usa el store del globo; «consulta nueva» = sin ubicación elegida |
 | `frontend/src/components/GeoExplorer/EarthToggle.tsx` | `181a2de10e69` | `181a2de10e69` | idéntico | |
 | `frontend/src/components/Space/Constellation.tsx` | `35cf15f3a3bd` | `35cf15f3a3bd` | idéntico | F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: la constelación se detiene y sigue al despertar |
-| `frontend/src/components/Space/SpaceBackground.tsx` | `349e4d97de84` | `349e4d97de84` | idéntico | F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: la deriva de las estrellas se detiene y sigue donde iba |
+| `frontend/src/components/Space/SpaceBackground.tsx` | `349e4d97de84` | `349e4d97de84` | idéntico | F6 (14/12/2026): reposo tras 10 s sin uso (`store/rest.ts`, Benji); el mismo cambio va en el monitor: la deriva de las estrellas se detiene y sigue donde iba; 18/12/2026: suelta su contexto 3D al recargar o salir (`map/gpu.ts`, Benji: «que el globo SIEMPRE se vea») |
 | `frontend/src/components/UndoToast.tsx` | `1e7c27365514` | `1e7c27365514` | idéntico | |
 | `frontend/src/components/ui/CountUp.tsx` | `ac5045635a92` | `ac5045635a92` | idéntico | |
 | `frontend/src/components/ui/DecodeText.test.tsx` | `592aa3950340` | `592aa3950340` | idéntico | |

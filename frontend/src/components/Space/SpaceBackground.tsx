@@ -52,6 +52,7 @@ import {
   starCameraRotation,
   starTextureFor,
 } from '../../map/space';
+import { releaseGpuOnPageHide } from '../../map/gpu';
 import { useCameraStore } from '../../store/camera';
 import { isResting, useRestStore } from '../../store/rest';
 
@@ -160,6 +161,10 @@ export function SpaceBackground({ mode = 'camera' }: SpaceBackgroundProps) {
     renderer.setPixelRatio(spacePixelRatio(window.devicePixelRatio));
     renderer.outputColorSpace = SRGBColorSpace;
     renderer.setClearColor(new Color('#02030a'));
+    // Al recargar o salir, React no desmonta: se suelta el contexto ya (map/gpu.ts).
+    const stopRelease = releaseGpuOnPageHide(() => {
+      renderer.forceContextLoss();
+    });
 
     const scene = new Scene();
     const camera = new PerspectiveCamera(SKY_FIELD_OF_VIEW, 1, 0.1, SKY_RADIUS * 2);
@@ -367,6 +372,7 @@ export function SpaceBackground({ mode = 'camera' }: SpaceBackgroundProps) {
         const image: unknown = texture.image;
         if (image instanceof ImageBitmap) image.close();
       }
+      stopRelease();
       renderer.dispose();
       // Suelta el contexto ya, sin esperar al recolector: Chrome limita cuántos
       // contextos 3D puede haber y cada uno ocupa memoria de video.

@@ -28,7 +28,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useGlobeStore } from '../../store/globe';
 import { TEXTS } from '../../ui/texts';
 import { GraphicsBoundary } from '../Explore/GraphicsBoundary';
-import { GlobeLost } from './GlobeLost';
+import { GlobeFallback } from './GlobeFallback';
 import { SMALL_BUTTON } from '../Explore/ui';
 import { EarthToggle } from '../GeoExplorer/EarthToggle';
 import { Icon } from '../ui/Icon';
@@ -39,7 +39,9 @@ import { LocateSheet } from './LocateSheet';
 import { useLocateLayout } from './useLocateLayout';
 
 // Rearmar el globo tras perder los gráficos: hasta 3 veces en 5 minutos. Si
-// el navegador los sigue apagando, el aviso con «Recargar» (GlobeLost).
+// el navegador los sigue apagando, el globo de respaldo sin 3D (GlobeFallback),
+// que vuelve solo al 3D cuando hay gráficos (Benji, 18/12/2026: «que el globo
+// SIEMPRE se vea»).
 const MAX_GLOBE_REBUILDS = 3;
 const GLOBE_REBUILD_WINDOW_MS = 5 * 60 * 1000;
 
@@ -65,28 +67,58 @@ export function LocatePage({ active }: LocatePageProps) {
   // Cada vez que cambia, el globo se arma de nuevo (ver LocateGlobe).
   const [globeBuild, setGlobeBuild] = useState(0);
   const rebuilds = useRef<number[]>([]);
-  const rebuildGlobe = useCallback(() => {
+  // Sin gráficos 3D que sirvan: el globo de respaldo en su lugar.
+  const [flat, setFlat] = useState(false);
+  const canRebuild = useCallback(() => {
     const now = Date.now();
     rebuilds.current = rebuilds.current.filter((at) => now - at < GLOBE_REBUILD_WINDOW_MS);
-    if (rebuilds.current.length >= MAX_GLOBE_REBUILDS) return false;
-    rebuilds.current.push(now);
+    return rebuilds.current.length < MAX_GLOBE_REBUILDS;
+  }, []);
+  const rebuildGlobe = useCallback(() => {
+    if (!canRebuild()) {
+      setFlat(true);
+      return true;
+    }
+    rebuilds.current.push(Date.now());
     setGlobeBuild((build) => build + 1);
     return true;
-  }, []);
+  }, [canRebuild]);
+  // Si el 3D falla al volver más de la cuenta, el respaldo se queda hasta que
+  // pase la ventana de 5 minutos.
+  const restoreGlobe = useCallback(() => {
+    if (!canRebuild()) return;
+    rebuilds.current.push(Date.now());
+    setFlat(false);
+    setGlobeBuild((build) => build + 1);
+  }, [canRebuild]);
+  const insetBottom = wide ? 0 : sheetCover;
+  // Oculto (otra pestaña del módulo), el respaldo ni gira ni reintenta.
+  const fallback = active ? (
+    <GlobeFallback
+      onRestore={restoreGlobe}
+      insetLeft={insetLeft}
+      insetBottom={insetBottom}
+      insetRight={insetRight}
+    />
+  ) : null;
 
   return (
     // data-earth: los paneles de vidrio se oscurecen en modo día (ver GLASS en Explore/ui.ts).
     <div data-earth={earth} className="relative h-full overflow-clip">
-      <GraphicsBoundary key={globeBuild} fallback={<GlobeLost />}>
-        <LocateGlobe
-          intro={globeBuild === 0}
-          onGraphicsLost={rebuildGlobe}
-          active={active}
-          insetLeft={insetLeft}
-          insetBottom={wide ? 0 : sheetCover}
-          insetRight={insetRight}
-        />
-      </GraphicsBoundary>
+      {flat ? (
+        fallback
+      ) : (
+        <GraphicsBoundary key={globeBuild} fallback={fallback}>
+          <LocateGlobe
+            intro={globeBuild === 0}
+            onGraphicsLost={rebuildGlobe}
+            active={active}
+            insetLeft={insetLeft}
+            insetBottom={insetBottom}
+            insetRight={insetRight}
+          />
+        </GraphicsBoundary>
+      )}
       {!wide && (
         <>
           <button

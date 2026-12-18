@@ -64,6 +64,7 @@ import { useEffect, useRef, useState } from 'react';
 import { pageBase } from '../../config/api';
 import { collapseAttributionOnStart } from '../../map/attribution';
 import { smoothFlights } from '../../map/flight';
+import { gpuPixelRatio, releaseGpuOnPageHide } from '../../map/gpu';
 import {
   auraOpacity,
   frameZoom,
@@ -975,6 +976,9 @@ export function LocateGlobe({
       bearing: GLOBE_BEARING,
       attributionControl: { compact: true },
       fadeDuration: LABEL_FADE_MS,
+      // Menos píxeles en pantallas de alta resolución: la tarjeta de video
+      // carga casi la mitad y Chrome la reinicia menos (map/gpu.ts).
+      pixelRatio: gpuPixelRatio(window.devicePixelRatio),
       maxTileCacheSize: TILE_CACHE_SIZE,
       // Lo mide `trackVisibleSize`, que no lo mide en 0 × 0 cuando la
       // pestaña está oculta: con esa medida, un vuelo tiraba el globo.
@@ -988,7 +992,7 @@ export function LocateGlobe({
     map.setPadding(paddingFor(insetLeftRef.current, insetBottomRef.current, insetRightRef.current));
     map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
     const stopAttribution = collapseAttributionOnStart(map.getContainer());
-    flyRef.current = smoothFlights(map, () => window.devicePixelRatio);
+    flyRef.current = smoothFlights(map, () => gpuPixelRatio(window.devicePixelRatio));
 
     let introDone = !intro;
     let introFrame = 0;
@@ -1074,6 +1078,13 @@ export function LocateGlobe({
     // antenas) aunque los devuelva: se rearma el globo entero con un mapa
     // nuevo, que pide sus propios gráficos. Los resultados viven en el store y
     // se vuelven a pintar solos. Solo si ya no quedan intentos, el aviso.
+    // Al recargar o salir, React no desmonta nada: se suelta la memoria de
+    // video ya, para que el globo nuevo no la encuentre llena (map/gpu.ts).
+    let released = false;
+    const stopRelease = releaseGpuOnPageHide(() => {
+      released = true;
+      map.remove();
+    });
     let lostTimer = 0;
     const rebuild = () => {
       if (document.hidden) {
@@ -1438,12 +1449,13 @@ export function LocateGlobe({
       cancelAnimationFrame(sparkles.frame);
       cancelAnimationFrame(sweepFrameRef.current);
       window.clearTimeout(lostTimer);
+      stopRelease();
       document.removeEventListener('visibilitychange', rebuild);
       unsubscribeRest();
       stopAttribution();
       stopResize();
       mapRef.current = null;
-      map.remove();
+      if (!released) map.remove();
     };
   }, []);
 

@@ -96,6 +96,12 @@ export const TEXTS = {
   globeLostDetail:
     'El navegador apagó los gráficos 3D de la página. Suele pasar cuando la tarjeta de video se queda sin memoria, por ejemplo con muchas pestañas abiertas. La búsqueda y el historial siguen funcionando.',
   reload: 'Recargar',
+  // El globo de respaldo, sin tarjeta de video (Benji, 18/12/2026).
+  flatGlobeTitle: 'Globo sin 3D',
+  flatGlobeRetrying:
+    'El navegador apagó los gráficos 3D. Volviendo al globo 3D en cuanto los devuelva…',
+  flatGlobeBlocked:
+    'Chrome bloqueó los gráficos 3D de esta página. Para verlo en 3D, cierra Chrome por completo y vuelve a abrirlo. La búsqueda y el historial siguen funcionando.',
   // Confirmar antes de cada búsqueda, nueva o repetida (Benji, 29/11/2026).
   confirmTitle: 'Confirmar búsqueda',
   confirmOne: '¿Estás seguro de que el número es',
